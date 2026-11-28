@@ -474,6 +474,19 @@ impl HubRun {
                     "{tool} {}",
                     clip(&Value::Object(args.clone()).to_string(), 50)
                 ));
+                // W7.S1: the one grant choke point, before any action (`MANUK_GRANT_MUTATE=hubrun`
+                // is the test-only mutant that skips it).
+                if std::env::var("MANUK_GRANT_MUTATE").map_or(true, |v| v != "hubrun") {
+                    let caps = self
+                        .config
+                        .capabilities
+                        .clone()
+                        .allow_sensitive(self.config.allow_sensitive_actions);
+                    if let Err(d) = manuk_agent::capabilities::check_tool(&tool, &args, &caps) {
+                        self.on_result(&tool, Err(format!("refused: {d}")));
+                        return true;
+                    }
+                }
                 if is_tab_verb(&tool) {
                     self.tab_call = Some((tool, args));
                 } else {

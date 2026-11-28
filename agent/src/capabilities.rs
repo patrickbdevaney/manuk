@@ -233,23 +233,78 @@ impl std::fmt::Display for Denial {
     }
 }
 
+/// W7.S1: the grant half of the choke point, shared by every driver (TaskRun via [`check`], the
+/// manuk-mcp `Hub` and the shell's `HubRun` via [`check_tool`]): kind first, then origin.
+pub fn check_grant(
+    kind: ActionKind,
+    target: Option<&str>,
+    caps: &Capabilities,
+) -> Result<(), Denial> {
+    if !caps.permits_kind(kind) {
+        return Err(Denial::KindNotGranted(kind));
+    }
+    if let Some(t) = target {
+        if !caps.permits_origin(t) {
+            return Err(Denial::OriginNotGranted(t.to_string()));
+        }
+    }
+    Ok(())
+}
+
+/// The action kind a Hub/MCP tool call needs, or `None` for a pure read (observe, extract, find,
+/// screenshot, ...), which every grant allows. An unknown tool needs `Click` (deny by default
+/// under a narrow grant), so a new mutating tool cannot slip past by being unlisted.
+pub fn tool_kind(tool: &str) -> Option<ActionKind> {
+    use ActionKind::*;
+    Some(match tool {
+        "observe" | "extract" | "find" | "screenshot" | "page_data" | "text" | "markdown"
+        | "table" | "diff" | "recall" | "wait_for" | "webmcp_list" | "storage_state"
+        | "export" | "checkpoint" | "restore" | "fork" | "note" | "finish" | "full"
+        | "viewport" | "interactive" | "content" | "tabs" => return None,
+        "navigate" => Navigate,
+        "open_tab" => OpenTab,
+        "search_tab" => SearchTab,
+        "scroll" => Scroll,
+        "back" => Back,
+        "type" | "fill_form" | "key" | "upload" | "import" => Type,
+        "commit" => Submit,
+        // act/click/select/drag/dialog/download/evaluate/webmcp_call/handoff/unknown
+        _ => Click,
+    })
+}
+
+/// W7.S1: the check every tool-call driver runs before it acts. `tabs` closes tabs when its
+/// `action` is `close`.
+pub fn check_tool(
+    tool: &str,
+    args: &serde_json::Map<String, serde_json::Value>,
+    caps: &Capabilities,
+) -> Result<(), Denial> {
+    let kind = if tool == "tabs" && args.get("action").and_then(|v| v.as_str()) == Some("close") {
+        Some(ActionKind::CloseTabs)
+    } else {
+        tool_kind(tool)
+    };
+    let Some(kind) = kind else { return Ok(()) };
+    let target = if matches!(tool, "navigate" | "open_tab") {
+        args.get("url").and_then(|v| v.as_str())
+    } else {
+        None
+    };
+    check_grant(kind, target, caps)
+}
+
 /// The **single enforcement point**: authority first, then the risk heuristic.
 ///
 /// Both must pass. They are independent questions — "were you ever allowed to do this?"
 /// and "does this particular target look dangerous?" — and a target the heuristic calls
 /// `Safe` is still refused when it lies outside the granted origins.
 pub fn check(action: &Action, obs: &Observation, caps: &Capabilities) -> Result<(), Denial> {
-    let kind = ActionKind::of(action);
-    if !caps.permits_kind(kind) {
-        return Err(Denial::KindNotGranted(kind));
-    }
-
-    // Origin authority, for the actions that choose a destination.
-    if let Some(target) = action_target(action, obs) {
-        if !caps.permits_origin(&target) {
-            return Err(Denial::OriginNotGranted(target));
-        }
-    }
+    check_grant(
+        ActionKind::of(action),
+        action_target(action, obs).as_deref(),
+        caps,
+    )?;
 
     // The existing E6 risk heuristic, unchanged.
     if !caps.allow_sensitive_actions {

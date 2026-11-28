@@ -635,6 +635,12 @@ impl<B: Backend> Hub<B> {
 
     /// `args.page`: absent = the default page; `"new"` = a fresh page; `"<id>:<seq>"` = resume/verify.
     pub async fn call(&mut self, tool: &str, args: &Map<String, Value>) -> Result<Output, String> {
+        // W7.S1: the one grant choke point, before any action. (`MANUK_GRANT_MUTATE=hub` is the
+        // test-only mutant that skips it; mcp/tests/grant_choke.rs must go red under it.)
+        if std::env::var("MANUK_GRANT_MUTATE").map_or(true, |v| v != "hub") {
+            manuk_agent::capabilities::check_tool(tool, args, &self.grants.caps)
+                .map_err(|d| format!("refused: {d}"))?;
+        }
         if matches!(tool, "restore" | "fork") {
             let cid = args
                 .get("checkpoint")

@@ -143,9 +143,8 @@ pub fn run(
 /// The grant `agent-task` runs under. `assistant` (the default) is the panel's read-only scope;
 /// `all` grants every action kind and auto-runs sensitive ones, for eval harnesses on fixtures.
 ///
-/// An A/B MUST pass `--grant all`: TaskRun enforces the grant, but the Hub driver does not consult
-/// capabilities at all (hub_run.rs reads only `max_steps`), so under the default an A/B compares a
-/// TaskRun that cannot click, type or submit against an unrestricted Hub. (W6.H1.b's first run did.)
+/// W7.S1: both drivers now enforce the grant through `capabilities::check_tool`/`check`; an A/B still
+/// passes `--grant all` so the two arms hold the same authority.
 fn scope_for(grant: &str) -> Result<crate::panel::PanelScope> {
     use crate::panel::PanelScope;
     Ok(match grant {
@@ -326,6 +325,39 @@ mod tests {
             assert_eq!(j.contains("was not granted"), refused, "--grant {grant}: {j}");
         }
         assert!(scope_for("everything").is_err());
+    }
+
+    /// W7.S1 gate (drivers: TaskRun and HubRun): the assistant grant refuses a click-class action
+    /// before it runs; `--grant all` lets it through. `MANUK_GRANT_MUTATE=taskrun|hubrun` skips the
+    /// check in that one driver and turns that driver's half red.
+    #[test]
+    fn every_driver_refuses_without_the_grant_and_acts_with_it() {
+        for (driver, reply) in [
+            (Driver::TaskRun, r#"{"action":"click_at","x":10,"y":10}"#),
+            (Driver::Hub, r#"{"tool":"act","args":{"target":"h1"}}"#),
+        ] {
+            for (grant, refused) in [("assistant", true), ("all", false)] {
+                let mut cfg = scope_for(grant).unwrap().agent_config();
+                cfg.max_steps = 8;
+                let fin = if driver == Driver::TaskRun {
+                    r#"{"action":"finish","answer":"x"}"#
+                } else {
+                    r#"{"tool":"finish","args":{"answer":"x"}}"#
+                };
+                let out = run(
+                    driver,
+                    "t",
+                    handoff(),
+                    cfg,
+                    Box::new(ReplayBackend::new(vec![reply.to_string(), fin.to_string()])),
+                    (1024, 768),
+                    Duration::from_secs(60),
+                );
+                let j = out.transcript.join("\n");
+                let hit = j.contains("not granted");
+                assert_eq!(hit, refused, "{driver:?} --grant {grant}: {j}");
+            }
+        }
     }
 
     #[test]

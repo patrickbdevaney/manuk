@@ -3012,7 +3012,13 @@ impl TaskRun {
                 .capabilities
                 .clone()
                 .allow_sensitive(self.config.allow_sensitive_actions);
-            if let Err(denial) = capabilities::check(&action, &obs, &caps) {
+            if let Err(denial) = capabilities::check(&action, &obs, &caps)
+                .or_else(|d| match std::env::var("MANUK_GRANT_MUTATE") {
+                    // Test-only mutant: skip the grant check in TaskRun (W7.S1).
+                    Ok(v) if v == "taskrun" => Ok(()),
+                    _ => Err(d),
+                })
+            {
                 let reason = denial.to_string();
                 let note = format!("  BLOCKED: {reason}. Choose a different action.");
                 self.outcome.transcript.push(note.clone());

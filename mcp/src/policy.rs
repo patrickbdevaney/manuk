@@ -23,6 +23,8 @@ pub struct Grants {
     pub confirm: HashSet<String>,
     /// W6.C2: `--allow-eval`: read-only `evaluate` is allowed even under origin/confirm limits.
     pub eval: bool,
+    /// W7.S1: `--grant read-only|all`: which action kinds the driver may use (default all).
+    pub caps: manuk_agent::capabilities::Capabilities,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,6 +219,20 @@ pub fn parse_grants(args: &mut Vec<String>) -> Result<Grants, String> {
         if args[i] == "--allow-eval" {
             args.remove(i);
             g.eval = true;
+            continue;
+        }
+        if args[i] == "--grant" || args[i].starts_with("--grant=") {
+            let a = args.remove(i);
+            let v = match a.split_once('=') {
+                Some((_, v)) => v.to_string(),
+                None if i < args.len() => args.remove(i),
+                None => return Err("--grant needs read-only|all".into()),
+            };
+            g.caps = match v.as_str() {
+                "read-only" => manuk_agent::capabilities::Capabilities::read_only(),
+                "all" => manuk_agent::capabilities::Capabilities::all_actions(),
+                o => return Err(format!("--grant {o}: want read-only|all")),
+            };
             continue;
         }
         let a = args[i].clone();
