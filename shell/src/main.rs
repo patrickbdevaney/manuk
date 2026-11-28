@@ -73,6 +73,7 @@ fn main() -> Result<()> {
         Some("render") => cmd_render(&args[1..]),
         Some("browse") => cmd_browse(&args[1..]),
         Some("view-frame") => cmd_view_frame(&args[1..]),
+        Some("frame-bench") => cmd_frame_bench(&args[1..]),
         Some("agent-task") => headless::cmd(&args[1..]),
         #[cfg(feature = "_sm")]
         Some("eval") => cmd_eval(&args[1..]),
@@ -152,7 +153,7 @@ fn positional(args: &[String]) -> Option<&str> {
 
 /// W6.D1.b: capture ONE human-view frame of `<url>` with the configured backend and print what
 /// produced it (`source=chrome target=<CDP id>` or `source=engine`), its size, a few probe pixels
-/// and the page text. Default config = Chrome; `--engine-view` opts into the in-process engine.
+/// and the page text. Default = the in-process engine (W7.H0); `--chrome-view` opts into Chrome for comparison.
 fn cmd_view_frame(args: &[String]) -> Result<()> {
     let Some(url) = positional(args) else {
         bail!("view-frame: missing <url>");
@@ -191,6 +192,43 @@ fn cmd_view_frame(args: &[String]) -> Result<()> {
     println!("size={}x{}", frame.width, frame.height);
     println!("pixel0={:?}", frame.pixel(1, 1));
     println!("text={}", frame.text.replace('\n', " | "));
+    Ok(())
+}
+
+/// W7.H0 HUMAN-SCORECARD row: scroll frame time. Loads `<url>` once, then paints `--frames N`
+/// (default 60) viewport frames at increasing scroll offsets and prints p50/p95/max in ms plus
+/// the load wall (`load_ms`, process-relative cold path: fetch + layout) and resident MB.
+fn cmd_frame_bench(args: &[String]) -> Result<()> {
+    let Some(url) = positional(args) else {
+        bail!("frame-bench: missing <url>");
+    };
+    let width: u32 = flag_value(args, &["--width", "-w"])
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(DEFAULT_WIDTH);
+    let frames: usize = flag_value(args, &["--frames"])
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(60);
+    let t0 = std::time::Instant::now();
+    let rt = manuk_net::runtime();
+    let fonts = FontContext::new();
+    let (page, _) = rt.block_on(manuk_page::fetch_streaming_page(url, &fonts, width as f32))?;
+    let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let max_scroll = (page.content_height - 720.0).max(0.0) as f64;
+    let mut ms: Vec<f64> = Vec::with_capacity(frames);
+    for i in 0..frames.max(1) {
+        let y = if frames > 1 { max_scroll * i as f64 / (frames - 1) as f64 } else { 0.0 };
+        let t = std::time::Instant::now();
+        let _ = page.paint_scrolled(&fonts, width, 720, y as f32);
+        ms.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let q = |p: f64| ms[((ms.len() as f64 - 1.0) * p).round() as usize];
+    println!("load_ms={load_ms:.1}");
+    println!("content_height={:.0}", page.content_height);
+    println!("frames={} p50_ms={:.2} p95_ms={:.2} max_ms={:.2}", ms.len(), q(0.5), q(0.95), ms[ms.len() - 1]);
+    if let Some(rss) = manuk_compositor::mem::process_rss_bytes() {
+        println!("rss_mb={:.1}", rss as f64 / 1_048_576.0);
+    }
     Ok(())
 }
 

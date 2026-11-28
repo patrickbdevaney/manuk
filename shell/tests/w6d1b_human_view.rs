@@ -1,11 +1,11 @@
-//! W6.D1.b: the window's DEFAULT human view is Chrome. `manuk view-frame` is the shell's frame path
-//! run headless: with the default config the frame must come from the Chrome backend (a CDP target
-//! id) and show the fixture; `--engine-view` must NOT (that is the red case).
+//! W7.H0 (supersedes W6.D1.b): the window's DEFAULT human view is the manuk ENGINE. `manuk view-frame` is the shell's frame path
+//! run headless: with the default config the frame must come from the engine (no CDP target) and show
+//! the fixture's pixels; `--chrome-view` / MANUK_HUMAN_VIEW=chrome must NOT (that is the red case).
 
 use std::io::Write;
 use std::process::Command;
 
-const FIXTURE: &str = "<html><body style='margin:0'><div style='background:#12ab34;height:200px'>\
+const FIXTURE: &str = "<html><body style='margin:0'><div style='background:#12ab34;height:200px;overflow:hidden'>\
 <h1>manuk-human-view-fixture-7731</h1></div></body></html>";
 
 fn run(extra: &[&str], envs: &[(&str, &str)]) -> String {
@@ -36,40 +36,38 @@ fn run(extra: &[&str], envs: &[(&str, &str)]) -> String {
     String::from_utf8_lossy(&o.stdout).to_string()
 }
 
-fn assert_chrome_frame(out: &str) {
-    let t = out
-        .lines()
-        .find_map(|l| l.strip_prefix("source=chrome target="))
-        .unwrap_or_else(|| panic!("frame did not come from the Chrome backend:\n{out}"));
-    assert!(t.trim().len() >= 16, "CDP target id missing/short: {t:?}");
+fn assert_engine_frame(out: &str) {
     assert!(
-        out.contains("manuk-human-view-fixture-7731"),
-        "fixture text not in the frame's page:\n{out}"
+        out.lines().any(|l| l == "source=engine"),
+        "default frame did not come from the engine:\n{out}"
     );
-    assert!(
-        out.contains("pixel0=[18, 171, 52, 255]"),
-        "Chrome frame lacks the fixture's green:\n{out}"
-    );
-}
-
-#[test]
-fn default_config_shows_the_chrome_backend() {
-    assert_chrome_frame(&run(&[], &[]));
-}
-
-#[test]
-fn forcing_the_engine_view_is_not_a_chrome_frame() {
-    let out = run(&["--engine-view"], &[]);
-    assert!(out.contains("source=engine"), "{out}");
     assert!(!out.contains("target="), "{out}");
+    assert!(
+        out.contains("size=") && out.contains("pixel0=[18, 171, 52, 255]"),
+        "engine frame lacks the fixture's green:\n{out}"
+    );
 }
 
 #[test]
-fn engine_view_turns_the_chrome_assertion_red() {
-    let out = run(&[], &[("MANUK_HUMAN_VIEW", "engine")]);
-    let r = std::panic::catch_unwind(|| assert_chrome_frame(&out));
-    assert!(
-        r.is_err(),
-        "the Chrome assertion must go red on an engine frame:\n{out}"
-    );
+fn default_config_shows_the_engine() {
+    assert_engine_frame(&run(&[], &[]));
+}
+
+#[test]
+fn explicit_engine_view_shows_the_engine() {
+    assert_engine_frame(&run(&["--engine-view"], &[]));
+}
+
+#[test]
+fn chrome_view_is_opt_in_and_turns_the_engine_assertion_red() {
+    let out = run(&["--chrome-view"], &[]);
+    assert!(out.contains("source=chrome target="), "{out}");
+    let r = std::panic::catch_unwind(|| assert_engine_frame(&out));
+    assert!(r.is_err(), "the engine assertion must go red on a Chrome frame:\n{out}");
+}
+
+#[test]
+fn env_chrome_is_opt_in_too() {
+    let out = run(&[], &[("MANUK_HUMAN_VIEW", "chrome")]);
+    assert!(out.contains("source=chrome target="), "{out}");
 }

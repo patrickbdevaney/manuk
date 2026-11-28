@@ -1,10 +1,8 @@
-//! W6.D1.b: which backend paints the page the HUMAN looks at.
+//! Which backend paints the page the HUMAN looks at.
 //!
-//! W6.D1 applied the engine-ownership kill rule: Chrome (the pinned cdp-layer build) is the default
-//! backend, so the window's default human view is a frame captured from Chrome. The in-process engine
-//! view is opt-in (`--engine-view` or `MANUK_HUMAN_VIEW=engine`). Every [`Frame`] says which backend
-//! produced it, and a Chrome frame carries the CDP target id, so a test (or a status line) can prove
-//! which one the user is looking at.
+//! W7.H0 (owner 2026-11-28, supersedes W6.D1): the default human view is the in-process manuk engine.
+//! A Chrome view (the pinned cdp-layer build) is an opt-in comparison only (`--chrome-view` or
+//! `MANUK_HUMAN_VIEW=chrome`). Every [`Frame`] says which backend produced it.
 
 use anyhow::{anyhow, Result};
 use manuk_mcp::cdp::CdpBackend;
@@ -17,18 +15,18 @@ pub enum HumanView {
 }
 
 impl HumanView {
-    /// Default is Chrome. `args` may contain `--engine-view` / `--chrome-view`; the env var
+    /// Default is the engine. `args` may contain `--engine-view` / `--chrome-view`; the env var
     /// `MANUK_HUMAN_VIEW=engine|chrome` is the fallback. A flag beats the env var.
     pub fn from_config(args: &[String], env: Option<&str>) -> HumanView {
-        if args.iter().any(|a| a == "--engine-view") {
-            return HumanView::Engine;
-        }
         if args.iter().any(|a| a == "--chrome-view") {
             return HumanView::Chrome;
         }
+        if args.iter().any(|a| a == "--engine-view") {
+            return HumanView::Engine;
+        }
         match env {
-            Some("engine") => HumanView::Engine,
-            _ => HumanView::Chrome,
+            Some("chrome") => HumanView::Chrome,
+            _ => HumanView::Engine,
         }
     }
 }
@@ -107,19 +105,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_chrome_and_engine_is_opt_in() {
-        assert_eq!(HumanView::from_config(&[], None), HumanView::Chrome);
+    fn default_is_engine_and_chrome_is_opt_in() {
+        assert_eq!(HumanView::from_config(&[], None), HumanView::Engine);
         assert_eq!(
-            HumanView::from_config(&["--engine-view".into()], None),
-            HumanView::Engine
-        );
-        assert_eq!(
-            HumanView::from_config(&[], Some("engine")),
-            HumanView::Engine
-        );
-        assert_eq!(
-            HumanView::from_config(&["--chrome-view".into()], Some("engine")),
+            HumanView::from_config(&["--chrome-view".into()], None),
             HumanView::Chrome
+        );
+        assert_eq!(
+            HumanView::from_config(&[], Some("chrome")),
+            HumanView::Chrome
+        );
+        assert_eq!(
+            HumanView::from_config(&["--engine-view".into()], Some("chrome")),
+            HumanView::Engine
         );
     }
 }

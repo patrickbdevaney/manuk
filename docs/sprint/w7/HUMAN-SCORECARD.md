@@ -25,3 +25,32 @@ Other rows (per site per run, then the median site per run, band = min-max over 
 `--chrome-view` / `MANUK_HUMAN_VIEW=chrome`). `manuk browse` (the GUI) already runs the engine pipeline only.
 
 Gate can go red: with a stub engine emitting white PNGs the harness reports broken 100% (checked 2026-11-28).
+
+## Baseline result (2026-11-28, 3 runs, chrome_ver=145.0.7632.116, engine = target/release/manuk at this commit)
+```
+chrome_ver=145.0.7632.116 runs=3 sites=52
+
+overall usable%: 26.7-28.9
+overall degraded%: 33.3-33.3
+overall broken%: 37.8-40.0
+scored sites per run: [45, 45, 45]; no-reference sites: [7, 7, 7]
+
+category usable% (min-max over runs) | n
+banking-login  0-0 | 1
+dev            33-33 | 6
+docs-wiki      83-83 | 6
+gov            0-0 | 5
+mail-login     0-0 | 4
+news           33-33 | 6
+search         60-60 | 5
+shopping       0-0 | 3
+social         0-20 | 5
+video          0-0 | 4
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 1.795-1.88
+cold start s, process->PNG (median site): 1.085-1.3900000000000001
+MB per tab (median site): 95.35-96.0
+scroll frame p95 ms (worst site, all runs): 71.23
+```
+Reading: the engine is usable on a minority of this corpus today (overall usable 26.7-28.9%, broken 37.8-40.0%); docs/wiki and search are the only categories with a usable majority. No claim of parity is made; these are the baseline rows W7 Track H nodes must move. Per-site rows: target/human-scorecard/rows.json (not committed).
