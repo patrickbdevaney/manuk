@@ -120,6 +120,12 @@ jobs:
       - name: fetch pinned SpiderMonkey (sha256 pin; exports MOZJS_ARCHIVE)
         shell: bash
         run: MOZJS_TRIPLE=${{ matrix.target }} ./scripts/mozjs-fetch.sh
+      # W7.S2 supply chain: cargo-auditable embeds the dependency tree in the binary (a deployed binary can
+      # be audited for advisories with `cargo audit bin`); cargo-cyclonedx emits the SBOM shipped beside it.
+      - name: install cargo-auditable + cargo-cyclonedx
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-auditable,cargo-cyclonedx
       # Headless: the release binary is the RENDERER (`manuk render <url>`), which needs no display,
       # no GPU and no JS engine — so it is the one artifact that genuinely runs anywhere.
       - name: build
@@ -127,17 +133,24 @@ jobs:
         run: |
           # no +crt-static on msvc: prebuilt mozjs links the dynamic CRT (LNK4286/LNK1120 otherwise)
           bash scripts/ci-run.sh "release ${{ matrix.target }}" \
-            cargo build --release --workspace --no-default-features --target ${{ matrix.target }}
+            cargo auditable build --release --workspace --no-default-features --target ${{ matrix.target }}
+      # SBOM of the shell crate (the `manuk` binary): CycloneDX 1.3 JSON, every transitive dependency.
+      - name: SBOM (CycloneDX)
+        shell: bash
+        run: (cd shell && cargo cyclonedx --format json --override-filename "${{ matrix.name }}-sbom")
       - name: stage the artifact
         shell: bash
         run: |
           BIN="target/${{ matrix.target }}/release/manuk"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           cp "$BIN" "${{ matrix.name }}"
+          cp "shell/${{ matrix.name }}-sbom.json" "${{ matrix.name }}-sbom.cdx.json"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: ${{ matrix.name }}
+          path: |
+            ${{ matrix.name }}
+            ${{ matrix.name }}-sbom.cdx.json
 
   publish:
     needs: [gate, build]

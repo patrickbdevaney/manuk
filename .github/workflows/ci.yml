@@ -52,6 +52,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -105,9 +106,13 @@ jobs:
       # and no unmeasured claim word may appear outside the generated block. Needs no build; fails fast.
       - name: README scoreboard table + claim words (R4.2)
         run: python3 -I scripts/readme-check.py
-      # RustSec advisories gate (deny.toml carries the reasoned ignores). Pinned to the version it was green on.
-      - name: cargo deny advisories
-        run: cargo install cargo-deny --locked --version 0.20.2 && cargo deny check advisories
+      # W7.S2 supply-chain gate: cargo-deny (advisories, yanked, bans, license allow-list, crates.io-only
+      # sources) + duplicate-major ban + >=7-day publish-age for crates this change adds. Pinned to the
+      # cargo-deny version it was green on. fetch-depth 2 gives the age check its base (HEAD~1).
+      - name: supply-chain gate (W7.S2)
+        run: cargo install cargo-deny --locked --version 0.20.2 && ./scripts/supply-chain.sh
+      - name: supply-chain gate fixtures (W7.S2 — each bad lock must go red)
+        run: tests/sprint/test_w7s2_supply_chain.sh
       # The HEADLESS build first — the leanest, most-portable config, and the one mac/windows also run.
       # It must be green: it is the demo/agent substrate and has no display/GPU/JS dependency.
       # Every build/test goes through `ci-run.sh`, which re-emits the real error as a `::error::`

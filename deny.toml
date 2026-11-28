@@ -9,3 +9,41 @@ ignore = [
   # SHIP.1: RUSTSEC-2026-0543 is an 'unmaintained' notice (not a vulnerability) for chrono, pulled only transitively by rmcp 3.11 (mcp crate, timestamps in protocol types); no safe upgrade exists. Revisit when rmcp drops chrono or chrono ships a maintained release.
   "RUSTSEC-2026-0543",
 ]
+
+# ── W7.S2 (Track F supply chain). `scripts/supply-chain.sh` runs this file plus two checks cargo-deny
+# cannot express: the >=7-day publish-age / yanked check on any Cargo.lock change, and the duplicate-MAJOR
+# ban (cargo-deny's `multiple-versions` counts minor duplicates too, so it cannot separate them).
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# crates.io only. Local `path` patches (third_party/, root [patch]) are not registry sources and need no entry.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+[bans]
+# Off here on purpose: the duplicate-major gate lives in scripts/supply_chain.py against the
+# committed baseline scripts/supply-dup-major-baseline.txt, so only a NEW duplicate major fails.
+multiple-versions = "allow"
+# wildcards are not denied: the workspace's own path deps are `workspace = true` and cargo-deny reads them as wildcards.
+
+[licenses]
+# Allow-list read off `cargo deny list` for the HEAD graph (W7.S2). Anything new and outside it fails.
+# MPL-2.0 is file-level copyleft and is the engine's own license family (cssparser, stylo, mozjs).
+confidence-threshold = 0.93
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "LGPL-2.1-or-later",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
