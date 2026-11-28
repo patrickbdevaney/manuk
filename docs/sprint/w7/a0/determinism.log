@@ -1,0 +1,9 @@
+arm=--deterministic idle=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] stress=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] distinct=1
+arm=wall-clock idle=[d36a2aaddcab1ec0 ae7244d3b1009ebb 9a6487cf7130db75 b3642eab13298911 05517a23f05dc21b] stress=[cd79bef82443be3e a09cee6d783cb214 33dc7a243957ff16 e10296148e1797ab 8386e831b1c9b051] distinct=10
+PASS: deterministic 1 digest across 10 runs; control 10
+arm=--deterministic idle=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] stress=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] distinct=1
+arm=wall-clock idle=[139da273bcf35a42 979fec681f8af336 e3d045922fe747b2 ef3b04c828e1a281 e62d54ecc7ef396f] stress=[eba52372555e084f bead45c32f74d0c0 865badbfd079bb07 24c7f8ea15ae17d2 6aaa9d3a12ffca3b] distinct=10
+PASS: deterministic 1 digest across 10 runs; control 10
+arm=--deterministic idle=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] stress=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] distinct=1
+arm=wall-clock idle=[266fdf7a9c127906 93f3d09748c218d5 85d7516f5d002663 f60abe8cf575d4fb df63166332e6a202] stress=[a37804bfa3f8fe3e 007ce22cf6689504 797941e714046a39 f2bdc082f991af58 4bffa3307db23620] distinct=10
+PASS: deterministic 1 digest across 10 runs; control 10
