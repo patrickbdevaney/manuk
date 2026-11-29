@@ -91,6 +91,7 @@ taffy = "0.15"
 # richer tree than most toolkits ever will; what was missing was the INTEROP shape every screen
 # reader and a11y test harness already speaks. Adopted, never forked (CONSTITUTION I2).
 accesskit = "0.24"
+accesskit_winit = { version = "0.33", default-features = false, features = ["accesskit_unix", "async-io", "rwh_06"] }
 
 # --- text (Reuse) ---
 fontdb = "0.24"

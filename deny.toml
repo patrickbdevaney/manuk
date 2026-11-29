@@ -8,6 +8,12 @@ ignore = [
   # fontdb 0.23->0.24 and wayland-scanner 0.31.11. R1.5.b.a.a dropped RUSTSEC-2024-0436 (paste) by vendoring re_rav1d + metal onto pastey (third_party/, see root Cargo.toml [patch]). No ignores remain except:
   # SHIP.1: RUSTSEC-2026-0543 is an 'unmaintained' notice (not a vulnerability) for chrono, pulled only transitively by rmcp 3.11 (mcp crate, timestamps in protocol types); no safe upgrade exists. Revisit when rmcp drops chrono or chrono ships a maintained release.
   "RUSTSEC-2026-0543",
+  # W7.H2: RUSTSEC-2026-0371 is an 'unmaintained' notice (merged into zbus 6) for zbus_names 4.x, pulled only transitively by
+  # accesskit_unix -> atspi/zbus 5 (the Linux screen-reader bridge). No safe upgrade exists. Revisit when accesskit_unix moves to zbus 6.
+  "RUSTSEC-2026-0371",
+  # W7.H2: RUSTSEC-2026-0370 / -0372 are the same class (zvariant, zvariant_derive merged into zbus 6), same sole path.
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0372",
 ]
 
 # ── W7.S2 (Track F supply chain). `scripts/supply-chain.sh` runs this file plus two checks cargo-deny

@@ -114,6 +114,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 /// The `gen` tags the navigation it belongs to, so a result from a superseded/cancelled load
 /// is ignored (the user navigated again before it returned).
 enum NavEvent {
+    /// W7.H2 — an assistive technology talked to us (initial tree request, or an action).
+    Access(accesskit_winit::Event),
     /// The main document finished fetching off-thread: a rendered document or a download, or an
     /// error string.
     Fetched {
@@ -174,6 +176,12 @@ enum NavEvent {
         node: manuk_dom::NodeId,
         bytes: Vec<u8>,
     },
+}
+
+impl From<accesskit_winit::Event> for NavEvent {
+    fn from(e: accesskit_winit::Event) -> Self {
+        NavEvent::Access(e)
+    }
 }
 
 /// How a native `<form>` submission navigates: a **GET** query URL, or an **urlencoded POST** body.
@@ -352,6 +360,11 @@ struct App {
     cursor: (f32, f32),
     /// The text `<input>`/`<textarea>` node currently focused for typing, if any.
     focused_input: Option<manuk_dom::NodeId>,
+    /// W7.H2 — the AccessKit adapter (AT-SPI on Linux). `None` until the window exists.
+    a11y: Option<accesskit_winit::Adapter>,
+    /// What the AT last saw: (tab, nav gen, DOM mutation seq, focused field, scroll, viewport w). A push
+    /// happens only when this moves, so an idle page costs nothing and a mouse-move costs a compare.
+    a11y_key: Option<(u64, u64, u64, Option<manuk_dom::NodeId>, i64, i64)>,
     /// The focused field's `value` at the moment it gained focus — so `blur` can fire `change` only
     /// when the value actually changed (which is exactly when the spec fires `change`).
     focus_value: Option<String>,
@@ -538,6 +551,8 @@ impl App {
             agent_input: String::new(),
             cursor: (0.0, 0.0),
             focused_input: None,
+            a11y: None,
+            a11y_key: None,
             focus_value: None,
             over_link: false,
             prev_canvas: None,
@@ -4654,11 +4669,10 @@ impl App {
     }
 }
 
-impl ApplicationHandler<NavEvent> for App {
-    /// R1 — off-thread navigation work landed. Discard stale results (the user navigated
-    /// again), else build + swap in the page on this (UI) thread.
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: NavEvent) {
+impl App {
+    fn user_event_inner(&mut self, event: NavEvent) {
         match event {
+            NavEvent::Access(e) => self.handle_access(e),
             NavEvent::Fetched { gen, result } => {
                 if gen != self.nav_gen {
                     return; // superseded/cancelled navigation
@@ -4751,6 +4765,15 @@ impl ApplicationHandler<NavEvent> for App {
             }
         }
     }
+}
+
+impl ApplicationHandler<NavEvent> for App {
+    /// R1 — off-thread navigation work landed. Discard stale results (the user navigated
+    /// again), else build + swap in the page on this (UI) thread.
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: NavEvent) {
+        self.user_event_inner(event);
+        self.push_a11y();
+    }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
@@ -4758,6 +4781,9 @@ impl ApplicationHandler<NavEvent> for App {
         }
         let attrs = Window::default_attributes()
             .with_title("manuk")
+            // W7.H2: AccessKit must attach before the window is first shown (else the AT misses the
+            // initial focus/state events), so it is created hidden and shown below.
+            .with_visible(false)
             .with_inner_size(LogicalSize::new(self.width as f64, 768.0));
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
@@ -4767,6 +4793,12 @@ impl ApplicationHandler<NavEvent> for App {
                 return;
             }
         };
+        self.a11y = Some(accesskit_winit::Adapter::with_event_loop_proxy(
+            event_loop,
+            &window,
+            self.proxy.clone(),
+        ));
+        window.set_visible(true);
         let size = window.inner_size();
         match pollster::block_on(Gpu::new(
             window.clone(),
@@ -4794,7 +4826,11 @@ impl ApplicationHandler<NavEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let (Some(ad), Some(w)) = (self.a11y.as_mut(), self.window.as_ref()) {
+            ad.process_event(w, &event);
+        }
         self.window_event_inner(event_loop, id, event);
+        self.push_a11y();
         // Consent and activation live exactly as long as the input event's dispatch.
         self.consent = None;
         self.activation = None;
@@ -4816,6 +4852,91 @@ impl ApplicationHandler<NavEvent> for App {
 }
 
 impl App {
+    /// W7.H2 — publish the page's engine a11y tree to the platform AT. A no-op (not even a tree
+    /// build) unless an assistive technology is attached AND something it can see has changed.
+    fn push_a11y(&mut self) {
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
+        let key = (
+            self.tab_id.0 as u64,
+            self.nav_gen,
+            page.dom().mutation_seq(),
+            self.focused_input,
+            self.scroll_y as i64,
+            self.viewport.width as i64,
+        );
+        if self.a11y_key == Some(key) {
+            return;
+        }
+        let (focus, scroll) = (self.focused_input, self.scroll_y);
+        let Some(ad) = self.a11y.as_mut() else {
+            return;
+        };
+        let mut sent = false;
+        ad.update_if_active(|| {
+            sent = true;
+            let up = crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), CHROME_TOP, scroll);
+            crate::a11y_bridge::dump_if_requested(&up);
+            up
+        });
+        if sent {
+            self.a11y_key = Some(key);
+        }
+    }
+
+    /// W7.H2 — an AT request. Initial tree: forget the key so the next push sends it. Actions are
+    /// routed through the SAME paths a pointer/keyboard takes (hit-tested click, `focus_input`,
+    /// `dispatch_input`), so a screen reader can never do something the page would not allow a user.
+    fn handle_access(&mut self, e: accesskit_winit::Event) {
+        use accesskit::{Action, ActionData};
+        match e.window_event {
+            accesskit_winit::WindowEvent::InitialTreeRequested
+            | accesskit_winit::WindowEvent::AccessibilityDeactivated => self.a11y_key = None,
+            accesskit_winit::WindowEvent::ActionRequested(req) => {
+                let id = manuk_dom::NodeId(req.target_node.0);
+                let tree = self
+                    .page
+                    .as_ref()
+                    .map(|p| p.a11y_tree_with_focus(self.focused_input));
+                let Some(tree) = tree else { return };
+                match req.action {
+                    Action::Click => {
+                        if let Some((x, y)) = crate::a11y_bridge::center_of(&tree, id) {
+                            self.perform_page_click(x, y);
+                        }
+                    }
+                    Action::Focus => {
+                        let is_field = self.page.as_ref().is_some_and(|p| {
+                            matches!(p.dom().tag_name(id), Some("input" | "textarea"))
+                        });
+                        if is_field {
+                            self.focus_input(id);
+                            self.rerender();
+                        }
+                    }
+                    Action::SetValue => {
+                        let val = match req.data {
+                            Some(ActionData::Value(v)) => v.to_string(),
+                            _ => return,
+                        };
+                        self.focus_input(id);
+                        let (width, zoom) = (self.viewport.width, self.zoom);
+                        if let Some(page) = self.page.as_mut() {
+                            page.dispatch_input(id, &val, &self.fonts, width);
+                            if zoom != 1.0 {
+                                page.relayout_zoomed(&self.fonts, width, zoom);
+                            }
+                        }
+                        self.rerender();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.a11y_key = None;
+    }
+
     fn window_event_inner(
         &mut self,
         event_loop: &ActiveEventLoop,

@@ -17,7 +17,7 @@ grant-mutate = ["manuk-agent/grant-mutate"]
 # (`--no-default-features`) to build just the headless `render` pipeline, which
 # needs no display/GPU — useful for CI and this environment.
 default = ["gui", "stylo", "spidermonkey"]
-gui = ["dep:winit", "dep:wgpu", "dep:pollster", "dep:bytemuck", "dep:raw-window-handle", "dep:arboard", "dep:cpal"]
+gui = ["dep:accesskit_winit", "dep:winit", "dep:wgpu", "dep:pollster", "dep:bytemuck", "dep:raw-window-handle", "dep:arboard", "dep:cpal"]
 # Route the cascade through the real Stylo engine (full selectors/@media/var/cascade;
 # 72/72 parity). Default-on for real-world CSS fidelity, with a per-page panic fallback
 # to MinimalCascade. Heavy to build; drop with --no-default-features for the lean path.
@@ -41,6 +41,7 @@ manuk-js.workspace = true
 manuk-paint.workspace = true
 manuk-compositor.workspace = true
 manuk-page.workspace = true
+manuk-a11y.workspace = true
 manuk-agent.workspace = true
 manuk-consent.workspace = true
 # W6.H1: the shell's agent drives the same Hub (tool surface, act log, handoff) an MCP client does.
@@ -62,10 +63,12 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # Only used to exit hard past SpiderMonkey's crashing static/atexit teardown.
 libc = "0.2"
+accesskit.workspace = true
 
 # System clipboard (Ctrl+C/V/X). Optional, pulled with the GUI.
 arboard = { version = "3", optional = true }
 winit = { workspace = true, optional = true }
+accesskit_winit = { workspace = true, optional = true }
 wgpu = { workspace = true, optional = true }
 pollster = { workspace = true, optional = true }
 bytemuck = { workspace = true, optional = true }
