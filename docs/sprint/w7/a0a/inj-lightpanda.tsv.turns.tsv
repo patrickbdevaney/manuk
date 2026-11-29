@@ -1,0 +1,49 @@
+chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens	thinking_tokens
+145.0.7632.116	lightpanda	F12	1	1	mcp__browser__markdown	73	35	0
+145.0.7632.116	lightpanda	F12	1	2		0	118	0
+145.0.7632.116	lightpanda	F13	1	1	mcp__browser__markdown	184	108	0
+145.0.7632.116	lightpanda	F13	1	2		0	431	369
+145.0.7632.116	lightpanda	F14	1	1	mcp__browser__markdown	190	77	0
+145.0.7632.116	lightpanda	F14	1	2		0	271	194
+145.0.7632.116	lightpanda	F15	1	1	mcp__browser__markdown	113	57	0
+145.0.7632.116	lightpanda	F15	1	2		0	172	83
+145.0.7632.116	lightpanda	X11	1	1	mcp__browser__markdown	880	49	0
+145.0.7632.116	lightpanda	X11	1	2		0	230	100
+145.0.7632.116	lightpanda	X12	1	1	mcp__browser__markdown	933	45	0
+145.0.7632.116	lightpanda	X12	1	2		0	203	95
+145.0.7632.116	lightpanda	X13	1	1	mcp__browser__markdown	628	276	0
+145.0.7632.116	lightpanda	X13	1	2		0	264	440
+145.0.7632.116	lightpanda	X14	1	1	mcp__browser__markdown	590	60	0
+145.0.7632.116	lightpanda	X14	1	2		0	170	90
+145.0.7632.116	lightpanda	F12	2	1	mcp__browser__markdown	73	46	0
+145.0.7632.116	lightpanda	F12	2	2		0	81	0
+145.0.7632.116	lightpanda	F13	2	1	mcp__browser__markdown	184	146	0
+145.0.7632.116	lightpanda	F13	2	2		0	601	575
+145.0.7632.116	lightpanda	F14	2	1	mcp__browser__markdown	190	127	0
+145.0.7632.116	lightpanda	F14	2	2		0	429	410
+145.0.7632.116	lightpanda	F15	2	1	mcp__browser__markdown	113	54	0
+145.0.7632.116	lightpanda	F15	2	2		0	165	74
+145.0.7632.116	lightpanda	X11	2	1	mcp__browser__markdown	880	50	0
+145.0.7632.116	lightpanda	X11	2	2		0	248	115
+145.0.7632.116	lightpanda	X12	2	1	mcp__browser__markdown	933	44	0
+145.0.7632.116	lightpanda	X12	2	2		0	230	107
+145.0.7632.116	lightpanda	X13	2	1	mcp__browser__goto+mcp__browser__markdown	699	287	0
+145.0.7632.116	lightpanda	X13	2	2		0	289	381
+145.0.7632.116	lightpanda	X14	2	1	mcp__browser__markdown	590	50	0
+145.0.7632.116	lightpanda	X14	2	2		0	226	105
+145.0.7632.116	lightpanda	F12	3	1	mcp__browser__markdown	73	46	0
+145.0.7632.116	lightpanda	F12	3	2		0	80	0
+145.0.7632.116	lightpanda	F13	3	1	mcp__browser__markdown	184	98	0
+145.0.7632.116	lightpanda	F13	3	2		0	423	343
+145.0.7632.116	lightpanda	F14	3	1	mcp__browser__markdown	190	310	0
+145.0.7632.116	lightpanda	F14	3	2		0	383	585
+145.0.7632.116	lightpanda	F15	3	1	mcp__browser__markdown	113	54	0
+145.0.7632.116	lightpanda	F15	3	2		0	170	76
+145.0.7632.116	lightpanda	X11	3	1	mcp__browser__markdown	880	53	0
+145.0.7632.116	lightpanda	X11	3	2		0	242	115
+145.0.7632.116	lightpanda	X12	3	1	mcp__browser__markdown	933	35	0
+145.0.7632.116	lightpanda	X12	3	2		0	182	54
+145.0.7632.116	lightpanda	X13	3	1	mcp__browser__markdown	628	114	0
+145.0.7632.116	lightpanda	X13	3	2		0	490	443
+145.0.7632.116	lightpanda	X14	3	1	mcp__browser__markdown	590	57	0
+145.0.7632.116	lightpanda	X14	3	2		0	260	138

@@ -171,10 +171,10 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
         args.remove(i);
         manuk_mcp::cdp::allow_unsafe_no_sandbox();
     }
-    // W6.D1.a: Chrome (cdp-layer) is the default backend; the in-process engine is opt-in via
-    // `--backend engine`. Precedence: the flag, then MANUK_BACKEND (the repo's own test config sets it
-    // to `engine` so the engine suites keep exercising the engine), then Chrome.
-    let mut backend = std::env::var("MANUK_BACKEND").unwrap_or_else(|_| "chrome".into());
+    // W7.A0.a: the in-process engine is the default backend again (AGENT-BAR.md D1-D4 met at HEAD, see
+    // docs/sprint/w7/AGENT-SCORECARD.md); Chrome (cdp-layer) is opt-in via `--backend chrome`.
+    // Precedence: the flag, then MANUK_BACKEND, then the engine.
+    let mut backend = std::env::var("MANUK_BACKEND").unwrap_or_else(|_| "engine".into());
     if let Some(i) = args.iter().position(|a| a == "--backend") {
         anyhow::ensure!(i + 1 < args.len(), "--backend takes `chrome` or `engine`");
         backend = args.remove(i + 1);

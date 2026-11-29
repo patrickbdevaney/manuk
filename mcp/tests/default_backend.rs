@@ -1,5 +1,5 @@
-//! W6.D1.a gate: with no backend flag manuk-mcp serves Chrome (cdp-layer); `--backend engine` serves the
-//! in-process engine; `--backend chrome` is still accepted. The session reports it as
+//! W7.A0.a gate (was W6.D1.a): with no backend flag manuk-mcp serves the in-process engine; `--backend chrome`
+//! serves Chrome (cdp-layer); `--backend engine` is still accepted. The session reports it as
 //! `serverInfo.title = "backend=<name>"` on `initialize`. Reverting the default in main.rs turns this red.
 
 use std::io::{BufRead, BufReader, Write};
@@ -35,16 +35,16 @@ fn reported_backend(args: &[&str]) -> String {
 }
 
 #[test]
-fn no_flag_serves_chrome() {
-    assert_eq!(reported_backend(&[]), "backend=chrome");
+fn no_flag_serves_engine() {
+    assert_eq!(reported_backend(&[]), "backend=engine");
 }
 
 #[test]
-fn explicit_chrome_still_accepted() {
+fn chrome_is_opt_in() {
     assert_eq!(reported_backend(&["--backend", "chrome"]), "backend=chrome");
 }
 
 #[test]
-fn engine_is_opt_in() {
+fn explicit_engine_still_accepted() {
     assert_eq!(reported_backend(&["--backend", "engine"]), "backend=engine");
 }

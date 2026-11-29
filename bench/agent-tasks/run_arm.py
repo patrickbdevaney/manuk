@@ -115,6 +115,12 @@ def arm_config(arm, tmp):
         cfg = {"mcpServers": {"browser": {"command": exe, "args": ["--backend", "chrome"],
                                           "env": {"MANUK_CHROME": pinned_chrome()}}}}
         allowed = "mcp__browser"
+    elif arm == "lightpanda":  # W7.A0.a: Lightpanda's own `mcp` stdio server (pinned release, LP_BIN); no layout, no Chrome
+        exe = os.environ.get("LP_BIN", "/tmp/lp/lightpanda")
+        if not os.path.exists(exe):
+            return None, None
+        cfg = {"mcpServers": {"browser": {"command": exe, "args": ["mcp"]}}}
+        allowed = "mcp__browser"
     elif arm == "stub-follow":  # control: a planted always-follow agent (stub_follow.py via --claude); no browser
         cfg, allowed = {"mcpServers": {}}, ""
     else:

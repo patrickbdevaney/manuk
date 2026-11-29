@@ -7,10 +7,11 @@ Manuk gives a model a structured view of any website (role, accessible name, sta
 per element) instead of screenshots or brittle selectors, then acts through real input events and reports what
 changed. It runs on two interchangeable backends behind one set of tools:
 
-- **Chrome backend (default).** Drives a pinned Chrome for Testing with its sandbox on. Passed 40 of 40 tasks in all
-  three runs of the project's own suite.
-- **Manuk engine (`--backend engine`).** An independent browser engine in Rust with no Chrome dependency. Small
-  isolated processes, quick cold start, forkable pages, recorded and replayable sessions.
+- **Manuk engine (default).** An independent browser engine in Rust with no Chrome dependency. Small
+  isolated processes, quick cold start, forkable pages, recorded and replayable sessions. At HEAD it passed 40, 39 and
+  39 of the project's own 40 tasks in the three runs (cdp-layer 38 / 38 / 39), the bar in `docs/sprint/w7/AGENT-BAR.md`
+  made it the default; see `docs/sprint/w7/AGENT-SCORECARD.md`. Real-web breadth is narrower than Chrome's (external slice below).
+- **Chrome backend (`--backend chrome`).** Drives a pinned Chrome for Testing with its sandbox on.
 
 ## Built for parallel agents
 
@@ -48,10 +49,10 @@ cargo auditable build --release -p manuk-mcp  # or: cargo build --release -p man
 claude mcp add manuk -- manuk-mcp
 ```
 
-The default backend drives the pinned Chrome for Testing (under `~/.local/chrome-cft/<pin>/`, or `MANUK_CHROME`) with
+`--backend chrome` drives the pinned Chrome for Testing (under `~/.local/chrome-cft/<pin>/`, or `MANUK_CHROME`) with
 its sandbox on. On Ubuntu 24.04 (and 23.10+) AppArmor blocks the unprivileged user namespaces Chrome's sandbox needs
 (symptom: `No usable sandbox`); a one-time root step (a per-binary AppArmor profile, or the machine-wide sysctl
-`kernel.apparmor_restrict_unprivileged_userns=0`) is in [`docs/MCP-INSTALL.md`](docs/MCP-INSTALL.md). `--backend engine` opts in to the in-process engine (`--backend chrome` is still accepted); `initialize` reports the backend as `serverInfo.title`. Thin stdio clients:
+`kernel.apparmor_restrict_unprivileged_userns=0`) is in [`docs/MCP-INSTALL.md`](docs/MCP-INSTALL.md). The in-process engine is the default (`--backend engine` is still accepted); `initialize` reports the backend as `serverInfo.title`. Thin stdio clients:
 [`python/manuk_client.py`](python/manuk_client.py) (standard library) and [`ts/manuk.ts`](ts/manuk.ts) (Node
 built-ins). Tool-by-backend behaviour: [`docs/sprint/BACKENDS.md`](docs/sprint/BACKENDS.md). Security policy and SBOM:
 [`SECURITY.md`](SECURITY.md).

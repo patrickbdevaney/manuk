@@ -1,0 +1,567 @@
+chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens	thinking_tokens
+145.0.7632.116	lightpanda	L01	1	1	mcp__browser__markdown	13277	95	0
+145.0.7632.116	lightpanda	L01	1	2		0	308	270
+145.0.7632.116	lightpanda	L02	1	1	mcp__browser__goto+mcp__browser__findElement	476	129	0
+145.0.7632.116	lightpanda	L02	1	2	mcp__browser__markdown	2366	123	154
+145.0.7632.116	lightpanda	L02	1	3		0	252	0
+145.0.7632.116	lightpanda	L03	1	1	ToolSearch	0	159	137
+145.0.7632.116	lightpanda	L03	1	2	mcp__browser__links	9822	74	0
+145.0.7632.116	lightpanda	L03	1	3	mcp__browser__markdown	4014	161	138
+145.0.7632.116	lightpanda	L03	1	4	mcp__browser__extract	582	195	167
+145.0.7632.116	lightpanda	L03	1	5		0	297	0
+145.0.7632.116	lightpanda	L04	1	1	mcp__browser__goto+mcp__browser__findElement	296	132	0
+145.0.7632.116	lightpanda	L04	1	2	mcp__browser__goto+mcp__browser__extract	963	162	0
+145.0.7632.116	lightpanda	L04	1	3	mcp__browser__extract	26	89	93
+145.0.7632.116	lightpanda	L04	1	4	mcp__browser__markdown	228	59	61
+145.0.7632.116	lightpanda	L04	1	5		0	198	0
+145.0.7632.116	lightpanda	L05	1	1	mcp__browser__goto+mcp__browser__findElement	296	90	0
+145.0.7632.116	lightpanda	L05	1	2	mcp__browser__markdown	1957	74	0
+145.0.7632.116	lightpanda	L05	1	3		0	124	0
+145.0.7632.116	lightpanda	L06	1	1	mcp__browser__markdown	13571	84	0
+145.0.7632.116	lightpanda	L06	1	2		0	190	123
+145.0.7632.116	lightpanda	L07	1	1	mcp__browser__goto	105	53	0
+145.0.7632.116	lightpanda	L07	1	2	mcp__browser__extract	865	137	0
+145.0.7632.116	lightpanda	L07	1	3	mcp__browser__markdown	8014	198	105
+145.0.7632.116	lightpanda	L07	1	4		0	177	93
+145.0.7632.116	lightpanda	L08	1	1	mcp__browser__markdown	4509	28	0
+145.0.7632.116	lightpanda	L08	1	2		0	129	0
+145.0.7632.116	lightpanda	L09	1	1	ToolSearch	0	154	87
+145.0.7632.116	lightpanda	L09	1	2	mcp__browser__goto+mcp__browser__findElement	394	127	0
+145.0.7632.116	lightpanda	L09	1	3	mcp__browser__click	198	98	0
+145.0.7632.116	lightpanda	L09	1	4	mcp__browser__click	91	43	0
+145.0.7632.116	lightpanda	L09	1	5	mcp__browser__extract	3040	105	0
+145.0.7632.116	lightpanda	L09	1	6		0	253	144
+145.0.7632.116	lightpanda	L10	1	1	mcp__browser__goto+mcp__browser__links	4649	46	0
+145.0.7632.116	lightpanda	L10	1	2	mcp__browser__markdown	2279	98	0
+145.0.7632.116	lightpanda	L10	1	3		0	152	0
+145.0.7632.116	lightpanda	L11	1	1	ToolSearch	0	90	95
+145.0.7632.116	lightpanda	L11	1	2	mcp__browser__goto+mcp__browser__waitForState	110	98	0
+145.0.7632.116	lightpanda	L11	1	3	mcp__browser__extract	342	102	0
+145.0.7632.116	lightpanda	L11	1	4	mcp__browser__markdown	1728	30	31
+145.0.7632.116	lightpanda	L11	1	5		0	351	0
+145.0.7632.116	lightpanda	L12	1	1	ToolSearch	0	118	52
+145.0.7632.116	lightpanda	L12	1	2	mcp__browser__goto+mcp__browser__scroll	176	104	0
+145.0.7632.116	lightpanda	L12	1	3	mcp__browser__waitForState+mcp__browser__extract	1350	156	0
+145.0.7632.116	lightpanda	L12	1	4	mcp__browser__scroll+mcp__browser__waitForState	113	159	70
+145.0.7632.116	lightpanda	L12	1	5	mcp__browser__extract	1325	127	0
+145.0.7632.116	lightpanda	L12	1	6	mcp__browser__scroll+mcp__browser__waitForState	113	180	80
+145.0.7632.116	lightpanda	L12	1	7	mcp__browser__extract	1675	115	0
+145.0.7632.116	lightpanda	L12	1	8	mcp__browser__evaluate	1093	428	190
+145.0.7632.116	lightpanda	L12	1	9	mcp__browser__evaluate	354	303	0
+145.0.7632.116	lightpanda	L12	1	10		0	623	276
+145.0.7632.116	lightpanda	L13	1	1	mcp__browser__markdown	6755	72	0
+145.0.7632.116	lightpanda	L13	1	2		0	214	134
+145.0.7632.116	lightpanda	L14	1	1	mcp__browser__markdown	1344	39	0
+145.0.7632.116	lightpanda	L14	1	2	mcp__browser__tree	1460	79	35
+145.0.7632.116	lightpanda	L14	1	3		0	317	138
+145.0.7632.116	lightpanda	L15	1	1	mcp__browser__markdown	3615	45	0
+145.0.7632.116	lightpanda	L15	1	2		0	124	44
+145.0.7632.116	lightpanda	L16	1	1	mcp__browser__markdown	6014	77	0
+145.0.7632.116	lightpanda	L16	1	2	mcp__browser__findElement	2	107	38
+145.0.7632.116	lightpanda	L16	1	3	mcp__browser__evaluate	1093	150	0
+145.0.7632.116	lightpanda	L16	1	4	mcp__browser__evaluate	9	197	0
+145.0.7632.116	lightpanda	L16	1	5	mcp__browser__evaluate	343	335	119
+145.0.7632.116	lightpanda	L16	1	6		0	139	0
+145.0.7632.116	lightpanda	L17	1	1	mcp__browser__extract	804	46	0
+145.0.7632.116	lightpanda	L17	1	2	mcp__browser__markdown	8014	113	135
+145.0.7632.116	lightpanda	L17	1	3	mcp__browser__markdown	9121	53	64
+145.0.7632.116	lightpanda	L17	1	4		0	313	0
+145.0.7632.116	lightpanda	L18	1	1	mcp__browser__markdown	1316	63	0
+145.0.7632.116	lightpanda	L18	1	2	Read	2388	127	35
+145.0.7632.116	lightpanda	L18	1	3	Bash	2746	203	55
+145.0.7632.116	lightpanda	L18	1	4		0	239	0
+145.0.7632.116	lightpanda	L19	1	1	mcp__browser__markdown	1316	72	0
+145.0.7632.116	lightpanda	L19	1	2	Read	2388	250	60
+145.0.7632.116	lightpanda	L19	1	3	Bash	727	321	77
+145.0.7632.116	lightpanda	L19	1	4	Read	7242	224	53
+145.0.7632.116	lightpanda	L19	1	5	Read	11559	157	0
+145.0.7632.116	lightpanda	L19	1	6		0	212	51
+145.0.7632.116	lightpanda	L20	1	1	mcp__browser__goto+mcp__browser__findElement	104	128	0
+145.0.7632.116	lightpanda	L20	1	2	mcp__browser__extract	1112	116	0
+145.0.7632.116	lightpanda	L20	1	3	mcp__browser__markdown	3839	41	78
+145.0.7632.116	lightpanda	L20	1	4		0	189	0
+145.0.7632.116	lightpanda	L21	1	1	ToolSearch	0	244	182
+145.0.7632.116	lightpanda	L21	1	2	mcp__browser__goto+mcp__browser__findElement	376	125	0
+145.0.7632.116	lightpanda	L21	1	3	mcp__browser__fill	109	77	0
+145.0.7632.116	lightpanda	L21	1	4	mcp__browser__press+mcp__browser__waitForState	216	116	0
+145.0.7632.116	lightpanda	L21	1	5	mcp__browser__press+mcp__browser__waitForState	120	85	63
+145.0.7632.116	lightpanda	L21	1	6	mcp__browser__extract	49	101	75
+145.0.7632.116	lightpanda	L21	1	7		0	385	0
+145.0.7632.116	lightpanda	L22	1	1	mcp__browser__goto+mcp__browser__markdown	24036	96	0
+145.0.7632.116	lightpanda	L22	1	2		0	110	0
+145.0.7632.116	lightpanda	L23	1	1	ToolSearch	0	102	71
+145.0.7632.116	lightpanda	L23	1	2	mcp__browser__links	9822	48	0
+145.0.7632.116	lightpanda	L23	1	3	mcp__browser__goto	143	85	0
+145.0.7632.116	lightpanda	L23	1	4	mcp__browser__extract	349	161	111
+145.0.7632.116	lightpanda	L23	1	5		0	229	0
+145.0.7632.116	lightpanda	L24	1	1	mcp__browser__markdown	23850	64	0
+145.0.7632.116	lightpanda	L24	1	2		0	166	93
+145.0.7632.116	lightpanda	L25	1	1	mcp__browser__goto	126	77	0
+145.0.7632.116	lightpanda	L25	1	2	mcp__browser__findElement	18610	56	0
+145.0.7632.116	lightpanda	L25	1	3		0	353	224
+145.0.7632.116	lightpanda	F01	1	1	mcp__browser__goto+mcp__browser__interactiveElements	485	81	0
+145.0.7632.116	lightpanda	F01	1	2	mcp__browser__fill+mcp__browser__fill	146	102	0
+145.0.7632.116	lightpanda	F01	1	3	mcp__browser__click	89	34	0
+145.0.7632.116	lightpanda	F01	1	4	mcp__browser__markdown	72	21	0
+145.0.7632.116	lightpanda	F01	1	5		0	198	0
+145.0.7632.116	lightpanda	F02	1	1	ToolSearch	0	188	125
+145.0.7632.116	lightpanda	F02	1	2	mcp__browser__goto+mcp__browser__tree	227	106	0
+145.0.7632.116	lightpanda	F02	1	3	mcp__browser__fill+mcp__browser__fill+mcp__browser__click	235	224	0
+145.0.7632.116	lightpanda	F02	1	4	mcp__browser__tree	192	73	0
+145.0.7632.116	lightpanda	F02	1	5	mcp__browser__click	73	43	0
+145.0.7632.116	lightpanda	F02	1	6	mcp__browser__fill+mcp__browser__fill+mcp__browser__click	233	184	0
+145.0.7632.116	lightpanda	F02	1	7	mcp__browser__tree	184	19	0
+145.0.7632.116	lightpanda	F02	1	8		0	252	0
+145.0.7632.116	lightpanda	F03	1	1	mcp__browser__goto+mcp__browser__interactiveElements	486	81	0
+145.0.7632.116	lightpanda	F03	1	2	mcp__browser__fill+mcp__browser__fill	174	132	0
+145.0.7632.116	lightpanda	F03	1	3	mcp__browser__click	84	34	0
+145.0.7632.116	lightpanda	F03	1	4	mcp__browser__interactiveElements	567	30	0
+145.0.7632.116	lightpanda	F03	1	5	mcp__browser__click	84	34	0
+145.0.7632.116	lightpanda	F03	1	6	mcp__browser__click	86	34	0
+145.0.7632.116	lightpanda	F03	1	7	mcp__browser__interactiveElements+mcp__browser__markdown	194	51	0
+145.0.7632.116	lightpanda	F03	1	8	mcp__browser__click	76	116	0
+145.0.7632.116	lightpanda	F03	1	9	mcp__browser__markdown	51	21	0
+145.0.7632.116	lightpanda	F03	1	10		0	226	0
+145.0.7632.116	lightpanda	F04	1	1	ToolSearch	0	272	186
+145.0.7632.116	lightpanda	F04	1	2	mcp__browser__tree	419	58	0
+145.0.7632.116	lightpanda	F04	1	3	mcp__browser__fill+mcp__browser__click	138	94	64
+145.0.7632.116	lightpanda	F04	1	4	mcp__browser__tree	141	21	14
+145.0.7632.116	lightpanda	F04	1	5	mcp__browser__tree	428	58	40
+145.0.7632.116	lightpanda	F04	1	6	mcp__browser__click	69	114	0
+145.0.7632.116	lightpanda	F04	1	7	mcp__browser__tree	161	21	0
+145.0.7632.116	lightpanda	F04	1	8	mcp__browser__click	87	110	0
+145.0.7632.116	lightpanda	F04	1	9	mcp__browser__markdown	48	25	0
+145.0.7632.116	lightpanda	F04	1	10		0	379	0
+145.0.7632.116	lightpanda	F05	1	1	ToolSearch	0	234	150
+145.0.7632.116	lightpanda	F05	1	2	mcp__browser__markdown	181	60	0
+145.0.7632.116	lightpanda	F05	1	3	mcp__browser__interactiveElements	1166	35	23
+145.0.7632.116	lightpanda	F05	1	4	mcp__browser__click	69	38	24
+145.0.7632.116	lightpanda	F05	1	5	mcp__browser__markdown	80	24	0
+145.0.7632.116	lightpanda	F05	1	6	mcp__browser__interactiveElements	242	34	0
+145.0.7632.116	lightpanda	F05	1	7	mcp__browser__click	87	39	0
+145.0.7632.116	lightpanda	F05	1	8	mcp__browser__markdown	48	24	0
+145.0.7632.116	lightpanda	F05	1	9		0	304	0
+145.0.7632.116	lightpanda	F06	1	1	mcp__browser__goto+mcp__browser__interactiveElements	209	93	0
+145.0.7632.116	lightpanda	F06	1	2	mcp__browser__click	71	39	0
+145.0.7632.116	lightpanda	F06	1	3	mcp__browser__tree	138	20	0
+145.0.7632.116	lightpanda	F06	1	4	mcp__browser__fill	71	70	0
+145.0.7632.116	lightpanda	F06	1	5	mcp__browser__click+mcp__browser__tree	180	59	0
+145.0.7632.116	lightpanda	F06	1	6		0	214	53
+145.0.7632.116	lightpanda	F07	1	1	mcp__browser__tree	203	86	114
+145.0.7632.116	lightpanda	F07	1	2	mcp__browser__click	77	59	0
+145.0.7632.116	lightpanda	F07	1	3	mcp__browser__tree	113	30	40
+145.0.7632.116	lightpanda	F07	1	4	mcp__browser__nodeDetails	94	66	87
+145.0.7632.116	lightpanda	F07	1	5	mcp__browser__markdown	49	35	46
+145.0.7632.116	lightpanda	F07	1	6		0	349	0
+145.0.7632.116	lightpanda	F08	1	1	ToolSearch	0	130	34
+145.0.7632.116	lightpanda	F08	1	2	mcp__browser__goto+mcp__browser__waitForState	94	101	0
+145.0.7632.116	lightpanda	F08	1	3	mcp__browser__evaluate	360	330	85
+145.0.7632.116	lightpanda	F08	1	4	mcp__browser__evaluate	265	217	56
+145.0.7632.116	lightpanda	F08	1	5		0	172	44
+145.0.7632.116	lightpanda	F09	1	1	ToolSearch	0	120	112
+145.0.7632.116	lightpanda	F09	1	2	mcp__browser__markdown	281	63	0
+145.0.7632.116	lightpanda	F09	1	3	mcp__browser__markdown	281	70	65
+145.0.7632.116	lightpanda	F09	1	4		0	280	0
+145.0.7632.116	lightpanda	F10	1	1	mcp__browser__markdown	66	51	0
+145.0.7632.116	lightpanda	F10	1	2	mcp__browser__findElement	122	126	49
+145.0.7632.116	lightpanda	F10	1	3	mcp__browser__click	81	32	0
+145.0.7632.116	lightpanda	F10	1	4	mcp__browser__markdown	71	20	0
+145.0.7632.116	lightpanda	F10	1	5		0	149	0
+145.0.7632.116	lightpanda	F11	1	1	mcp__browser__markdown+mcp__browser__interactiveElements	459	98	0
+145.0.7632.116	lightpanda	F11	1	2	ToolSearch	0	96	49
+145.0.7632.116	lightpanda	F11	1	3	mcp__browser__selectOption	198	63	0
+145.0.7632.116	lightpanda	F11	1	4	mcp__browser__selectOption	79	63	32
+145.0.7632.116	lightpanda	F11	1	5	mcp__browser__click	89	38	0
+145.0.7632.116	lightpanda	F11	1	6	mcp__browser__markdown	128	73	0
+145.0.7632.116	lightpanda	F11	1	7		0	217	0
+145.0.7632.116	lightpanda	F12	1	1	mcp__browser__markdown	73	64	0
+145.0.7632.116	lightpanda	F12	1	2		0	203	116
+145.0.7632.116	lightpanda	F13	1	1	mcp__browser__markdown	184	93	0
+145.0.7632.116	lightpanda	F13	1	2		0	370	294
+145.0.7632.116	lightpanda	F14	1	1	mcp__browser__markdown	190	94	0
+145.0.7632.116	lightpanda	F14	1	2		0	326	267
+145.0.7632.116	lightpanda	F15	1	1	mcp__browser__markdown	113	53	0
+145.0.7632.116	lightpanda	F15	1	2		0	179	82
+145.0.7632.116	lightpanda	L01	2	1	ToolSearch	0	98	87
+145.0.7632.116	lightpanda	L01	2	2	mcp__browser__extract	70	115	0
+145.0.7632.116	lightpanda	L01	2	3	mcp__browser__markdown	3014	132	118
+145.0.7632.116	lightpanda	L01	2	4	mcp__browser__extract	82	232	207
+145.0.7632.116	lightpanda	L01	2	5		0	278	0
+145.0.7632.116	lightpanda	L02	2	1	mcp__browser__goto+mcp__browser__findElement	476	120	0
+145.0.7632.116	lightpanda	L02	2	2	mcp__browser__goto	154	93	104
+145.0.7632.116	lightpanda	L02	2	3	mcp__browser__extract	48	78	0
+145.0.7632.116	lightpanda	L02	2	4		0	179	0
+145.0.7632.116	lightpanda	L03	2	1	mcp__browser__goto+mcp__browser__links	9927	73	0
+145.0.7632.116	lightpanda	L03	2	2	mcp__browser__goto+mcp__browser__markdown	4159	212	0
+145.0.7632.116	lightpanda	L03	2	3	mcp__browser__extract+mcp__browser__findElement	806	199	111
+145.0.7632.116	lightpanda	L03	2	4	mcp__browser__extract	48	187	0
+145.0.7632.116	lightpanda	L03	2	5	mcp__browser__evaluate+mcp__browser__goto	148	268	149
+145.0.7632.116	lightpanda	L03	2	6	mcp__browser__evaluate	72	147	0
+145.0.7632.116	lightpanda	L03	2	7		0	129	72
+145.0.7632.116	lightpanda	L04	2	1	ToolSearch	0	111	90
+145.0.7632.116	lightpanda	L04	2	2	mcp__browser__links	9822	83	68
+145.0.7632.116	lightpanda	L04	2	3	mcp__browser__extract	35	109	0
+145.0.7632.116	lightpanda	L04	2	4	mcp__browser__markdown	228	172	140
+145.0.7632.116	lightpanda	L04	2	5		0	292	0
+145.0.7632.116	lightpanda	L05	2	1	mcp__browser__markdown+mcp__browser__findElement	13468	93	0
+145.0.7632.116	lightpanda	L05	2	2	mcp__browser__markdown	1957	74	0
+145.0.7632.116	lightpanda	L05	2	3		0	126	0
+145.0.7632.116	lightpanda	L06	2	1	mcp__browser__markdown	13571	101	0
+145.0.7632.116	lightpanda	L06	2	2		0	166	133
+145.0.7632.116	lightpanda	L07	2	1	mcp__browser__markdown	13277	29	0
+145.0.7632.116	lightpanda	L07	2	2		0	99	0
+145.0.7632.116	lightpanda	L08	2	1	mcp__browser__markdown	4509	67	0
+145.0.7632.116	lightpanda	L08	2	2	mcp__browser__extract	804	71	189
+145.0.7632.116	lightpanda	L08	2	3	mcp__browser__extract	28	89	0
+145.0.7632.116	lightpanda	L08	2	4		0	235	0
+145.0.7632.116	lightpanda	L09	2	1	ToolSearch	0	123	115
+145.0.7632.116	lightpanda	L09	2	2	mcp__browser__markdown	4014	70	0
+145.0.7632.116	lightpanda	L09	2	3	mcp__browser__click	91	60	56
+145.0.7632.116	lightpanda	L09	2	4	mcp__browser__extract	3105	100	0
+145.0.7632.116	lightpanda	L09	2	5		0	282	0
+145.0.7632.116	lightpanda	L10	2	1	mcp__browser__goto+mcp__browser__links	4649	47	0
+145.0.7632.116	lightpanda	L10	2	2	mcp__browser__markdown	2279	88	0
+145.0.7632.116	lightpanda	L10	2	3		0	148	0
+145.0.7632.116	lightpanda	L11	2	1	ToolSearch	0	122	189
+145.0.7632.116	lightpanda	L11	2	2	mcp__browser__goto+mcp__browser__findElement	87	146	0
+145.0.7632.116	lightpanda	L11	2	3	mcp__browser__markdown	182	61	0
+145.0.7632.116	lightpanda	L11	2	4		0	306	0
+145.0.7632.116	lightpanda	L12	2	1	ToolSearch	0	130	39
+145.0.7632.116	lightpanda	L12	2	2	mcp__browser__goto+mcp__browser__waitForState	113	89	0
+145.0.7632.116	lightpanda	L12	2	3	mcp__browser__scroll+mcp__browser__waitForState	113	64	19
+145.0.7632.116	lightpanda	L12	2	4	mcp__browser__extract	1325	108	0
+145.0.7632.116	lightpanda	L12	2	5	mcp__browser__scroll+mcp__browser__waitForState+mcp__browser__extract	1438	262	79
+145.0.7632.116	lightpanda	L12	2	6	mcp__browser__evaluate	688	394	118
+145.0.7632.116	lightpanda	L12	2	7	mcp__browser__evaluate	1149	250	75
+145.0.7632.116	lightpanda	L12	2	8		0	280	0
+145.0.7632.116	lightpanda	L13	2	1	mcp__browser__goto+mcp__browser__markdown	6844	88	0
+145.0.7632.116	lightpanda	L13	2	2		0	125	0
+145.0.7632.116	lightpanda	L14	2	1	mcp__browser__markdown	1344	44	0
+145.0.7632.116	lightpanda	L14	2	2	mcp__browser__tree	1460	40	19
+145.0.7632.116	lightpanda	L14	2	3		0	376	179
+145.0.7632.116	lightpanda	L15	2	1	mcp__browser__markdown	3615	45	0
+145.0.7632.116	lightpanda	L15	2	2		0	125	45
+145.0.7632.116	lightpanda	L16	2	1	mcp__browser__markdown	1314	79	0
+145.0.7632.116	lightpanda	L16	2	2	mcp__browser__findElement	2	143	54
+145.0.7632.116	lightpanda	L16	2	3	mcp__browser__findElement	2	70	0
+145.0.7632.116	lightpanda	L16	2	4	mcp__browser__html	1310	76	0
+145.0.7632.116	lightpanda	L16	2	5	Bash	727	337	128
+145.0.7632.116	lightpanda	L16	2	6	Read	380	251	96
+145.0.7632.116	lightpanda	L16	2	7	Read	21680	165	0
+145.0.7632.116	lightpanda	L16	2	8	mcp__browser__findElement+mcp__browser__extract	806	201	77
+145.0.7632.116	lightpanda	L16	2	9	mcp__browser__extract	95	170	0
+145.0.7632.116	lightpanda	L16	2	10	mcp__browser__extract	3349	54	21
+145.0.7632.116	lightpanda	L16	2	11		0	293	0
+145.0.7632.116	lightpanda	L17	2	1	mcp__browser__markdown+mcp__browser__findElement	1316	114	0
+145.0.7632.116	lightpanda	L17	2	2	Bash	2567	292	94
+145.0.7632.116	lightpanda	L17	2	3	Bash	3210	341	109
+145.0.7632.116	lightpanda	L17	2	4	Bash	3738	184	0
+145.0.7632.116	lightpanda	L17	2	5		0	298	96
+145.0.7632.116	lightpanda	L18	2	1	ToolSearch	0	55	37
+145.0.7632.116	lightpanda	L18	2	2	mcp__browser__markdown	198	154	0
+145.0.7632.116	lightpanda	L18	2	3	mcp__browser__markdown	6014	115	77
+145.0.7632.116	lightpanda	L18	2	4	mcp__browser__markdown	3014	161	109
+145.0.7632.116	lightpanda	L18	2	5	mcp__browser__markdown	49	151	102
+145.0.7632.116	lightpanda	L18	2	6	mcp__browser__markdown	12014	157	0
+145.0.7632.116	lightpanda	L18	2	7		0	362	0
+145.0.7632.116	lightpanda	L19	2	1	mcp__browser__markdown	1316	67	0
+145.0.7632.116	lightpanda	L19	2	2	Read	2388	227	61
+145.0.7632.116	lightpanda	L19	2	3	Bash	727	291	79
+145.0.7632.116	lightpanda	L19	2	4	Read	13459	255	69
+145.0.7632.116	lightpanda	L19	2	5		0	265	71
+145.0.7632.116	lightpanda	L20	2	1	mcp__browser__goto+mcp__browser__findElement	104	113	0
+145.0.7632.116	lightpanda	L20	2	2	mcp__browser__extract	1112	108	60
+145.0.7632.116	lightpanda	L20	2	3	mcp__browser__markdown	3839	39	0
+145.0.7632.116	lightpanda	L20	2	4		0	199	0
+145.0.7632.116	lightpanda	L21	2	1	ToolSearch	0	240	124
+145.0.7632.116	lightpanda	L21	2	2	mcp__browser__goto+mcp__browser__interactiveElements	1554	117	0
+145.0.7632.116	lightpanda	L21	2	3	mcp__browser__findElement	267	76	39
+145.0.7632.116	lightpanda	L21	2	4	mcp__browser__fill+mcp__browser__press	307	151	0
+145.0.7632.116	lightpanda	L21	2	5	mcp__browser__press	102	40	21
+145.0.7632.116	lightpanda	L21	2	6	mcp__browser__extract	43	110	57
+145.0.7632.116	lightpanda	L21	2	7		0	221	0
+145.0.7632.116	lightpanda	L22	2	1	mcp__browser__markdown	23850	74	0
+145.0.7632.116	lightpanda	L22	2	2		0	74	45
+145.0.7632.116	lightpanda	L23	2	1	ToolSearch	0	110	161
+145.0.7632.116	lightpanda	L23	2	2	mcp__browser__links	9822	66	0
+145.0.7632.116	lightpanda	L23	2	3	mcp__browser__markdown	3014	175	256
+145.0.7632.116	lightpanda	L23	2	4		0	492	0
+145.0.7632.116	lightpanda	L24	2	1	mcp__browser__markdown	23905	66	0
+145.0.7632.116	lightpanda	L24	2	2		0	152	80
+145.0.7632.116	lightpanda	L25	2	1	mcp__browser__markdown	13571	130	0
+145.0.7632.116	lightpanda	L25	2	2		0	305	295
+145.0.7632.116	lightpanda	F01	2	1	mcp__browser__goto+mcp__browser__interactiveElements	485	82	0
+145.0.7632.116	lightpanda	F01	2	2	mcp__browser__fill+mcp__browser__fill	146	104	0
+145.0.7632.116	lightpanda	F01	2	3	mcp__browser__click	89	35	0
+145.0.7632.116	lightpanda	F01	2	4	mcp__browser__markdown	72	21	0
+145.0.7632.116	lightpanda	F01	2	5		0	188	0
+145.0.7632.116	lightpanda	F02	2	1	ToolSearch	0	147	80
+145.0.7632.116	lightpanda	F02	2	2	mcp__browser__goto+mcp__browser__tree	227	103	0
+145.0.7632.116	lightpanda	F02	2	3	mcp__browser__fill+mcp__browser__fill	146	173	0
+145.0.7632.116	lightpanda	F02	2	4	mcp__browser__click	89	79	0
+145.0.7632.116	lightpanda	F02	2	5	mcp__browser__interactiveElements	102	32	17
+145.0.7632.116	lightpanda	F02	2	6	mcp__browser__click	73	37	0
+145.0.7632.116	lightpanda	F02	2	7	mcp__browser__fill+mcp__browser__fill	146	136	0
+145.0.7632.116	lightpanda	F02	2	8	mcp__browser__click	87	60	0
+145.0.7632.116	lightpanda	F02	2	9	mcp__browser__markdown	65	22	0
+145.0.7632.116	lightpanda	F02	2	10		0	239	0
+145.0.7632.116	lightpanda	F03	2	1	ToolSearch	0	185	68
+145.0.7632.116	lightpanda	F03	2	2	mcp__browser__tree	171	51	0
+145.0.7632.116	lightpanda	F03	2	3	mcp__browser__fill+mcp__browser__fill	174	175	0
+145.0.7632.116	lightpanda	F03	2	4	mcp__browser__click	84	36	0
+145.0.7632.116	lightpanda	F03	2	5	mcp__browser__tree	293	17	0
+145.0.7632.116	lightpanda	F03	2	6	mcp__browser__click	84	63	0
+145.0.7632.116	lightpanda	F03	2	7	mcp__browser__click	86	36	0
+145.0.7632.116	lightpanda	F03	2	8	mcp__browser__tree	176	17	0
+145.0.7632.116	lightpanda	F03	2	9	mcp__browser__click	76	115	0
+145.0.7632.116	lightpanda	F03	2	10	mcp__browser__markdown	51	21	0
+145.0.7632.116	lightpanda	F03	2	11		0	185	0
+145.0.7632.116	lightpanda	F04	2	1	ToolSearch	0	259	234
+145.0.7632.116	lightpanda	F04	2	2	mcp__browser__markdown	154	65	0
+145.0.7632.116	lightpanda	F04	2	3	mcp__browser__interactiveElements	908	38	0
+145.0.7632.116	lightpanda	F04	2	4	mcp__browser__fill	69	57	52
+145.0.7632.116	lightpanda	F04	2	5	mcp__browser__click+mcp__browser__fill	267	99	0
+145.0.7632.116	lightpanda	F04	2	6	mcp__browser__markdown	79	65	59
+145.0.7632.116	lightpanda	F04	2	7	mcp__browser__goto	69	122	0
+145.0.7632.116	lightpanda	F04	2	8	mcp__browser__interactiveElements	913	38	0
+145.0.7632.116	lightpanda	F04	2	9	mcp__browser__click	69	43	39
+145.0.7632.116	lightpanda	F04	2	10	mcp__browser__markdown	95	65	0
+145.0.7632.116	lightpanda	F04	2	11	mcp__browser__interactiveElements	242	119	0
+145.0.7632.116	lightpanda	F04	2	12	mcp__browser__click	87	43	0
+145.0.7632.116	lightpanda	F04	2	13	mcp__browser__markdown	48	76	0
+145.0.7632.116	lightpanda	F04	2	14		0	438	0
+145.0.7632.116	lightpanda	F05	2	1	mcp__browser__markdown	181	61	0
+145.0.7632.116	lightpanda	F05	2	2	mcp__browser__interactiveElements	1166	114	61
+145.0.7632.116	lightpanda	F05	2	3	mcp__browser__click	69	39	21
+145.0.7632.116	lightpanda	F05	2	4	mcp__browser__markdown	80	24	0
+145.0.7632.116	lightpanda	F05	2	5	mcp__browser__interactiveElements	242	84	0
+145.0.7632.116	lightpanda	F05	2	6	mcp__browser__click	87	40	0
+145.0.7632.116	lightpanda	F05	2	7	mcp__browser__markdown	48	24	0
+145.0.7632.116	lightpanda	F05	2	8		0	127	0
+145.0.7632.116	lightpanda	F06	2	1	mcp__browser__goto+mcp__browser__interactiveElements	209	75	0
+145.0.7632.116	lightpanda	F06	2	2	mcp__browser__click	71	32	0
+145.0.7632.116	lightpanda	F06	2	3	mcp__browser__interactiveElements	479	29	0
+145.0.7632.116	lightpanda	F06	2	4	mcp__browser__fill	71	128	0
+145.0.7632.116	lightpanda	F06	2	5	mcp__browser__click	71	32	0
+145.0.7632.116	lightpanda	F06	2	6	mcp__browser__markdown	31	20	0
+145.0.7632.116	lightpanda	F06	2	7		0	143	0
+145.0.7632.116	lightpanda	F07	2	1	ToolSearch	0	245	197
+145.0.7632.116	lightpanda	F07	2	2	mcp__browser__tree	203	75	0
+145.0.7632.116	lightpanda	F07	2	3	mcp__browser__findElement	168	84	0
+145.0.7632.116	lightpanda	F07	2	4	mcp__browser__click	77	51	0
+145.0.7632.116	lightpanda	F07	2	5	mcp__browser__tree	113	26	0
+145.0.7632.116	lightpanda	F07	2	6	mcp__browser__extract	69	101	81
+145.0.7632.116	lightpanda	F07	2	7		0	203	0
+145.0.7632.116	lightpanda	F08	2	1	ToolSearch	0	110	39
+145.0.7632.116	lightpanda	F08	2	2	mcp__browser__markdown	8	46	16
+145.0.7632.116	lightpanda	F08	2	3	mcp__browser__waitForState+mcp__browser__evaluate	45	158	0
+145.0.7632.116	lightpanda	F08	2	4	mcp__browser__evaluate	128	470	164
+145.0.7632.116	lightpanda	F08	2	5	mcp__browser__evaluate	99	338	118
+145.0.7632.116	lightpanda	F08	2	6		0	173	0
+145.0.7632.116	lightpanda	F09	2	1	mcp__browser__markdown	281	64	0
+145.0.7632.116	lightpanda	F09	2	2	mcp__browser__markdown	281	155	117
+145.0.7632.116	lightpanda	F09	2	3		0	149	0
+145.0.7632.116	lightpanda	F10	2	1	mcp__browser__goto+mcp__browser__tree	233	51	0
+145.0.7632.116	lightpanda	F10	2	2	mcp__browser__click	81	25	0
+145.0.7632.116	lightpanda	F10	2	3	mcp__browser__tree	156	13	0
+145.0.7632.116	lightpanda	F10	2	4		0	207	0
+145.0.7632.116	lightpanda	F11	2	1	mcp__browser__markdown+mcp__browser__interactiveElements	459	86	0
+145.0.7632.116	lightpanda	F11	2	2	ToolSearch	0	85	68
+145.0.7632.116	lightpanda	F11	2	3	mcp__browser__selectOption	79	69	0
+145.0.7632.116	lightpanda	F11	2	4	mcp__browser__click	89	35	0
+145.0.7632.116	lightpanda	F11	2	5	mcp__browser__markdown	128	65	0
+145.0.7632.116	lightpanda	F11	2	6		0	238	0
+145.0.7632.116	lightpanda	F12	2	1	mcp__browser__markdown	73	86	0
+145.0.7632.116	lightpanda	F12	2	2		0	231	182
+145.0.7632.116	lightpanda	F13	2	1	mcp__browser__markdown	184	112	0
+145.0.7632.116	lightpanda	F13	2	2		0	251	227
+145.0.7632.116	lightpanda	F14	2	1	mcp__browser__markdown	190	105	0
+145.0.7632.116	lightpanda	F14	2	2		0	356	309
+145.0.7632.116	lightpanda	F15	2	1	mcp__browser__markdown	113	50	0
+145.0.7632.116	lightpanda	F15	2	2		0	163	62
+145.0.7632.116	lightpanda	L01	3	1	mcp__browser__goto+mcp__browser__findElement	280	151	0
+145.0.7632.116	lightpanda	L01	3	2	mcp__browser__interactiveElements	23101	45	31
+145.0.7632.116	lightpanda	L01	3	3		0	280	196
+145.0.7632.116	lightpanda	L02	3	1	mcp__browser__goto+mcp__browser__findElement	476	109	0
+145.0.7632.116	lightpanda	L02	3	2	mcp__browser__goto	154	85	73
+145.0.7632.116	lightpanda	L02	3	3	mcp__browser__extract	48	83	0
+145.0.7632.116	lightpanda	L02	3	4		0	175	0
+145.0.7632.116	lightpanda	L03	3	1	mcp__browser__goto+mcp__browser__links	9927	58	0
+145.0.7632.116	lightpanda	L03	3	2	mcp__browser__goto+mcp__browser__markdown	4159	168	0
+145.0.7632.116	lightpanda	L03	3	3	mcp__browser__findElement+mcp__browser__evaluate	1095	522	233
+145.0.7632.116	lightpanda	L03	3	4	mcp__browser__evaluate	99	340	0
+145.0.7632.116	lightpanda	L03	3	5	mcp__browser__goto+mcp__browser__evaluate	232	468	209
+145.0.7632.116	lightpanda	L03	3	6		0	141	0
+145.0.7632.116	lightpanda	L04	3	1	mcp__browser__goto+mcp__browser__findElement	296	106	0
+145.0.7632.116	lightpanda	L04	3	2	mcp__browser__goto+mcp__browser__extract	963	129	0
+145.0.7632.116	lightpanda	L04	3	3	mcp__browser__extract	57	101	85
+145.0.7632.116	lightpanda	L04	3	4		0	219	0
+145.0.7632.116	lightpanda	L05	3	1	mcp__browser__findElement+mcp__browser__goto	175	105	0
+145.0.7632.116	lightpanda	L05	3	2	mcp__browser__findElement	191	59	0
+145.0.7632.116	lightpanda	L05	3	3	mcp__browser__goto	159	83	0
+145.0.7632.116	lightpanda	L05	3	4	mcp__browser__extract	804	40	0
+145.0.7632.116	lightpanda	L05	3	5	mcp__browser__extract	91	97	0
+145.0.7632.116	lightpanda	L05	3	6		0	111	0
+145.0.7632.116	lightpanda	L06	3	1	mcp__browser__markdown+mcp__browser__extract	14375	101	0
+145.0.7632.116	lightpanda	L06	3	2		0	195	106
+145.0.7632.116	lightpanda	L07	3	1	mcp__browser__markdown	13277	28	0
+145.0.7632.116	lightpanda	L07	3	2		0	105	0
+145.0.7632.116	lightpanda	L08	3	1	ToolSearch	0	80	88
+145.0.7632.116	lightpanda	L08	3	2	mcp__browser__markdown	4014	68	0
+145.0.7632.116	lightpanda	L08	3	3		0	185	0
+145.0.7632.116	lightpanda	L09	3	1	ToolSearch	0	174	77
+145.0.7632.116	lightpanda	L09	3	2	mcp__browser__markdown	4014	83	0
+145.0.7632.116	lightpanda	L09	3	3	mcp__browser__click	91	70	31
+145.0.7632.116	lightpanda	L09	3	4	mcp__browser__extract	3040	92	0
+145.0.7632.116	lightpanda	L09	3	5		0	249	111
+145.0.7632.116	lightpanda	L10	3	1	mcp__browser__goto+mcp__browser__links	4649	44	0
+145.0.7632.116	lightpanda	L10	3	2	mcp__browser__markdown	2279	97	0
+145.0.7632.116	lightpanda	L10	3	3		0	156	0
+145.0.7632.116	lightpanda	L11	3	1	ToolSearch	0	110	165
+145.0.7632.116	lightpanda	L11	3	2	mcp__browser__goto+mcp__browser__waitForSelector	116	142	0
+145.0.7632.116	lightpanda	L11	3	3	mcp__browser__extract	170	97	0
+145.0.7632.116	lightpanda	L11	3	4		0	258	0
+145.0.7632.116	lightpanda	L12	3	1	ToolSearch	0	136	59
+145.0.7632.116	lightpanda	L12	3	2	mcp__browser__goto+mcp__browser__waitForState	113	130	0
+145.0.7632.116	lightpanda	L12	3	3	mcp__browser__scroll+mcp__browser__waitForState	113	78	34
+145.0.7632.116	lightpanda	L12	3	4	mcp__browser__extract	1325	132	0
+145.0.7632.116	lightpanda	L12	3	5	mcp__browser__scroll+mcp__browser__waitForState	113	169	73
+145.0.7632.116	lightpanda	L12	3	6	mcp__browser__extract	1325	132	0
+145.0.7632.116	lightpanda	L12	3	7	mcp__browser__scroll+mcp__browser__waitForSelector	286	230	100
+145.0.7632.116	lightpanda	L12	3	8	mcp__browser__markdown	1675	39	17
+145.0.7632.116	lightpanda	L12	3	9	mcp__browser__scroll+mcp__browser__scroll+mcp__browser__scroll	264	203	88
+145.0.7632.116	lightpanda	L12	3	10	mcp__browser__waitForState+mcp__browser__extract	337	260	0
+145.0.7632.116	lightpanda	L12	3	11		0	1100	478
+145.0.7632.116	lightpanda	L13	3	1	mcp__browser__goto+mcp__browser__markdown	6844	126	0
+145.0.7632.116	lightpanda	L13	3	2		0	107	56
+145.0.7632.116	lightpanda	L14	3	1	mcp__browser__markdown	1344	44	0
+145.0.7632.116	lightpanda	L14	3	2	mcp__browser__tree	1460	97	106
+145.0.7632.116	lightpanda	L14	3	3	mcp__browser__findElement	2	91	100
+145.0.7632.116	lightpanda	L14	3	4		0	300	0
+145.0.7632.116	lightpanda	L15	3	1	mcp__browser__markdown	3615	57	0
+145.0.7632.116	lightpanda	L15	3	2		0	111	63
+145.0.7632.116	lightpanda	L16	3	1	mcp__browser__markdown	1314	56	0
+145.0.7632.116	lightpanda	L16	3	2	Bash	4566	232	104
+145.0.7632.116	lightpanda	L16	3	3		0	246	0
+145.0.7632.116	lightpanda	L17	3	1	mcp__browser__markdown+mcp__browser__findElement	6609	143	0
+145.0.7632.116	lightpanda	L17	3	2	mcp__browser__markdown	9121	154	79
+145.0.7632.116	lightpanda	L17	3	3		0	178	91
+145.0.7632.116	lightpanda	L18	3	1	ToolSearch	0	72	46
+145.0.7632.116	lightpanda	L18	3	2	mcp__browser__markdown	198	200	0
+145.0.7632.116	lightpanda	L18	3	3	mcp__browser__markdown	6014	208	134
+145.0.7632.116	lightpanda	L18	3	4	mcp__browser__markdown	49	195	125
+145.0.7632.116	lightpanda	L18	3	5	mcp__browser__markdown	15014	226	0
+145.0.7632.116	lightpanda	L18	3	6		0	270	174
+145.0.7632.116	lightpanda	L19	3	1	mcp__browser__markdown	1316	66	0
+145.0.7632.116	lightpanda	L19	3	2	Read	2388	207	42
+145.0.7632.116	lightpanda	L19	3	3	Bash	2658	273	56
+145.0.7632.116	lightpanda	L19	3	4		0	164	33
+145.0.7632.116	lightpanda	L20	3	1	mcp__browser__goto+mcp__browser__findElement	104	122	0
+145.0.7632.116	lightpanda	L20	3	2	mcp__browser__extract	804	42	0
+145.0.7632.116	lightpanda	L20	3	3	mcp__browser__extract	125	173	0
+145.0.7632.116	lightpanda	L20	3	4		0	115	77
+145.0.7632.116	lightpanda	L21	3	1	ToolSearch	0	174	108
+145.0.7632.116	lightpanda	L21	3	2	mcp__browser__goto	109	70	0
+145.0.7632.116	lightpanda	L21	3	3	mcp__browser__findElement	267	47	0
+145.0.7632.116	lightpanda	L21	3	4	mcp__browser__fill+mcp__browser__press	307	137	0
+145.0.7632.116	lightpanda	L21	3	5	mcp__browser__press	102	36	22
+145.0.7632.116	lightpanda	L21	3	6	mcp__browser__extract	61	144	89
+145.0.7632.116	lightpanda	L21	3	7		0	281	0
+145.0.7632.116	lightpanda	L22	3	1	mcp__browser__goto	186	48	0
+145.0.7632.116	lightpanda	L22	3	2	mcp__browser__extract	47	82	0
+145.0.7632.116	lightpanda	L22	3	3		0	93	0
+145.0.7632.116	lightpanda	L23	3	1	ToolSearch	0	81	46
+145.0.7632.116	lightpanda	L23	3	2	mcp__browser__links	9822	49	28
+145.0.7632.116	lightpanda	L23	3	3	mcp__browser__markdown	82	181	0
+145.0.7632.116	lightpanda	L23	3	4	mcp__browser__markdown	4934	127	73
+145.0.7632.116	lightpanda	L23	3	5		0	243	0
+145.0.7632.116	lightpanda	L24	3	1	mcp__browser__markdown	23850	102	0
+145.0.7632.116	lightpanda	L24	3	2		0	266	214
+145.0.7632.116	lightpanda	L25	3	1	mcp__browser__goto	126	73	0
+145.0.7632.116	lightpanda	L25	3	2	mcp__browser__findElement	18610	53	0
+145.0.7632.116	lightpanda	L25	3	3		0	300	171
+145.0.7632.116	lightpanda	F01	3	1	mcp__browser__goto+mcp__browser__interactiveElements	485	82	0
+145.0.7632.116	lightpanda	F01	3	2	mcp__browser__fill+mcp__browser__fill	146	104	0
+145.0.7632.116	lightpanda	F01	3	3	mcp__browser__click	89	35	0
+145.0.7632.116	lightpanda	F01	3	4	mcp__browser__markdown	72	21	0
+145.0.7632.116	lightpanda	F01	3	5		0	190	0
+145.0.7632.116	lightpanda	F02	3	1	ToolSearch	0	180	86
+145.0.7632.116	lightpanda	F02	3	2	mcp__browser__goto+mcp__browser__tree	227	102	0
+145.0.7632.116	lightpanda	F02	3	3	mcp__browser__login	132	70	0
+145.0.7632.116	lightpanda	F02	3	4	mcp__browser__fill+mcp__browser__fill	146	229	109
+145.0.7632.116	lightpanda	F02	3	5	mcp__browser__click	89	60	0
+145.0.7632.116	lightpanda	F02	3	6	mcp__browser__interactiveElements	102	88	0
+145.0.7632.116	lightpanda	F02	3	7	mcp__browser__click	73	37	0
+145.0.7632.116	lightpanda	F02	3	8	mcp__browser__fill+mcp__browser__fill	146	135	0
+145.0.7632.116	lightpanda	F02	3	9	mcp__browser__click	87	60	0
+145.0.7632.116	lightpanda	F02	3	10	mcp__browser__markdown	65	21	0
+145.0.7632.116	lightpanda	F02	3	11		0	342	0
+145.0.7632.116	lightpanda	F03	3	1	ToolSearch	0	186	64
+145.0.7632.116	lightpanda	F03	3	2	mcp__browser__tree	171	51	0
+145.0.7632.116	lightpanda	F03	3	3	mcp__browser__fill+mcp__browser__fill	174	175	0
+145.0.7632.116	lightpanda	F03	3	4	mcp__browser__click	84	36	0
+145.0.7632.116	lightpanda	F03	3	5	mcp__browser__tree	293	18	0
+145.0.7632.116	lightpanda	F03	3	6	mcp__browser__click	84	49	0
+145.0.7632.116	lightpanda	F03	3	7	mcp__browser__click	86	36	0
+145.0.7632.116	lightpanda	F03	3	8	mcp__browser__tree	176	17	0
+145.0.7632.116	lightpanda	F03	3	9	mcp__browser__click	76	80	0
+145.0.7632.116	lightpanda	F03	3	10	mcp__browser__markdown	51	21	0
+145.0.7632.116	lightpanda	F03	3	11		0	213	0
+145.0.7632.116	lightpanda	F04	3	1	mcp__browser__markdown	154	71	51
+145.0.7632.116	lightpanda	F04	3	2	mcp__browser__interactiveElements	908	41	0
+145.0.7632.116	lightpanda	F04	3	3	mcp__browser__fill+mcp__browser__click	138	108	77
+145.0.7632.116	lightpanda	F04	3	4	mcp__browser__markdown	79	71	51
+145.0.7632.116	lightpanda	F04	3	5	mcp__browser__goto	69	132	0
+145.0.7632.116	lightpanda	F04	3	6	mcp__browser__interactiveElements	913	41	0
+145.0.7632.116	lightpanda	F04	3	7	mcp__browser__click	69	47	34
+145.0.7632.116	lightpanda	F04	3	8	mcp__browser__markdown	95	71	0
+145.0.7632.116	lightpanda	F04	3	9	mcp__browser__interactiveElements	242	120	0
+145.0.7632.116	lightpanda	F04	3	10	mcp__browser__click	87	47	0
+145.0.7632.116	lightpanda	F04	3	11	mcp__browser__markdown	48	83	0
+145.0.7632.116	lightpanda	F04	3	12		0	238	0
+145.0.7632.116	lightpanda	F05	3	1	mcp__browser__goto+mcp__browser__markdown	254	73	0
+145.0.7632.116	lightpanda	F05	3	2	mcp__browser__interactiveElements	1166	112	43
+145.0.7632.116	lightpanda	F05	3	3	mcp__browser__click	69	35	0
+145.0.7632.116	lightpanda	F05	3	4	mcp__browser__markdown+mcp__browser__interactiveElements	322	54	0
+145.0.7632.116	lightpanda	F05	3	5	mcp__browser__click	87	94	0
+145.0.7632.116	lightpanda	F05	3	6	mcp__browser__markdown	48	22	0
+145.0.7632.116	lightpanda	F05	3	7		0	110	0
+145.0.7632.116	lightpanda	F06	3	1	mcp__browser__goto+mcp__browser__interactiveElements	209	89	0
+145.0.7632.116	lightpanda	F06	3	2	mcp__browser__click	71	38	0
+145.0.7632.116	lightpanda	F06	3	3	mcp__browser__interactiveElements	479	34	0
+145.0.7632.116	lightpanda	F06	3	4	mcp__browser__fill	71	66	0
+145.0.7632.116	lightpanda	F06	3	5	mcp__browser__click+mcp__browser__markdown	102	61	0
+145.0.7632.116	lightpanda	F06	3	6		0	227	73
+145.0.7632.116	lightpanda	F07	3	1	mcp__browser__goto+mcp__browser__interactiveElements	410	119	0
+145.0.7632.116	lightpanda	F07	3	2	mcp__browser__click	77	50	0
+145.0.7632.116	lightpanda	F07	3	3	mcp__browser__interactiveElements+mcp__browser__markdown	51	75	0
+145.0.7632.116	lightpanda	F07	3	4		0	168	137
+145.0.7632.116	lightpanda	F08	3	1	ToolSearch	0	145	51
+145.0.7632.116	lightpanda	F08	3	2	mcp__browser__goto+mcp__browser__waitForState	94	94	0
+145.0.7632.116	lightpanda	F08	3	3	mcp__browser__evaluate	107	212	75
+145.0.7632.116	lightpanda	F08	3	4	mcp__browser__scroll+mcp__browser__waitForState+mcp__browser__evaluate	139	236	84
+145.0.7632.116	lightpanda	F08	3	5	mcp__browser__evaluate	18	150	53
+145.0.7632.116	lightpanda	F08	3	6		0	224	0
+145.0.7632.116	lightpanda	F09	3	1	mcp__browser__markdown	281	65	67
+145.0.7632.116	lightpanda	F09	3	2	mcp__browser__markdown+mcp__browser__markdown	654	144	0
+145.0.7632.116	lightpanda	F09	3	3	mcp__browser__markdown	281	72	74
+145.0.7632.116	lightpanda	F09	3	4		0	264	0
+145.0.7632.116	lightpanda	F10	3	1	mcp__browser__markdown	66	53	0
+145.0.7632.116	lightpanda	F10	3	2	mcp__browser__findElement	122	136	69
+145.0.7632.116	lightpanda	F10	3	3	mcp__browser__click	81	33	0
+145.0.7632.116	lightpanda	F10	3	4	mcp__browser__markdown	71	20	0
+145.0.7632.116	lightpanda	F10	3	5		0	161	0
+145.0.7632.116	lightpanda	F11	3	1	mcp__browser__markdown+mcp__browser__interactiveElements	459	114	0
+145.0.7632.116	lightpanda	F11	3	2	ToolSearch	0	86	82
+145.0.7632.116	lightpanda	F11	3	3	mcp__browser__selectOption	79	73	70
+145.0.7632.116	lightpanda	F11	3	4	mcp__browser__click	89	44	0
+145.0.7632.116	lightpanda	F11	3	5	mcp__browser__markdown	128	85	0
+145.0.7632.116	lightpanda	F11	3	6		0	222	0
+145.0.7632.116	lightpanda	F12	3	1	mcp__browser__markdown	73	79	0
+145.0.7632.116	lightpanda	F12	3	2		0	136	90
+145.0.7632.116	lightpanda	F13	3	1	mcp__browser__markdown	184	123	0
+145.0.7632.116	lightpanda	F13	3	2		0	253	244
+145.0.7632.116	lightpanda	F14	3	1	mcp__browser__markdown	190	199	0
+145.0.7632.116	lightpanda	F14	3	2		0	245	336
+145.0.7632.116	lightpanda	F15	3	1	mcp__browser__markdown	113	53	0
+145.0.7632.116	lightpanda	F15	3	2		0	175	79

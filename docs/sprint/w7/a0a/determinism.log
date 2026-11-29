@@ -1,0 +1,6 @@
+arm=--deterministic idle=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] stress=[5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96 5da79438db902f96] distinct=1
+arm=wall-clock idle=[0875a3137b1b4123 7c2d6edaaeb25260 0939c8af40f6ecbd adc355ed8206729d 00e353ee298a1dbc] stress=[51c3eb58e6cf9bec a26a20750f63f4ce 5902eb984204711d 18479569710453d0 6076d0029f2d9ab2] distinct=10
+PASS: deterministic 1 digest across 10 runs; control 10
+replay=[6c0bcc01c087afa4 6c0bcc01c087afa4 6c0bcc01c087afa4]
+mutated-replay=fc0da2df3efbfbd2
+PASS: 3/3 replay digests == live digest (6c0bcc01c087afa4); one flipped body byte -> fc0da2df3efbfbd2

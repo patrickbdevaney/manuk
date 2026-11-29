@@ -18,7 +18,7 @@ The installer verifies the sha256 **before** unpacking and refuses on mismatch (
 
 ## The pinned Chrome (required)
 
-The default backend drives the pinned Chrome for Testing build named in `CHROME_PIN` (inside the tarball; also
+The `--backend chrome` backend (opt-in; the default is the in-process engine) drives the pinned Chrome for Testing build named in `CHROME_PIN` (inside the tarball; also
 `docs/sprint/CHROME_PIN`), currently `145.0.7632.116`, with Chrome's sandbox on. `MANUK_INSTALL_CHROME=1` downloads it; by hand:
 
 ```bash

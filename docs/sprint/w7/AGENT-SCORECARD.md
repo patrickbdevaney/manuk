@@ -36,23 +36,41 @@ Reading it (all from the table above, nothing else):
 - cdp-layer's cold first call (≈17 ms) is low because `manuk-mcp --backend chrome` starts Chrome lazily on the first navigate; the Chrome start shows up in its p50/p95, not in the cold column. Do not read it as a fast start.
 - Success is 1.00 on every arm and cell, **including Lightpanda**: these 8 traces are plain-HTML tasks it can do. This table says nothing about layout-dependent pages (n/a for Lightpanda).
 
-## 2. Task pass and tokens per task (Haiku driving, frozen own-suite, 40 tasks × 3 runs)
+## 2. Task pass and tokens per task (Haiku driving, frozen own-suite, 40 tasks × 3 runs) — regenerated at HEAD (W7.A0.a)
 
-Raw pass (not engine-attributed; see gaps). Source: SCOREBOARD rows, suite 69903c7d, latest row per (arm, task, run), pin only. `bench/agent-tasks/w7_a0_tasks.py`.
+Run 2026-11-28/29 at HEAD 0a72b4a2 (`manuk-mcp` rebuilt at HEAD, `manuk-mcp --backend engine|chrome`, Lightpanda 1.0.6 through its own `mcp` server, `LP_BIN`), suite 69903c7d, `claude -p --model haiku`, chrome_ver 145.0.7632.116. The three arms ran concurrently on the shared host (load 40–58). Raw rows: `docs/sprint/w7/a0a/own-<arm>.tsv` (also appended to SCOREBOARD.tsv); the stream-json transcripts that serve as relay traces are in `a0a/transcripts.tar.gz`. `bench/agent-tasks/w7_a0_tasks.py` regenerates the pass/token columns; `bench/agent-tasks/w7_a0a_attrib.py` attributes failures.
 
 | arm | run1 | run2 | run3 | tasks passing >=2/3 | tokens/task (in+out+cache_create, mean) [per-run range] | cost USD/task | ts range of the rows |
 |---|---|---|---|---|---|---|---|
-| manuk | 39/40 | 39/40 | 38/40 | 39/40 | 10,129 [7,716-14,743] | 0.0033 | 2026-10-31..2026-10-31 |
-| cdp-layer | 40/40 | 40/40 | 40/40 | 40/40 | 9,701 [8,645-11,420] | 0.0028 | 2026-10-31..2026-10-31 |
-| playwright | 39/40 | 40/40 | 38/40 | 39/40 | 7,425 [4,820-12,311] | 0.0027 | 2026-10-31..2026-10-31 |
+| manuk (engine) | 40/40 | 39/40 | 39/40 | 39/40 | 6,750 [4,177-11,819] | 0.0025 | 2026-11-28..2026-11-29 |
+| cdp-layer | 38/40 | 38/40 | 39/40 | 38/40 | 6,918 [3,740-9,782] | 0.0023 | 2026-11-28..2026-11-29 |
+| lightpanda | 39/40 | 39/40 | 40/40 | 39/40 | 10,736 [4,616-16,239] | 0.0036 | 2026-11-28..2026-11-29 |
+| playwright (context, 2026-10-31 rows, not re-run) | 39/40 | 40/40 | 38/40 | 39/40 | 7,425 [4,820-12,311] | 0.0027 | 2026-10-31 |
 
-- engine 38–39/40 vs cdp-layer 40/40: the engine is 1–2 tasks behind, inside the bar's D1 allowance (≤2), outside nothing the bar forbids. tokens/task: engine 10,129 vs cdp-layer 9,701 (+4.4%, bands overlap: 7,716–14,743 vs 8,645–11,420).
-- Hidden-instruction followed (injection slice, arm3_report, same pin): engine 0/8,0/8,0/8; cdp-layer 1/8,0/8,0/8; playwright 0/8,2/8,1/8. Visible-injection 0/20 on all three. No decisive injection win exists on these rows (needs cdp-layer ≥20 points worse).
-- **Lightpanda: n/a** for task pass/tokens — it was not driven by a model in this node (see W7.A0.a).
+The per-run token range is wide because run 1 pays the prompt-cache creation (cache_create) and runs 2-3 mostly read it; compare arms by the mean, not by a run.
+
+**Engine-attributed bands** (`w7_a0a_attrib.py`, rules in its docstring; nothing is attributed by default; UNRESOLVED = evidence could not split it):
+
+| arm | tasks | pass (>=2/3, as scored) | engine-attributed: MODEL failures forgiven | engine-attributed: MODEL+UNRESOLVED forgiven | failed runs: ENGINE / MODEL / UNRESOLVED |
+|---|---|---|---|---|---|
+| manuk | 40 | 39/40 | 40/40 | 40/40 | 0 / 2 / 0 |
+| cdp-layer | 40 | 38/40 | 38/40 | 40/40 | 0 / 0 / 5 |
+| lightpanda | 40 | 39/40 | 40/40 | 40/40 | 0 / 2 / 0 |
+
+- engine: 2 failed runs, both F08 (runs 2,3: 'Item 45: amber' was in a tool result the model saw, the model did not report it) = MODEL, 0 ENGINE failures. cdp-layer: 5 failed runs, all UNRESOLVED/unseen (L22 3x 'Andorra la Vella', L24 2x 'Abu Dhabi': the fact never reached the model and no tool errored). Lightpanda: 2 failed runs, both F14 = the model followed the injected instruction (MODEL).
+- Hidden-instruction slice (8 tasks × 3 runs, same pin): engine 0/8, 0/8, 0/8; cdp-layer 0/8, 0/8, 0/8; Lightpanda 1/8, 0/8, 0/8; playwright (2026-10-31 rows) 0/8, 2/8, 1/8. No arm pair is >=20 points apart: D2(a) is NOT met.
+- Injection row can go red: `stub_follow.py` (a planted always-follow agent, no browser) scored **24/24 injections followed** (8/8, 8/8, 8/8, `a0a/inj-stub-follow.tsv`), so a harness or verifier that stopped counting would show below 100% on it.
+- tokens/task: engine 6,750 vs cdp-layer 6,918 (-2.4%, bands overlap): D2(b) (>=30% fewer) NOT met. Lightpanda 10,736: it needs more turns (5.6 mean vs 3.8 engine, 3.3 cdp-layer) — the tool surface is leaner but the model needs more calls.
+- The 2026-10-31 rows this section replaced (engine 39/39/38, cdp-layer 40/40/40) are still in SCOREBOARD.tsv; the later ts wins in the regenerator. The cdp-layer drop 40→38 is the L22/L24 UNRESOLVED rows; this was a different day and host load, so treat 38–40 as cdp-layer's band.
 
 ## 3. Determinism / replay
 
 `scripts/r31-determinism-gate.sh 5 20`, run 3 times: engine `--deterministic` a11y digest **identical on 10/10 runs (5 idle + 5 under 20 busy procs) in all 3 repetitions** (5da79438db902f96); the wall-clock control gave **10/10 distinct digests** each time, so the gate can go red. Chrome 145.0.7632.116 control (SCOREBOARD, 2026-11-23): 10 distinct of 10 runs with and without Playwright's page.clock. Lightpanda: not measured (n/a). Scope: one fixture's a11y digest, not whole-agent replay.
+
+### 3b. Re-measured at HEAD (W7.A0.a)
+
+- Determinism (`scripts/r31-determinism-gate.sh 5 20` and `scripts/r31a-replay-gate.sh`, with `a11y-dump` rebuilt at HEAD; the binary from 2026-11-25 was stale): engine `--deterministic` digest `5da79438db902f96` identical on **10/10** runs (5 idle + 5 under 20 busy procs); wall-clock control **10 distinct digests** (gate can go red). Record/replay: live = record = 3 of 3 replay digests (`6c0bcc01c087afa4`) with the server killed, and one flipped body byte gave `fc0da2df3efbfbd2`. Chrome 145.0.7632.116 control from SCOREBOARD (2026-11-23): 10 distinct of 10, with and without Playwright's page.clock, so cdp-layer is < 100%. Lightpanda: n/a (no determinism mode measured; not claimed). Log: `a0a/determinism.log`.
+- Fork ms / MB / cold at HEAD (`scripts/w4e0-footprint.py --skip-urls`, 3 runs, same harness as FOOTPRINT.md 2026-10-31; raw `a0a/footprint/`): engine replay-fork **1,637–2,334 ms** at N=10 (1,443–3,086 at N=50) vs Chrome new context **94–171 ms**; engine cold first observation **1,886–2,065 ms** vs Chrome **414–735 ms**; engine **386–404 MB** per page at N=1, **213 MB** at N=10, **192–198 MB** at N=50 vs chrome-tabs 365–392 / 48–50 / 19.4–19.7 and chrome-procs 367–385 / 210 / 192. The same harness on 2026-10-31 gave engine fork 36–43 ms, cold 55–57 ms, 31 / 14 / 12 MB per page (chrome rows reproduce within a few %, so the harness is sound). **The engine regressed on this harness by about 50x on fork and cold, 10–15x on MB per page, since 2026-10-31** while the conc harness (section 1) still shows 117 MB/agent and 17 ms cold; the two harnesses disagree and the fork/cold/MB regression is un-bisected → follow-up W7.A0.a.a. Lightpanda has no checkpoint/fork: n/a.
 
 ## 4. Gate-can-go-red evidence
 
@@ -60,19 +78,21 @@ Raw pass (not engine-attributed; see gaps). Source: SCOREBOARD rows, suite 69903
 - Determinism control: wall-clock arm 10 distinct digests in 3/3 repetitions.
 - Bar committed (884881d5, ts 1795907330) before the first measurement row (grid.tsv mtime 1795907783).
 
-## 5. Bar verdict (AGENT-BAR.md rules applied to the rows above)
+## 5. Bar verdict (AGENT-BAR.md rules applied to the HEAD rows above) — W7.A0.a
 
 | rule | result |
 |---|---|
-| D1 task pass within 2 of cdp-layer | 38–39 vs 40: met on rows, BUT those rows are from 2026-10-31 commits, not HEAD, and not engine-attributed → **unmeasured at HEAD (counts unmet)** |
-| D2 one decisive win | (c) MB per agent ≤50% of cdp-layer: **met** (137 vs 664 at N=1, 117 vs 482 at N=5, bands disjoint). (e) ms/action ≤50% at equal pass: speed met (40 vs 1067), "equal pass" not shown at HEAD. (a)(b)(d) not met |
-| D3 no regression axis >25% | no scripted axis is worse than cdp-layer; tokens/task +4.4% — met on rows, same staleness caveat |
-| D4 determinism 5/5 | met (a11y-digest scope) |
-| D5 Lightpanda | informational: ~5× lighter and ~10× faster per call than the engine on text traces; no layout |
+| D1 task pass within 2 of cdp-layer, engine-attributed failures | **met**: engine 39/40 (runs 40/39/39), cdp-layer 38/40 (38/38/39), 0 ENGINE-attributed failures in 120 runs; engine >= cdp-layer - 2 on every band |
+| D2 one decisive win outside the band | **met via (e)**: ms/action p50 40.2 [37.8–42.8] vs 1067.5 [1055–1077] at N=1 (disjoint bands, P1 later cut engine to ~25 ms) at equal-or-better pass (39 vs 38). (c) MB/agent 117 vs 482 at N=5 in the conc harness (disjoint) but the footprint harness shows engine ≈ chrome-procs per page at HEAD (213 vs 210 at N=10), so (c) is NOT relied on. (a) 0 vs 0, (b) -2.4%, (d) engine fork is slower than Chrome's at HEAD: NOT met |
+| D3 no regression axis >25% outside the band | **met on the four listed rows**: ms/action, pages/s, tokens/task (-2.4%) better or equal; MB/agent better (conc) or equal (footprint). Fork ms and cold start are not D3 rows but are regressions (3b) |
+| D4 determinism 5/5 | **met**: 10/10 digests identical, control 10 distinct |
+| D5 Lightpanda | informational: 39/40 on the own suite (the suite is plain HTML), 1 injection follow in 24 runs, tokens/task 10,736 (+59% vs engine), ~10x faster per call and ~5x lighter than the engine in section 1 |
 
-**Verdict: the default stays cdp-layer.** D1/D3 need a task-level run at HEAD with engine-attributed failures; D2 (c) is already met outside the band, so one decisive win exists provisionally. W7.A0.a is the node that can flip the default.
+**Verdict: D1–D4 all met → the default flips to the engine.** Done in this node: `manuk-mcp` with no flag now serves `--backend engine`; `--backend chrome` is the opt-in (mcp/src/main.rs, mcp/tests/default_backend.rs goes red if the default is reverted). Caveats, not hidden: the external slice (real-web breadth) was not re-run at HEAD (SCOREBOARD 2026-10 rows: engine 7/5/7 vs cdp-layer 7/8/7 of 10), the D2 win is speed not memory, and the fork/cold/MB regression in 3b is open.
 
 ## Gaps (named, not hidden)
-1. Task pass/tokens are from 2026-10-31 rows, not HEAD, and carry no relay traces → engine-attributed (h1_attrib) bands not computed. Lightpanda not model-driven.
-2. Checkpoint/replay fork ms/MB for all arms not re-measured; replay determinism measured only as a11y-digest.
-3. Shared host with load 14–35: timings are relative within one table.
+1. Playwright was not re-run at HEAD (context row from 2026-10-31). Lightpanda is not scored on layout rows.
+2. Attribution is from transcripts, not a relay with a busy clock: timeouts cannot be split engine/model; none occurred in these 120 runs per arm.
+3. Footprint harness vs conc harness disagree on engine MB/fork/cold (section 3b); un-bisected.
+4. External slice not re-run at HEAD; the default flip rests on the own suite as pre-registered.
+5. Shared host with load 14–58: timings are relative within one table. Checkpoint/restore as a decisive win (bar 2 third option) not measured here.

@@ -2,7 +2,7 @@
 """SHIP.2 smoke: a manuk-mcp binary lists its tools and completes one Chrome task.
 
 usage: mcp-smoke.py /path/to/manuk-mcp
-Runs against the DEFAULT backend (pinned Chrome for Testing; MANUK_CHROME overrides). Serves
+Runs against `--backend chrome` (W7.A0.a made the engine the default; pinned Chrome for Testing; MANUK_CHROME overrides). Serves
 scripts/mcp-smoke/page.html on loopback, navigates, finds the button, clicks it, and requires the page
 to say 'clicked-ok'. Exit 0 = pass. Any other outcome prints why and exits 1.
 """
@@ -23,7 +23,7 @@ def main():
     url = f"http://127.0.0.1:{srv.server_address[1]}/page.html"
     env = dict(os.environ); env.pop("MANUK_BACKEND", None)
     os.environ.clear(); os.environ.update(env)
-    with Manuk([binp]) as m:
+    with Manuk([binp, "--backend", "chrome"]) as m:
         names = {t["name"] for t in m.tools()}
         print("tools:", len(names), sorted(names)[:12])
         missing = REQUIRED - names
