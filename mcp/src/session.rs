@@ -2672,7 +2672,7 @@ impl<B: Backend> Session<B> {
             }
             real.push(c);
         }
-        self.gate(crate::policy::Op::Type { submit: false }, Some(node), "")?;
+        self.gate(crate::policy::Op::Upload, Some(node), "")?;
         let before = self.snapshot(&tree);
         let url_before = self.b.url();
         self.b.begin_act();

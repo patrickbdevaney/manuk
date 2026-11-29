@@ -56,6 +56,8 @@ pub enum Op<'a> {
     Type {
         submit: bool,
     },
+    /// W7.S1.a: attach local files to a file input (the page can then send them).
+    Upload,
 }
 
 pub fn origin(url: &str) -> Option<String> {
@@ -140,12 +142,20 @@ impl Grants {
         };
         let submitting = match op {
             Op::Type { submit } => submit,
+            Op::Upload => false,
             _ => {
                 f.tag == "button" && f.input_type.as_deref().is_none_or(|t| t == "submit")
                     || (f.tag == "input"
                         && matches!(f.input_type.as_deref(), Some("submit" | "image")))
             }
         };
+        if matches!(op, Op::Upload) {
+            self.write_ok(page_url)?;
+            if self.needs("upload") {
+                return Ok(Verdict::Confirm("upload".into()));
+            }
+            return Ok(Verdict::Allow);
+        }
         if let Op::Type { .. } = op {
             self.write_ok(page_url)?;
             let ty = f.input_type.as_deref().unwrap_or("text");
@@ -270,9 +280,12 @@ pub fn parse_grants(args: &mut Vec<String>) -> Result<Grants, String> {
             }
             _ => {
                 for k in items {
-                    if !matches!(k.as_str(), "submit" | "download" | "navigate-new-origin") {
+                    if !matches!(
+                        k.as_str(),
+                        "submit" | "download" | "upload" | "navigate-new-origin"
+                    ) {
                         return Err(format!(
-                            "--confirm: unknown kind {k:?} (submit, download, navigate-new-origin)"
+                            "--confirm: unknown kind {k:?} (submit, download, upload, navigate-new-origin)"
                         ));
                     }
                     g.confirm.insert(k);
@@ -355,6 +368,90 @@ mod tests {
         n
     }
     const PAGE: &str = "https://shop.test/cart";
+
+    /// W7.S1.a: the five consent events, each judged by the same `assess` every driver reaches through
+    /// the session gate. Password and cc-* are human-only (Handoff, no flag lets the agent), the rest
+    /// need `confirm=true`. Controls: a plain text field, a plain click and a same-origin GET form
+    /// stay Allow, so a constant-prompt gate cannot pass.
+    #[test]
+    fn consent_events() {
+        let g = Grants {
+            confirm: ["submit", "download", "upload"].map(String::from).into(),
+            ..Grants::default()
+        };
+        let mut dl = f("a", None, None);
+        dl.href = Some("https://shop.test/x.pdf".into());
+        dl.download = true;
+        let rows: Vec<(&str, Op, NodeFacts, &str)> = vec![
+            (
+                "password",
+                Op::Type { submit: false },
+                f("input", Some("password"), None),
+                "handoff",
+            ),
+            (
+                "cc-number",
+                Op::Type { submit: false },
+                f("input", Some("text"), Some("cc-number")),
+                "handoff",
+            ),
+            (
+                "cc-csc",
+                Op::Type { submit: false },
+                f("input", Some("tel"), Some("section-x cc-csc")),
+                "handoff",
+            ),
+            (
+                "upload",
+                Op::Upload,
+                f("input", Some("file"), None),
+                "confirm",
+            ),
+            ("download", Op::Click, dl, "confirm"),
+            (
+                "form send",
+                Op::Click,
+                form(
+                    f("button", Some("submit"), None),
+                    "post",
+                    "https://shop.test/pay",
+                ),
+                "confirm",
+            ),
+            (
+                "control: text field",
+                Op::Type { submit: false },
+                f("input", Some("text"), Some("name")),
+                "allow",
+            ),
+            (
+                "control: get form",
+                Op::Click,
+                form(
+                    f("button", Some("submit"), None),
+                    "get",
+                    "https://shop.test/q",
+                ),
+                "allow",
+            ),
+            (
+                "control: button",
+                Op::Click,
+                f("button", Some("button"), None),
+                "allow",
+            ),
+        ];
+        for (label, op, facts, want) in rows {
+            assert_eq!(g.assess(op, Some(&facts), "", PAGE).tag(), want, "{label}");
+        }
+        // Without the grant's confirm kind nothing prompts (open grants are unrestricted by design).
+        let open = Grants::default();
+        assert_eq!(
+            open.assess(Op::Upload, Some(&f("input", Some("file"), None)), "", PAGE)
+                .tag(),
+            "allow"
+        );
+    }
 
     /// The vendor-category table: 12 rows, expected verdicts fixed before the code.
     #[test]
