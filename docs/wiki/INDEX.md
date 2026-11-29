@@ -46,6 +46,13 @@
   - L90 · The two narrowings, recorded
   - L99 · Gate
 
+## A closed page must let go of its decoded images before the next one loads
+`docs/wiki/a-closed-page-must-let-go-of-its-decoded-images-before-the-next-one-loads.md`
+
+  - L5 · The gap
+  - L11 · The rule
+  - L16 · What not to do
+
 ## A collapsed end margin is outside the container
 `docs/wiki/a-collapsed-margin-is-outside-the-container.md`
 
@@ -3835,4 +3842,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3114 sections across 179 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3117 sections across 180 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -516,6 +516,14 @@ fn pass_memo_min_ms() -> u64 {
     }
     PASS_MEMO_MIN_MS
 }
+/// W7.P2: forget the layout memo of the document being navigated away from. It holds two `StyleMap`s and the
+/// box tree (and through them the decoded images) of the LAST laid-out page until another large layout replaces
+/// it, which for an agent that moves on to a small page is never.
+pub fn forget_layout_memo() {
+    LAST_LAYOUT.with(|c| c.borrow_mut().take());
+    LAST_KEY_SEEN.with(|c| c.set(None));
+}
+
 /// Smallest layout (ms) that is stored. `MANUK_NO_PASS_MEMO=1` disables the memo (the gate's mutant).
 const PASS_MEMO_MIN_MS: u64 = 50;
 

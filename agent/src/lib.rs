@@ -758,6 +758,16 @@ impl AgentBrowser {
         // The agent scrolls in `self.height`, so without this a page that loads its next batch when
         // `scrollY == scrollHeight - innerHeight` (quotes.toscrape.com/scroll) never sees that offset.
         manuk_css::values::set_viewport(self.width as f32, self.height as f32);
+        // W7.P2: the previous document (DOM, layout, JS heap, images) is dead the moment its replacement is
+        // fetched; holding it through the new load stacked two pages' memory at the peak (rfc 59 MB then w3c
+        // 85 MB alone peaked at 135 MB in one process). Drop it first and give glibc's freed pages back, so
+        // the new page builds into reused address space. `MANUK_DROP_BEFORE_LOAD=0` keeps the old order.
+        if std::env::var("MANUK_DROP_BEFORE_LOAD").as_deref() != Ok("0") && self.page.is_some() {
+            self.page = None;
+            manuk_page::forget_layout_memo();
+            manuk_js::reset_canvases();
+            release_freed_heap();
+        }
         let t_load = std::time::Instant::now();
         let mut page = Page::load_async(&html, &final_url, &self.fonts, self.width as f32).await;
         phase_log("load_async", t_load.elapsed().as_secs_f64() * 1000.0);
@@ -4251,4 +4261,13 @@ pub fn phase_log(name: &str, ms: f64) {
 /// CPU.2: see [`AgentBrowser::build_counts_inner`].
 pub fn build_counts() -> (u64, u64, u64) {
     AgentBrowser::build_counts_inner()
+}
+
+/// W7.P2: hand glibc's freed pages back to the kernel (the old page's memory otherwise stays in the arenas).
+fn release_freed_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim only releases memory the allocator already considers free.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }

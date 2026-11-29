@@ -294,6 +294,16 @@ pub fn publish_image_source(
     }
 }
 
+/// W7.P2: forget every canvas and every published `drawImage` source of the document being navigated away
+/// from. `canvas::reset` existed for this and nothing called it, so each page's decoded images (an `Rc`
+/// per image in `RAW_SOURCES`) plus a premultiplied copy (`SOURCES`) stayed resident for the life of the
+/// process: ~28 MB after a w3c/mdn walk, under a later 25 MB form page. Call it only when no page on this
+/// thread is live (the agent drops its page first).
+pub fn reset_canvases() {
+    #[cfg(feature = "_sm")]
+    canvas::reset();
+}
+
 /// ⚠⚠⚠ **WHETHER JAVASCRIPT CAN RUN AT ALL IN THIS PROCESS RIGHT NOW — ASK BEFORE CONCLUDING THAT A
 /// SCRIPT "RAN AND DID NOTHING".**
 ///
