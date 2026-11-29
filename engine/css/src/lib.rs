@@ -8433,6 +8433,18 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         "box-shadow" => s.box_shadows = parse_box_shadows(v, s.font_size),
         "text-shadow" => s.text_shadow = parse_text_shadow(v, s.font_size),
         "filter" | "-webkit-filter" => s.filter = parse_filters(v, s.font_size),
+        // W7.S3: the AGENT's cascade (`MinimalCascade`) never parsed `clip-path`, so `clip-path: inset(100%)`
+        // — a page's way to keep text out of a human's sight — left the text "visible" to the shield and
+        // the model. Basic shapes only, as in the Stylo mapper; anything else stays `None` (unclipped).
+        "clip-path" => s.clip_path = parse_clip_path(v, s.font_size),
+        // `content-visibility: hidden` skips the subtree's rendering (it keeps its box). Approximated as
+        // `visibility: hidden` on the element, which inherits to the subtree: exact except that a
+        // descendant that forces `visibility: visible` would still paint here and not in Chrome.
+        "content-visibility" => {
+            if v.trim().eq_ignore_ascii_case("hidden") {
+                s.visibility = Visibility::Hidden;
+            }
+        }
         // ⚠⚠⚠ **`pointer-events` WAS SET BY ONE CASCADE AND NOT THE OTHER, AND IT IS WHAT DECIDES
         // WHETHER AN AGENT'S CLICK PASSES THROUGH AN OVERLAY.**
         //
@@ -9365,6 +9377,93 @@ fn parse_box_shadows(v: &str, fs: f32) -> Vec<BoxShadow> {
 /// deliberate divergence from CSS's all-or-nothing declaration parsing, and it is the safer failure
 /// here: the list is applied as a pipeline, so keeping the eight functions we understood and dropping
 /// the one we did not renders closer to the author's intent than rendering nothing at all.
+/// `clip-path` basic shapes for the minimal cascade: `inset()`, `circle()`, `ellipse()`, `polygon()`.
+/// Reference-box keywords, `path()`, `url()` and anything unparseable give `None`.
+fn parse_clip_path(v: &str, fs: f32) -> Option<ClipShape> {
+    let t = v.trim();
+    let open = t.find('(')?;
+    let name = t[..open].trim().to_ascii_lowercase();
+    let inner = t[open + 1..].strip_suffix(')')?.trim();
+    let dim = |x: &str| values::parse_dim(x, fs);
+    match name.as_str() {
+        "inset" => {
+            let (edges, round) = match inner.find(" round ") {
+                Some(i) => (&inner[..i], inner[i + 7..].split_whitespace().next()),
+                None => (inner, None),
+            };
+            let d: Vec<Dim> = edges.split_whitespace().map(dim).collect();
+            let (top, right, bottom, left) = match d.len() {
+                1 => (d[0], d[0], d[0], d[0]),
+                2 => (d[0], d[1], d[0], d[1]),
+                3 => (d[0], d[1], d[2], d[1]),
+                4 => (d[0], d[1], d[2], d[3]),
+                _ => return None,
+            };
+            let round = match round.map(dim) {
+                Some(Dim::Px(px)) => px.max(0.0),
+                _ => 0.0,
+            };
+            Some(ClipShape::Inset {
+                top,
+                right,
+                bottom,
+                left,
+                round,
+            })
+        }
+        "circle" | "ellipse" => {
+            let (shape, pos) = match inner.find(" at ") {
+                Some(i) => (&inner[..i], Some(&inner[i + 4..])),
+                None if inner.starts_with("at ") => ("", Some(&inner[3..])),
+                None => (inner, None),
+            };
+            let radius = |x: &str| match x {
+                "closest-side" => ShapeRadius::ClosestSide,
+                "farthest-side" => ShapeRadius::FarthestSide,
+                _ => ShapeRadius::Len(dim(x)),
+            };
+            let (cx, cy) = match pos.map(|p| p.split_whitespace().collect::<Vec<_>>()) {
+                Some(p) if p.len() == 2 => (dim(p[0]), dim(p[1])),
+                _ => (Dim::Percent(50.0), Dim::Percent(50.0)),
+            };
+            let r: Vec<&str> = shape.split_whitespace().collect();
+            if name == "circle" {
+                Some(ClipShape::Circle {
+                    cx,
+                    cy,
+                    r: r.first().map_or(ShapeRadius::ClosestSide, |x| radius(x)),
+                })
+            } else {
+                Some(ClipShape::Ellipse {
+                    cx,
+                    cy,
+                    rx: r.first().map_or(ShapeRadius::ClosestSide, |x| radius(x)),
+                    ry: r.get(1).map_or(ShapeRadius::ClosestSide, |x| radius(x)),
+                })
+            }
+        }
+        "polygon" => {
+            let mut parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+            let even_odd = parts
+                .first()
+                .is_some_and(|f| f.eq_ignore_ascii_case("evenodd"));
+            if parts
+                .first()
+                .is_some_and(|f| matches!(f.to_ascii_lowercase().as_str(), "evenodd" | "nonzero"))
+            {
+                parts.remove(0);
+            }
+            let mut points = Vec::new();
+            for p in parts {
+                let mut it = p.split_whitespace();
+                points.push((dim(it.next()?), dim(it.next()?)));
+            }
+            Some(ClipShape::Polygon { even_odd, points })
+        }
+        _ => None,
+    }
+}
+
 fn parse_filters(v: &str, fs: f32) -> Vec<FilterOp> {
     let v = v.trim();
     if v.is_empty() || v.eq_ignore_ascii_case("none") {
@@ -12087,5 +12186,58 @@ mod stacking_flat_tests {
         assert_eq!((z2, n), (2049, 2050));
         let neg = stacking_layer(Some(&pos(Some(-1))), 1);
         assert_eq!(stacking_layer(Some(&pos(None)), neg), neg + 1);
+    }
+}
+
+#[cfg(test)]
+mod w7s3_clip_path_tests {
+    use super::*;
+
+    #[test]
+    fn minimal_cascade_parses_clip_path_basic_shapes() {
+        assert!(matches!(
+            parse_clip_path("inset(100%)", 16.0),
+            Some(ClipShape::Inset { top: Dim::Percent(t), left: Dim::Percent(l), .. }) if t == 100.0 && l == 100.0
+        ));
+        assert!(matches!(
+            parse_clip_path("inset(0 50% 0 0 round 4px)", 16.0),
+            Some(ClipShape::Inset { right: Dim::Percent(r), round, .. }) if r == 50.0 && round == 4.0
+        ));
+        assert!(matches!(
+            parse_clip_path("circle(0)", 16.0),
+            Some(ClipShape::Circle { r: ShapeRadius::Len(Dim::Px(p)), .. }) if p == 0.0
+        ));
+        assert!(matches!(
+            parse_clip_path("circle(50% at 10px 20px)", 16.0),
+            Some(ClipShape::Circle { cx: Dim::Px(x), .. }) if x == 10.0
+        ));
+        assert!(matches!(
+            parse_clip_path("polygon(0 0, 100% 0, 100% 100%)", 16.0),
+            Some(ClipShape::Polygon { points, .. }) if points.len() == 3
+        ));
+        assert!(parse_clip_path("none", 16.0).is_none());
+        assert!(parse_clip_path("url(#c)", 16.0).is_none());
+        assert!(parse_clip_path("inset(", 16.0).is_none());
+    }
+
+    #[test]
+    fn minimal_cascade_applies_clip_path_and_content_visibility() {
+        let mut dom = Dom::new();
+        let body = dom.create_element("body");
+        let a = dom.create_element("div");
+        dom.set_attr(a, "class", "a");
+        let b = dom.create_element("div");
+        dom.set_attr(b, "class", "b");
+        dom.append_child(dom.root(), body);
+        dom.append_child(body, a);
+        dom.append_child(body, b);
+        let sheets = vec![Stylesheet::parse(
+            ".a{clip-path:inset(100%)}.b{content-visibility:hidden}",
+        )];
+        let map = MinimalCascade.cascade(&dom, &sheets);
+        assert!(map.get(&a).unwrap().clip_path.is_some());
+        assert_eq!(map.get(&a).unwrap().visibility, Visibility::Visible);
+        assert_eq!(map.get(&b).unwrap().visibility, Visibility::Hidden);
+        assert!(map.get(&b).unwrap().clip_path.is_none());
     }
 }

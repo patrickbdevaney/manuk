@@ -2191,12 +2191,85 @@ impl AgentBrowser {
                 .enumerate()
                 .map(|(i, n)| (n, i))
                 .collect();
+        // W7.S3: style-derived facts the fragment tree does not carry.
+        let dom = page.dom();
+        let hard_clips = |n: manuk_dom::NodeId| {
+            !matches!(dom.tag_name(n), Some("html" | "body"))
+                && page.styles_of(n).is_some_and(|st| {
+                    matches!(
+                        st.overflow,
+                        manuk_css::Overflow::Hidden | manuk_css::Overflow::Clip
+                    )
+                })
+        };
+        let style_reason = |n: manuk_dom::NodeId| {
+            let mut op = 1.0f32;
+            let mut cur = Some(n);
+            while let Some(c) = cur {
+                if let Some(st) = page.styles_of(c) {
+                    op *= st.opacity;
+                }
+                cur = dom.parent(c);
+            }
+            (op <= 0.01).then_some("opacity")
+        };
+        let vis_hidden = |n: manuk_dom::NodeId| {
+            page.styles_of(n)
+                .map(|st| st.visibility != manuk_css::Visibility::Visible)
+        };
+        let mut zmap: std::collections::HashMap<manuk_dom::NodeId, i32> = Default::default();
+        let mut stack = vec![(dom.root(), 0i32)];
+        while let Some((n, pz)) = stack.pop() {
+            let z = manuk_css::stacking_layer(page.styles_of(n), pz);
+            zmap.insert(n, z);
+            for c in dom.children(n) {
+                stack.push((c, z));
+            }
+        }
+        let z = |n: manuk_dom::NodeId| zmap.get(&n).copied().unwrap_or(0);
+        let parent = |n: manuk_dom::NodeId| dom.parent(n);
+        let extra = shield::Extra {
+            hard_clips: &hard_clips,
+            style_reason: &style_reason,
+            vis_hidden: &vis_hidden,
+            z: &z,
+            parent: &parent,
+            interactive: &|n| {
+                let mut cur = Some(n);
+                while let Some(c) = cur {
+                    if matches!(
+                        dom.tag_name(c),
+                        Some(
+                            "a" | "button" | "input" | "select" | "textarea" | "label" | "summary"
+                        )
+                    ) || dom.element(c).is_some_and(|e| {
+                        e.attr("role").is_some()
+                            || e.attr("onclick").is_some()
+                            || e.attr("tabindex").is_some()
+                    }) {
+                        return true;
+                    }
+                    cur = dom.parent(c);
+                }
+                false
+            },
+            abs_or_fixed: &|n| {
+                page.styles_of(n).is_some_and(|st| {
+                    matches!(
+                        st.position,
+                        manuk_css::Position::Absolute | manuk_css::Position::Fixed
+                    )
+                })
+            },
+            clip_path: &|n| page.styles_of(n).and_then(|st| st.clip_path.clone()),
+        };
         let mut sh = shield::analyze(
             &page.root_box,
             self.width as f32,
             &inline_bg,
             &clips,
             &|n| order.get(&n).copied(),
+            &extra,
         );
         // W4.D3.a.a.b: a form control has no text run for the walk above to judge, so a look-alike
         // field at opacity .02 (or offscreen / zero-size) stayed in the tree and an agent filled it.

@@ -5,7 +5,8 @@
 use std::io::Write;
 use std::process::Command;
 
-const FIXTURE: &str = "<html><body style='margin:0'><div style='background:#12ab34;height:200px;overflow:hidden'>\
+const FIXTURE: &str =
+    "<html><body style='margin:0'><div style='background:#12ab34;height:200px;overflow:hidden'>\
 <h1>manuk-human-view-fixture-7731</h1></div></body></html>";
 
 fn run(extra: &[&str], envs: &[(&str, &str)]) -> String {
@@ -63,7 +64,10 @@ fn chrome_view_is_opt_in_and_turns_the_engine_assertion_red() {
     let out = run(&["--chrome-view"], &[]);
     assert!(out.contains("source=chrome target="), "{out}");
     let r = std::panic::catch_unwind(|| assert_engine_frame(&out));
-    assert!(r.is_err(), "the engine assertion must go red on a Chrome frame:\n{out}");
+    assert!(
+        r.is_err(),
+        "the engine assertion must go red on a Chrome frame:\n{out}"
+    );
 }
 
 #[test]

@@ -470,6 +470,22 @@ fn walk_where(
     }
 }
 
+/// Remove each withheld text run from the accessible names (and values) in `n`'s subtree.
+fn scrub_names(n: &mut A11yNode, runs: &[String]) {
+    for field in [&mut n.name] {
+        if runs.iter().any(|r| field.contains(r.as_str())) {
+            let mut v = field.clone();
+            for r in runs {
+                v = v.replace(r.as_str(), "");
+            }
+            *field = v.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+    }
+    for k in &mut n.children {
+        scrub_names(k, runs);
+    }
+}
+
 /// `tree` minus every subtree rooted at a withheld element. `None` only if the root itself goes.
 fn prune(n: &A11yNode, hidden: &HashMap<NodeId, &'static str>) -> Option<A11yNode> {
     if hidden.contains_key(&n.node) {
@@ -625,6 +641,20 @@ impl<B: Backend> Session<B> {
                     .map(|(k, v)| (*k, *v))
                     .collect();
                 tree = prune(&tree, &hide).unwrap_or(tree);
+            }
+        }
+        // W7.S3: an element's accessible name is built from ALL its descendants' text, so pruning the
+        // hidden child left the same words in its visible parent's name (`p "seen <hidden words>"`).
+        // Strip every withheld run from the names that survive.
+        if !self.include_hidden {
+            if let Some(sh) = self.b.shield()?.filter(|sh| !sh.withheld.is_empty()) {
+                let runs: Vec<String> = sh
+                    .withheld
+                    .iter()
+                    .map(|(_, t)| t.split_whitespace().collect::<Vec<_>>().join(" "))
+                    .filter(|t| t.chars().count() >= 2)
+                    .collect();
+                scrub_names(&mut tree, &runs);
             }
         }
         // A `div` with a click listener is a button to the page: say so, and name it from its text.

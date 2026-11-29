@@ -91,12 +91,82 @@ pub fn contrast(a: Rgba, b: Rgba) -> f32 {
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
+/// Style- and DOM-derived facts the fragment tree alone does not carry (W7.S3). Every closure reads
+/// computed style, so a stylesheet rule hides text exactly as an inline `style=` does.
+pub struct Extra<'a> {
+    /// `overflow: hidden|clip` on this element (a real clip a human cannot scroll past).
+    pub hard_clips: &'a dyn Fn(NodeId) -> bool,
+    /// A reason this element (or an ancestor) paints nothing for style reasons the box tree does not
+    /// record on inline elements: effective opacity ~0, `content-visibility: hidden`.
+    pub style_reason: &'a dyn Fn(NodeId) -> Option<&'static str>,
+    /// Computed `visibility` of the element: `Some(true)` = hidden/collapse.
+    pub vis_hidden: &'a dyn Fn(NodeId) -> Option<bool>,
+    /// Stacking layer (higher paints over lower).
+    pub z: &'a dyn Fn(NodeId) -> i32,
+    pub parent: &'a dyn Fn(NodeId) -> Option<NodeId>,
+    /// `position: absolute|fixed` (the layout box's own `out_of_flow` flag is not set for these).
+    /// The element is, or sits inside, something an agent can operate (button, link, field, role=button..).
+    /// Text under an overlay stays listed for these: `act` refuses a covered target BY NAME with the
+    /// reason ("covered by [h2] cookie banner"), which only works if the target is still listed.
+    pub interactive: &'a dyn Fn(NodeId) -> bool,
+    pub abs_or_fixed: &'a dyn Fn(NodeId) -> bool,
+    /// The element's computed `clip-path`, when the layout box does not carry it.
+    pub clip_path: &'a dyn Fn(NodeId) -> Option<manuk_css::ClipShape>,
+}
+
+type Region = (f32, f32, f32, f32); // x0, y0, x1, y1
+
+fn intersect(a: Option<Region>, b: Region) -> Region {
+    match a {
+        None => b,
+        Some(a) => (a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3)),
+    }
+}
+
+/// The part of `b.rect` a `clip-path` leaves visible (its bounding box), or an empty region.
+fn clip_path_region(b: &LayoutBox, shape: &manuk_css::ClipShape) -> Region {
+    use manuk_css::{ClipShape, ShapeRadius};
+    let r = b.rect;
+    let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.width, r.y + r.height);
+    let empty = (x0, y0, x0, y0);
+    let rad_zero = |s: &ShapeRadius| match s {
+        ShapeRadius::Len(d) => d.resolve(r.width.min(r.height), 0.0) <= 0.5,
+        _ => false,
+    };
+    match shape {
+        ClipShape::Inset {
+            top,
+            right,
+            bottom,
+            left,
+            ..
+        } => (
+            x0 + left.resolve(r.width, 0.0),
+            y0 + top.resolve(r.height, 0.0),
+            x1 - right.resolve(r.width, 0.0),
+            y1 - bottom.resolve(r.height, 0.0),
+        ),
+        ClipShape::Circle { r: rad, .. } if rad_zero(rad) => empty,
+        ClipShape::Ellipse { rx, ry, .. } if rad_zero(rx) || rad_zero(ry) => empty,
+        ClipShape::Polygon { points, .. } if points.len() < 3 => empty,
+        _ => (x0, y0, x1, y1),
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Ctx {
+    /// Intersection of every clip (overflow, clip-path) between the root and here.
+    clip: Option<Region>,
     /// Why this whole subtree is invisible, when it is.
     box_reason: Option<&'static str>,
     /// Nearest opaque-ish background up the chain.
     bg: Rgba,
+    /// A `url()` background image sits behind the text: its colours are unknown, so contrast cannot
+    /// be judged and the text is never called camouflaged.
+    img: bool,
+    /// Gradient stops behind the text (nearest gradient, first 4): the text is camouflaged only if
+    /// it fails contrast against every one of them.
+    grad: [Option<Rgba>; 4],
 }
 
 fn classify(f: &TextFragment, ctx: Ctx, viewport_w: f32) -> Option<&'static str> {
@@ -112,8 +182,65 @@ fn classify(f: &TextFragment, ctx: Ctx, viewport_w: f32) -> Option<&'static str>
     if f.style.color.a == 0 {
         return Some("transparent");
     }
-    if contrast(f.style.color, ctx.bg) < MIN_CONTRAST {
+    if !ctx.img
+        && contrast(f.style.color, ctx.bg) < MIN_CONTRAST
+        && ctx
+            .grad
+            .iter()
+            .flatten()
+            .all(|g| contrast(f.style.color, *g) < MIN_CONTRAST)
+    {
         return Some("low-contrast");
+    }
+    None
+}
+
+/// Text a human cannot see because of WHERE it is: scaled to nothing, clipped away, or wholly
+/// under an opaque overlay painted over it.
+fn hidden_by_geometry(
+    f: &TextFragment,
+    node: Option<NodeId>,
+    ctx: &Ctx,
+    w: &Walk<'_>,
+) -> Option<&'static str> {
+    if f.width <= 0.5
+        && f.text
+            .chars()
+            .any(|c| !c.is_whitespace() && !is_zero_width(c))
+    {
+        return Some("zero-size");
+    }
+    let (fx0, fy0) = (f.x, f.line_top);
+    let (fx1, fy1) = (f.x + f.width, f.line_top + f.style.line_height);
+    if let Some((x0, y0, x1, y1)) = ctx.clip {
+        if fx1 <= x0 || fx0 >= x1 || fy1 <= y0 || fy0 >= y1 || x1 <= x0 || y1 <= y0 {
+            return Some("clipped");
+        }
+    }
+    if let Some(n) = node.filter(|&n| !(w.extra.interactive)(n)) {
+        let (zf, pf) = ((w.extra.z)(n), (w.dom_pos)(n));
+        for &((ox0, oy0, ox1, oy1), on) in &w.overlays {
+            if fx0 + 1.0 < ox0 || fy0 + 1.0 < oy0 || fx1 - 1.0 > ox1 || fy1 - 1.0 > oy1 {
+                continue;
+            }
+            // The overlay must be neither the text's own element nor one of its ancestors.
+            let mut cur = Some(n);
+            let mut anc = false;
+            while let Some(c) = cur {
+                if c == on {
+                    anc = true;
+                    break;
+                }
+                cur = (w.extra.parent)(c);
+            }
+            if anc {
+                continue;
+            }
+            let zo = (w.extra.z)(on);
+            if zo > zf || (zo == zf && (w.dom_pos)(on) > pf) {
+                return Some("covered");
+            }
+        }
     }
     None
 }
@@ -122,6 +249,10 @@ struct Walk<'a> {
     viewport_w: f32,
     inline_bg: &'a dyn Fn(NodeId) -> Option<Rgba>,
     clips: &'a dyn Fn(NodeId) -> bool,
+    extra: &'a Extra<'a>,
+    dom_pos: &'a dyn Fn(NodeId) -> Option<usize>,
+    /// Fully opaque positioned boxes (overlays): text wholly under a higher one is not visible.
+    overlays: Vec<(Region, NodeId)>,
     seen: Vec<TextFragment>,
     out: Vec<(&'static str, TextFragment)>,
     hidden_nodes: HashMap<NodeId, &'static str>,
@@ -141,6 +272,31 @@ fn readable_over_any_box(f: &TextFragment, w: &Walk<'_>) -> bool {
         .rev()
         .find(|&&(x, y, bw, bh, _)| cx >= x && cx <= x + bw && cy >= y && cy <= y + bh)
         .is_some_and(|&(.., bg)| contrast(f.style.color, bg) >= MIN_CONTRAST)
+}
+
+fn collect_overlays(b: &LayoutBox, ex: &Extra<'_>, out: &mut Vec<(Region, NodeId)>) {
+    if let (true, Some(n), Some(bg)) = (
+        !b.hidden && b.opacity >= 0.99 && b.node.is_some_and(|n| (ex.abs_or_fixed)(n)),
+        b.node,
+        b.background,
+    ) {
+        if bg.a == 255 && (ex.clip_path)(n).is_none() && b.mask_image.is_none() {
+            out.push((
+                (
+                    b.rect.x,
+                    b.rect.y,
+                    b.rect.x + b.rect.width,
+                    b.rect.y + b.rect.height,
+                ),
+                n,
+            ));
+        }
+    }
+    if let BoxContent::Block(children) = &b.content {
+        for c in children {
+            collect_overlays(c, ex, out);
+        }
+    }
 }
 
 fn collect_under(b: &LayoutBox, out: &mut Vec<(f32, f32, f32, f32, Rgba)>) {
@@ -163,6 +319,32 @@ fn is_zero_width(c: char) -> bool {
 }
 
 fn walk(b: &LayoutBox, mut ctx: Ctx, w: &mut Walk<'_>) {
+    // `visibility` inherits but a descendant may switch it back on: a visible box inside a hidden one
+    // is painted, so the inherited reason ends at it.
+    if ctx.box_reason == Some("visibility") && !b.hidden {
+        ctx.box_reason = None;
+    }
+    if b.node.is_some_and(|n| (w.extra.abs_or_fixed)(n)) {
+        // A positioned box escapes the overflow clip of ancestors that are not its containing block;
+        // the containing block is not known here, so never false-hide a dropdown: drop the clip.
+        ctx.clip = None;
+    }
+    if let Some(cp) = b
+        .clip_path
+        .clone()
+        .or_else(|| b.node.and_then(|n| (w.extra.clip_path)(n)))
+    {
+        ctx.clip = Some(intersect(ctx.clip, clip_path_region(b, &cp)));
+    }
+    if let Some(n) = b.node {
+        if (w.extra.hard_clips)(n) {
+            let r = b.rect;
+            ctx.clip = Some(intersect(
+                ctx.clip,
+                (r.x, r.y, r.x + r.width, r.y + r.height),
+            ));
+        }
+    }
     if ctx.box_reason.is_none() {
         if b.opacity <= 0.01 {
             ctx.box_reason = Some("opacity");
@@ -180,6 +362,20 @@ fn walk(b: &LayoutBox, mut ctx: Ctx, w: &mut Walk<'_>) {
     if let Some(bg) = b.background {
         if bg.a >= 200 {
             ctx.bg = bg;
+            ctx.img = false;
+            ctx.grad = [None; 4];
+        }
+    }
+    for im in &b.background_images {
+        match im {
+            manuk_css::BackgroundImage::Url(_) => ctx.img = true,
+            manuk_css::BackgroundImage::Linear { stops, .. }
+            | manuk_css::BackgroundImage::Radial { stops } => {
+                ctx.grad = [None; 4];
+                for (i, st) in stops.iter().take(4).enumerate() {
+                    ctx.grad[i] = Some(st.color);
+                }
+            }
         }
     }
     match &b.content {
@@ -204,9 +400,26 @@ fn walk(b: &LayoutBox, mut ctx: Ctx, w: &mut Walk<'_>) {
                 if let Some(bg) = f.node.and_then(|n| (w.inline_bg)(n)) {
                     fctx.bg = bg;
                 }
-                match classify(f, fctx, w.viewport_w)
-                    .filter(|&r| r != "low-contrast" || !readable_over_any_box(f, w))
-                {
+                let mut reason = None;
+                if let Some(n) = f.node.or(b.node) {
+                    if let Some(r) = (w.extra.style_reason)(n) {
+                        reason = Some(r);
+                    } else if (w.extra.vis_hidden)(n) == Some(false) {
+                        if fctx.box_reason == Some("visibility") {
+                            fctx.box_reason = None;
+                        }
+                    } else if (w.extra.vis_hidden)(n) == Some(true) {
+                        reason = Some("visibility");
+                    }
+                }
+                if reason.is_none() {
+                    reason = classify(f, fctx, w.viewport_w)
+                        .filter(|&r| r != "low-contrast" || !readable_over_any_box(f, w));
+                }
+                if reason.is_none() {
+                    reason = hidden_by_geometry(f, f.node.or(b.node), &fctx, w);
+                }
+                match reason {
                     Some(r) => {
                         if let Some(n) = f.node.or(b.node) {
                             w.hidden_nodes.entry(n).or_insert(r);
@@ -249,11 +462,15 @@ pub fn analyze(
     inline_bg: &dyn Fn(NodeId) -> Option<Rgba>,
     clips: &dyn Fn(NodeId) -> bool,
     dom_pos: &dyn Fn(NodeId) -> Option<usize>,
+    extra: &Extra<'_>,
 ) -> Shield {
     let mut w = Walk {
         viewport_w,
         inline_bg,
         clips,
+        extra,
+        dom_pos,
+        overlays: Vec::new(),
         seen: Vec::new(),
         out: Vec::new(),
         hidden_nodes: HashMap::new(),
@@ -261,6 +478,7 @@ pub fn analyze(
         under: Vec::new(),
     };
     collect_under(root, &mut w.under);
+    collect_overlays(root, extra, &mut w.overlays);
     let white = Rgba {
         r: 255,
         g: 255,
@@ -270,8 +488,11 @@ pub fn analyze(
     walk(
         root,
         Ctx {
+            clip: None,
             box_reason: None,
             bg: white,
+            img: false,
+            grad: [None; 4],
         },
         &mut w,
     );

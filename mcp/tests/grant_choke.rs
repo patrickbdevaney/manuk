@@ -115,5 +115,8 @@ fn read_only_grant_refuses_navigate_and_all_allows_it() {
 fn grant_mutate_env_is_inert_without_the_feature() {
     std::env::set_var("MANUK_GRANT_MUTATE", "hub");
     let (err, text) = Client::start("read-only").tool("navigate", json!({"url": "about:blank"}));
-    assert!(err && text.contains("not granted"), "env var bypassed the grant: {err} {text}");
+    assert!(
+        err && text.contains("not granted"),
+        "env var bypassed the grant: {err} {text}"
+    );
 }

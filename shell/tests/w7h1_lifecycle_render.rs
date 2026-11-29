@@ -47,18 +47,33 @@ fn content_height(extra: &[&str]) -> u32 {
         .args(extra)
         .output()
         .expect("spawn manuk");
-    assert!(o.status.success(), "render failed: {}", String::from_utf8_lossy(&o.stderr));
+    assert!(
+        o.status.success(),
+        "render failed: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     let out = String::from_utf8_lossy(&o.stdout).to_string();
-    let tail = out.split("content height ").nth(1).unwrap_or_else(|| panic!("no content height in:\n{out}"));
+    let tail = out
+        .split("content height ")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no content height in:\n{out}"));
     tail.split("px").next().unwrap().trim().parse().unwrap()
 }
 
 #[test]
 fn gui_path_fires_domcontentloaded_and_load() {
-    assert_eq!(content_height(&["--gui-path"]), 444, "DCL (333) + load (111) handlers must both have run");
+    assert_eq!(
+        content_height(&["--gui-path"]),
+        444,
+        "DCL (333) + load (111) handlers must both have run"
+    );
 }
 
 #[test]
 fn default_render_path_is_the_red_control() {
-    assert_ne!(content_height(&[]), 444, "the gate must be able to go red: the non-lifecycle path paints it empty");
+    assert_ne!(
+        content_height(&[]),
+        444,
+        "the gate must be able to go red: the non-lifecycle path paints it empty"
+    );
 }

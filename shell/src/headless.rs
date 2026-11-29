@@ -322,7 +322,11 @@ mod tests {
                 Duration::from_secs(60),
             );
             let j = out.transcript.join("\n");
-            assert_eq!(j.contains("was not granted"), refused, "--grant {grant}: {j}");
+            assert_eq!(
+                j.contains("was not granted"),
+                refused,
+                "--grant {grant}: {j}"
+            );
         }
         assert!(scope_for("everything").is_err());
     }

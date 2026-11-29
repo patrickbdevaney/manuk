@@ -91,3 +91,4 @@ bench-queue/results/*/RUNNING*
 /{}
 /*.yml
 /*.txt
+**/manuk-sbom.json

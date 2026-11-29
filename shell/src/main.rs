@@ -266,26 +266,45 @@ fn cmd_render(args: &[String]) -> Result<()> {
     let (mut page, first_paint) = if gui_path {
         match rt.block_on(manuk_page::prefetch_document(url))? {
             manuk_page::Loaded::Prefetched(pre) => {
-                let mut p = manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
+                let mut p =
+                    manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
                 let diag = std::env::var_os("MANUK_RENDER_DIAG").is_some();
                 let t0 = std::time::Instant::now();
                 p.run_deferred_scripts(&fonts, width as f32);
-                if diag { eprintln!("diag deferred done at {:?}", t0.elapsed()); }
+                if diag {
+                    eprintln!("diag deferred done at {:?}", t0.elapsed());
+                }
                 p.fire_lifecycle("DOMContentLoaded", &fonts, width as f32);
-                if diag { eprintln!("diag DCL done at {:?}", t0.elapsed()); }
+                if diag {
+                    eprintln!("diag DCL done at {:?}", t0.elapsed());
+                }
                 // A person's window keeps pumping timers and fetches after load; a one-shot render
                 // must give a client-rendered app the same few virtual seconds to mount.
-                rt.block_on(p.settle_async(&fonts, width as f32, std::time::Duration::from_secs(8)));
+                rt.block_on(p.settle_async(
+                    &fonts,
+                    width as f32,
+                    std::time::Duration::from_secs(8),
+                ));
                 p.fire_lifecycle("load", &fonts, width as f32);
-                if diag { eprintln!("diag load done at {:?}", t0.elapsed()); }
+                if diag {
+                    eprintln!("diag load done at {:?}", t0.elapsed());
+                }
                 if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
                     for e in p.boot_errors() {
-                        eprintln!("boot-error [{}] {}", e.phase, e.message.chars().take(300).collect::<String>());
+                        eprintln!(
+                            "boot-error [{}] {}",
+                            e.phase,
+                            e.message.chars().take(300).collect::<String>()
+                        );
                     }
                 }
                 if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
                     let t = p.visible_text();
-                    eprintln!("diag visible_text_len={} head={:?}", t.len(), t.chars().take(160).collect::<String>());
+                    eprintln!(
+                        "diag visible_text_len={} head={:?}",
+                        t.len(),
+                        t.chars().take(160).collect::<String>()
+                    );
                 }
                 (p, None)
             }

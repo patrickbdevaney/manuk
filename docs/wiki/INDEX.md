@@ -392,6 +392,10 @@
   - L57 · ⚠ Residue, named, and deliberately NOT shimmed
   - L73 · The gate
 
+## A text a human cannot see is judged by where it paints, not by its CSS
+`docs/wiki/a-text-a-human-cannot-see-is-judged-by-where-it-paints-not-by-its-css.md`
+
+
 ## A transform is physical in every writing mode
 `docs/wiki/a-transform-is-physical-in-every-writing-mode.md`
 
@@ -3842,4 +3846,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3117 sections across 180 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3117 sections across 181 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
