@@ -1,0 +1,35 @@
+trace	call	wall_ms	builds	stages(ms)	unattributed_ms
+form	nav	170.3	t0c0l0	{"prewarm.engine_init": 1.1, "prewarm.runtime_new": 11.9, "prewarm.global_eval": 0.4, "prewarm.precompile": 16.2, "js_realm_prewarm": 29.7, "fetch_join_total": 34.3, "load_async": 71.6, "finish_loading": 0.5, "b_navigate_total": 106.6, "settled": 24.6, "tree_seed_snapshot": 0.1}	38.9
+form	snap	7.3	t0c0l0	{"prewarm.engine_init": 0.0}	-
+form	click	16.4	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +0ms | ACT snapshot +0ms | ACT dispatch +11ms | ACT settle +12ms | ACT effect-diff +12ms	-
+late	nav	47.4	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.4, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 1.4, "load_async": 39.4, "finish_loading": 0.6, "b_navigate_total": 41.6, "settled": 1.2, "tree_seed_snapshot": 0.1}	4.5
+late	snap	1.8	t0c0l0	{"prewarm.engine_init": 0.0}	-
+late	click	421.3	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +0ms | ACT snapshot +0ms | ACT dispatch +414ms | ACT settle +415ms | ACT effect-diff +415ms	-
+walk	nav	47.8	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.6, "fetch_join_total": 9.0, "load_async": 31.7, "finish_loading": 0.5, "b_navigate_total": 41.4, "settled": 1.2, "tree_seed_snapshot": 0.1}	5.2
+walk	snap	2.9	t0c0l0	{"prewarm.engine_init": 0.0}	-
+heavy	nav	771.3	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 5.4, "load_async": 358.0, "finish_loading": 170.0, "b_navigate_total": 533.8, "settled": 46.0, "tree_seed_snapshot": 51.4}	140.1
+heavy	snap	102.1	t0c0l0	{"prewarm.engine_init": 0.0}	-
+heavy	click	589.4	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +26ms | ACT snapshot +40ms | ACT dispatch +367ms | ACT settle +414ms | ACT effect-diff +488ms	-
+rfc	nav	430.3	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.6, "fetch_join_total": 7.6, "load_async": 225.3, "finish_loading": 62.5, "b_navigate_total": 302.2, "settled": 16.5, "tree_seed_snapshot": 54.8}	56.7
+rfc	snap	79.5	t0c0l0	{"prewarm.engine_init": 0.0}	-
+w3c	nav	511.8	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.4, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 1.7, "load_async": 479.7, "finish_loading": 2.7, "b_navigate_total": 491.7, "settled": 4.0, "tree_seed_snapshot": 2.9}	13.2
+w3c	snap	7.7	t0c0l0	{"prewarm.engine_init": 0.0}	-
+mdn	nav	1522.0	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.6, "fetch_join_total": 2.1, "load_async": 1316.8, "finish_loading": 36.9, "b_navigate_total": 1358.6, "settled": 42.9, "tree_seed_snapshot": 32.2}	88.4
+mdn	snap	67.4	t0c0l0	{"prewarm.engine_init": 0.0}	-
+form	nav	69.0	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.4, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 6.7, "load_async": 34.4, "finish_loading": 4.6, "b_navigate_total": 58.0, "settled": 5.7, "tree_seed_snapshot": 0.9}	4.4
+form	snap	1.9	t0c0l0	{"prewarm.engine_init": 0.0}	-
+form	click	13.9	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +0ms | ACT snapshot +0ms | ACT dispatch +9ms | ACT settle +10ms | ACT effect-diff +11ms	-
+late	nav	53.7	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.4, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 4.0, "load_async": 38.8, "finish_loading": 0.5, "b_navigate_total": 43.6, "settled": 1.2, "tree_seed_snapshot": 0.1}	8.8
+late	snap	2.0	t0c0l0	{"prewarm.engine_init": 0.0}	-
+late	click	419.1	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +0ms | ACT snapshot +0ms | ACT dispatch +411ms | ACT settle +412ms | ACT effect-diff +412ms	-
+walk	nav	44.7	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.4, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.4, "fetch_join_total": 3.4, "load_async": 31.2, "finish_loading": 0.5, "b_navigate_total": 35.3, "settled": 1.1, "tree_seed_snapshot": 0.1}	8.3
+walk	snap	1.8	t0c0l0	{"prewarm.engine_init": 0.0}	-
+heavy	nav	732.0	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.5, "fetch_join_total": 2.1, "load_async": 294.1, "finish_loading": 178.7, "b_navigate_total": 475.2, "settled": 55.0, "tree_seed_snapshot": 69.3}	132.6
+heavy	snap	116.7	t0c0l0	{"prewarm.engine_init": 0.0}	-
+heavy	click	506.6	t0c0l0	{"prewarm.engine_init": 0.0} ACT tree+resolve +25ms | ACT snapshot +36ms | ACT dispatch +320ms | ACT settle +357ms | ACT effect-diff +424ms	-
+rfc	nav	414.0	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.7, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.8, "fetch_join_total": 4.3, "load_async": 216.7, "finish_loading": 61.8, "b_navigate_total": 290.0, "settled": 17.8, "tree_seed_snapshot": 53.4}	52.8
+rfc	snap	74.4	t0c0l0	{"prewarm.engine_init": 0.0}	-
+w3c	nav	244.2	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.7, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.8, "fetch_join_total": 2.0, "load_async": 201.0, "finish_loading": 4.5, "b_navigate_total": 223.2, "settled": 5.0, "tree_seed_snapshot": 7.3}	8.7
+w3c	snap	8.2	t0c0l0	{"prewarm.engine_init": 0.0}	-
+mdn	nav	1624.4	t0c0l0	{"prewarm.engine_init": 0.0, "prewarm.global_eval": 0.5, "prewarm.precompile": 0.0, "js_realm_prewarm": 0.6, "fetch_join_total": 2.9, "load_async": 1409.1, "finish_loading": 33.1, "b_navigate_total": 1451.2, "settled": 45.0, "tree_seed_snapshot": 38.9}	89.2
+mdn	snap	78.4	t0c0l0	{"prewarm.engine_init": 0.0}	-

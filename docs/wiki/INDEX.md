@@ -287,6 +287,13 @@
 `docs/wiki/a-percent-width-image-contributes-its-natural-width.md`
 
 
+## A prelude whose source varies per page cannot be compiled once
+`docs/wiki/a-prelude-whose-source-varies-cannot-be-compiled-once.md`
+
+  - L5 · The gap
+  - L11 · The rule
+  - L16 · What not to do
+
 ## A public page could make the browser dial 127.0.0.1 — the guard lives where DNS is resolved
 `docs/wiki/a-public-page-cannot-dial-the-lan.md`
 
@@ -3828,4 +3835,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3111 sections across 178 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3114 sections across 179 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

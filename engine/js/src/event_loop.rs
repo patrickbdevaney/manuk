@@ -9353,8 +9353,9 @@ pub fn precompile(rt: &mut Runtime) {
     if STENCILS.with(|c| !c.borrow().is_empty()) {
         return;
     }
-    let list: [(&'static str, &str); 14] = [
+    let list: [(&'static str, &str); 15] = [
         (DOC_PROTO_JS, "doc_proto.js"),
+        (crate::dom_bindings::WINDOW_PRELUDE, "window_prelude.js"),
         (PRELUDE, "event_loop_prelude.js"),
         (crate::range_js::RANGE_JS, "range.js"),
         (crate::traversal_js::TRAVERSAL_JS, "traversal.js"),
@@ -9382,6 +9383,16 @@ pub fn precompile(rt: &mut Runtime) {
 /// Drop the cached stencils. Called first in the engine teardown, while the engine is still alive.
 pub(crate) fn release_stencils() {
     let _ = STENCILS.try_with(|c| c.borrow_mut().clear());
+}
+
+/// W7.P1: run `src` from the stencil cache; `false` when it is not cached (the caller falls back to a plain eval).
+pub(crate) fn eval_stenciled(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    src: &str,
+    file: &str,
+) -> bool {
+    matches!(eval_cached(rt, global, src, file), Some(Ok(_)))
 }
 
 /// Run a cached stencil in `global`, if one exists for exactly this `src`.

@@ -14406,6 +14406,19 @@ pub unsafe fn install(
     dom: *mut Dom,
     doc_url: &str,
 ) {
+    install_inner(cx, global, dom, doc_url);
+    run_window_prelude(cx, doc_url, None);
+}
+
+/// W7.P1: [`install`] minus the window prelude. [`PageContext::load`] runs that prelude itself, through the
+/// per-runtime stencil cache, because compiling its 330 KB of source on every navigation was ~11-15 ms of a
+/// ~30 ms tiny-page navigate (attribution: docs/sprint/w7/p1/ATTRIBUTION.md).
+pub unsafe fn install_inner(
+    cx: *mut RawJSContext,
+    global: &mozjs::rust::RootedGuard<'_, *mut JSObject>,
+    dom: *mut Dom,
+    doc_url: &str,
+) {
     DOC_URL.with(|u| *u.borrow_mut() = doc_url.to_string());
     CLICK_LISTENER_NODES.with(|s| s.borrow_mut().clear());
     set_current_dom(dom);
@@ -14740,13 +14753,16 @@ pub unsafe fn install(
         2,
         0,
     );
-    // Legacy `navigator.platform`. Real browsers do NOT report the raw lowercase `os arch` here —
-    // they report a canonical, capitalised token that UA-sniffers exact-match against: Linux desktops
-    // say `"Linux x86_64"`, every Mac (Intel or ARM) says `"MacIntel"`, every Windows (even 64-bit)
-    // says `"Win32"`. The old value `"linux x86_64"` (lowercase `l`) is what pushed LinkedIn and
-    // Cloudflare-gated consoles onto their degraded/"unknown client" path — a page testing
-    // `navigator.platform === 'Linux x86_64'` or `/^Linux/` saw a miss. Same Axis-F posture as the UA
-    // string: report what we ACTUALLY are (Linux x86_64), just in the spec/browser-canonical casing.
+}
+
+/// The window prelude. Its per-document inputs are handed over as `globalThis.__wpv` (the prelude reads and
+/// deletes it), so the source never changes and `stenciled` can run it from the runtime's compiled cache.
+unsafe fn run_window_prelude(
+    cx: *mut RawJSContext,
+    doc_url: &str,
+    stenciled: Option<&mut dyn FnMut() -> bool>,
+) {
+    // Honest, self-consistent inputs (same Axis-F posture as `honest_user_agent`): what we ACTUALLY are.
     let platform = match std::env::consts::OS {
         "macos" => "MacIntel".to_string(),
         "windows" => "Win32".to_string(),
@@ -14758,34 +14774,31 @@ pub unsafe fn install(
             std::env::consts::ARCH
         ),
     };
-    // Honest, self-consistent inputs for `navigator.userAgentData` (the User-Agent Client Hints
-    // surface). Same Axis-F posture as `honest_user_agent`: report what we ACTUALLY are, never a
-    // competitor's brand. The full version is our own package version; the major is what the
-    // low-entropy `brands` list carries.
     let ua_full_ver = env!("CARGO_PKG_VERSION");
     let ua_major_ver = ua_full_ver.split('.').next().unwrap_or("0");
-    // The UA-CH `platform` token is the OS family in the spec's capitalised form, NOT the raw
-    // `OS ARCH` string used for legacy `navigator.platform`.
     let ua_ch_platform = match std::env::consts::OS {
         "linux" => "Linux",
         "macos" => "macOS",
         "windows" => "Windows",
         other => other,
     };
-    // JS string-literal-escape the document URL so it can't break out of the "%URL%" slot.
-    let url_lit = {
-        let esc = js_string_literal(doc_url); // yields a quoted literal
-        esc[1..esc.len() - 1].to_string() // strip the quotes; %URL% sits inside "..."
-    };
-    let prelude = WINDOW_PRELUDE
-        .replace("%UA%", &honest_user_agent())
-        .replace("%PLATFORM%", &platform)
-        .replace("%UAVER%", ua_major_ver)
-        .replace("%UAFULLVER%", ua_full_ver)
-        .replace("%UACHPLATFORM%", ua_ch_platform)
-        .replace("%UAARCH%", std::env::consts::ARCH)
-        .replace("%URL%", &url_lit);
-    let _ = eval_in_current_global(cx, &prelude);
+    let wpv = format!(
+        "globalThis.__wpv={{ua:{},platform:{},uaver:{},uafullver:{},uachplatform:{},uaarch:{},url:{}}};",
+        js_string_literal(&honest_user_agent()),
+        js_string_literal(&platform),
+        js_string_literal(ua_major_ver),
+        js_string_literal(ua_full_ver),
+        js_string_literal(ua_ch_platform),
+        js_string_literal(std::env::consts::ARCH),
+        js_string_literal(doc_url),
+    );
+    let _ = eval_in_current_global(cx, &wpv);
+    if let Some(run) = stenciled {
+        if run() {
+            return;
+        }
+    }
+    let _ = eval_in_current_global(cx, WINDOW_PRELUDE);
 }
 
 /// Run every inline `<script>` in `dom` against a **fresh global** in `runtime`, mutating the
@@ -14966,7 +14979,22 @@ impl PageContext {
         let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
         // A fresh document holds no window handles, even if its realm reuses a dead one's address.
         unsafe { forget_held_windows(raw_cx) };
-        unsafe { install(raw_cx, &global, dom as *mut Dom, doc_url) };
+        unsafe { install_inner(raw_cx, &global, dom as *mut Dom, doc_url) };
+        // W7.P1: the window prelude through the per-runtime stencil cache (compiled once, not per navigation).
+        unsafe {
+            run_window_prelude(
+                raw_cx,
+                doc_url,
+                Some(&mut || {
+                    crate::event_loop::eval_stenciled(
+                        runtime,
+                        global.handle(),
+                        WINDOW_PRELUDE,
+                        "window_prelude.js",
+                    )
+                }),
+            )
+        };
         crate::event_loop::install(runtime, global.handle())?;
         // Identity BEFORE scripts. A popup's load-time script reads `window.opener` to post its
         // result back; seeding after the scripts have run (which is all `set_identity` can do) means
@@ -18686,10 +18714,13 @@ const LISTENER_PRELUDE: &str = r#"
 /// eagerly at load; a single missing one is a `ReferenceError` that aborts the whole
 /// `<script>` before any DOM API is reached. Defining them (self-referential `window`,
 /// a `console` that routes to the host log, an honest `navigator`) converts that whole
-/// class of instant aborts into "runs". `%UA%`/`%PLATFORM%` are substituted at install.
-const WINDOW_PRELUDE: &str = r#"
+/// class of instant aborts into "runs". the UA/platform/URL values arrive as `globalThis.__wpv` (see `install`).
+pub(crate) const WINDOW_PRELUDE: &str = r#"
     (function () {
         var g = globalThis;
+        // W7.P1: the per-document values arrive as data (`globalThis.__wpv`, set by `install`), not by
+        // text substitution, so this 330 KB source is byte-identical on every page and compiles ONCE per runtime.
+        var __wpv = g.__wpv || {}; delete g.__wpv;
         if (typeof g.window === 'undefined') g.window = g;
         if (typeof g.self === 'undefined') g.self = g;
 
@@ -21937,9 +21968,9 @@ const WINDOW_PRELUDE: &str = r#"
             }), function (p) { return p.name; });
         };
         g.navigator = g.navigator || {
-            userAgent: "%UA%",
+            userAgent: __wpv.ua,
             appName: "Netscape", appCodeName: "Mozilla", appVersion: "5.0",
-            product: "Gecko", platform: "%PLATFORM%",
+            product: "Gecko", platform: __wpv.platform,
             // `navigator.plugins` / `navigator.mimeTypes` — read on 32.5% / 12.5% of page loads
             // (Blink use counters, 2026-07-24) and absent here, so `navigator.plugins.length` was the
             // TypeError the `vendor` comment below already describes. That argument was made and then
@@ -21984,23 +22015,23 @@ const WINDOW_PRELUDE: &str = r#"
           try {
             var __uaLow = {
                 brands: [
-                    { brand: "Manuk", version: "%UAVER%" },
+                    { brand: "Manuk", version: __wpv.uaver },
                     { brand: "Not.A/Brand", version: "24" }
                 ],
                 mobile: false,
-                platform: "%UACHPLATFORM%"
+                platform: __wpv.uachplatform
             };
             // The high-entropy hints a page may ASK for (getHighEntropyValues). Only the requested
             // keys are returned, always folded onto the low-entropy set — exactly as the spec resolves
             // the promise. Every value is honest: our real version, arch and OS.
             var __uaHigh = {
-                architecture: "%UAARCH%",
+                architecture: __wpv.uaarch,
                 bitness: "64",
                 model: "",
                 platformVersion: "",
-                uaFullVersion: "%UAFULLVER%",
+                uaFullVersion: __wpv.uafullver,
                 fullVersionList: [
-                    { brand: "Manuk", version: "%UAFULLVER%" },
+                    { brand: "Manuk", version: __wpv.uafullver },
                     { brand: "Not.A/Brand", version: "24.0.0.0" }
                 ],
                 wow64: false,
@@ -23422,7 +23453,7 @@ const WINDOW_PRELUDE: &str = r#"
             g.__pendingNav = g.__loc.href;
         };
         if (!g.__loc || typeof g.__loc.pathname === 'undefined') {
-            g.__loc = g.__parseUrl("%URL%");
+            g.__loc = g.__parseUrl(__wpv.url);
         }
         // ⚠⚠ `location` IS AN ACCESSOR ON THE GLOBAL, and that is the only way `window.location = u`
         // can work. As a data property the bare assignment REPLACED THE LOCATION OBJECT WITH A
