@@ -1,0 +1,82 @@
+cat	url	m1_status	cov	shape	vis	paths	m2_tag	m2_rate	m2_ceil	m2_targets	m2_drivable	m2_ungrounded	m2_ambiguous	m2_mishit	a11y_tag	a11y_prec	a11y_rec	a11y_f1	chrome_ver
+TAIL	https://admin.munchbakery.com/	OK	100.0	91.1	83.4	45	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.naukri.com/	OK	94.0	98.6	81.4	451	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://allticketscol.com/	OK	91.2	72.6	23.3	80	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.mangago.me/	OK	99.9	85.5	56.0	2839	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.dapam-sirius.fr/	OK	100.0	96.7	79.1	30	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.agoda.com/	OK	13.2	51.2	67.2	619	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://fdown.net/	OK	99.7	83.8	59.2	329	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://bill.pitc.com.pk/	OK	100.0	93.4	33.1	259	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://pivaldi.restoplace.ws/	OK	41.3	75.4	58.2	334	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.ikea.com/	OK	99.0	64.9	56.2	777	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.taphouse23.com/	OK	85.1	90.4	30.5	1881	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.ta3lemkonline.com/	OK	99.8	60.2	80.8	584	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://mangaraw.ac/	OK	100.0	73.2	47.8	877	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://tukrd.com/	OK	100.0	80.4	74.1	46	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://ofero.id/	OK	100.0	99.0	51.7	202	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://linkmake.in/	OK	100.0	79.7	87.8	74	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://probidas.lt/	OK	37.3	90.6	43.6	1647	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://255md.com/	OK	100.0	88.4	94.8	43	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://redinfor.com.pe/	OK	100.0	97.5	99.1	40	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://777juegos.com/	OK	97.6	81.9	22.6	85	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.marktplaats.nl/	OK	55.7	94.7	75.7	1457	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://ru.restaurantguru.com/	OK	99.8	65.2	66.1	470	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.livescore.cz/	OK	100.0	100.0	46.7	3596	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://mydogcot.com/	OK	92.7	68.5	41.9	518	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://mobcup.fm/	OK	100.0	100.0	46.7	34	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://profissionaliza.cademi.com.br/	OK	3.3	0.0		30	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.library.chiyoda.tokyo.jp/	OK	100.0	84.2	67.2	461	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://m.youm7.com/	OK	99.1	84.0	34.2	1278	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://momon-ga.com/	OK	100.0	95.5	31.8	572	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://admin.zoomph.com/	OK	100.0	58.8	93.4	34	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://littlecaesarsbcs.libellum.com.mx/	OK	100.0	97.4		78	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://esaj.tjsp.jus.br/	OK	0.4	0.0		255	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.mobile.bg/	OK	83.3	42.6	64.7	420	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://merchant.upi9.pro/	OK	100.0	80.9	71.1	47	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://portagelearning.edu/	OK	17.6	64.5	16.3	176	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://tracker.shadowfax.in/	OK	5.0	0.0		20	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://gismart.com/	OK	100.0	82.2	41.9	286	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://chat.google.com/	OK	100.0	88.1	98.7	59	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.kroftools.com/	OK	6.6	62.5	46.6	607	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.kicktipp.com/	OK	100.0	92.5	84.8	93	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://hnhbkis.edu.in/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://rockstaractu.com/	OK	97.3	96.7	25.7	624	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://experiencia.pichincha.com/	OK	46.2	16.7	96.1	26	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://id.vk.ru/	OK	100.0	77.8	82.7	1227	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.tz.de/	OK	100.0	88.4	56.6	1850	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://nitter.net/	OK	100.0	95.0	94.0	40	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://sestra.cc/	OK	1.9	0.0		430	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://bhfudbal.ba/	OK	98.4	62.8	29.2	700	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://webfenix.movilidadbogota.gov.co/	OK	92.0	37.0	74.5	50	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://dashboard.twitch.tv/	OK	97.1	69.6	90.3	139	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://pasarbokep.com/	OK	97.2	76.9	33.4	254	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://redemoura.gupy.io/	OK	99.5	72.4	68.2	372	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://celeb.gate.cc/	OK	99.0	78.7	88.8	488	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.cbse.gov.in/	OK	100.0	100.0	59.2	63	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://nortenoticia.com.br/	OK	100.0	22.8	37.4	1533	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://portal.ensuretyfinance.com/	OK	100.0	86.4	93.8	22	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://ubys.bingol.edu.tr/	OK	99.4	98.8	75.0	166	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://venus.zeronline.cloud/	OK	100.0	73.1	91.0	26	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.jazzguitar.be/	BOTWALL				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://hope.cap-systems.org/	OK	100.0	100.0	98.1	17	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.freesupertips.com/	OK	96.3	88.7	43.2	780	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.mobile.ir/	OK	100.0	84.0	65.8	1291	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://app.ordertime.com/	OK	100.0	100.0	99.9	29	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://lms.sltc.ac.lk/	OK	100.0	90.0	86.6	130	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://mexcbt.ed-cl.com/	OK	100.0	72.0	74.8	25	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://ticket.jfa.jp/	OK	100.0	78.5	50.9	735	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.trivago.fr/	NAVFAIL				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://secure5.entertimeonline.com/	OK	100.0	69.2	94.3	39	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.monopolybingogame.com/	OK	83.3	83.1	15.0	270	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://cyoinatu-onna.com/	OK	100.0	92.0	68.3	1521	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.jatekshop.eu/	OK	99.8	94.0	59.4	1243	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://forums.moneysavingexpert.com/	OK	27.7	52.2	13.6	83	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://swiftspinus.com/	OK	87.7	85.7	50.8	1099	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://crm.majoo.id/	OK	92.5	61.2	40.9	53	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://a1.ro/	OK	1.6	62.5	37.4	987	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://promo.golesliga1max.pe/	OK	100.0	74.6	62.0	59	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.smecel.com.br/	OK	100.0	32.3	64.4	158	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://possssno.sbs/	OK	100.0	85.4	38.9	574	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://serennu.com/	OK	100.0	82.0	74.2	61	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.radec.com.mx/	OK	69.2	84.8	43.1	676	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.lyreco.com/	OK	93.7	86.9	59.1	441	SKIPPED								SKIPPED				145.0.7632.116
