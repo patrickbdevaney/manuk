@@ -1,0 +1,65 @@
+[package]
+name = "manuk-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+url = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+manuk-html = { path = "../engine/html" }
+manuk-css = { path = "../engine/css" }
+manuk-net = { path = "../engine/net" }
+manuk-media = { path = "../engine/media" }
+manuk-js = { path = "../engine/js", features = ["spidermonkey"] }
+manuk-mcp = { path = "../mcp" }
+
+# Standalone workspace: the fuzz crate is never built by the main wall.
+[workspace]
+
+[[bin]]
+name = "html_parse"
+path = "fuzz_targets/html_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "css_parse"
+path = "fuzz_targets/css_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "url_policy"
+path = "fuzz_targets/url_policy.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "image_decode"
+path = "fuzz_targets/image_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "mcp_json"
+path = "fuzz_targets/mcp_json.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "media_demux"
+path = "fuzz_targets/media_demux.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "js_eval"
+path = "fuzz_targets/js_eval.rs"
+test = false
+doc = false

@@ -1,0 +1,8 @@
+date	target	seconds	execs	crashes	exit	chrome_ver
+2026-11-29	css_parse	600	1092455	483	1	n/a (no browser)
+2026-11-29	html_parse	600	915894	0	0	n/a (no browser)
+2026-11-29	image_decode	600	5551222	0	0	n/a (no browser)
+2026-11-29	js_eval	600	1227251	1	1	n/a (no browser)
+2026-11-29	mcp_json	600	4899441	0	0	n/a (no browser)
+2026-11-29	media_demux	600	6884793	9	1	n/a (no browser)
+2026-11-29	url_policy	600	478219	592	1	n/a (no browser)

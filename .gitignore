@@ -92,3 +92,6 @@ bench-queue/results/*/RUNNING*
 /*.yml
 /*.txt
 **/manuk-sbom.json
+/fuzz/target
+/fuzz/artifacts
+/fuzz/corpus
