@@ -90,9 +90,30 @@ fn fixture(name: &str) -> String {
 
 #[test]
 fn read_only_grant_refuses_navigate_and_all_allows_it() {
-    let url = fixture(&std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures")).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.ends_with(".html")).min().unwrap());
+    let url = fixture(
+        &std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures"))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.ends_with(".html"))
+            .min()
+            .unwrap(),
+    );
     let (err, text) = Client::start("read-only").tool("navigate", json!({"url": url}));
-    assert!(err && text.contains("not granted"), "read-only must refuse: {err} {text}");
+    assert!(
+        err && text.contains("not granted"),
+        "read-only must refuse: {err} {text}"
+    );
     let (err, text) = Client::start("all").tool("navigate", json!({"url": url}));
     assert!(!err, "--grant all must allow navigate: {text}");
+}
+
+/// W7.S1.b: in a build WITHOUT the `grant-mutate` feature (every shipped build), the env var is
+/// inert: `MANUK_GRANT_MUTATE=hub` must not skip the grant check.
+#[cfg(not(feature = "grant-mutate"))]
+#[test]
+fn grant_mutate_env_is_inert_without_the_feature() {
+    std::env::set_var("MANUK_GRANT_MUTATE", "hub");
+    let (err, text) = Client::start("read-only").tool("navigate", json!({"url": "about:blank"}));
+    assert!(err && text.contains("not granted"), "env var bypassed the grant: {err} {text}");
 }

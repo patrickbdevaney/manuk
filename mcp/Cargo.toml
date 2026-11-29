@@ -14,6 +14,8 @@ name = "manuk-mcp"
 path = "src/main.rs"
 
 [features]
+# W7.S1.b: TEST-ONLY mutation seam (see manuk-agent). Off in every shipped build.
+grant-mutate = ["manuk-agent/grant-mutate"]
 # W4.E2.c: EasyPrivacy for the lean profile (pulls the adblock crate).
 lean-easyprivacy = ["manuk-net/adblock"]
 

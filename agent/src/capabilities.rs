@@ -258,9 +258,9 @@ pub fn tool_kind(tool: &str) -> Option<ActionKind> {
     use ActionKind::*;
     Some(match tool {
         "observe" | "extract" | "find" | "screenshot" | "page_data" | "text" | "markdown"
-        | "table" | "diff" | "recall" | "wait_for" | "webmcp_list" | "storage_state"
-        | "export" | "checkpoint" | "restore" | "fork" | "note" | "finish" | "full"
-        | "viewport" | "interactive" | "content" | "tabs" => return None,
+        | "table" | "diff" | "recall" | "wait_for" | "webmcp_list" | "storage_state" | "export"
+        | "checkpoint" | "restore" | "fork" | "note" | "finish" | "full" | "viewport"
+        | "interactive" | "content" | "tabs" => return None,
         "navigate" => Navigate,
         "open_tab" => OpenTab,
         "search_tab" => SearchTab,
@@ -271,6 +271,18 @@ pub fn tool_kind(tool: &str) -> Option<ActionKind> {
         // act/click/select/drag/dialog/download/evaluate/webmcp_call/handoff/unknown
         _ => Click,
     })
+}
+
+/// W7.S1.b: the test-only mutant seam. True iff built with the non-default `grant-mutate` feature AND
+/// `MANUK_GRANT_MUTATE=<driver>`. Without the feature it is a constant `false`: the env var is not even read.
+#[cfg(feature = "grant-mutate")]
+pub fn grant_mutant(driver: &str) -> bool {
+    std::env::var("MANUK_GRANT_MUTATE").map_or(false, |v| v == driver)
+}
+#[cfg(not(feature = "grant-mutate"))]
+#[inline(always)]
+pub fn grant_mutant(_driver: &str) -> bool {
+    false
 }
 
 /// W7.S1: the check every tool-call driver runs before it acts. `tabs` closes tabs when its
@@ -529,6 +541,18 @@ mod tests {
                 matches!(check(&a, &o, &caps), Err(Denial::KindNotGranted(_))),
                 "read-only must refuse {a:?}"
             );
+        }
+    }
+}
+
+#[cfg(all(test, not(feature = "grant-mutate")))]
+mod grant_mutate_inert {
+    /// W7.S1.b: without the feature the seam is constant false, whatever the environment says.
+    #[test]
+    fn env_var_has_no_effect_in_a_default_build() {
+        for d in ["hub", "taskrun", "hubrun"] {
+            std::env::set_var("MANUK_GRANT_MUTATE", d);
+            assert!(!super::grant_mutant(d));
         }
     }
 }

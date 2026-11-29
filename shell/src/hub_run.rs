@@ -476,7 +476,7 @@ impl HubRun {
                 ));
                 // W7.S1: the one grant choke point, before any action (`MANUK_GRANT_MUTATE=hubrun`
                 // is the test-only mutant that skips it).
-                if std::env::var("MANUK_GRANT_MUTATE").map_or(true, |v| v != "hubrun") {
+                if !manuk_agent::capabilities::grant_mutant("hubrun") {
                     let caps = self
                         .config
                         .capabilities

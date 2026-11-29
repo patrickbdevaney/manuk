@@ -48,6 +48,9 @@ name = "agf-probe"
 path = "src/bin/agf-probe.rs"
 
 [features]
+# W7.S1.b: TEST-ONLY. Enables the MANUK_GRANT_MUTATE env mutants that skip the grant choke point. Never default,
+# never in a shipped build: an env var that disables the consent check would itself be a bypass.
+grant-mutate = []
 # W4.E2.c: EasyPrivacy for the lean profile (pulls the adblock crate).
 lean-easyprivacy = ["manuk-net/adblock"]
 

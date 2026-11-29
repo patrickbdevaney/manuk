@@ -11,6 +11,8 @@ name = "manuk"
 path = "src/main.rs"
 
 [features]
+# W7.S1.b: TEST-ONLY mutation seam (see manuk-agent). Off in every shipped build.
+grant-mutate = ["manuk-agent/grant-mutate"]
 # The interactive GPU window (winit + wgpu). On by default. Disable it
 # (`--no-default-features`) to build just the headless `render` pipeline, which
 # needs no display/GPU — useful for CI and this environment.
