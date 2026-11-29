@@ -216,7 +216,11 @@ fn cmd_frame_bench(args: &[String]) -> Result<()> {
     let max_scroll = (page.content_height - 720.0).max(0.0) as f64;
     let mut ms: Vec<f64> = Vec::with_capacity(frames);
     for i in 0..frames.max(1) {
-        let y = if frames > 1 { max_scroll * i as f64 / (frames - 1) as f64 } else { 0.0 };
+        let y = if frames > 1 {
+            max_scroll * i as f64 / (frames - 1) as f64
+        } else {
+            0.0
+        };
         let t = std::time::Instant::now();
         let _ = page.paint_scrolled(&fonts, width, 720, y as f32);
         ms.push(t.elapsed().as_secs_f64() * 1000.0);
@@ -225,7 +229,13 @@ fn cmd_frame_bench(args: &[String]) -> Result<()> {
     let q = |p: f64| ms[((ms.len() as f64 - 1.0) * p).round() as usize];
     println!("load_ms={load_ms:.1}");
     println!("content_height={:.0}", page.content_height);
-    println!("frames={} p50_ms={:.2} p95_ms={:.2} max_ms={:.2}", ms.len(), q(0.5), q(0.95), ms[ms.len() - 1]);
+    println!(
+        "frames={} p50_ms={:.2} p95_ms={:.2} max_ms={:.2}",
+        ms.len(),
+        q(0.5),
+        q(0.95),
+        ms[ms.len() - 1]
+    );
     if let Some(rss) = manuk_compositor::mem::process_rss_bytes() {
         println!("rss_mb={:.1}", rss as f64 / 1_048_576.0);
     }
@@ -249,9 +259,41 @@ fn cmd_render(args: &[String]) -> Result<()> {
         eprintln!("warning: no system fonts found; text will not render");
     }
 
-    // Streaming load with a first-paint checkpoint (http(s)); buffered for data:/file.
-    let (mut page, first_paint) =
-        rt.block_on(manuk_page::fetch_streaming_page(url, &fonts, width as f32))?;
+    // W7.H1: `--gui-path` renders through the SAME pipeline the GUI human view uses
+    // (prefetch_document -> blocking scripts -> deferred/async/module scripts), so a client-rendered
+    // page shows what a person sees. The default streaming path never runs deferred scripts.
+    let gui_path = args.iter().any(|a| a == "--gui-path");
+    let (mut page, first_paint) = if gui_path {
+        match rt.block_on(manuk_page::prefetch_document(url))? {
+            manuk_page::Loaded::Prefetched(pre) => {
+                let mut p = manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
+                let diag = std::env::var_os("MANUK_RENDER_DIAG").is_some();
+                let t0 = std::time::Instant::now();
+                p.run_deferred_scripts(&fonts, width as f32);
+                if diag { eprintln!("diag deferred done at {:?}", t0.elapsed()); }
+                p.fire_lifecycle("DOMContentLoaded", &fonts, width as f32);
+                if diag { eprintln!("diag DCL done at {:?}", t0.elapsed()); }
+                // A person's window keeps pumping timers and fetches after load; a one-shot render
+                // must give a client-rendered app the same few virtual seconds to mount.
+                rt.block_on(p.settle_async(&fonts, width as f32, std::time::Duration::from_secs(8)));
+                p.fire_lifecycle("load", &fonts, width as f32);
+                if diag { eprintln!("diag load done at {:?}", t0.elapsed()); }
+                if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
+                    for e in p.boot_errors() {
+                        eprintln!("boot-error [{}] {}", e.phase, e.message.chars().take(300).collect::<String>());
+                    }
+                }
+                if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
+                    let t = p.visible_text();
+                    eprintln!("diag visible_text_len={} head={:?}", t.len(), t.chars().take(160).collect::<String>());
+                }
+                (p, None)
+            }
+            _ => bail!("render --gui-path: {url} is not a document"),
+        }
+    } else {
+        rt.block_on(manuk_page::fetch_streaming_page(url, &fonts, width as f32))?
+    };
     if let Some(fp) = &first_paint {
         println!(
             "  first-paint: {:.0}px at the head-complete checkpoint (before full load)",

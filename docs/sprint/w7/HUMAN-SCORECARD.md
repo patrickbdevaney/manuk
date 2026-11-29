@@ -54,3 +54,17 @@ MB per tab (median site): 95.35-96.0
 scroll frame p95 ms (worst site, all runs): 71.23
 ```
 Reading: the engine is usable on a minority of this corpus today (overall usable 26.7-28.9%, broken 37.8-40.0%); docs/wiki and search are the only categories with a usable majority. No claim of parity is made; these are the baseline rows W7 Track H nodes must move. Per-site rows: target/human-scorecard/rows.json (not committed).
+
+## W7.H1 (2026-11-28): measure the GUI load path; DOMContentLoaded/load now fire in the window
+Finding: the baseline scored `manuk render` (streaming path: no deferred/async/module scripts, no lifecycle events), which is
+NOT what the window runs. The window (`gui.rs`: prefetch -> blocking scripts -> paint -> deferred scripts) also never fired
+`DOMContentLoaded`/`load` (every other load path does), so apps booted from those events stayed an empty root (Mastodon).
+Changes: `manuk render --gui-path` mirrors the window pipeline (+ bounded settle); gui.rs fires both events after the deferred
+pass; `scripts/human-scorecard.py` now measures `--gui-path` (`HUMAN_SCORECARD_LEGACY_RENDER=1` restores the old path).
+Reduced-case gate: `shell/tests/w7h1_lifecycle_render.rs` (gui path 444px, default path is the red control).
+Re-baseline on the GUI path, 3 runs, chrome_ver=145.0.7632.116 (docs/sprint/w7/HUMAN-SCORECARD-H1.txt): usable 25.0-26.1%,
+degraded 27.1-30.4%, broken 43.5-47.9%. **This is NOT an improvement over the legacy-path band (usable 26.7-28.9, broken 37.8-40.0)
+and the two numbers are different measurements.** Per-site diff vs the legacy run 1: gov.uk broken->usable, wellsfargo noref->usable,
+mastodon now mounts (text 421 chars; Chrome reference was blank that run so it scores noref); 4 sites (duckduckgo, bbc, walmart,
+h50) now exceed the 60 s timeout because a deferred-script pass spins CPU (duckduckgo: no `deferred done` in 90 s) and
+yahoo/dailymotion/crates.io stay blank with no boot error. Follow-ups: W7.H1.a, W7.H1.b.

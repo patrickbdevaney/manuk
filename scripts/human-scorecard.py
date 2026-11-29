@@ -69,7 +69,7 @@ def main():
         for run in range(1, a.runs + 1):
             png = f"{a.out}/{sid}.r{run}.png"
             if os.path.exists(png): os.remove(png)
-            rc, out, err, wall = sh([a.manuk, "render", url, "-o", png, "--width", str(W), "--height", str(H)])
+            rc, out, err, wall = sh([a.manuk, "render", url, "-o", png, "--width", str(W), "--height", str(H)] + ([] if os.environ.get("HUMAN_SCORECARD_LEGACY_RENDER") else ["--gui-path"]))
             e = None if rc == 0 and os.path.exists(png) else ("timeout" if rc == 124 else f"rc={rc}")
             rss = (re.search(r"rss:\s+([\d.]+) MB", out) or [None, None])[1]
             cls, why, D = classify(png, ref, e)

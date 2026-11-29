@@ -1699,10 +1699,19 @@ impl App {
             Some(g) => (g.config.width, g.config.height),
             None => (self.width, 768),
         };
-        let ran = match self.page.as_mut() {
+        let mut ran = match self.page.as_mut() {
             Some(p) => p.run_deferred_scripts(&self.fonts, w as f32),
             None => 0,
         };
+        // W7.H1: parsing is done and the deferred scripts have run — that IS DOMContentLoaded, and
+        // `load` follows. Every other load path (`Page::load`, `load_async`, `from_prefetched`)
+        // fires both; the GUI's split path fired neither, so any app that boots from
+        // `DOMContentLoaded`/`load` (Mastodon, most Vite/Webpack shells) stayed an empty root.
+        if let Some(p) = self.page.as_mut() {
+            p.fire_lifecycle("DOMContentLoaded", &self.fonts, w as f32);
+            p.fire_lifecycle("load", &self.fonts, w as f32);
+            ran += 1;
+        }
         if ran == 0 {
             return;
         }
