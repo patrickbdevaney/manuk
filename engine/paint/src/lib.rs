@@ -1158,8 +1158,27 @@ impl CpuPainter<'_> {
             if !g.backdrop.is_empty() {
                 self.filter_the_backdrop(&mut pixmap, g, clip, scroll_y);
             }
+            // W7.H7: a whole group (its own clip shape / blend layer) that lies off-screen costs a
+            // viewport-sized scratch layer to paint nothing. Shapes only clip and blend only
+            // combines with what is on the canvas, so with no filters (which can bleed) and no
+            // backdrop, a group whose every item misses the viewport changes no pixel.
+            if g.filters.is_empty()
+                && g.backdrop.is_empty()
+                && !g.items.is_empty()
+                && g.items
+                    .iter()
+                    .all(|i| !item_may_touch_viewport(i, -scroll_y, w as f32, h as f32))
+            {
+                continue;
+            }
             if g.filters.is_empty() && g.shapes.is_empty() && !g.blend.is_blending() {
                 for item in &g.items {
+                    // W7.H7: an item wholly outside the viewport cannot change a pixel; skipping it
+                    // before `draw_item` saves its path fill / glyph shaping (a long page paid for
+                    // every off-screen box on every scrolled frame).
+                    if !item_may_touch_viewport(item, -scroll_y, w as f32, h as f32) {
+                        continue;
+                    }
                     self.draw_item(&mut pixmap, item, clip, 0.0, -scroll_y);
                 }
                 continue;
@@ -1704,6 +1723,48 @@ fn fill_round_rect(
 /// by stacking concentric rounded rects: the shadow's rect grown by 0..blur px, each at a low
 /// alpha, so the accumulated coverage falls off toward the outside — visually a soft drop shadow.
 /// A `blur` of 0 is just a hard offset rect.
+/// W7.H7: process-wide switch for the off-screen item cull (on by default). A gate turns it off to
+/// prove the cull never changes a pixel; nothing in the product does.
+static VIEWPORT_CULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Enable/disable the W7.H7 viewport cull (test hook).
+pub fn set_viewport_cull(on: bool) {
+    VIEWPORT_CULL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// W7.H7: conservative viewport cull for the plain (unfiltered, untransformed) item path. `true`
+/// whenever unsure; `false` only for Rect/RoundRect/Shadow/Text whose padded vertical extent lies
+/// wholly above or below `[0, h]` after shifting by `dy`. Horizontal extent is not culled.
+fn item_may_touch_viewport(item: &DisplayItem, dy: f32, _w: f32, h: f32) -> bool {
+    if !VIEWPORT_CULL.load(std::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    let (top, bottom) = match item {
+        DisplayItem::Gradient { rect, .. } | DisplayItem::BackgroundImage { rect, .. } => {
+            (rect.y + dy, rect.y + rect.height + dy)
+        }
+        DisplayItem::TextLine { y, thickness, .. } => (y + dy - 4.0, y + thickness + dy + 4.0),
+        DisplayItem::Rect { rect, .. } | DisplayItem::RoundRect { rect, .. } => {
+            (rect.y + dy, rect.y + rect.height + dy)
+        }
+        DisplayItem::Shadow { rect, blur, .. } => {
+            let m = blur.max(0.0) + 2.0;
+            (rect.y + dy - m, rect.y + rect.height + dy + m)
+        }
+        DisplayItem::Text {
+            baseline, style, ..
+        } => {
+            let m = style.font_size.abs() * 3.0 + 64.0;
+            (baseline + dy - m, baseline + dy + m)
+        }
+        _ => return true,
+    };
+    if !(top.is_finite() && bottom.is_finite()) {
+        return true;
+    }
+    bottom >= 0.0 && top <= h
+}
+
 fn fill_shadow(
     pixmap: &mut tiny_skia::Pixmap,
     rect: Rect,

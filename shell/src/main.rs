@@ -230,6 +230,9 @@ fn cmd_frame_bench(args: &[String]) -> Result<()> {
     let q = |p: f64| ms[((ms.len() as f64 - 1.0) * p).round() as usize];
     println!("load_ms={load_ms:.1}");
     println!("content_height={:.0}", page.content_height);
+    // W7.H7: dropped-frame % at the 60 Hz budget (16.7 ms), same definition for every fixture.
+    let dropped = ms.iter().filter(|&&x| x > 16.7).count() as f64 * 100.0 / ms.len() as f64;
+    println!("dropped_pct={dropped:.1}");
     println!(
         "frames={} p50_ms={:.2} p95_ms={:.2} max_ms={:.2}",
         ms.len(),
