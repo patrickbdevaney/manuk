@@ -554,6 +554,9 @@ impl AgentBrowser {
         let dom = page.dom();
         let scripted: std::collections::HashSet<_> =
             manuk_js::click_listener_nodes().into_iter().collect();
+        // W7.A1: a labelled `aria-hidden` icon (hover-revealed 'More options') is wired by the page but its
+        // `cursor: pointer` only exists under `:hover`, which no static style read sees: promote it.
+        let icons = manuk_a11y::labelled_hidden_icons(dom);
         let pointer = if std::env::var_os("MANUK_CURSOR_MUTATE").is_some() {
             Default::default()
         } else {
@@ -564,6 +567,7 @@ impl AgentBrowser {
             .filter(|n| {
                 scripted.contains(&n.node)
                     || pointer.contains(&n.node)
+                    || icons.contains(&n.node)
                     || dom.element(n.node).is_some_and(|e| {
                         e.attr("onclick").is_some()
                             || e.attr("tabindex").is_some_and(|t| t.trim() != "-1")

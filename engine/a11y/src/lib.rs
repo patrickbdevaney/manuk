@@ -3197,6 +3197,14 @@ fn build_tree_inner(
 ) -> A11yNode {
     let _memo = TableMemoGuard::new();
     let index = NameIndex::build(dom);
+    let icons = labelled_hidden_icons(dom);
+    let merged;
+    let retained = if icons.is_empty() {
+        retained
+    } else {
+        merged = retained.union(&icons).copied().collect::<HashSet<_>>();
+        &merged
+    };
     let root = dom.root();
     let children = build_children(
         dom,
@@ -3320,6 +3328,64 @@ pub fn build_tree_generated_with_focus(
         mark_focused(&mut tree, f);
     }
     tree
+}
+
+static EXPOSE_LABELLED_HIDDEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// W7.A1: let an agent host see the icon controls a page hides from assistive technology by mistake.
+/// Off by default: a screen reader must keep honouring `aria-hidden`. See [`labelled_hidden_icons`].
+pub fn set_expose_labelled_hidden_icons(on: bool) {
+    EXPOSE_LABELLED_HIDDEN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// **A labelled icon that is `aria-hidden` is a control the author wired and then hid from the tree.**
+/// gocalendar's sidebar row reveals a three-dot `<svg aria-hidden="true" aria-label="More options for
+/// Personal">` on row hover (`opacity: 0` until `:hover`); a click on it opens the colour menu. The tree
+/// honoured the attribute, so the only thing left was an unclickable `generic "Calendar options for
+/// Personal"` wrapper and the agent reported "the control never shows up" (gocalendar-6, 0/3 on manuk,
+/// 2/3 on Playwright). The signal is deliberately narrow: an icon-shaped leaf (`svg`/`img`/`i`/`span`
+/// with no element children but vector shapes) that carries a non-empty `aria-label` of its own. An
+/// `aria-hidden` app root or dialog backdrop has no label and keeps being pruned.
+pub fn labelled_hidden_icons(dom: &Dom) -> HashSet<NodeId> {
+    let mut out = HashSet::new();
+    if !EXPOSE_LABELLED_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return out;
+    }
+    let mut stack = vec![dom.root()];
+    while let Some(n) = stack.pop() {
+        let kids: Vec<NodeId> = dom.children(n).collect();
+        if let Some(e) = dom.element(n) {
+            let hidden = e
+                .attr("aria-hidden")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            if hidden
+                && matches!(e.name.as_str(), "svg" | "img" | "i" | "span")
+                && e.attr("aria-label").is_some_and(|l| !l.trim().is_empty())
+                && kids.iter().all(|&k| {
+                    dom.element(k).is_none_or(|c| {
+                        matches!(
+                            c.name.as_str(),
+                            "path"
+                                | "g"
+                                | "circle"
+                                | "rect"
+                                | "line"
+                                | "polyline"
+                                | "polygon"
+                                | "use"
+                                | "title"
+                        )
+                    })
+                })
+            {
+                out.insert(n);
+                continue;
+            }
+        }
+        stack.extend(kids);
+    }
+    out
 }
 
 /// **`aria-hidden="true"` on an element that holds the focused node is IGNORED** (Chrome: "Blocked

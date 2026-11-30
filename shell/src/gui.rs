@@ -4876,7 +4876,8 @@ impl App {
         let mut sent = false;
         ad.update_if_active(|| {
             sent = true;
-            let up = crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), CHROME_TOP, scroll);
+            let up =
+                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), CHROME_TOP, scroll);
             crate::a11y_bridge::dump_if_requested(&up);
             up
         });

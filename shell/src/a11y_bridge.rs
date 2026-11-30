@@ -21,14 +21,23 @@ pub fn tree_for(root: &A11yNode, top: f32, scroll_y: f32) -> TreeUpdate {
 /// Focus = move the caret/keyboard focus there; SetValue = replace a text field's value.
 fn actions_for(role: Role) -> &'static [Action] {
     match role {
-        Role::Link | Role::Button | Role::CheckBox | Role::RadioButton | Role::Switch
-        | Role::MenuItem | Role::Tab | Role::ComboBox | Role::ListBoxOption => {
-            &[Action::Click, Action::Focus]
-        }
-        Role::TextInput | Role::MultilineTextInput | Role::SearchInput | Role::PasswordInput
-        | Role::EmailInput | Role::NumberInput | Role::UrlInput | Role::PhoneNumberInput => {
-            &[Action::Focus, Action::SetValue]
-        }
+        Role::Link
+        | Role::Button
+        | Role::CheckBox
+        | Role::RadioButton
+        | Role::Switch
+        | Role::MenuItem
+        | Role::Tab
+        | Role::ComboBox
+        | Role::ListBoxOption => &[Action::Click, Action::Focus],
+        Role::TextInput
+        | Role::MultilineTextInput
+        | Role::SearchInput
+        | Role::PasswordInput
+        | Role::EmailInput
+        | Role::NumberInput
+        | Role::UrlInput
+        | Role::PhoneNumberInput => &[Action::Focus, Action::SetValue],
         _ => &[],
     }
 }
@@ -68,7 +77,12 @@ pub fn dump_if_requested(up: &TreeUpdate) {
     let mut out = String::new();
     for (_, n) in &up.nodes {
         let t = |s: Option<&str>| s.unwrap_or("").replace(['\t', '\n'], " ");
-        out.push_str(&format!("{:?}\t{}\t{}\n", n.role(), t(n.label()), t(n.value())));
+        out.push_str(&format!(
+            "{:?}\t{}\t{}\n",
+            n.role(),
+            t(n.label()),
+            t(n.value())
+        ));
     }
     let tmp = format!("{path}.tmp");
     if std::fs::write(&tmp, out).is_ok() {
