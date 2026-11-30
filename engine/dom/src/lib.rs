@@ -219,6 +219,9 @@ pub struct Dom {
     /// only when it differs, so repeated reads on an unchanged tree are free and the
     /// post-script batch relayout still sees exactly the bits it always saw.
     mutation_seq: u64,
+    /// The URL of the document this tree belongs to (set by the page loader; "" when unknown).
+    /// Read by the human-mode cosmetic filter, which is keyed on the page's host.
+    document_url: String,
     /// **Did the parser put this document in quirks mode?** (i.e. no doctype, or an obsolete one.)
     ///
     /// It lives on `Dom` rather than being returned alongside it, and that is the whole reason this
@@ -337,6 +340,7 @@ impl Dom {
             root: NodeId(0),
             structure_changed: false,
             mutation_seq: 0,
+            document_url: String::new(),
             // Standards until the parser says otherwise: a `Dom` built programmatically (tests, the
             // layout tree, `createDocument`) has no doctype to be missing, and treating those as
             // quirks would enable the unitless-length quirk for documents no parser ever saw.
@@ -583,6 +587,13 @@ impl Dom {
 
     pub fn root(&self) -> NodeId {
         self.root
+    }
+
+    pub fn document_url(&self) -> &str {
+        &self.document_url
+    }
+    pub fn set_document_url(&mut self, url: &str) {
+        self.document_url = url.to_string();
     }
 
     pub fn len(&self) -> usize {

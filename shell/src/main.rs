@@ -264,6 +264,12 @@ fn cmd_render(args: &[String]) -> Result<()> {
     // (prefetch_document -> blocking scripts -> deferred/async/module scripts), so a client-rendered
     // page shows what a person sees. The default streaming path never runs deferred scripts.
     let gui_path = args.iter().any(|a| a == "--gui-path");
+    // W7.H3: the GUI-path render is the human view, so it blocks like the GUI does.
+    if gui_path {
+        manuk_net::humanblock::set_enabled(
+            std::env::var("MANUK_CONTENT_BLOCK").as_deref() != Ok("0"),
+        );
+    }
     let (mut page, first_paint) = if gui_path {
         match rt.block_on(manuk_page::prefetch_document(url))? {
             manuk_page::Loaded::Prefetched(pre) => {

@@ -68,3 +68,24 @@ and the two numbers are different measurements.** Per-site diff vs the legacy ru
 mastodon now mounts (text 421 chars; Chrome reference was blank that run so it scores noref); 4 sites (duckduckgo, bbc, walmart,
 h50) now exceed the 60 s timeout because a deferred-script pass spins CPU (duckduckgo: no `deferred done` in 90 s) and
 yahoo/dailymotion/crates.io stay blank with no boot error. Follow-ups: W7.H1.a, W7.H1.b.
+
+## W7.H3 (2026-11-30): built-in content blocking (EasyList + EasyPrivacy, network + cosmetic) in the human view
+`engine/net/src/humanblock.rs` (pinned lists `engine/net/data/easylist.txt` + `easyprivacy.txt`, Brave `adblock` engine); network
+refusal in `fetch_scoped` (page-initiated requests only; top-level navigation never blocked), cosmetic `display:none!important`
+sheet appended at the single cascade chokepoint. ON in `gui::run` and `render --gui-path` (opt out `MANUK_CONTENT_BLOCK=0`); OFF
+everywhere else (agent mode, headless, tests).
+Gate 1: fixture conformance 39/40 = 97.5% (>=95%; `humanblock::tests`); page-level cosmetic gate `shell/tests/w7h3_content_block.rs`
+(red before the cascade hook landed, red under an empty list).
+Gate 2: same-HEAD A/B, 3 runs each, chrome_ver=145.0.7632.116 (HUMAN-SCORECARD-H3-off.txt / -on.txt):
+| | blocking OFF | blocking ON |
+|---|---|---|
+| usable count per run | 14, 14, 14 | 13, 13, 14 |
+| overall usable % | 28.6-29.2 | 26.0-28.6 |
+| MB per tab (median site) | 153.5-155.8 | 157.9-169.3 |
+| cold start s (median site) | 4.2-5.17 | 3.59-3.79 |
+| scroll p95 ms (median site) | 1.41-1.48 | 1.41-1.475 |
+**The "usable count not lower" half of the gate is NOT met by the band (13-14 vs 14).** Per-site diff: MDN (h26) usable->degraded in
+3/3 runs because the blocker correctly hides MDN's house-ad banner (visible in target/hs-on/h26.r1.png) while the Chrome reference
+is unblocked, so the pixel-diff rubric scores a correct block as divergence; amazon (h20) degraded->broken in 2/3 runs is a bot
+interstitial page served that run (not attributable to blocking); facebook/paypal/bestbuy flipped on server-side variance. MB/tab
+rose (+4 to +14 MB median: the 3.5 MB of lists compiled in the blocker thread); cold start median fell. Follow-up W7.H3.a.

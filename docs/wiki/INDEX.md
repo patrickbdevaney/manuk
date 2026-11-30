@@ -2148,6 +2148,13 @@
   - L55 · Named residue
   - L62 · Gate
 
+## Human-mode content blocking: one fetch chokepoint, one cascade chokepoint, off everywhere else
+`docs/wiki/human-mode-content-blocking-is-one-cascade-chokepoint-and-one-fetch-chokepoint.md`
+
+  - L5 · The rule
+  - L12 · What not to do
+  - L17 · Measured
+
 ## The `<img>` loading state — numbers the engine had and never published
 `docs/wiki/img-loading-state.md`
 
@@ -3853,4 +3860,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3120 sections across 182 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3123 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

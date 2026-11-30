@@ -93,6 +93,17 @@ fn cascade_styles(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -> Styl
 
 #[track_caller]
 fn cascade_styles_inner(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -> StyleMap {
+    // W7.H3 cosmetic filtering: THE chokepoint every cascade path goes through (human GUI only;
+    // inert unless `humanblock` is on). Appended LAST so its `!important` wins over page CSS.
+    let cosmetic = cosmetic_sheet(dom, dom.document_url());
+    let with_cosmetic: Vec<Stylesheet>;
+    let sheets = match cosmetic {
+        Some(c) => {
+            with_cosmetic = sheets.iter().cloned().chain(std::iter::once(c)).collect();
+            &with_cosmetic[..]
+        }
+        None => sheets,
+    };
     CASCADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     manuk_css::values::set_viewport_width(viewport_width);
     #[cfg(feature = "stylo")]
@@ -2827,6 +2838,49 @@ fn sheets_of(
                 .map(|css| Stylesheet::parse(&wrap_media(css, m))),
         })
         .collect()
+}
+
+/// Element-hiding sheet from EasyList/EasyPrivacy for `url`, appended LAST so `!important` wins.
+fn cosmetic_sheet(dom: &Dom, url: &str) -> Option<Stylesheet> {
+    if !manuk_net::humanblock::enabled() {
+        return None;
+    }
+    let (mut classes, mut ids) = (Vec::new(), Vec::new());
+    for n in dom.descendants(dom.root()) {
+        if let Some(e) = dom.element(n) {
+            if let Some(c) = e.attr("class") {
+                classes.extend(c.split_whitespace().map(String::from));
+            }
+            if let Some(i) = e.attr("id") {
+                ids.push(i.to_string());
+            }
+        }
+    }
+    classes.sort();
+    classes.dedup();
+    ids.sort();
+    ids.dedup();
+    // One filter query per (url, token set): a cascade re-runs often, the answer rarely changes.
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (url, &classes, &ids).hash(&mut h);
+    let key = h.finish();
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<(u64, Option<Stylesheet>)>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    if let Some(hit) = LAST.with(|l| {
+        l.borrow()
+            .as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }) {
+        return hit;
+    }
+    let css = manuk_net::humanblock::cosmetic_css(url, &classes, &ids);
+    let sheet = (!css.is_empty()).then(|| Stylesheet::parse(&css));
+    LAST.with(|l| *l.borrow_mut() = Some((key, sheet.clone())));
+    sheet
 }
 
 /// The reflow itself, called up from the JS bindings when a geometry read finds a dirtied DOM.
@@ -10003,7 +10057,13 @@ impl Page {
 
     /// Build a page from an already-parsed [`Dom`] (shared by [`load`](Self::load) and
     /// [`load_streaming`](Self::load_streaming)).
-    pub fn from_dom(dom: Dom, final_url: &str, fonts: &FontContext, viewport_width: f32) -> Page {
+    pub fn from_dom(
+        mut dom: Dom,
+        final_url: &str,
+        fonts: &FontContext,
+        viewport_width: f32,
+    ) -> Page {
+        dom.set_document_url(final_url);
         // ── **`CSS.supports()` must answer from the CSS engine, and it was answering from nowhere.**
         //
         // The hook is installed here rather than at binding-registration time because this is the

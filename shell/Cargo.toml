@@ -31,7 +31,7 @@ spidermonkey = ["_sm", "manuk-js/spidermonkey", "manuk-page/spidermonkey"]
 spidermonkey-noicu = ["_sm", "manuk-js/spidermonkey-noicu", "manuk-page/spidermonkey-noicu"]
 
 [dependencies]
-manuk-net.workspace = true
+manuk-net = { workspace = true, features = ["adblock"] }
 manuk-html.workspace = true
 manuk-dom.workspace = true
 manuk-css.workspace = true

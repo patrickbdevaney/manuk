@@ -80,6 +80,8 @@ pub mod lean;
 /// E5 native content-blocking (feature `adblock`).
 #[cfg(feature = "adblock")]
 pub mod blocker;
+/// W7.H3 human-mode EasyList+EasyPrivacy blocking (inert without `adblock`).
+pub mod humanblock;
 
 /// **Honest `User-Agent`** (F1) — truthful, never competitor mimicry (CLAUDE.md Axis
 /// F). Form: `Mozilla/5.0 (<real-os>; <real-arch>) Manuk/<ver> (+standards)`. The
@@ -1549,6 +1551,9 @@ fn partition_of(url: &str, initiator: Option<&Url>) -> String {
 }
 
 async fn fetch_scoped(url: &str, initiator: Option<&Url>) -> Result<Response> {
+    if humanblock::blocks(url, initiator.map(|u| u.as_str())) {
+        bail!("content blocker: {url}");
+    }
     if lean::is_tracker(url) {
         lean::note_refused(url);
         bail!("lean profile: tracker host not fetched: {url}");

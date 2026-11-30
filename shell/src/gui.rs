@@ -199,6 +199,9 @@ use crate::session::DownloadRecord;
 pub fn run(url: String, width: u32, measure_frames: Option<usize>) -> Result<()> {
     // SEC.DID.3: the GUI saves a download only after a real user gesture (agent path unchanged).
     manuk_net::downloads::require_user_gesture(true);
+    // W7.H3: human GUI blocks ads/trackers by default (EasyList + EasyPrivacy, network + cosmetic);
+    // `MANUK_CONTENT_BLOCK=0` opts out. Agent mode never reaches here and stays off.
+    manuk_net::humanblock::set_enabled(std::env::var("MANUK_CONTENT_BLOCK").as_deref() != Ok("0"));
     let event_loop = EventLoop::<NavEvent>::with_user_event()
         .build()
         .context("creating winit event loop")?;
