@@ -1,0 +1,9 @@
+full full /f/w3c nav=458ms pss=69.7MB imglines=9
+lean-new lean /f/w3c nav=1048ms pss=39.6MB imglines=0
+lean-old lean /f/w3c nav=1478ms pss=39.8MB imglines=0
+full full /f/w3c nav=384ms pss=69.5MB imglines=9
+lean-new lean /f/w3c nav=1079ms pss=39.6MB imglines=0
+lean-old lean /f/w3c nav=1547ms pss=39.6MB imglines=0
+full full /f/w3c nav=442ms pss=70.3MB imglines=9
+lean-new lean /f/w3c nav=1048ms pss=39.3MB imglines=0
+lean-old lean /f/w3c nav=1531ms pss=39.7MB imglines=0

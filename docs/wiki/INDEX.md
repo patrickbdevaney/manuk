@@ -180,6 +180,13 @@
   - L43 · Literal-1.0 boxes under an opacity-0 ancestor (RG.S1.a.a.a.b.a.a.a)
   - L48 · relayout reuses the previous layout too (RG.S1.a.a.a.b.a.a.a.a.a)
 
+## A lean image-size probe must not rasterise, or ladder, an SVG
+`docs/wiki/a-lean-image-size-probe-must-not-rasterise-or-ladder-an-svg.md`
+
+  - L5 · The gap
+  - L10 · The rule
+  - L15 · What not to do
+
 ## A linked sheet is in the CSSOM
 `docs/wiki/a-linked-sheet-is-in-the-cssom.md`
 
@@ -3846,4 +3853,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3117 sections across 181 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3120 sections across 182 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

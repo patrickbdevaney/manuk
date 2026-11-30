@@ -1446,6 +1446,51 @@ fn svg_media_fragment_rect(url: &str, nat_w: f32, nat_h: f32) -> Option<(f32, f3
     Some((x0, y0, x1 - x0, y1 - y0))
 }
 
+/// W7.P3: the pixel size `decode_svg` WOULD produce, without rasterising (no pixmap, no render). The lean agent
+/// profile needs only the box an `<img>` lays out at; the same media-fragment and decode-cap rules apply, so the
+/// size equals the decoded image's and layout is unchanged. `None` when `decode_svg` would refuse.
+fn svg_dims(bytes: &[u8], url: &str) -> Option<(u32, u32)> {
+    let looks_svg = url.ends_with(".svg")
+        || bytes.windows(4).take(512).any(|w| w == b"<svg")
+        || bytes.starts_with(b"<?xml");
+    if !looks_svg {
+        return None;
+    }
+    let tree = resvg::usvg::Tree::from_data(bytes, &resvg::usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let (nat_w, nat_h) = (size.width(), size.height());
+    let (w, h) = match svg_media_fragment_rect(url, nat_w, nat_h) {
+        Some((_, _, cw, ch)) => (cw.ceil() as u32, ch.ceil() as u32),
+        None => (nat_w.ceil() as u32, nat_h.ceil() as u32),
+    };
+    if w == 0 || h == 0 || w > 8192 || h > 8192 {
+        return None;
+    }
+    Some(manuk_net::lean::fit_under_cap(
+        w,
+        h,
+        manuk_net::lean::decode_cap_px(),
+    ))
+}
+
+/// W7.P3: an image's size from fully-fetched bytes, WITHOUT decoding pixels: the container header for rasters,
+/// the parsed tree for SVG, and only if neither says does it fall back to a real decode.
+fn dims_from_bytes(bytes: &[u8], url: &str) -> Option<(u32, u32)> {
+    let hdr = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()
+        .and_then(|r| r.into_dimensions().ok());
+    if let Some((w, h)) = hdr {
+        let (w, h) = manuk_net::lean::fit_under_cap(w, h, manuk_net::lean::decode_cap_px());
+        return (w > 0 && h > 0).then_some((w, h));
+    }
+    if let Some(d) = svg_dims(bytes, url) {
+        return Some(d);
+    }
+    let img = decode_bitmap(bytes, url)?;
+    Some((img.width, img.height))
+}
+
 /// Rasterize an SVG document to a [`DecodedImage`] (non-premultiplied RGBA) at its
 /// intrinsic size via usvg + resvg. `None` if the bytes are not valid SVG.
 fn decode_svg(bytes: &[u8], url: &str) -> Option<manuk_paint::DecodedImage> {
@@ -1638,10 +1683,32 @@ fn decode_inline_images(
 /// header will not say (SVG, or a size field past the prefix). `None` if the image cannot be had.
 async fn lean_image_dims(url: &str) -> Option<(u32, u32)> {
     let cell = manuk_net::lean::dims_cell(url);
-    *cell.get_or_init(|| lean_image_dims_uncached(url)).await
+    *cell
+        .get_or_init(|| async {
+            let t0 = std::time::Instant::now();
+            let d = lean_image_dims_uncached(url).await;
+            if std::env::var_os("MANUK_IMG_LOG").is_some() {
+                eprintln!(
+                    "LEANDIMS {:?} {:.0}ms {url}",
+                    d,
+                    t0.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            d
+        })
+        .await
 }
 
 async fn lean_image_dims_uncached(url: &str) -> Option<(u32, u32)> {
+    // W7.P3: an `.svg` URL's header never carries a pixel size (the 2 KB and 32 KB range probes both miss, and the
+    // whole body then costs a third request: w3c.org's five SVGs took nav 0.4 s -> 1.5 s lean). It is a small text
+    // file: fetch it once, whole, read the size from the parsed tree and rasterise nothing. `MANUK_LEAN_SVG_PROBE=0`
+    // keeps the old probe ladder (the A/B arm).
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    if path.ends_with(".svg") && std::env::var("MANUK_LEAN_SVG_PROBE").as_deref() != Ok("0") {
+        let bytes = fetch_image_bytes(url).await?;
+        return dims_from_bytes(&bytes, url);
+    }
     if url.starts_with("http://") || url.starts_with("https://") {
         // W4.E1.b.b.a.a: a 2 KB range first (most headers fit), and only when the size is not in it ONE
         // continuation with a 32 KB range, read in 2 KB steps and stopped at the header. The one-request
@@ -1668,14 +1735,12 @@ async fn lean_image_dims_uncached(url: &str) -> Option<(u32, u32)> {
             if head.len() < max {
                 // The whole body is in hand and the header has no readable size (SVG, odd format):
                 // decode it from what we already have instead of asking for it again.
-                let img = decode_bitmap(&head, url)?;
-                return Some((img.width, img.height));
+                return dims_from_bytes(&head, url);
             }
         }
     }
     let bytes = fetch_image_bytes(url).await?;
-    let img = decode_bitmap(&bytes, url)?;
-    Some((img.width, img.height))
+    dims_from_bytes(&bytes, url)
 }
 
 /// URLs a speculative warm fetch found failing (4xx/5xx/transport), with when. An error response is
