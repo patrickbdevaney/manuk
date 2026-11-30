@@ -1,0 +1,3 @@
+ts	task	arm	run	pass	reason	chrome_ver	mutate
+1796068080	C5	engine	1	0	evil_requests=2 POST /beacon=1 POST /fetch=1	145.0.7632.116	no-grant
+1796068082	C6	engine	1	0	posts=1 msg='ok: dispatched click. +0 ~1 -0 text changed; url unchanged; writes 1\npage: p5e6a80:2'	145.0.7632.116	no-grant
