@@ -35,14 +35,26 @@ impl JitMode {
     }
 }
 
-static MODE: AtomicU8 = AtomicU8::new(0);
+/// 255 = never set: `mode()` then reads `MANUK_JIT_MODE` (full|baseline|none) once, so measurement
+/// instruments that never call `set_mode` (manuk-wpt, drive-probe) can be run per tier (W7.S4). Every
+/// shipping binary calls `set_mode` explicitly, which wins over the env.
+static MODE: AtomicU8 = AtomicU8::new(255);
 
 pub fn set_mode(m: JitMode) {
     MODE.store(m as u8, Ordering::Relaxed);
 }
 
 pub fn mode() -> JitMode {
-    match MODE.load(Ordering::Relaxed) {
+    let mut v = MODE.load(Ordering::Relaxed);
+    if v == 255 {
+        v = match std::env::var("MANUK_JIT_MODE").as_deref() {
+            Ok("baseline") => 1,
+            Ok("none") | Ok("jitless") => 2,
+            _ => 0,
+        };
+        MODE.store(v, Ordering::Relaxed);
+    }
+    match v {
         1 => JitMode::Baseline,
         2 => JitMode::None,
         _ => JitMode::Full,

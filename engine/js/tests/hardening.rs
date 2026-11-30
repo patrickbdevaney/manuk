@@ -32,7 +32,16 @@ fn child() {
 }
 
 fn run(mode: &str) -> (Vec<u32>, u128) {
-    let out = Command::new(std::env::current_exe().unwrap())
+    run_env(mode, None)
+}
+
+fn run_env(mode: &str, jit_env: Option<&str>) -> (Vec<u32>, u128) {
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.env_remove("MANUK_JIT_MODE");
+    if let Some(v) = jit_env {
+        cmd.env("MANUK_JIT_MODE", v);
+    }
+    let out = cmd
         .args(["child", "--exact", "--nocapture", "--test-threads=1"])
         .env("MANUK_TEST_MODE", mode)
         .output()
@@ -83,5 +92,21 @@ fn baseline_is_on_ion_is_off_and_jitless_is_slow() {
     assert!(
         off_ms >= base_ms * 5,
         "baseline ({base_ms} ms) not >=5x faster than jitless ({off_ms} ms)"
+    );
+}
+
+/// W7.S4: an instrument that never calls `set_mode` takes its tier set from MANUK_JIT_MODE.
+/// Red if the env is ignored (tiers stay full) — MANUK_TEST_BREAK makes the child ignore nothing here,
+/// so the control is the unset case below.
+#[test]
+fn env_selects_the_tier_set_when_no_binary_set_it() {
+    let (none, _) = run_env("env", Some("none"));
+    let (base, _) = run_env("env", Some("baseline"));
+    let (unset, _) = run_env("env", None);
+    assert!(none.iter().all(|&t| t == 0), "env=none: {none:?}");
+    assert_eq!(base, vec![0, 1, 1, 0, 0, 0], "env=baseline");
+    assert!(
+        unset.iter().any(|&t| t == 1),
+        "unset must stay full: {unset:?}"
     );
 }

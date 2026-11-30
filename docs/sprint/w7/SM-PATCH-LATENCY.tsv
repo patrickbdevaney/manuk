@@ -1,0 +1,75 @@
+cve	mfsa	impact	tier	mozilla_announce	crate_published	crate_lag_d	our_pin_date	our_lag_d	status	title
+CVE-2026-0884	mfsa2026-03	moderate	interp	2026-01-13	2026-05-05	112	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-0885	mfsa2026-03	moderate	interp	2026-01-13	2026-05-05	112	2026-07-09		pre-history	Use-after-free in the JavaScript: GC component
+CVE-2026-2758	mfsa2026-15	high	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript: GC component
+CVE-2026-2762	mfsa2026-15	high	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Integer overflow in the JavaScript: Standard Library component
+CVE-2026-2763	mfsa2026-15	high	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-2764	mfsa2026-15	high	jit	2026-02-24	2026-05-05	70	2026-07-09		pre-history	JIT miscompilation, use-after-free in the JavaScript Engine: JIT component
+CVE-2026-2765	mfsa2026-15	high	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-2766	mfsa2026-15	high	jit	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-2767	mfsa2026-15	high	wasm	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript: WebAssembly component
+CVE-2026-2783	mfsa2026-15	moderate	jit	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Information disclosure due to JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-2785	mfsa2026-15	moderate	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Invalid pointer in the JavaScript Engine component
+CVE-2026-2786	mfsa2026-15	moderate	interp	2026-02-24	2026-05-05	70	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-4698	mfsa2026-22	high	jit	2026-03-24	2026-05-05	42	2026-07-09		pre-history	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-4701	mfsa2026-22	moderate	interp	2026-03-24	2026-05-05	42	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-4702	mfsa2026-22	moderate	jit	2026-03-24	2026-05-05	42	2026-07-09		pre-history	JIT miscompilation in the JavaScript Engine component
+CVE-2026-4716	mfsa2026-22	moderate	interp	2026-03-24	2026-05-05	42	2026-07-09		pre-history	Incorrect boundary conditions, uninitialized memory in the JavaScript Engine component
+CVE-2026-6754	mfsa2026-32	high	interp	2026-04-21	2026-05-05	14	2026-07-09		pre-history	Use-after-free in the JavaScript Engine component
+CVE-2026-6757	mfsa2026-32	moderate	wasm	2026-04-21	2026-05-05	14	2026-07-09		pre-history	Invalid pointer in the JavaScript: WebAssembly component
+CVE-2026-8388	mfsa2026-48	high	jit	2026-05-19	2026-06-11	23	2026-07-09		pre-history	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-8391	mfsa2026-48	high	interp	2026-05-19	2026-06-11	23	2026-07-09		pre-history	Other issue in the JavaScript Engine component
+CVE-2026-12299	mfsa2026-58	high	jit	2026-06-16	2026-06-17	1	2026-07-09		pre-history	JIT miscompilation in the DOM: Core & HTML component
+CVE-2026-15718	mfsa2026-70	critical	wasm	2026-07-21	2026-07-22	1	2026-10-25	96	patched	Invalid pointer in the JavaScript: WebAssembly component
+CVE-2026-16355	mfsa2026-70	high	jit	2026-07-21	2026-07-22	1	2026-10-25	96	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-16363	mfsa2026-70	high	wasm	2026-07-21	2026-07-22	1	2026-10-25	96	patched	JIT miscompilation in the JavaScript: WebAssembly component
+CVE-2026-16368	mfsa2026-70	high	wasm	2026-07-21	2026-07-22	1	2026-10-25	96	patched	Incorrect boundary conditions in the JavaScript: WebAssembly component
+CVE-2026-16369	mfsa2026-70	high	wasm	2026-07-21	2026-07-22	1	2026-10-25	96	patched	Integer overflow in the JavaScript: WebAssembly component
+CVE-2026-74936	mfsa2026-76,mfsa2026-77	high	wasm	2026-08-18	2026-08-20	2	2026-10-25	68	patched	Use-after-free in the JavaScript: WebAssembly component
+CVE-2026-74937	mfsa2026-77	high	interp	2026-08-18	2026-09-21	34	2026-11-20	94	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-74938	mfsa2026-77	high	interp	2026-08-18	2026-09-21	34	2026-11-20	94	patched	Mitigation bypass in the JavaScript: GC component
+CVE-2026-74976	mfsa2026-76,mfsa2026-77	low	jit	2026-08-18	2026-08-20	2	2026-10-25	68	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-74984	mfsa2026-77	low	interp	2026-08-18	2026-09-21	34	2026-11-20	94	patched	Race condition in the JavaScript Engine component
+CVE-2026-84118	mfsa2026-85	high	interp	2026-09-01	2026-09-21	20	2026-11-20	80	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-92021	mfsa2026-92	high	jit	2026-09-15	2026-09-29	14	2026-10-25	40	patched	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-100765	mfsa2026-100	high	wasm	2026-09-29	2026-10-07	8	2026-11-21	53	patched	Use-after-free in the JavaScript: WebAssembly component
+CVE-2026-100769	mfsa2026-100,mfsa2026-99	high	wasm	2026-09-29	2026-09-30	1	2026-10-25	26	patched	Use-after-free in the JavaScript: WebAssembly component
+CVE-2026-100776	mfsa2026-100,mfsa2026-99	high	wasm	2026-09-29	2026-09-30	1	2026-10-25	26	patched	Use-after-free in the JavaScript: WebAssembly component
+CVE-2026-100788	mfsa2026-100,mfsa2026-99	high	wasm	2026-09-29	2026-09-30	1	2026-10-25	26	patched	Invalid pointer in the JavaScript: WebAssembly component
+CVE-2026-100792	mfsa2026-100,mfsa2026-99	high	wasm	2026-09-29	2026-09-30	1	2026-10-25	26	patched	JIT miscompilation in the JavaScript: WebAssembly component
+CVE-2026-100814	mfsa2026-100	moderate	jit	2026-09-29	2026-10-07	8	2026-11-21	53	patched	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-100825	mfsa2026-100	low	jit	2026-09-29	2026-10-07	8	2026-11-21	53	patched	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-109715	mfsa2026-108	high	interp	2026-10-13	2026-10-24	11	2026-11-21	39	patched	Incorrect boundary conditions in the JavaScript Engine component
+CVE-2026-109716	mfsa2026-108	high	interp	2026-10-13	2026-10-24	11	2026-11-21	39	patched	Incorrect boundary conditions in the JavaScript Engine component
+CVE-2026-109720	mfsa2026-108	high	wasm	2026-10-13	2026-10-24	11	2026-11-21	39	patched	JIT miscompilation in the JavaScript: WebAssembly component
+CVE-2026-109721	mfsa2026-108	high	jit	2026-10-13	2026-10-24	11	2026-11-21	39	patched	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-109722	mfsa2026-108	high	jit	2026-10-13	2026-10-24	11	2026-11-21	39	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-109729	mfsa2026-108	high	jit	2026-10-13	2026-10-24	11	2026-11-21	39	patched	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-109733	mfsa2026-108	high	jit	2026-10-13	2026-10-24	11	2026-11-21	39	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-117865	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-117870	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript Engine component
+CVE-2026-117872	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript: Standard Library component
+CVE-2026-117889	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Incorrect boundary conditions in the JavaScript Engine component
+CVE-2026-117890	mfsa2026-120	high	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-117891	mfsa2026-120	high	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-117898	mfsa2026-120	high	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript Engine: JIT component
+CVE-2026-117904	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-117909	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-117910	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Invalid pointer in the JavaScript Engine component
+CVE-2026-117937	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Invalid pointer in the JavaScript Engine component
+CVE-2026-117942	mfsa2026-120	high	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-117946	mfsa2026-120	high	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Incorrect boundary conditions in the JavaScript Engine component
+CVE-2026-117955	mfsa2026-120	moderate	wasm	2026-10-27	2026-10-28	1	2026-11-21	25	patched	JIT miscompilation in the JavaScript: WebAssembly component
+CVE-2026-117969	mfsa2026-120	moderate	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Invalid pointer in the JavaScript Engine: JIT component
+CVE-2026-117982	mfsa2026-120	moderate	jit	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Invalid pointer in the JavaScript Engine: JIT component
+CVE-2026-117994	mfsa2026-120	moderate	interp	2026-10-27	2026-10-28	1	2026-11-21	25	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-118007	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-124870	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Incorrect boundary conditions in the JavaScript: GC component
+CVE-2026-124884	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-124892	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-124897	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
+CVE-2026-124939	mfsa2026-127	low	jit	2026-11-10	2026-11-14	4	2026-11-21	11	patched	JIT miscompilation in the JavaScript Engine: JIT component
+CVE-2026-135524	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1		6	OPEN	Use-after-free in the JavaScript Engine component
+CVE-2026-135540	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1		6	OPEN	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-135556	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1		6	OPEN	Invalid pointer in the JavaScript Engine: JIT component
+CVE-2026-135557	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1		6	OPEN	Use-after-free in the JavaScript Engine component
