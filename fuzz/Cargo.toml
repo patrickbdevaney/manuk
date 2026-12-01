@@ -18,6 +18,9 @@ manuk-net = { path = "../engine/net" }
 manuk-media = { path = "../engine/media" }
 manuk-js = { path = "../engine/js", features = ["spidermonkey"] }
 manuk-mcp = { path = "../mcp" }
+html5ever = { package = "manuk-html5ever", path = "../engine/html5ever" }
+upstream_html5ever = { package = "html5ever", version = "=0.39.0" }
+markup5ever_rcdom = "0.39"
 
 # Standalone workspace: the fuzz crate is never built by the main wall.
 [workspace]
@@ -61,5 +64,11 @@ doc = false
 [[bin]]
 name = "js_eval"
 path = "fuzz_targets/js_eval.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "html5_fork"
+path = "fuzz_targets/html5_fork.rs"
 test = false
 doc = false

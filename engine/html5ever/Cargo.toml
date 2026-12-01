@@ -1,0 +1,27 @@
+[package]
+name = "manuk-html5ever"
+version = "0.39.0"
+edition = "2021"
+rust-version = "1.71.0"
+authors = ["The html5ever Project Developers", "manuk contributors"]
+description = "manuk's own fork of html5ever 0.39.0 (MIT OR Apache-2.0): forbid(unsafe_code), SIMD fast path removed, pinned by a differential oracle against the upstream crate."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/servo/html5ever"
+publish = false
+
+[lib]
+name = "html5ever"
+path = "src/lib.rs"
+
+[dependencies]
+log = "0.4"
+markup5ever = "0.39"
+
+[dev-dependencies]
+upstream = { package = "html5ever", version = "=0.39.0" }
+markup5ever_rcdom = "0.39"
+serde_json = "1"
+
+[features]
+serde = ["markup5ever/serde"]
+trace_tokenizer = []

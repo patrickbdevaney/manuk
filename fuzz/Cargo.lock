@@ -1102,12 +1102,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
 
 [[package]]
-name = "grid"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b40ca9252762c466af32d0b1002e91e4e1bc5398f77455e55474deb466355ff5"
-
-[[package]]
 name = "h2"
 version = "0.4.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2039,14 +2033,17 @@ dependencies = [
 name = "manuk-fuzz"
 version = "0.0.0"
 dependencies = [
+ "html5ever",
  "image",
  "libfuzzer-sys",
  "manuk-css",
  "manuk-html",
+ "manuk-html5ever",
  "manuk-js",
  "manuk-mcp",
  "manuk-media",
  "manuk-net",
+ "markup5ever_rcdom",
  "serde_json",
  "url",
 ]
@@ -2055,11 +2052,19 @@ dependencies = [
 name = "manuk-html"
 version = "1.0.0"
 dependencies = [
- "html5ever",
  "manuk-dom",
+ "manuk-html5ever",
  "tendril 0.4.3",
  "tracing",
  "xml5ever",
+]
+
+[[package]]
+name = "manuk-html5ever"
+version = "0.39.0"
+dependencies = [
+ "log",
+ "markup5ever",
 ]
 
 [[package]]
@@ -2244,6 +2249,18 @@ dependencies = [
  "log",
  "tendril 0.5.1",
  "web_atoms",
+]
+
+[[package]]
+name = "markup5ever_rcdom"
+version = "0.39.0+unofficial"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ac010f19d6c4af81eeb4018a39d7a115de9d285af45c126a4ac02e6fc5716b7"
+dependencies = [
+ "html5ever",
+ "markup5ever",
+ "tendril 0.5.1",
+ "xml5ever",
 ]
 
 [[package]]
@@ -3757,14 +3774,13 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.12.2"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "340a09581f29809fc0df82a3955501dc7f2a21f887e5d1c13dbe288fe1c0bef4"
+checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
 dependencies = [
- "arrayvec",
- "grid",
  "serde",
  "slotmap",
+ "smallvec",
 ]
 
 [[package]]

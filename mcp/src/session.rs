@@ -479,7 +479,10 @@ fn remove_run(s: &str, run: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find(run) {
-        let before = rest[..i].chars().next_back().or_else(|| out.chars().next_back());
+        let before = rest[..i]
+            .chars()
+            .next_back()
+            .or_else(|| out.chars().next_back());
         let after = rest[i + run.len()..].chars().next();
         let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
         if word(before) || word(after) {

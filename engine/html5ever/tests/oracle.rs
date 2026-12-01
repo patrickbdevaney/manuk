@@ -1,0 +1,299 @@
+//! W7.O1 differential oracle: the in-tree fork (`html5ever`, package manuk-html5ever) must produce a
+//! byte-identical DOM dump AND identical parse-error lists to the upstream crate (`upstream`,
+//! html5ever =0.39.0) on every input below. The fork's only intended change is the removal of the
+//! unsafe SIMD data-state fast path, so ANY diff is a regression of the fork.
+//!
+//! Inputs: (1) html5lib-tests tree-construction `.dat` (vendored at tests/html5lib-tests, the last
+//! revision before the suite moved to WPT) — documents AND `#document-fragment` contexts;
+//! (2) html5lib-tests tokenizer `.test` inputs, (3) the committed fuzz/corpus/html_parse corpus,
+//! (4) optionally a directory of fetched pages: MANUK_H5_CORPUS=<dir> (scripts/h5-corpus-fetch.sh),
+//! which must hold >= MANUK_H5_MIN files when set.
+use markup5ever_rcdom::{Handle, NodeData, RcDom};
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+fn dump(h: &Handle, depth: usize, out: &mut String) {
+    let pad = "| ".repeat(depth);
+    match &h.data {
+        NodeData::Document => {}
+        NodeData::Doctype {
+            name,
+            public_id,
+            system_id,
+        } => {
+            let _ = writeln!(
+                out,
+                "{pad}<!DOCTYPE {name} \"{public_id}\" \"{system_id}\">"
+            );
+        }
+        NodeData::Text { contents } => {
+            let _ = writeln!(out, "{pad}\"{}\"", contents.borrow());
+        }
+        NodeData::Comment { contents } => {
+            let _ = writeln!(out, "{pad}<!-- {contents} -->");
+        }
+        NodeData::Element {
+            name,
+            attrs,
+            template_contents,
+            ..
+        } => {
+            let _ = writeln!(out, "{pad}<{} {}>", name.ns, name.local);
+            let mut a: Vec<_> = attrs
+                .borrow()
+                .iter()
+                .map(|a| format!("{} {}={:?}", a.name.ns, a.name.local, a.value.to_string()))
+                .collect();
+            a.sort();
+            for x in a {
+                let _ = writeln!(out, "{pad}  {x}");
+            }
+            if let Some(t) = template_contents.borrow().as_ref() {
+                let _ = writeln!(out, "{pad}  content");
+                for c in t.children.borrow().iter() {
+                    dump(c, depth + 2, out);
+                }
+            }
+        }
+        NodeData::ProcessingInstruction { target, contents } => {
+            let _ = writeln!(out, "{pad}<?{target} {contents}>");
+        }
+    }
+    for c in h.children.borrow().iter() {
+        dump(c, depth + 1, out);
+    }
+}
+
+fn finish(dom: RcDom) -> String {
+    let mut s = String::new();
+    dump(&dom.document, 0, &mut s);
+    let _ = writeln!(s, "quirks={:?}", dom.quirks_mode.get());
+    for e in dom.errors.borrow().iter() {
+        let _ = writeln!(s, "err {e}");
+    }
+    s
+}
+
+macro_rules! run {
+    ($krate:ident, $input:expr, $ctx:expr, $exact:expr) => {{
+        use $krate::tendril::TendrilSink;
+        let mut o = $krate::ParseOpts::default();
+        o.tokenizer.exact_errors = $exact;
+        o.tree_builder.exact_errors = $exact;
+        let dom = match $ctx {
+            None => $krate::parse_document(RcDom::default(), o).one($input.to_string()),
+            Some(c) => $krate::parse_fragment(
+                RcDom::default(),
+                o,
+                $krate::QualName::new(None, $krate::ns!(html), $krate::LocalName::from(c)),
+                vec![],
+                false,
+            )
+            .one($input.to_string()),
+        };
+        finish(dom)
+    }};
+}
+
+fn diff_one(input: &str, ctx: Option<&str>) -> Result<(), String> {
+    for exact in [false, true] {
+        let a = run!(upstream, input, ctx, exact);
+        let b = run!(html5ever, input, ctx, exact);
+        if a != b {
+            return Err(format!(
+                "DIFF exact={exact} ctx={ctx:?} input={input:?}\n--upstream--\n{a}--fork--\n{b}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Parse a tree-construction .dat file into (data, fragment-context) cases.
+fn dat_cases(text: &str) -> Vec<(String, Option<String>)> {
+    let mut out = vec![];
+    let mut sect = String::new();
+    let mut data: Vec<&str> = vec![];
+    let mut ctx: Option<String> = None;
+    let mut live = false;
+    let mut push = |data: &mut Vec<&str>, ctx: &mut Option<String>, live: bool| {
+        if live {
+            out.push((data.join("\n"), ctx.take()));
+        }
+        data.clear();
+        *ctx = None;
+    };
+    for l in text.split('\n') {
+        if l == "#data" {
+            push(&mut data, &mut ctx, live);
+            live = true;
+            sect = "#data".into();
+            continue;
+        }
+        if l.starts_with('#')
+            && matches!(
+                l,
+                "#errors"
+                    | "#new-errors"
+                    | "#document-fragment"
+                    | "#document"
+                    | "#script-on"
+                    | "#script-off"
+            )
+        {
+            sect = l.to_string();
+            continue;
+        }
+        match sect.as_str() {
+            "#data" => data.push(l),
+            "#document-fragment" => ctx = Some(l.trim().to_string()),
+            _ => {}
+        }
+    }
+    push(&mut data, &mut ctx, live);
+    out
+}
+
+#[test]
+fn tree_construction_dat_matches_upstream() {
+    let dir = root().join("tests/html5lib-tests/tree-construction");
+    let mut n = 0;
+    let mut bad = vec![];
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().and_then(|s| s.to_str()) != Some("dat") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).unwrap();
+        for (data, ctx) in dat_cases(&text) {
+            n += 1;
+            if let Err(e) = diff_one(&data, ctx.as_deref()) {
+                bad.push(e);
+            }
+        }
+    }
+    assert!(
+        n >= 1500,
+        "only {n} tree-construction cases found — oracle input missing"
+    );
+    assert!(
+        bad.is_empty(),
+        "{} of {n} diffs; first:\n{}",
+        bad.len(),
+        bad[0]
+    );
+    eprintln!("tree-construction: {n} cases, 0 diffs");
+}
+
+fn unescape_double(s: &str) -> String {
+    // html5lib doubleEscaped: \uXXXX sequences stand for code units
+    let mut out = String::new();
+    let cs: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < cs.len() {
+        if cs[i] == '\\' && i + 5 < cs.len() + 0 && cs[i + 1] == 'u' {
+            if let Ok(v) = u32::from_str_radix(&cs[i + 2..i + 6].iter().collect::<String>(), 16) {
+                out.push(char::from_u32(v).unwrap_or('\u{fffd}'));
+                i += 6;
+                continue;
+            }
+        }
+        out.push(cs[i]);
+        i += 1;
+    }
+    out
+}
+
+#[test]
+fn tokenizer_inputs_match_upstream() {
+    let dir = root().join("tests/html5lib-tests/tokenizer");
+    let mut n = 0;
+    let mut bad = vec![];
+    for e in std::fs::read_dir(&dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().and_then(|s| s.to_str()) != Some("test") {
+            continue;
+        }
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        let tests = v
+            .get("tests")
+            .or_else(|| v.get("xmlViolationTests"))
+            .and_then(|t| t.as_array())
+            .cloned()
+            .unwrap_or_default();
+        for t in tests {
+            let mut input = t["input"].as_str().unwrap_or("").to_string();
+            if t["doubleEscaped"].as_bool() == Some(true) {
+                input = unescape_double(&input);
+            }
+            for ctx in [
+                None,
+                Some("div"),
+                Some("title"),
+                Some("script"),
+                Some("plaintext"),
+            ] {
+                n += 1;
+                if let Err(e) = diff_one(&input, ctx) {
+                    bad.push(e);
+                }
+            }
+        }
+    }
+    assert!(n >= 1000, "only {n} tokenizer cases");
+    assert!(
+        bad.is_empty(),
+        "{} of {n} diffs; first:\n{}",
+        bad.len(),
+        bad[0]
+    );
+    eprintln!("tokenizer: {n} cases, 0 diffs");
+}
+
+fn corpus_dir(dir: &Path, min: usize) -> usize {
+    let mut n = 0;
+    let mut bad = vec![];
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if !p.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&p).unwrap();
+        let s = String::from_utf8_lossy(&bytes).into_owned();
+        n += 1;
+        if let Err(e) = diff_one(&s, None) {
+            bad.push(format!("{}: {e}", p.display()));
+        }
+    }
+    assert!(n >= min, "{}: only {n} files (< {min})", dir.display());
+    assert!(
+        bad.is_empty(),
+        "{} of {n} diffs; first:\n{}",
+        bad.len(),
+        bad[0]
+    );
+    n
+}
+
+#[test]
+fn fuzz_corpus_matches_upstream() {
+    let n = corpus_dir(&root().join("fuzz/corpus/html_parse"), 1000);
+    eprintln!("fuzz corpus: {n} inputs, 0 diffs");
+}
+
+#[test]
+fn fetched_site_corpus_matches_upstream() {
+    let Ok(d) = std::env::var("MANUK_H5_CORPUS") else {
+        return;
+    };
+    let min: usize = std::env::var("MANUK_H5_MIN")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    let n = corpus_dir(Path::new(&d), min);
+    eprintln!("site corpus: {n} pages, 0 diffs");
+}

@@ -346,21 +346,36 @@ fn identity_headers(r: &Value) -> Vec<String> {
         .as_object()
         .unwrap()
         .keys()
-        .filter(|k| matches!(k.as_str(), "signature" | "signature-input" | "signature-agent" | "content-digest"))
+        .filter(|k| {
+            matches!(
+                k.as_str(),
+                "signature" | "signature-input" | "signature-agent" | "content-digest"
+            )
+        })
         .cloned()
         .collect()
 }
 
 fn count_signed(reqs: &[Value]) -> usize {
-    reqs.iter().filter(|r| !identity_headers(r).is_empty()).count()
+    reqs.iter()
+        .filter(|r| !identity_headers(r).is_empty())
+        .count()
 }
 
 #[test]
 fn human_mode_requests_carry_no_identity_on_both_backends() {
     for chrome in [false, true] {
         let (_, _, reqs) = run(chrome, false, None);
-        assert!(reqs.len() >= 6, "chrome={chrome}: too few requests: {}", reqs.len());
-        assert_eq!(count_signed(&reqs), 0, "chrome={chrome}: human-mode request carried identity: {reqs:?}");
+        assert!(
+            reqs.len() >= 6,
+            "chrome={chrome}: too few requests: {}",
+            reqs.len()
+        );
+        assert_eq!(
+            count_signed(&reqs),
+            0,
+            "chrome={chrome}: human-mode request carried identity: {reqs:?}"
+        );
     }
 }
 
@@ -370,11 +385,19 @@ fn agent_mode_requests_all_carry_identity_on_both_backends() {
     for chrome in [false, true] {
         let (_, _, reqs) = run(chrome, true, None);
         assert!(reqs.len() >= 6);
-        assert_eq!(count_signed(&reqs), reqs.len(), "chrome={chrome}: an agent-mode request was unsigned");
+        assert_eq!(
+            count_signed(&reqs),
+            reqs.len(),
+            "chrome={chrome}: an agent-mode request was unsigned"
+        );
         for r in &reqs {
             let h = identity_headers(r);
             for want in ["signature", "signature-input", "signature-agent"] {
-                assert!(h.iter().any(|k| k == want), "{want} missing on {}", r["path"]);
+                assert!(
+                    h.iter().any(|k| k == want),
+                    "{want} missing on {}",
+                    r["path"]
+                );
             }
         }
     }
@@ -397,7 +420,10 @@ fn published_key_directory_is_public_only() {
     assert_eq!(keys.len(), 1);
     assert_eq!(keys[0]["kty"], "OKP");
     assert_eq!(keys[0]["crv"], "Ed25519");
-    assert!(keys[0].get("d").is_none(), "private part leaked into the directory: {text}");
+    assert!(
+        keys[0].get("d").is_none(),
+        "private part leaked into the directory: {text}"
+    );
     let jwk: Value = serde_json::from_str(JWK).unwrap();
     let d = jwk["d"].as_str().unwrap();
     assert!(!text.contains(d), "private seed appears in the directory");
