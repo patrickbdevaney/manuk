@@ -1,0 +1,485 @@
+warning: unused import: `NodeData`
+  --> engine/css/src/stylo_engine.rs:61:22
+   |
+61 | use manuk_dom::{Dom, NodeData, NodeId};
+   |                      ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+    --> engine/css/src/lib.rs:8530:9
+     |
+8211 |         "order" => {} // parsed but not yet used in layout
+     |         ------- matches all the relevant values
+...
+8530 |         "order" => {
+     |         ^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> engine/css/src/stylo_engine.rs:1444:9
+     |
+1444 |     let mut map = if keep {
+     |         ----^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> engine/css/src/stylo_engine.rs:3476:21
+     |
+3476 |                 let mut push_alt = |out: &mut Vec<crate::ContentPart>, t: &str| {
+     |                     ----^^^^^^^^
+     |                     |
+     |                     help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> engine/css/src/stylo_engine.rs:3411:17
+     |
+3411 |             let mut push_text = |out: &mut Vec<crate::ContentPart>, t: &str| {
+     |                 ----^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> engine/css/src/stylo_map.rs:448:9
+    |
+448 |     let mut merge = |names: Vec<String>, lines: &mut Vec<Vec<String>>| match lines.last_mut() {
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: method `style_of_root_alone` is never used
+    --> engine/css/src/lib.rs:6373:19
+     |
+5592 | impl MinimalCascade {
+     | ------------------- method in this implementation
+...
+6373 |     pub(crate) fn style_of_root_alone(
+     |                   ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `match_rules_recursive` is never used
+    --> engine/css/src/stylo_engine.rs:3224:4
+     |
+3224 | fn match_rules_recursive(
+     |    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+    --> engine/layout/src/lib.rs:1628:13
+     |
+1628 |         let mut lift =
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> engine/layout/src/lib.rs:8656:13
+     |
+8656 |         let mut flush = |run: &mut Vec<NodeId>,
+     |             ----^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: fields `left_edge` and `right_edge` are never read
+    --> engine/layout/src/lib.rs:3227:5
+     |
+3225 | struct FloatContext {
+     |        ------------ fields in this struct
+3226 |     /// Content-left / content-right of the BFC root, the edges floats hug.
+3227 |     left_edge: f32,
+     |     ^^^^^^^^^
+3228 |     right_edge: f32,
+     |     ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `left_offset`, `right_offset`, and `available` are never used
+    --> engine/layout/src/lib.rs:3248:8
+     |
+3238 | impl FloatContext {
+     | ----------------- methods in this implementation
+...
+3248 |     fn left_offset(&self, y: f32, h: f32) -> f32 {
+     |        ^^^^^^^^^^^
+...
+3259 |     fn right_offset(&self, y: f32, h: f32) -> f32 {
+     |        ^^^^^^^^^^^^
+...
+3300 |     fn available(&self, y: f32, h: f32) -> (f32, f32) {
+     |        ^^^^^^^^^
+
+warning: method `measure_intrinsic` is never used
+    --> engine/layout/src/lib.rs:9425:8
+     |
+4497 | impl Ctx<'_> {
+     | ------------ method in this implementation
+...
+9425 |     fn measure_intrinsic(&self, node: NodeId, avail_width: Option<f32>) -> (f32, f32) {
+     |        ^^^^^^^^^^^^^^^^^
+
+warning: unused doc comment
+    --> engine/a11y/src/lib.rs:2672:1
+     |
+2672 | / /// The text a `<label>` contributes to `target`'s name — accname §4.3, and **two of its steps are
+2673 | | /// what make this more than `text_content`**.
+2674 | | ///
+2675 | | /// 1. **The labelled control contributes NOTHING to its own label.** `<label><input type=checkbox
+...    |
+2686 | | /// chains are cycles waiting to happen, and the spec stops the recursion at the first hop for the
+2687 | | /// same reason.
+     | |_---------------^
+     |   |
+     |   rustdoc does not generate documentation for macro invocations
+     |
+     = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+     = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> engine/a11y/src/lib.rs:544:22
+    |
+513 |             "gridcell" => Role::GridCell,
+    |             ---------- matches all the relevant values
+...
+544 |             "cell" | "gridcell" => Role::Cell,
+    |                      ^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> engine/a11y/src/lib.rs:539:13
+    |
+522 |             "image" | "img" => Role::Image,
+    |             --------------- matches all the relevant values
+...
+539 |             "img" | "image" => Role::Image,
+    |             ^^^^^^^^^^^^^^^ no value can reach this
+
+warning: unused import: `Cell`
+  --> engine/html/src/sink.rs:25:17
+   |
+25 | use std::cell::{Cell, RefCell};
+   |                 ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> engine/paint/src/lib.rs:1491:13
+     |
+1491 |         let mut paint_run =
+     |             ----^^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused doc comment
+  --> engine/js/src/canvas.rs:39:1
+   |
+39 | /// One canvas's backing store, keyed by the `<canvas>` element's `NodeId`.
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ rustdoc does not generate documentation for macro invocations
+   |
+   = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+   = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused doc comment
+     --> engine/js/src/dom_bindings.rs:14173:1
+      |
+14173 | / /// `document.write(markup)` / `document.writeln(markup)` — HTML §4.3.2.
+14174 | | ///
+14175 | | /// ⚠⚠⚠ **IT WAS ABSENT — not partial, not wrong: `grep document.write engine/` returned ZERO — and
+14176 | | /// it is the top ENGINE-GAP throw in the corpus.** A 200-site CrUX sweep histogrammed by assertion
+...     |
+14202 | | /// an oversight, and it is the direction that cannot silently destroy user-visible content. When the
+14203 | | /// parser can be re-entered, the wipe path is where to start.
+      | |_-------------------------------------------------------------^
+      |   |
+      |   rustdoc does not generate documentation for macro invocations
+      |
+      = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+
+warning: unused doc comment
+     --> engine/js/src/dom_bindings.rs:16385:1
+      |
+16385 | / /// Compile + link + evaluate `source` as an ES module in the current realm. Returns false
+16386 | | /// if any stage fails. A module with imports that the resolve hook can't satisfy fails at
+16387 | | /// link; self-contained modules (no imports, `export`, `import.meta`, top-level await) run.
+      | |_-------------------------------------------------------------------------------------------^
+      |   |
+      |   rustdoc does not generate documentation for macro invocations
+      |
+      = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+
+warning: unused doc comment
+     --> engine/js/src/dom_bindings.rs:17141:1
+      |
+17141 | / /// ES-module resolve hook. Self-contained modules only for now: imports resolve to null,
+17142 | | /// so `ModuleLink` fails for a module that imports (caught by the caller). A registry of
+17143 | | /// pre-fetched modules keyed by resolved specifier is the follow-on for import graphs.
+17144 | | /// **`import.meta` — the single missing function that killed the entire modern-bundler ecosystem.**
+...     |
+17169 | | /// The Framework Exception Miner's entire premise is that the browser names its own bugs out loud. A
+17170 | | /// swallowed rejection is the browser naming its bug into a void.
+      | |_-----------------------------------------------------------------^
+      |   |
+      |   rustdoc does not generate documentation for macro invocations
+      |
+      = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+
+warning: unused doc comment
+     --> engine/js/src/dom_bindings.rs:17374:1
+      |
+17374 | / /// ES-module resolve hook (B2). SpiderMonkey calls this once per `import` during `ModuleLink`, and it
+17375 | | /// must return the *already-compiled* module the specifier names, or null to fail the link.
+17376 | | ///
+17377 | | /// **This is the SYNC half of the import-graph loader, and it does exactly what `importScripts` does
+...     |
+17395 | | ///    a cycle (`a.js`↔`b.js`) re-enter the existing module record instead of looping — the registry is
+17396 | | ///    the memoization SpiderMonkey's graph walk needs.
+      | |_------------------------------------------------------^
+      |   |
+      |   rustdoc does not generate documentation for macro invocations
+      |
+      = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+
+warning: variable does not need to be mutable
+    --> engine/js/src/dom_bindings.rs:6669:13
+     |
+6669 |         let mut num = |ti: &mut usize| -> Option<f32> {
+     |             ----^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+    --> engine/js/src/dom_bindings.rs:6894:17
+     |
+6825 |                 "path" => dom
+     |                 ------ matches all the relevant values
+...
+6894 |                 "path" => Some([0.0, 0.0, 0.0, 0.0]),
+     |                 ^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `node`
+     --> engine/js/src/dom_bindings.rs:12335:20
+      |
+12335 |         Some((dom, node)) => (*dom).character_set((*dom).root()).to_string(),
+      |                    ^^^^ help: if this is intentional, prefix it with an underscore: `_node`
+      |
+      = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+     --> engine/js/src/dom_bindings.rs:16052:23
+      |
+16052 |         let s = match unsafe { String::from_jsval(&mut c, val.handle(), ()) } {
+      |                       ^^^^^^ unnecessary `unsafe` block
+      |
+      = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+     --> engine/js/src/dom_bindings.rs:16079:23
+      |
+16079 |         let s = match unsafe { String::from_jsval(&mut c, val.handle(), ()) } {
+      |                       ^^^^^^ unnecessary `unsafe` block
+
+warning: unnecessary `unsafe` block
+     --> engine/js/src/dom_bindings.rs:16110:15
+      |
+16110 |         match unsafe { String::from_jsval(&mut c, val.handle(), ()) } {
+      |               ^^^^^^ unnecessary `unsafe` block
+
+warning: unused variable: `reflow_at_start`
+    --> engine/js/src/event_loop.rs:9178:9
+     |
+9178 |     let reflow_at_start = crate::dom_bindings::reflow_cost();
+     |         ^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_reflow_at_start`
+
+warning: function `node_cache` is never used
+    --> engine/js/src/dom_bindings.rs:4687:11
+     |
+4687 | unsafe fn node_cache(cx: *mut RawJSContext) -> Option<*mut JSObject> {
+     |           ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `extern` fn uses type `NodeId`, which is not FFI-safe
+   --> engine/js/src/lib.rs:968:8
+    |
+968 |     f: unsafe extern "C" fn(*mut manuk_dom::Dom, manuk_dom::NodeId) -> bool,
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not FFI-safe
+    |
+    = help: consider adding a `#[repr(C)]` or `#[repr(transparent)]` attribute to this struct
+    = note: this struct has unspecified layout
+    = note: `#[warn(improper_ctypes_definitions)]` on by default
+
+warning: `extern` fn uses type `NodeId`, which is not FFI-safe
+    --> engine/js/src/dom_bindings.rs:1063:16
+     |
+1063 |         Option<unsafe extern "C" fn(*mut Dom, NodeId) -> bool>,
+     |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not FFI-safe
+     |
+     = help: consider adding a `#[repr(C)]` or `#[repr(transparent)]` attribute to this struct
+     = note: this struct has unspecified layout
+
+warning: `extern` fn uses type `NodeId`, which is not FFI-safe
+    --> engine/js/src/dom_bindings.rs:1077:40
+     |
+1077 | pub unsafe fn set_frame_create_hook(f: unsafe extern "C" fn(*mut Dom, NodeId) -> bool) {
+     |                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not FFI-safe
+     |
+     = help: consider adding a `#[repr(C)]` or `#[repr(transparent)]` attribute to this struct
+     = note: this struct has unspecified layout
+
+warning: suspicious definition of the runtime `malloc` symbol used by the standard library
+  --> engine/js/src/stencil_cache.rs:55:5
+   |
+55 |     fn malloc(n: usize) -> *mut u8;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected `unsafe extern "C" fn(usize) -> *mut c_void` (for the current target)
+           found    `unsafe extern "C" fn(usize) -> *mut u8`
+   = help: either fix the signature or remove any attributes like `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "malloc")]`, or `#[link_name = "malloc"]`
+   = help: allow this lint if the signature is compatible
+   = note: `#[warn(suspicious_runtime_symbol_definitions)]` on by default
+
+warning: suspicious definition of the runtime `free` symbol used by the standard library
+  --> engine/js/src/stencil_cache.rs:56:5
+   |
+56 |     fn free(p: *mut u8);
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: expected `unsafe extern "C" fn(*mut c_void)` (for the current target)
+           found    `unsafe extern "C" fn(*mut u8)`
+   = help: either fix the signature or remove any attributes like `#[unsafe(no_mangle)]`, `#[unsafe(export_name = "free")]`, or `#[link_name = "free"]`
+   = help: allow this lint if the signature is compatible
+
+warning: unused import: `manuk_css::Position`
+     --> engine/page/src/lib.rs:13636:13
+      |
+13636 |         use manuk_css::Position;
+      |             ^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> engine/page/src/lib.rs:5196:13
+     |
+5196 |         let mut nav_phase = |name: &'static str,
+     |             ----^^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `script_origins` is never read
+    --> engine/page/src/lib.rs:5300:59
+     |
+5300 |         let mut script_origins: HashMap<NodeId, String> = HashMap::new();
+     |                                                           ^^^^^^^^^^^^^^ this value is reassigned later and never used
+...
+5321 |                 script_origins = origins;
+     |                 -------------- `script_origins` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `t0`
+    --> engine/page/src/lib.rs:7938:21
+     |
+7938 |                 let t0 = std::time::Instant::now();
+     |                     ^^ help: if this is intentional, prefix it with an underscore: `_t0`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `fetch_images` is never used
+   --> engine/page/src/lib.rs:874:10
+    |
+874 | async fn fetch_images(
+    |          ^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `extern` fn uses type `manuk_dom::NodeId`, which is not FFI-safe
+    --> engine/page/src/lib.rs:4468:11
+     |
+4468 |     node: manuk_dom::NodeId,
+     |           ^^^^^^^^^^^^^^^^^ not FFI-safe
+     |
+     = help: consider adding a `#[repr(C)]` or `#[repr(transparent)]` attribute to this struct
+     = note: this struct has unspecified layout
+     = note: `#[warn(improper_ctypes_definitions)]` on by default
+
+warning: unused variable: `url`
+  --> tests/wpt/src/bench.rs:53:5
+   |
+53 |     url: &str,
+   |     ^^^ help: if this is intentional, prefix it with an underscore: `_url`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> tests/wpt/src/fidelity.rs:1657:9
+     |
+1657 |     let mut flush = |cur: &mut Option<(String, Vec<f64>)>,
+     |         ----^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `sig_of`
+  --> tests/wpt/src/main.rs:78:34
+   |
+78 | use manuk_wpt::oracle::{path_of, sig_of, strip_sigs};
+   |                                  ^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> tests/wpt/src/main.rs:720:9
+    |
+720 |     let mut flush = |rows: &[manuk_wpt::fidelity::Fidelity], flushed: &mut usize| {
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `scroll_y` is never read
+    --> tests/wpt/src/main.rs:3054:28
+     |
+3054 |         let mut scroll_y = 0.0f32;
+     |                            ^^^^^^ this value is reassigned later and never used
+...
+3074 |                     scroll_y = *y;
+     |                     ------------- `scroll_y` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+WPT custom-elements: 171 runnable testharness files
+   skip     6  generated wrapper (.any.js/.window.js — needs wptserve)
+   skip     2  needs testdriver (synthetic input)
+   skip     8  not a testharness test
+   skip     3  reftest (Bar 2 — pixel, deferred)
+   skip     2  reftest reference
+
+── WPT custom-elements ──────────────────────────────────────────
+   15.4%    158/1025   (42 files)  custom-elements
+    4.3%      5/115    (16 files)  custom-elements/form-associated
+    5.0%      1/20     (2 files)  custom-elements/htmlconstructor
+   31.2%     10/32     (10 files)  custom-elements/parser
+    0.0%      0/331    (29 files)  custom-elements/reactions
+    0.5%      1/203    (28 files)  custom-elements/reactions/customized-builtins
+   86.5%   2019/2334   (32 files)  custom-elements/registries
+   35.7%     10/28     (5 files)  custom-elements/state
+   10.3%      3/29     (7 files)  custom-elements/upgrading
+
+  FILES  171   subtests 2207/4117  =  53.6%
+  NO_REPORT 0   HANG/CRASH 0 (Bar 0)   SHORT 0 (instrument)   SLOW 0 (our budget)   TH_TIMEOUT 34 (async test never completed)

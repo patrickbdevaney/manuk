@@ -1,0 +1,9 @@
+area	files	pass	total	pct	hang_crash	timeouts	chrome_ver
+fetch	226	53	2442	2.2	0	173	145.0.7632.116
+streams	11	2	74	2.7	0	8	145.0.7632.116
+IndexedDB	14	13	40	32.5	0	9	145.0.7632.116
+workers	233	146	871	16.8	0	193	145.0.7632.116
+service-workers	273	2	1400	0.1	0	259	145.0.7632.116
+shadow-dom	193	160	781	20.5	0	22	145.0.7632.116
+html/webappapis	253	123	741	16.6	0	56	145.0.7632.116
+custom-elements	171	2207	4117	53.6	0	34	145.0.7632.116

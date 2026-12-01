@@ -35,7 +35,9 @@ AREAS=(dom html/dom
        css/selectors css/css-flexbox css/css-grid css/css-sizing css/css-fonts
        css/css-text css/css-overflow css/css-transforms css/css-ui css/css-backgrounds
        css/css-values css/css-position css/css-display css/css-color
-       cssom domparsing url encoding)
+       cssom domparsing url encoding
+       # W7.J0 JS-platform aperture (checked out by sparse-checkout; first measured in docs/sprint/w7/WPT-JS-APERTURE.tsv)
+       fetch streams IndexedDB workers service-workers shadow-dom html/webappapis custom-elements)
 # **APERTURE, tick 103/104 (surface-audit #3):** css-values/position/display/color were invisible zeros —
 # checked out and swept now, turning unknown breadth into a ranked, ratchet-protected work-list. NOT yet
 # swept: **html/semantics** (checked out, 8,879 failing — the biggest single mass on the board) because it
