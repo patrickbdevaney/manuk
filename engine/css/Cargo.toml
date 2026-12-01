@@ -11,7 +11,7 @@ default = []
 # Stylo (Servo/Firefox production CSS engine) is the reuse target per CLAUDE.md.
 # It is heavy to build, so it is opt-in. The default build uses the minimal
 # from-scratch cascade so the workspace compiles and runs without it.
-stylo = ["dep:stylo", "dep:url", "dep:euclid", "dep:selectors", "dep:stylo_dom", "dep:app_units", "dep:stylo_static_prefs", "dep:stylo_traits", "dep:cssparser37", "dep:manuk-text"]
+stylo = ["dep:stylo", "dep:url", "dep:euclid", "dep:selectors", "dep:stylo_dom", "dep:app_units", "dep:stylo_static_prefs", "dep:stylo_traits", "dep:manuk-text"]
 
 [dependencies]
 manuk-dom.workspace = true
@@ -46,7 +46,6 @@ stylo_static_prefs = { version = "0.19", optional = true }
 # and stylo's cssparser generation (0.37 — the workspace `cssparser` is 0.34, a different
 # type universe used by the fallback cascade's own value parser).
 stylo_traits = { version = "0.19", optional = true }
-cssparser37 = { package = "cssparser", version = "0.37", optional = true }
 
 [dev-dependencies]
 # N4 tests parse real HTML (declarative shadow DOM) to build the tree they scope over.

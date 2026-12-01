@@ -2919,8 +2919,8 @@ fn parse_container_conditions(
         None,
         stylo::custom_properties::AttrTaint::default(),
     );
-    let mut input = cssparser37::ParserInput::new(rest);
-    let mut parser = cssparser37::Parser::new(&mut input);
+    let mut input = cssparser::ParserInput::new(rest);
+    let mut parser = cssparser::Parser::new(&mut input);
     parser
         .parse_comma_separated(|i| ContainerCondition::parse(&context, i))
         .ok()

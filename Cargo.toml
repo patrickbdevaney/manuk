@@ -86,7 +86,7 @@ markup5ever_rcdom = "0.39"
 tendril = "0.4"
 
 # --- CSS (Reuse target: Stylo; feature-gated). Fallback cascade uses cssparser. ---
-cssparser = "0.34"
+cssparser = "0.37"
 
 # --- layout (Reuse + build) ---
 taffy = "0.15"
