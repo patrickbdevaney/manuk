@@ -4779,7 +4779,18 @@ const PRELUDE: &str = r#"
       // them by name — and an absent name is a `ReferenceError`, which removes the chart rather than
       // degrading it. SVG tag names are case-sensitive and stay lowercase, unlike HTML's.
       var __svgTag = { g: 'SVGGElement', rect: 'SVGRectElement', circle: 'SVGCircleElement',
-                       use: 'SVGUseElement', text: 'SVGTextElement', image: 'SVGImageElement' };
+                       use: 'SVGUseElement', text: 'SVGTextElement', image: 'SVGImageElement',
+                       // W7.H1.b: crates.io's SvelteKit bundle names `SVGAElement` at hydrate time
+                       // (a bare ReferenceError left the page blank with no visible boot error).
+                       // These are real SVG tags the engine parses and paints, so the predicates are
+                       // truthful, not inert.
+                       a: 'SVGAElement', ellipse: 'SVGEllipseElement', line: 'SVGLineElement',
+                       polyline: 'SVGPolylineElement', polygon: 'SVGPolygonElement',
+                       defs: 'SVGDefsElement', symbol: 'SVGSymbolElement',
+                       clipPath: 'SVGClipPathElement', mask: 'SVGMaskElement',
+                       pattern: 'SVGPatternElement', linearGradient: 'SVGLinearGradientElement',
+                       radialGradient: 'SVGRadialGradientElement', stop: 'SVGStopElement',
+                       tspan: 'SVGTSpanElement', foreignObject: 'SVGForeignObjectElement' };
       Object.keys(__svgTag).forEach(function (t) {
         iface(__svgTag[t], tagIs(t));
       });

@@ -808,7 +808,7 @@ pub fn set_selected_srcs(_map: std::collections::HashMap<(usize, manuk_dom::Node
 
 /// A host callback answering "may an inline `<script>` with this nonce run under the document's
 /// Content-Security-Policy?".
-pub type CspInlineFn = Box<dyn Fn(manuk_dom::NodeId, Option<&str>) -> bool>;
+pub type CspInlineFn = Box<dyn Fn(manuk_dom::NodeId, Option<&str>, &str) -> bool>;
 
 /// Install (or clear, with `None`) the document's inline-script CSP check.
 ///

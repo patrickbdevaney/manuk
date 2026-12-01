@@ -692,7 +692,7 @@ pub fn set_supported_props_hook(f: SupportedPropsFn) {
 /// never subject to, failing the nonce check it has no reason to carry. The host authorized that
 /// script by URL at fetch time; the node identity is how that decision is carried forward instead
 /// of being made twice, differently.
-pub type CspInlineFn = Box<dyn Fn(NodeId, Option<&str>) -> bool>;
+pub type CspInlineFn = Box<dyn Fn(NodeId, Option<&str>, &str) -> bool>;
 
 thread_local! {
     /// **Per-document, and cleared on every page construction.** A policy left installed from the
@@ -710,9 +710,9 @@ pub fn set_csp_inline_hook(f: Option<CspInlineFn>) {
 
 /// Ask the installed policy. **No hook means no policy means allow** — the only default that cannot
 /// break a page that was already working.
-fn csp_allows_inline(node: NodeId, nonce: Option<&str>) -> bool {
+fn csp_allows_inline(node: NodeId, nonce: Option<&str>, text: &str) -> bool {
     CSP_INLINE_HOOK.with(|c| match &*c.borrow() {
-        Some(f) => f(node, nonce),
+        Some(f) => f(node, nonce, text),
         None => true,
     })
 }
@@ -17859,7 +17859,7 @@ fn collect_inline_scripts(
             // `document.scripts` and `querySelector` — exactly as in Chromium, which refuses to run
             // the script without rewriting the document. Removing the node would be the easier
             // implementation and a structural divergence from every other engine.
-            if !csp_allows_inline(n, el.attr("nonce")) {
+            if !csp_allows_inline(n, el.attr("nonce"), &dom.text_content(n)) {
                 tracing::info!(
                     node = n.0,
                     "CSP blocked an inline <script> (no matching nonce, and inline is not allowed)"

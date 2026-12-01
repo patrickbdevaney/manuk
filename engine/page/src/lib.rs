@@ -5047,8 +5047,8 @@ fn install_csp_for_next_page(dom: &Dom, final_url: &str) -> manuk_net::csp::Csp 
     if csp.restricts_scripts() {
         let policy = csp.clone();
         let exempt: std::collections::HashSet<NodeId> = authorized.into_iter().collect();
-        manuk_js::set_csp_inline_hook(Some(Box::new(move |node, nonce| {
-            exempt.contains(&node) || policy.allows_inline_script(nonce)
+        manuk_js::set_csp_inline_hook(Some(Box::new(move |node, nonce, text| {
+            exempt.contains(&node) || policy.allows_inline_script_text(nonce, text)
         })));
     } else {
         manuk_js::set_csp_inline_hook(None);

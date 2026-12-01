@@ -132,7 +132,20 @@ impl Csp {
     /// browsers, and a browser that honoured both would silently downgrade every nonce-based policy
     /// on the web to no policy at all.
     pub fn allows_inline_script(&self, nonce: Option<&str>) -> bool {
-        self.policies.iter().all(|p| policy_allows_inline(p, nonce))
+        self.policies
+            .iter()
+            .all(|p| policy_allows_inline(p, nonce, None))
+    }
+
+    /// [`Self::allows_inline_script`] with the script's text, so a `'sha256-…'` / `'sha384-…'` /
+    /// `'sha512-…'` source can authorize it (CSP3 §6.6.2.3: the digest is over the element's exact
+    /// UTF-8 text). SvelteKit (crates.io), Next.js and every "strict CSP without nonces" site ship
+    /// their bootstrap script this way; without hash matching the page's only boot script was
+    /// blocked and the page stayed blank with no error.
+    pub fn allows_inline_script_text(&self, nonce: Option<&str>, text: &str) -> bool {
+        self.policies
+            .iter()
+            .all(|p| policy_allows_inline(p, nonce, Some(text)))
     }
 
     /// May a `<script src>` pointing at `url` be fetched and run?
@@ -148,7 +161,7 @@ impl Csp {
     }
 }
 
-fn policy_allows_inline(policy: &Policy, nonce: Option<&str>) -> bool {
+fn policy_allows_inline(policy: &Policy, nonce: Option<&str>, text: Option<&str>) -> bool {
     let Some(sources) = policy.script_sources() else {
         return true; // no script-src and no default-src — this policy says nothing about scripts
     };
@@ -167,12 +180,38 @@ fn policy_allows_inline(policy: &Policy, nonce: Option<&str>) -> bool {
             return true;
         }
     }
+    if let Some(text) = text {
+        if sources.iter().any(|s| hash_source_matches(s, text)) {
+            return true;
+        }
+    }
     if has_nonce_or_hash {
         return false; // 'unsafe-inline' is ignored in the presence of a nonce/hash source
     }
     sources
         .iter()
         .any(|s| s.eq_ignore_ascii_case("'unsafe-inline'"))
+}
+
+/// Does the CSP hash source `s` (`'sha256-<base64>'`, quotes included or not) match `text`?
+fn hash_source_matches(s: &str, text: &str) -> bool {
+    use base64::Engine as _;
+    use sha2::Digest as _;
+    let s = s.trim_matches('\'');
+    let (algo, want) = match s.split_once('-') {
+        Some((a, w)) => (a.to_ascii_lowercase(), w),
+        None => return false,
+    };
+    let got = match algo.as_str() {
+        "sha256" => sha2::Sha256::digest(text.as_bytes()).to_vec(),
+        "sha384" => sha2::Sha384::digest(text.as_bytes()).to_vec(),
+        "sha512" => sha2::Sha512::digest(text.as_bytes()).to_vec(),
+        _ => return false,
+    };
+    // Sites write standard base64; tolerate url-safe too (the spec allows both alphabets).
+    let std = base64::engine::general_purpose::STANDARD.encode(&got);
+    let url = base64::engine::general_purpose::URL_SAFE.encode(&got);
+    want == std || want == url
 }
 
 fn policy_allows_url(policy: &Policy, url: &Url, document_url: Option<&Url>) -> bool {
@@ -400,6 +439,25 @@ mod tests {
         );
         assert!(c.allows_inline_script(Some("abc123")));
         assert!(!c.allows_inline_script(None));
+    }
+
+    #[test]
+    fn an_inline_script_whose_sha256_is_in_script_src_runs() {
+        // sha256("alert(1)") = base64 below; computed independently with `openssl dgst -sha256 -binary | base64`.
+        let c = Csp::from_headers(
+            &[(
+                "content-security-policy".into(),
+                "script-src 'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI='".into(),
+            )],
+            None,
+        );
+        assert!(c.allows_inline_script_text(None, "alert(1)"));
+        assert!(!c.allows_inline_script_text(None, "alert(2)"));
+        assert!(
+            !c.allows_inline_script_text(None, "alert(1) "),
+            "the digest is over the exact text"
+        );
+        assert!(!c.allows_inline_script(None), "no text, no hash match");
     }
 
     #[test]

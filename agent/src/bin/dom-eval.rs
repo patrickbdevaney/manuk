@@ -23,6 +23,15 @@ async fn main() -> Result<()> {
     for _ in 0..settles {
         b.settle().await;
     }
-    println!("{}", b.eval_value(&js).await?);
+    // A file may hold `//--WAIT--` lines: each part before the last is evaluated, then the page
+    // settles again (so a probe can start a promise and read its outcome in the next part).
+    let parts: Vec<&str> = js.split("//--WAIT--").collect();
+    for part in &parts[..parts.len() - 1] {
+        b.eval_value(part).await?;
+        for _ in 0..settles.max(1) {
+            b.settle().await;
+        }
+    }
+    println!("{}", b.eval_value(parts[parts.len() - 1]).await?);
     Ok(())
 }
