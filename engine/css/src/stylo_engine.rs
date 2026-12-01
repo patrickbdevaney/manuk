@@ -3528,6 +3528,27 @@ fn counter_pairs(
         .collect()
 }
 
+/// An SVG `<length>` attribute value whose unit the HTML dimension-attribute grammar does not
+/// know (`em`, `ex`, `rem`, `pt`, `pc`, `mm`, `cm`, `in`), as a CSS length for the hint block. Plain
+/// numbers, `px` and `%` return `None`: `parse_dimension_attr_dim` already owns those.
+fn svg_length_css(v: &str) -> Option<String> {
+    let v = v.trim();
+    let split = v
+        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .filter(|&i| i > 0)?;
+    let (num, unit) = v.split_at(split);
+    let n: f32 = num.parse().ok()?;
+    if !n.is_finite() {
+        return None;
+    }
+    let unit = unit.to_ascii_lowercase();
+    matches!(
+        unit.as_str(),
+        "em" | "ex" | "rem" | "pt" | "pc" | "mm" | "cm" | "in"
+    )
+    .then(|| format!("{n}{unit}"))
+}
+
 /// Build the single `PropertyDeclarationBlock` that `Stylist::compute_for_declarations` will
 /// cascade, from every winning declaration in **ascending** cascade priority.
 ///
@@ -3747,6 +3768,17 @@ fn presentational_hint_block(
     }
     let e = e0;
     for prop in ["width", "height"] {
+        // W7.A1.b: an `<svg>`'s `width`/`height` are SVG <length>s, not HTML dimension attributes:
+        // `width="1em"` (the icon idiom) is one em. The HTML grammar below reads only px / % / bare
+        // numbers, so `1em` fell through as "no width", the svg filled its container, and a flex
+        // item that held it measured at the 1e6 probe width (udriver /trips: the page laid out
+        // 3,000,000 px wide and "Show more trips" sat at x=2.5M). Chrome: 20px font => 20x20.
+        if tag == "svg" {
+            if let Some(len) = e.attr(prop).and_then(svg_length_css) {
+                css.push_str(&format!("{prop}:{len};"));
+                continue;
+            }
+        }
         let Some(dim) = e.attr(prop).and_then(crate::parse_dimension_attr_dim) else {
             continue;
         };
