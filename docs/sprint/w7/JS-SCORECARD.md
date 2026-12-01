@@ -50,3 +50,27 @@ Rule for every row: the own-engine 3-run band must lie entirely outside BOTH bas
 
 ## Follow-ups
 W7.T1.a pin d8 (or Chromium's V8) and re-run V8 arm; W7.T1.b measure SM/V8 settle time on the 200-site corpus; W7.T1.c measure SM/V8 test262 via the repo's harness and node/SM snapshot ms.
+
+## W7.T2 pre-registration (written 2026-11-30 BEFORE the first own-engine test262 run)
+- Own-engine arm = Boa 0.22.0 (crates.io, unmodified, TRACK-R §4 option A), interpreter-only, embedded from `bench/own-engine` (`#![forbid(unsafe_code)]`). Option B (Nova) and C stay unmeasured.
+- test262 corpus: tc39/test262 HEAD 380d42b7, files under `test/built-ins` + `test/language`, excluding `Temporal`, `intl402`, `*_FIXTURE*`, and `flags: [module]` (SKIP, not counted). Harness = `own-engine-bench t262` (strict + sloppy per flags; a minimal `$262` with no createRealm/agent/detachArrayBuffer, so tests needing them count as FAIL, not skipped). 10 s per-test wall.
+- **Reader-context enable bar (pre-registered): >= 95.0% of in-scope tests pass.** The 97% GUI switch bar (TRACK-R §0) is unchanged and not claimed.
+- Reader-corpus a11y/shape parity vs SM needs the JsEngine seam (W7.T0.a, not landed); it is NOT measured by this node and stays an open follow-up. No parity claim is made.
+
+## W7.T2 result: Boa 0.22.0 (own-engine arm A), measured 2026-11-30
+Raw rows: engine `boa-0.22` in `JS-SCORECARD.tsv` (3 runs, `bench/own-engine/run.sh`). test262 per-file results: `docs/sprint/w7/t262-boa-0.22.txt` (single run, deterministic, 8 shards).
+| row | Boa 0.22 (3 runs) | SM baseline | V8 baseline | verdict vs pre-registered bar |
+|---|---|---|---|---|
+| 50 realms wall | 26.3-27.0 ms (~0.54 ms/realm) | 4 ms | 29.3-37.1 ms | **LOSS to SM** (bar <=0.5x SM); within/just under V8 |
+| 50 realms RSS delta | 14.8-15.1 MB (~0.30 MB/realm) | +10.8 MB | +8.9 MB | **LOSS** |
+| first-call fib27 / strs20k / objs10k | 135-144 / 575-616 / 152-168 ms | 9-10 / 4-5 / 10-11 | 3.1 / 7-7.5 / 16-17 | **LOSS on 3 of 3** (13-140x slower than SM) |
+| warm fib34 | 4006-4138 ms | 285-338 | 56 | LOSS (~13x SM; far past the 2x loss bar) |
+| strings 1M | >90 s timeout x3 | 293-399 | 351-409 | LOSS (did not finish) |
+| bare empty context wall / RSS | 4.8-4.9 ms / 10.8-11.3 MB | 66 ms / 34 MB (whole manuk session) | 82 ms / 49 MB (`node -e 0`) | NOT a claim: Boa number is a bare embedding, SM/V8 floors include their hosts |
+| fork/snapshot ms | not measured (Boa has no snapshot; process fork needs `unsafe`, banned in the harness crate) | 0.8-1.0 ms | n/a | open (W7.T2.b) |
+| test262 (built-ins+language, excl. Temporal/intl402/module) | **40195 pass / 2077 fail / 830 skip = 95.09%** | not yet measured by this harness | not yet measured | meets the pre-registered reader bar (>=95.0%) by 0.09 pt, with a minimal `$262` (no createRealm/agent/detach); 97% GUI bar NOT met |
+| unsafe in the dependency | boa_engine 391 + boa_gc 175 + boa_parser 2 lines mention `unsafe` (grep, comments excluded; not a rigorous count); harness crate: `#![forbid(unsafe_code)]` | 616 (our embedding) + C++ engine | C++ | memory-safety bar needs "0 unsafe outside one arena module": **NOT met** by unmodified Boa; no fuzz target yet |
+| reader-corpus a11y/shape parity vs SM | **not measured** (needs the JsEngine seam W7.T0.a + DOM bindings; Boa here has no DOM) | | | open (W7.T2.a) |
+
+**Verdict.** The expectation that an interpreter-only Boa would win cold start/MB per realm is REFUTED at 0.22.0: it loses every pre-registered performance row to SpiderMonkey, usually by more than an order of magnitude, and does not meet the memory-safety bar. What survives: it clears the reader-context test262 bar (95.09%), so correctness is not the blocker; speed and per-realm cost are. Per TRACK-R §4 the next cheapest evidence is option B (Nova, data-oriented, claims fast startup) measured by this same harness, and a Boa-vs-bytecode-interpreter design question for C.
+Honest caveats: Boa runs with default features (ICU/Intl data compiled in, `Context::default()` builds all intrinsics eagerly); the harness's test262 negative-test match requires the error string to contain the expected type name; three of 2077 failures are timeouts at 10 s.
