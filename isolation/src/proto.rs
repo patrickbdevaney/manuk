@@ -8,12 +8,22 @@ pub const MAX_FRAME: usize = 64 << 20;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Down {
-    Navigate { url: String },
-    FetchOk { status: u16, body: Vec<u8> },
-    FetchErr { error: String },
+    Navigate {
+        url: String,
+    },
+    FetchOk {
+        status: u16,
+        body: Vec<u8>,
+    },
+    FetchErr {
+        error: String,
+    },
     FetchDenied,
     /// Ask the renderer to try forbidden things (what an exploited renderer would do) and report what worked.
-    Probe { file: String, host: String },
+    Probe {
+        file: String,
+        host: String,
+    },
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -21,9 +31,20 @@ pub enum Down {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum Up {
-    Fetch { url: String, initiator: String },
-    Loaded { url: String, title: String, a11y_nodes: usize, rss_kb: u64, sandboxed: bool },
-    Failed { error: String },
+    Fetch {
+        url: String,
+        initiator: String,
+    },
+    Loaded {
+        url: String,
+        title: String,
+        a11y_nodes: usize,
+        rss_kb: u64,
+        sandboxed: bool,
+    },
+    Failed {
+        error: String,
+    },
     Probed(ProbeReport),
     Pong,
 }
@@ -61,5 +82,7 @@ pub fn read<R: Read, T: DeserializeOwned>(r: &mut R) -> std::io::Result<Option<T
     }
     let mut buf = vec![0u8; n];
     r.read_exact(&mut buf)?;
-    serde_json::from_slice(&buf).map(Some).map_err(std::io::Error::other)
+    serde_json::from_slice(&buf)
+        .map(Some)
+        .map_err(std::io::Error::other)
 }

@@ -44,6 +44,8 @@ manuk-page.workspace = true
 manuk-a11y.workspace = true
 manuk-agent.workspace = true
 manuk-consent.workspace = true
+# W7.H9: local password vault + origin-scoped autofill (key in the OS secret store).
+manuk-store = { path = "../store", features = ["os-keyring"] }
 # W6.H1: the shell's agent drives the same Hub (tool surface, act log, handoff) an MCP client does.
 manuk-mcp = { path = "../mcp" }
 # The decoder lives HERE and nowhere else in the tree. `manuk-page` deliberately takes raw RGBA

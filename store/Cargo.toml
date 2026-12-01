@@ -25,4 +25,15 @@ argon2 = "0.5"
 # eTLD+1 (Public Suffix List) for related-domain scoping.
 psl = "2"
 # OS secret store wrapper (audited), feature-gated.
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"], optional = true }
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "vendored"], optional = true }
+# W7.H9: the fill layer (find the login form, type into it through the page, gated on a human gesture).
+manuk-dom.workspace = true
+manuk-page = { workspace = true, features = ["spidermonkey", "cssom"] }
+manuk-text.workspace = true
+manuk-consent.workspace = true
+manuk-net.workspace = true
+
+[dev-dependencies]
+manuk-consent = { workspace = true, features = ["test-mint"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true

@@ -29,6 +29,7 @@
 //!   `http` field.
 
 /// G-b — local-first searchable history (encrypted at rest, LEANN-style recompute).
+pub mod fill;
 pub mod history_index;
 
 use anyhow::{anyhow, Context, Result};
@@ -39,11 +40,23 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 /// A saved credential. `signon_realm` is `scheme://host:port` (see [`signon_realm`]).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credential {
     pub signon_realm: String,
     pub username: String,
     pub password: String,
+}
+
+/// W7.H9: a credential never prints its password (`{:?}` in a log line, a panic message or an assertion
+/// failure would otherwise carry it).
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Credential")
+            .field("signon_realm", &self.signon_realm)
+            .field("username", &"<redacted>")
+            .field("password", &"<redacted>")
+            .finish()
+    }
 }
 
 /// How a stored credential relates to the field origin autofill was asked about.
@@ -127,6 +140,35 @@ impl PasswordStore {
         out.extend_from_slice(nonce.as_slice());
         out.extend_from_slice(&ct);
         Ok(out)
+    }
+
+    /// Seal to `path` (mode 0600, written via a temp file + rename so a crash never leaves half a vault).
+    pub fn save_to(&self, path: &std::path::Path) -> Result<()> {
+        let blob = self.seal()?;
+        let tmp = path.with_extension("tmp");
+        {
+            use std::io::Write;
+            let mut opts = std::fs::OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut f = opts.open(&tmp).context("create vault temp file")?;
+            f.write_all(&blob)?;
+            f.sync_all()?;
+        }
+        std::fs::rename(&tmp, path).context("replace vault file")
+    }
+
+    /// Open the vault at `path` with `key`; a missing file is an empty store.
+    pub fn load_from(key: [u8; 32], path: &std::path::Path) -> Result<Self> {
+        match std::fs::read(path) {
+            Ok(blob) => Self::open(key, &blob),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::with_key(key)),
+            Err(e) => Err(e).context("read vault"),
+        }
     }
 
     /// Open a sealed blob with `key`. Fails (authentication error) on a wrong key or a

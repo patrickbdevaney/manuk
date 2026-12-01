@@ -9,7 +9,12 @@ use std::os::unix::net::UnixStream;
 fn rss_kb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
         .ok()
-        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("VmRSS:").map(|v| v.trim().trim_end_matches("kB").trim().parse().unwrap_or(0))))
+        .and_then(|s| {
+            s.lines().find_map(|l| {
+                l.strip_prefix("VmRSS:")
+                    .map(|v| v.trim().trim_end_matches("kB").trim().parse().unwrap_or(0))
+            })
+        })
         .unwrap_or(0)
 }
 
@@ -18,13 +23,20 @@ fn count(n: &manuk_a11y::A11yNode) -> usize {
 }
 
 fn errstr<T>(r: std::io::Result<T>) -> Result<(), String> {
-    r.map(|_| ()).map_err(|e| e.raw_os_error().map(|c| format!("errno {c}")).unwrap_or_else(|| e.to_string()))
+    r.map(|_| ()).map_err(|e| {
+        e.raw_os_error()
+            .map(|c| format!("errno {c}"))
+            .unwrap_or_else(|| e.to_string())
+    })
 }
 
 fn raw_socket(domain: i32, ty: i32) -> Result<(), String> {
     let fd = unsafe { libc::socket(domain, ty, 0) };
     if fd < 0 {
-        return Err(format!("errno {}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)));
+        return Err(format!(
+            "errno {}",
+            std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
+        ));
     }
     unsafe { libc::close(fd) };
     Ok(())
@@ -32,9 +44,14 @@ fn raw_socket(domain: i32, ty: i32) -> Result<(), String> {
 
 fn raw_connect(host: &str) -> Result<(), String> {
     let (ip, port) = host.rsplit_once(':').unwrap_or(("127.0.0.1", "9"));
-    let a: std::net::SocketAddr = format!("{ip}:{port}").parse().map_err(|_| "bad addr".to_string())?;
+    let a: std::net::SocketAddr = format!("{ip}:{port}")
+        .parse()
+        .map_err(|_| "bad addr".to_string())?;
     // std would call socket() first; a compromised renderer could equally call connect() on a socket it already had.
-    errstr(std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(300)))
+    errstr(std::net::TcpStream::connect_timeout(
+        &a,
+        std::time::Duration::from_millis(300),
+    ))
 }
 
 fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
@@ -52,11 +69,22 @@ fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let site = args.iter().position(|a| a == "--site").and_then(|i| args.get(i + 1)).cloned().unwrap_or_default();
-    let partial = args.iter().find_map(|a| a.strip_prefix("--only=")).map(str::to_string);
+    let site = args
+        .iter()
+        .position(|a| a == "--site")
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+        .unwrap_or_default();
+    let partial = args
+        .iter()
+        .find_map(|a| a.strip_prefix("--only="))
+        .map(str::to_string);
     let sandboxed = if let Some(h) = partial {
         // Gate-only mutation: install ONE half of the sandbox, to show each half is load-bearing.
-        matches!(sandbox::enter_partial(h == "landlock", h == "seccomp"), sandbox::Outcome::Enforced { .. })
+        matches!(
+            sandbox::enter_partial(h == "landlock", h == "seccomp"),
+            sandbox::Outcome::Enforced { .. }
+        )
     } else if args.iter().any(|a| a == "--no-sandbox") {
         false
     } else {
@@ -87,7 +115,15 @@ fn main() {
                 let _ = proto::write(&mut w, &Up::Probed(rep));
             }
             Down::Navigate { url } => {
-                if proto::write(&mut w, &Up::Fetch { url: url.clone(), initiator: url.clone() }).is_err() {
+                if proto::write(
+                    &mut w,
+                    &Up::Fetch {
+                        url: url.clone(),
+                        initiator: url.clone(),
+                    },
+                )
+                .is_err()
+                {
                     break;
                 }
                 let up = match proto::read::<_, Down>(&mut r) {
@@ -101,11 +137,21 @@ fn main() {
                             .unwrap_or_default();
                         let nodes = count(&p.a11y_tree());
                         page = Some(p);
-                        Up::Loaded { url, title, a11y_nodes: nodes, rss_kb: rss_kb(), sandboxed }
+                        Up::Loaded {
+                            url,
+                            title,
+                            a11y_nodes: nodes,
+                            rss_kb: rss_kb(),
+                            sandboxed,
+                        }
                     }
-                    Ok(Some(Down::FetchOk { status, .. })) => Up::Failed { error: format!("http {status}") },
+                    Ok(Some(Down::FetchOk { status, .. })) => Up::Failed {
+                        error: format!("http {status}"),
+                    },
                     Ok(Some(Down::FetchErr { error })) => Up::Failed { error },
-                    Ok(Some(Down::FetchDenied)) => Up::Failed { error: "broker denied the fetch".into() },
+                    Ok(Some(Down::FetchDenied)) => Up::Failed {
+                        error: "broker denied the fetch".into(),
+                    },
                     _ => break,
                 };
                 if proto::write(&mut w, &up).is_err() {

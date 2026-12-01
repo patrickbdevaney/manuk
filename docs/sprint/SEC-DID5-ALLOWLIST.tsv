@@ -13,3 +13,10 @@ mcp/tests/secrets.rs	keyring	integration gate for the operator keyring backend (
 mcp/tests/secrets.rs	secret-tool	integration gate for the operator keyring backend (W3.16); test only
 mcp/tests/secrets.rs	secret service	integration gate for the operator keyring backend (W3.16); test only
 mcp/src/cdp.rs	keyring	comment on the Chrome --password-store=basic launch flag (stops Chrome 149 blocking on a keyring lookup); no credential access
+shell/Cargo.toml	autofill	W7.H9 (reviewed 2026-11-30): the human password vault. dependency comment for the vault crate; no code
+shell/Cargo.toml	keyring	W7.H9 (reviewed 2026-11-30): the human password vault. manuk-store os-keyring feature: the vault's at-rest key lives in the OS secret store
+shell/src/gui.rs	autofill	W7.H9 (reviewed 2026-11-30): the human password vault. Ctrl+K/Ctrl+U handlers: fill only inside a human key press (HumanActivation), via manuk_store::fill; gate store/tests/w7h9_fill.rs
+shell/src/vault.rs	autofill	W7.H9 (reviewed 2026-11-30): the human password vault. autofill profile (non-secret contact fields) loader; fills need a human gesture
+shell/src/vault.rs	keyring	W7.H9 (reviewed 2026-11-30): the human password vault. OS secret store holds the vault key; locked/absent keyring = no vault (fail closed)
+shell/src/vault.rs	passwordstore	W7.H9 (reviewed 2026-11-30): the human password vault. the vault itself: ChaCha20-Poly1305 file mode 0600; never logged, redacted via manuk_net::secrets once filled; store/tests/w7h9_fill.rs
+shell/src/vault.rs	secret service	W7.H9 (reviewed 2026-11-30): the human password vault. doc comment naming the Linux backend of the keyring

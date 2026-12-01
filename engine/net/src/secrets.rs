@@ -222,6 +222,43 @@ pub fn resolve(spec: &str) -> Result<String> {
     Ok(value)
 }
 
+/// W7.H9: a secret the operator's own password vault just filled into a page. It joins the same registry
+/// `resolve` feeds, so it is redacted from every tool result and bound to the origin it was filled on:
+/// the page's own scripts cannot ship it elsewhere either. `name` is a label, never the value.
+pub fn register(name: &str, value: &str, page_url: &str) -> Result<()> {
+    if value.is_empty() {
+        bail!("secret {name:?} is empty");
+    }
+    {
+        let mut r = REG.lock().map_err(|_| anyhow::anyhow!("secret registry"))?;
+        // Keyed by VALUE: two accounts sharing a label must not displace each other's redaction, and the
+        // same bytes keep the origin they were first bound to.
+        match r.iter().position(|s| s.value == value) {
+            Some(_) => {}
+            None => r.push(Secret {
+                name: name.to_string(),
+                value: value.to_string(),
+                origin: None,
+            }),
+        }
+    }
+    let o =
+        crate::taint::origin(page_url).context("cannot bind a secret to a page with no origin")?;
+    let mut r = REG.lock().map_err(|_| anyhow::anyhow!("secret registry"))?;
+    let s = r
+        .iter_mut()
+        .find(|s| s.value == value)
+        .context("secret not registered")?;
+    match &s.origin {
+        None => s.origin = Some(o),
+        Some(b) if *b != o => bail!(
+            "EGRESS-DENIED (secret): {name:?} belongs to {b}; this page is {o}. Nothing was typed"
+        ),
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Bind `spec` to the origin of `url` on first use; later uses elsewhere are refused.
 pub fn bind(spec: &str, url: &str) -> Result<()> {
     let o = crate::taint::origin(url).context("cannot bind a secret to a page with no origin")?;

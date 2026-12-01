@@ -43,20 +43,41 @@ mod imp {
 
     /// Roots a renderer may READ: libraries, fonts, kernel info. Not `/etc` (only its font config), `$HOME`, `/tmp`, `/run`.
     pub const READ_ROOTS: &[&str] = &[
-        "/usr", "/lib", "/lib64", "/lib32", "/bin", "/sbin", "/proc/self", "/proc/cpuinfo", "/proc/meminfo",
-        "/proc/sys/vm", "/sys/devices/system/cpu", "/dev/urandom", "/dev/null", "/etc/fonts", "/etc/ld.so.cache",
-        "/etc/localtime", "/etc/timezone",
+        "/usr",
+        "/lib",
+        "/lib64",
+        "/lib32",
+        "/bin",
+        "/sbin",
+        "/proc/self",
+        "/proc/cpuinfo",
+        "/proc/meminfo",
+        "/proc/sys/vm",
+        "/sys/devices/system/cpu",
+        "/dev/urandom",
+        "/dev/null",
+        "/etc/fonts",
+        "/etc/ld.so.cache",
+        "/etc/localtime",
+        "/etc/timezone",
     ];
 
     fn grant(ruleset: i32, path: &Path) {
-        let Ok(c) = CString::new(path.as_os_str().as_bytes()) else { return };
+        let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
+            return;
+        };
         let fd = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
         if fd < 0 {
             return;
         }
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
-        let is_dir = unsafe { libc::fstat(fd, &mut st) } == 0 && (st.st_mode & libc::S_IFMT) == libc::S_IFDIR;
-        let allowed = if is_dir { READ_FILE | READ_DIR } else { READ_FILE };
+        let is_dir = unsafe { libc::fstat(fd, &mut st) } == 0
+            && (st.st_mode & libc::S_IFMT) == libc::S_IFDIR;
+        let allowed = if is_dir {
+            READ_FILE | READ_DIR
+        } else {
+            READ_FILE
+        };
         let rule = PathBeneath { allowed, fd };
         unsafe { libc::syscall(ADD, ruleset, 1, &rule as *const _, 0) };
         unsafe { libc::close(fd) };
@@ -65,14 +86,23 @@ mod imp {
     fn landlock() -> Result<(i64, bool), String> {
         let abi = unsafe { libc::syscall(CREATE, std::ptr::null::<u8>(), 0usize, 1u32) } as i64;
         if abi < 1 {
-            return Err(format!("landlock unavailable: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "landlock unavailable: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         let net = abi >= 4;
-        let attr = Attr { fs: HANDLED_FS, net: if net { NET_BIND | NET_CONNECT } else { 0 } };
+        let attr = Attr {
+            fs: HANDLED_FS,
+            net: if net { NET_BIND | NET_CONNECT } else { 0 },
+        };
         let size = if net { 16 } else { 8 };
         let fd = unsafe { libc::syscall(CREATE, &attr as *const _, size as usize, 0u32) } as i32;
         if fd < 0 {
-            return Err(format!("landlock_create_ruleset: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "landlock_create_ruleset: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         for r in READ_ROOTS {
             grant(fd, Path::new(r));
@@ -81,7 +111,10 @@ mod imp {
         let rc = unsafe { libc::syscall(RESTRICT, fd, 0u32) };
         unsafe { libc::close(fd) };
         if rc != 0 {
-            return Err(format!("landlock_restrict_self: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "landlock_restrict_self: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         Ok((abi, net))
     }
@@ -114,17 +147,60 @@ mod imp {
     /// in engine code fails loudly instead of killing the process).
     fn denied() -> Vec<i64> {
         let mut v: Vec<i64> = vec![
-            libc::SYS_socket, libc::SYS_socketpair, libc::SYS_connect, libc::SYS_bind, libc::SYS_listen, libc::SYS_accept,
-            libc::SYS_accept4, libc::SYS_execve, libc::SYS_execveat, libc::SYS_ptrace, libc::SYS_process_vm_readv,
-            libc::SYS_process_vm_writev, libc::SYS_mount, libc::SYS_umount2, libc::SYS_pivot_root, libc::SYS_chroot,
-            libc::SYS_setns, libc::SYS_unshare, libc::SYS_bpf, libc::SYS_perf_event_open, libc::SYS_userfaultfd,
-            libc::SYS_keyctl, libc::SYS_add_key, libc::SYS_request_key, libc::SYS_kexec_load, libc::SYS_init_module,
-            libc::SYS_finit_module, libc::SYS_delete_module, libc::SYS_open_by_handle_at, libc::SYS_name_to_handle_at,
-            libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register, libc::SYS_pidfd_open,
-            libc::SYS_pidfd_getfd, libc::SYS_kcmp, libc::SYS_reboot, libc::SYS_swapon, libc::SYS_swapoff,
-            libc::SYS_setuid, libc::SYS_setgid, libc::SYS_setreuid, libc::SYS_setregid, libc::SYS_setresuid,
-            libc::SYS_setresgid, libc::SYS_capset, libc::SYS_symlink, libc::SYS_symlinkat, libc::SYS_link,
-            libc::SYS_linkat, libc::SYS_mknod, libc::SYS_mknodat, libc::SYS_fanotify_init, libc::SYS_inotify_init,
+            libc::SYS_socket,
+            libc::SYS_socketpair,
+            libc::SYS_connect,
+            libc::SYS_bind,
+            libc::SYS_listen,
+            libc::SYS_accept,
+            libc::SYS_accept4,
+            libc::SYS_execve,
+            libc::SYS_execveat,
+            libc::SYS_ptrace,
+            libc::SYS_process_vm_readv,
+            libc::SYS_process_vm_writev,
+            libc::SYS_mount,
+            libc::SYS_umount2,
+            libc::SYS_pivot_root,
+            libc::SYS_chroot,
+            libc::SYS_setns,
+            libc::SYS_unshare,
+            libc::SYS_bpf,
+            libc::SYS_perf_event_open,
+            libc::SYS_userfaultfd,
+            libc::SYS_keyctl,
+            libc::SYS_add_key,
+            libc::SYS_request_key,
+            libc::SYS_kexec_load,
+            libc::SYS_init_module,
+            libc::SYS_finit_module,
+            libc::SYS_delete_module,
+            libc::SYS_open_by_handle_at,
+            libc::SYS_name_to_handle_at,
+            libc::SYS_io_uring_setup,
+            libc::SYS_io_uring_enter,
+            libc::SYS_io_uring_register,
+            libc::SYS_pidfd_open,
+            libc::SYS_pidfd_getfd,
+            libc::SYS_kcmp,
+            libc::SYS_reboot,
+            libc::SYS_swapon,
+            libc::SYS_swapoff,
+            libc::SYS_setuid,
+            libc::SYS_setgid,
+            libc::SYS_setreuid,
+            libc::SYS_setregid,
+            libc::SYS_setresuid,
+            libc::SYS_setresgid,
+            libc::SYS_capset,
+            libc::SYS_symlink,
+            libc::SYS_symlinkat,
+            libc::SYS_link,
+            libc::SYS_linkat,
+            libc::SYS_mknod,
+            libc::SYS_mknodat,
+            libc::SYS_fanotify_init,
+            libc::SYS_inotify_init,
             libc::SYS_inotify_init1,
         ];
         v.sort();
@@ -145,7 +221,10 @@ mod imp {
             p.push(ins(BPF_RET_K, 0, 0, RET_ERRNO | libc::EPERM as u32));
         }
         p.push(ins(BPF_RET_K, 0, 0, RET_ALLOW));
-        let prog = SockFprog { len: p.len() as u16, filter: p.as_ptr() };
+        let prog = SockFprog {
+            len: p.len() as u16,
+            filter: p.as_ptr(),
+        };
         unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) };
         // SECCOMP_SET_MODE_FILTER = 1, SECCOMP_FILTER_FLAG_TSYNC = 1
         let rc = unsafe { libc::syscall(libc::SYS_seccomp, 1, 1u64, &prog as *const _) };
@@ -163,7 +242,10 @@ mod imp {
         if let Err(e) = seccomp() {
             return Outcome::Unsupported(e);
         }
-        Outcome::Enforced { landlock_abi: abi, net_rules: net }
+        Outcome::Enforced {
+            landlock_abi: abi,
+            net_rules: net,
+        }
     }
 
     /// Mutation seam for the red gate: install only the seccomp half / only the landlock half.
@@ -181,7 +263,10 @@ mod imp {
                 return Outcome::Unsupported(e);
             }
         }
-        Outcome::Enforced { landlock_abi: abi, net_rules: net }
+        Outcome::Enforced {
+            landlock_abi: abi,
+            net_rules: net,
+        }
     }
 }
 
@@ -190,5 +275,7 @@ pub use imp::{enter, enter_partial, READ_ROOTS};
 
 #[cfg(not(target_os = "linux"))]
 pub fn enter() -> Outcome {
-    Outcome::Unsupported("renderer sandbox is Linux-only (Windows/macOS profiles are Part IV items)".into())
+    Outcome::Unsupported(
+        "renderer sandbox is Linux-only (Windows/macOS profiles are Part IV items)".into(),
+    )
 }

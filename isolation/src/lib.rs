@@ -48,7 +48,10 @@ impl Fetcher for NetFetcher {
 #[derive(Debug, PartialEq)]
 pub enum RendererError {
     /// The renderer process is gone (crash / abort / kill). `signal` is set when it died of one.
-    Dead { code: Option<i32>, signal: Option<i32> },
+    Dead {
+        code: Option<i32>,
+        signal: Option<i32>,
+    },
     Protocol(String),
 }
 
@@ -73,7 +76,11 @@ impl Renderer {
         let (broker_end, child_end) = UnixStream::pair()?;
         let cfd = child_end.as_raw_fd();
         let mut cmd = Command::new(exe);
-        cmd.arg("--site").arg(site).args(extra).stdin(Stdio::null()).stdout(Stdio::null());
+        cmd.arg("--site")
+            .arg(site)
+            .args(extra)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
         unsafe {
             cmd.pre_exec(move || {
                 // Put the socket at fd 3 (dup2 clears CLOEXEC on the new fd); every other fd is CLOEXEC in Rust.
@@ -86,7 +93,13 @@ impl Renderer {
         let child = cmd.spawn()?;
         drop(child_end);
         let w = BufWriter::new(broker_end.try_clone()?);
-        Ok(Renderer { site: site.to_string(), child, r: BufReader::new(broker_end), w, denied: vec![] })
+        Ok(Renderer {
+            site: site.to_string(),
+            child,
+            r: BufReader::new(broker_end),
+            w,
+            denied: vec![],
+        })
     }
 
     pub fn pid(&self) -> u32 {
@@ -95,7 +108,10 @@ impl Renderer {
 
     fn dead(&mut self) -> RendererError {
         match self.child.wait() {
-            Ok(st) => RendererError::Dead { code: st.code(), signal: st.signal() },
+            Ok(st) => RendererError::Dead {
+                code: st.code(),
+                signal: st.signal(),
+            },
             Err(e) => RendererError::Protocol(e.to_string()),
         }
     }
@@ -136,7 +152,9 @@ impl Renderer {
     /// Resident memory of the renderer, proportional share (PSS, KiB) from `/proc/<pid>/smaps_rollup`.
     pub fn pss_kb(&self) -> Option<u64> {
         let s = std::fs::read_to_string(format!("/proc/{}/smaps_rollup", self.pid())).ok()?;
-        s.lines().find_map(|l| l.strip_prefix("Pss:")).and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+        s.lines()
+            .find_map(|l| l.strip_prefix("Pss:"))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
     }
 
     pub fn kill(&mut self) {
@@ -160,22 +178,32 @@ pub struct Broker {
 
 impl Broker {
     pub fn new(exe: impl Into<std::path::PathBuf>) -> Broker {
-        Broker { exe: exe.into(), renderers: Default::default() }
+        Broker {
+            exe: exe.into(),
+            renderers: Default::default(),
+        }
     }
 
     /// Navigate the renderer for `url`'s site (spawning it on first use). A dead renderer for that site is replaced.
     pub fn navigate(&mut self, url: &str, fetcher: &mut dyn Fetcher) -> Result<Up, RendererError> {
-        let site = site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
+        let site =
+            site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
         let alive = self
             .renderers
             .get_mut(&site)
             .map(|r| matches!(r.child.try_wait(), Ok(None)))
             .unwrap_or(false);
         if !alive {
-            let r = Renderer::spawn(&self.exe, &site).map_err(|e| RendererError::Protocol(e.to_string()))?;
+            let r = Renderer::spawn(&self.exe, &site)
+                .map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.renderers.insert(site.clone(), r);
         }
         let r = self.renderers.get_mut(&site).unwrap();
-        r.call(&Down::Navigate { url: url.to_string() }, fetcher)
+        r.call(
+            &Down::Navigate {
+                url: url.to_string(),
+            },
+            fetcher,
+        )
     }
 }

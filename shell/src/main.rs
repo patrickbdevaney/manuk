@@ -25,6 +25,7 @@ mod panel;
 mod prerender;
 mod session;
 mod tab;
+mod vault;
 mod visited;
 
 #[cfg(feature = "gui")]
@@ -76,6 +77,7 @@ fn main() -> Result<()> {
         Some("view-frame") => cmd_view_frame(&args[1..]),
         Some("frame-bench") => cmd_frame_bench(&args[1..]),
         Some("agent-task") => headless::cmd(&args[1..]),
+        Some("vault") => vault::cmd(&args[1..]),
         #[cfg(feature = "_sm")]
         Some("eval") => cmd_eval(&args[1..]),
         Some("version") | Some("--version") | Some("-V") => {
@@ -123,6 +125,7 @@ fn print_usage() {
          manuk render <url> [-o out.png] [--width N] [--height N]\n  \
          manuk browse <url> [--width N]{}\n  \
          manuk agent-task <url> <task> [--driver taskrun|hub] [--script f.json]\n  \
+         manuk vault add <url> <username>   (password on stdin) | manuk vault list\n  \
          manuk version\n\n\
          <url> may be http(s)://, file://, or a local path.",
         env!("CARGO_PKG_VERSION"),

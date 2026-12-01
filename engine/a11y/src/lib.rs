@@ -820,7 +820,14 @@ pub fn state_of(dom: &Dom, node: NodeId, role: &Role) -> A11yState {
                 "checkbox" | "radio" | "submit" | "button" | "reset"
             ) =>
         {
-            attr("value").map(str::to_string)
+            // W7.H9: a password field exposes bullets, never the text (Chrome does the same). The tree is
+            // what an agent observes and what a screen reader speaks; a vault-filled password must not
+            // ride out through either.
+            if ty == "password" {
+                attr("value").map(|v| "•".repeat(v.chars().count()))
+            } else {
+                attr("value").map(str::to_string)
+            }
         }
         "textarea" => Some(dom.text_content(node)),
         "progress" | "meter" => attr("value").map(str::to_string),

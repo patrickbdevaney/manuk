@@ -2960,6 +2960,78 @@ impl App {
         self.rerender();
     }
 
+    /// W7.H9: fill the login form from the vault. The vault opens lazily (its key comes from the OS secret
+    /// store); a related-domain match is only listed, never typed. Logs outcomes, never values.
+    fn fill_saved_login(&mut self) {
+        let width = self.viewport.width;
+        let store = match crate::vault::open() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("password vault unavailable: {e:#}");
+                return;
+            }
+        };
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        match manuk_store::fill::fill_login(
+            page,
+            &store,
+            self.activation.as_ref(),
+            &self.fonts,
+            width,
+        ) {
+            Ok(rep) => tracing::info!(
+                fields = rep.fields_filled,
+                "password vault: filled the login form"
+            ),
+            Err(e) => tracing::info!("password vault: {e}"),
+        }
+        self.rerender();
+    }
+
+    /// W7.H9: fill address/contact fields from the autofill profile (never cards or passwords).
+    fn fill_profile_fields(&mut self) {
+        let width = self.viewport.width;
+        let profile = crate::vault::load_profile();
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        match manuk_store::fill::fill_profile(
+            page,
+            &profile,
+            self.activation.as_ref(),
+            &self.fonts,
+            width,
+        ) {
+            Ok(rep) => tracing::info!(fields = rep.fields_filled, "autofill: filled fields"),
+            Err(e) => tracing::info!("autofill: {e}"),
+        }
+        self.rerender();
+    }
+
+    /// W7.H9: text the platform input method committed (a CJK composition, a dead-key sequence, an
+    /// emoji picker). Goes where a typed character would go.
+    fn commit_text(&mut self, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if self.agent_open {
+            self.agent_input.push_str(text);
+            self.rerender();
+        } else if self.omnibox_open {
+            self.omnibox_input.push_str(text);
+            self.log_suggestions();
+            self.rerender();
+        } else if self.find_open {
+            self.find_query.push_str(text);
+            self.refresh_find();
+            self.rerender();
+        } else if self.focused_input.is_some() {
+            self.edit_focused_input(text, false);
+        }
+    }
+
     /// Copy the current selection to the clipboard (Ctrl+C).
     fn copy_selection(&self) {
         let (text, _) = self.selection_text_and_rects();
@@ -4482,6 +4554,16 @@ impl App {
 
         match key {
             Key::Character(c) if ctrl => match c.as_str() {
+                // W7.H9: Ctrl+K fills the saved login for this page's origin, Ctrl+U fills the autofill
+                // profile. Both need the human key press `self.activation` was minted from.
+                "k" | "K" => {
+                    self.fill_saved_login();
+                    true
+                }
+                "u" | "U" => {
+                    self.fill_profile_fields();
+                    true
+                }
                 // Clipboard + selection.
                 "c" | "C" => {
                     self.copy_selection();
@@ -4802,6 +4884,7 @@ impl ApplicationHandler<NavEvent> for App {
             self.proxy.clone(),
         ));
         window.set_visible(true);
+        window.set_ime_allowed(true);
         let size = window.inner_size();
         match pollster::block_on(Gpu::new(
             window.clone(),
@@ -4953,6 +5036,14 @@ impl App {
                 event_loop.exit();
             }
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            // W7.H9: IME composition. Preedit is the platform candidate window's business; the commit is
+            // what reaches the field, through the same path as a typed character.
+            WindowEvent::Ime(ime) => match ime {
+                winit::event::Ime::Commit(text) => self.commit_text(&text),
+                winit::event::Ime::Preedit(..)
+                | winit::event::Ime::Enabled
+                | winit::event::Ime::Disabled => {}
+            },
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic,
