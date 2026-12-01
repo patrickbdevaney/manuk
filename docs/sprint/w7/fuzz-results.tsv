@@ -6,3 +6,4 @@ date	target	seconds	execs	crashes	exit	chrome_ver
 2026-11-29	mcp_json	600	4899441	0	0	n/a (no browser)
 2026-11-29	media_demux	600	6884793	9	1	n/a (no browser)
 2026-11-29	url_policy	600	478219	592	1	n/a (no browser)
+2026-12-01	css_parse	600	7825783	0	0	chrome_ver=145.0.7632.116

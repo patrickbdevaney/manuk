@@ -145,7 +145,9 @@ fn dimension_to_px(value: f32, unit: &str, font_size: f32) -> Option<f32> {
 /// additive form of `calc()` (`calc(<len/%> ± <len/%> …)`) is reduced to [`Dim::Calc`].
 pub fn parse_dim(input: &str, font_size: f32) -> Dim {
     let t = input.trim();
-    if t.len() >= 5 && t[..5].eq_ignore_ascii_case("calc(") {
+    // `get` (not `[..5]`): a multibyte char straddling byte 5 is not a char boundary, and a page's CSS
+    // value like `2J:.ѻ` must not panic the parser.
+    if t.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("calc(")) {
         if let Some(d) = parse_calc(t, font_size) {
             return d;
         }
@@ -268,7 +270,7 @@ fn tokenize_calc(s: &str, fs: f32) -> Option<Vec<CalcTok>> {
         } else if c == ')' {
             out.push(CalcTok::RParen);
             i += 1;
-        } else if s[i..].starts_with("calc(") {
+        } else if b[i..].starts_with(b"calc(") {
             out.push(CalcTok::LParen); // nested calc is transparent
             i += 5;
         } else if c.is_ascii_digit() || c == '.' {
@@ -480,7 +482,8 @@ pub fn parse_color(input: &str) -> Option<Rgba> {
 fn parse_hsl_func(s: &str) -> Option<Rgba> {
     let open = s.find('(')?;
     let close = s.rfind(')')?;
-    let inner = s[open + 1..close].replace('/', " ");
+    // `get`, not `[..]`: a `)` before the `(` (e.g. `hsl)(`) makes the range invalid; it is not a color.
+    let inner = s.get(open + 1..close)?.replace('/', " ");
     let parts: Vec<&str> = inner
         .split([',', ' '])
         .filter(|t| !t.trim().is_empty())
@@ -584,7 +587,8 @@ fn parse_hex(hex: &str) -> Option<Rgba> {
 fn parse_rgb_func(s: &str) -> Option<Rgba> {
     let open = s.find('(')?;
     let close = s.rfind(')')?;
-    let inner = &s[open + 1..close];
+    // `get`, not `[..]`: a `)` before the `(` (e.g. `rgb)(`) makes the range invalid; it is not a color.
+    let inner = s.get(open + 1..close)?;
     // Accept comma- or space-separated; ignore an optional `/ alpha`.
     let inner = inner.replace('/', " ");
     let nums: Vec<&str> = inner
@@ -694,6 +698,26 @@ mod tests {
             parse_color("hsl(240deg 100% 50%)"),
             Some(Rgba::new(0, 0, 255, 255))
         );
+    }
+
+    /// W7.S5.a (fuzz finds, `docs/sprint/w7/fuzz-repros/css_parse-parse_dim-charboundary.bin`): these
+    /// inputs panicked the parser on a byte index that landed inside a multibyte char, or on a `)`
+    /// before the `(` in rgb()/hsl(). A page's CSS must never abort the engine; the result is just "no value".
+    #[test]
+    fn hostile_multibyte_and_reversed_parens_never_panic() {
+        for v in [
+            "2J:.ѻ",       // the fuzz repro: byte 5 falls inside a 2-byte char
+            "calc(à",      // calc prefix followed by a multibyte char
+            "calc(1 à 2)", // multibyte char at a tokenizer step
+            "à calc(1px)", // multibyte char before the calc prefix
+        ] {
+            std::hint::black_box(parse_dim(v, 16.0));
+        }
+        assert_eq!(parse_dim("2J:.ѻ", 16.0), Dim::Auto);
+        assert_eq!(parse_dim("calc(à", 16.0), Dim::Auto);
+        assert_eq!(parse_color("rgb)("), None);
+        assert_eq!(parse_color("hsl)("), None);
+        assert_eq!(parse_color("hsl)x("), None);
     }
 
     #[test]
