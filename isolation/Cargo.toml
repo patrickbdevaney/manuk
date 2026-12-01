@@ -1,0 +1,27 @@
+[package]
+name = "manuk-isolation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "W7.S6: one sandboxed renderer process per site; the broker owns network and files. Landlock + seccomp on the renderer."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "manuk-renderer"
+path = "src/bin/manuk-renderer.rs"
+
+[dependencies]
+manuk-net.workspace = true
+manuk-page = { workspace = true, features = ["spidermonkey", "cssom"] }
+manuk-js.workspace = true
+manuk-dom.workspace = true
+manuk-a11y.workspace = true
+manuk-text.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+anyhow.workspace = true
+libc = "0.2"

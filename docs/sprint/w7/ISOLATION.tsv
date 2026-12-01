@@ -1,0 +1,4 @@
+renderers	pss_mb_per_renderer_min	pss_mb_per_renderer_mean	pss_mb_per_renderer_max	ms_per_nav_incl_spawn_min	ms_per_nav_incl_spawn_max	chrome_ver	fixture
+1	35.2	37.0	39.5	140	154	145.0.7632.116	3000-node script-built page, 3 runs, release build
+3	33.1	34.3	36.6	139	152	145.0.7632.116	3000-node script-built page, 3 runs, release build
+5	33.9	33.9	33.9	138	139	145.0.7632.116	3000-node script-built page, 3 runs, release build

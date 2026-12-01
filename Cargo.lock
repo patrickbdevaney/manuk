@@ -3504,6 +3504,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "manuk-isolation"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "libc",
+ "manuk-a11y",
+ "manuk-dom",
+ "manuk-js",
+ "manuk-net",
+ "manuk-page",
+ "manuk-text",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "manuk-js"
 version = "1.0.0"
 dependencies = [
