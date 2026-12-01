@@ -15127,6 +15127,11 @@ impl PageContext {
         let script = format!("__dispatchEvent({}, 'load')", node.0);
         rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
         let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"script-load.js".to_owned(), 1);
+        // W7.H1.a: a `<script>` load handler is page script too (duckduckgo's chunk-loader `load`
+        // handlers ran 0.3 s, 1 s, 4 s, 15 s ... per inline script, unpreemptible, so the deferred pass
+        // never returned). Same budget and same guard as every other host->JS entry point.
+        let _deadline =
+            crate::watchdog::ScriptDeadline::arm(raw_cx, crate::event_loop::max_drain_ms());
         if evaluate_script(runtime.cx(), global, &script, rval.handle_mut(), opts).is_err() {
             tracing::warn!(
                 error = %pending_exception(raw_cx),
@@ -15187,6 +15192,10 @@ impl PageContext {
             let script = format!("__fireImgLoad({})", id);
             rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
             let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"img-load.js".to_owned(), 1);
+            // W7.H1.a: host-dispatched events run page listeners; unguarded, a listener set that grows
+            // geometrically per dispatch (duckduckgo web-vitals capture `load`) owned the process.
+            let _deadline =
+                crate::watchdog::ScriptDeadline::arm(raw_cx, crate::event_loop::max_drain_ms());
             if evaluate_script(runtime.cx(), global, &script, rval.handle_mut(), opts).is_err() {
                 tracing::warn!(
                     error = %pending_exception(raw_cx),
@@ -15429,6 +15438,10 @@ impl PageContext {
         let script = format!("__dispatchEvent({}, {})", node.0, js_string_literal(ty));
         rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
         let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"dispatch.js".to_owned(), 1);
+        // W7.H1.a: host-dispatched events run page listeners; unguarded, a listener set that grows
+        // geometrically per dispatch (duckduckgo web-vitals capture `load`) owned the process.
+        let _deadline =
+            crate::watchdog::ScriptDeadline::arm(raw_cx, crate::event_loop::max_drain_ms());
         let proceed = match evaluate_script(
             runtime.cx(),
             global.handle(),
@@ -15480,6 +15493,10 @@ impl PageContext {
         );
         rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
         let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"dispatch.js".to_owned(), 1);
+        // W7.H1.a: host-dispatched events run page listeners; unguarded, a listener set that grows
+        // geometrically per dispatch (duckduckgo web-vitals capture `load`) owned the process.
+        let _deadline =
+            crate::watchdog::ScriptDeadline::arm(raw_cx, crate::event_loop::max_drain_ms());
         let proceed = match evaluate_script(
             runtime.cx(),
             global.handle(),
@@ -23007,6 +23024,12 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
             g.__winCap = {};
             g.addEventListener = function (type, fn, capture) {
                 if (typeof fn === 'function') {
+                    // W7.H1.a: bound the registry. A listener that re-registers a NEW closure on every
+                    // firing (web-vitals' `addEventListener('load', () => K(e), true)`, which also sees
+                    // every script/<img> `load` in the capture hop) doubles per event: duckduckgo
+                    // reached millions and never finished. No real page needs 4096 window listeners
+                    // of one type; past that the registration is dropped, and the page paints.
+                    if ((g.__winListeners[type] || []).length >= 4096) return;
                     (g.__winListeners[type] = g.__winListeners[type] || []).push(fn);
                     var cap = (capture === true) || (!!capture && typeof capture === 'object' && !!capture.capture);
                     if (cap) (g.__winCap[type] = g.__winCap[type] || []).push(fn);
@@ -23022,10 +23045,13 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
             g.__winHop = function (type, ev, phase) {
                 if (ev._stop) return;
                 var all = (g.__winListeners[type] || []).slice();
-                var caps = g.__winCap[type] || [];
+                // W7.H1.a: a Set, not `caps.indexOf` per listener — that was O(n^2) per hop, and
+                // a page whose `load` capture listener re-registers itself (web-vitals) grows n
+                // geometrically per script load (duckduckgo: 15 s for one dispatch).
+                var caps = new Set(g.__winCap[type] || []);
                 ev.currentTarget = g;
                 for (var i = 0; i < all.length && !ev._stopImmediate; i++) {
-                    var isCap = caps.indexOf(all[i]) >= 0;
+                    var isCap = caps.has(all[i]);
                     if ((phase === 'c') !== isCap) continue;
                     try { all[i].call(g, ev); }
                     catch (e) { if (typeof g.__reportError === 'function') { g.__reportError(e); } }
