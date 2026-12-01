@@ -2939,9 +2939,25 @@ impl<B: Backend> Session<B> {
         let Some(sh) = self.b.shield()? else {
             return Ok(links);
         };
+        // A label may be withheld in several line-sized runs, so equality with one run is not enough:
+        // scrub every run out of it and drop the link when nothing visible is left (W7.S3.a).
+        let runs: Vec<String> = sh.withheld.iter().map(|(_, w)| w.trim().to_string()).filter(|w| !w.is_empty()).collect();
         Ok(links
             .into_iter()
-            .filter(|(t, _)| !sh.withheld.iter().any(|(_, w)| w.trim() == t.trim()))
+            .filter_map(|(t, u)| {
+                if runs.iter().any(|w| w == t.trim()) {
+                    return None;
+                }
+                if !runs.iter().any(|r| t.contains(r.as_str())) {
+                    return Some((t, u));
+                }
+                let mut v = t.clone();
+                for r in &runs {
+                    v = remove_run(&v, r);
+                }
+                let v = v.split_whitespace().collect::<Vec<_>>().join(" ");
+                (!v.is_empty()).then_some((v, u))
+            })
             .collect())
     }
 

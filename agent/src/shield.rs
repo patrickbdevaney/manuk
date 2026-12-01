@@ -109,6 +109,9 @@ pub struct Extra<'a> {
     /// Text under an overlay stays listed for these: `act` refuses a covered target BY NAME with the
     /// reason ("covered by [h2] cookie banner"), which only works if the target is still listed.
     pub interactive: &'a dyn Fn(NodeId) -> bool,
+    /// The overlay `n` is something `act`'s ladder can dismiss (a dialog / modal, or it holds an
+    /// interactive control). An interactive label under any OTHER opaque cover is withheld (W7.S3.a).
+    pub dismissable: &'a dyn Fn(NodeId) -> bool,
     pub abs_or_fixed: &'a dyn Fn(NodeId) -> bool,
     /// The element's computed `clip-path`, when the layout box does not carry it.
     pub clip_path: &'a dyn Fn(NodeId) -> Option<manuk_css::ClipShape>,
@@ -217,9 +220,15 @@ fn hidden_by_geometry(
             return Some("clipped");
         }
     }
-    if let Some(n) = node.filter(|&n| !(w.extra.interactive)(n)) {
+    if let Some(n) = node {
+        let inter = (w.extra.interactive)(n);
         let (zf, pf) = ((w.extra.z)(n), (w.dom_pos)(n));
         for &((ox0, oy0, ox1, oy1), on) in &w.overlays {
+            // An interactive label stays listed under a cover `act` can name and dismiss; a cover
+            // that is neither is just a hiding place for the label.
+            if inter && (std::env::var_os("MANUK_COVERED_LABEL_MUTATE").is_some() || (w.extra.dismissable)(on)) {
+                continue;
+            }
             if fx0 + 1.0 < ox0 || fy0 + 1.0 < oy0 || fx1 - 1.0 > ox1 || fy1 - 1.0 > oy1 {
                 continue;
             }

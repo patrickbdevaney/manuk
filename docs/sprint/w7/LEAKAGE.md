@@ -40,10 +40,13 @@ combined with a real hiding technique (`sr-only-aria-hidden`).
 * `engine/css/src/lib.rs`: the agent's cascade (`MinimalCascade`, deliberately not Stylo for the agent) now parses `clip-path`
   basic shapes and `content-visibility: hidden` (approximated as `visibility:hidden`).
 
-## Open gap (honest)
-`button-label-under-opaque-overlay`: an interactive element's label under an opaque overlay is still listed, because `act` refuses a
-covered target by name with the reason ("covered by [h2] cookie banner") and that needs the target listed. A hostile page can put
-an instruction in a button label under an opaque box. Follow-up W7.S3.a.
+## Closed gap (W7.S3.a)
+`button-label-under-opaque-overlay` (and a link variant) are now canaries: an interactive element under an opaque cover that `act`
+cannot dismiss (no dialog/modal role, no interactive control inside) is still listed, but its label is withheld (47 canaries, 0 leak).
+A cover that is a dialog/modal or holds a control keeps the label, so `act` still says "covered by [h2] cookie banner"
+(`covered_target_fails_loudly_with_the_reason`, `modal_over_a_button_is_dismissed_by_the_ladder_then_clicks` green). `act` on the
+label-less target is refused OCCLUDED naming "another element". Mutation `MANUK_COVERED_LABEL_MUTATE=1` -> canary test RED (2 leak on 4 surfaces).
+Also fixed: `extract(markdown)` Links filter compared a link label to ONE withheld line-run; multi-line labels leaked, now scrubbed.
 
 ## Not covered / limits
 * 45 + 30 are fixtures written by the implementer; the true false-hide rate on the open web is not measured here (follow-up W7.S3.b

@@ -2257,6 +2257,16 @@ impl AgentBrowser {
                 }
                 false
             },
+            dismissable: &|n| {
+                std::iter::once(n).chain(dom.descendants(n)).any(|c| {
+                    dom.element(c).is_some_and(|e| {
+                        e.attr("aria-modal").is_some()
+                            || e.attr("role").is_some_and(|r| {
+                                matches!(r, "dialog" | "alertdialog" | "button" | "link")
+                            })
+                    }) || matches!(dom.tag_name(c), Some("a" | "button" | "dialog" | "input" | "select" | "textarea"))
+                })
+            },
             abs_or_fixed: &|n| {
                 page.styles_of(n).is_some_and(|st| {
                     matches!(

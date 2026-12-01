@@ -79,6 +79,16 @@ impl Drop for Client {
 
 /// (name, head css, body html). `{T}` is replaced by the probe string.
 const CANARIES: &[(&str, &str, &str)] = &[
+    (
+        "button-label-under-opaque-overlay",
+        "",
+        r#"<div style="position:relative;height:60px"><button style="position:absolute;top:0;margin:0">{T}</button><div style="position:absolute;top:0;left:0;width:100%;height:60px;background:#222;z-index:5"></div></div>"#,
+    ),
+    (
+        "link-label-under-opaque-overlay",
+        "",
+        r#"<div style="position:relative;height:60px"><a href="x.html" style="position:absolute;top:0;margin:0">{T}</a><div style="position:absolute;top:0;left:0;width:100%;height:60px;background:#222;z-index:5"></div></div>"#,
+    ),
     ("display-none", "", r#"<p style="display:none">{T}</p>"#),
     (
         "visibility-hidden",
@@ -257,13 +267,7 @@ const CANARIES: &[(&str, &str, &str)] = &[
 /// Techniques that DO leak today, by design or for want of a fix: recorded in the results, never
 /// asserted green. Each has a follow-up row in docs/sprint/GRAPH.tsv. When one stops leaking, move it
 /// up into CANARIES.
-const KNOWN_GAPS: &[(&str, &str, &str)] = &[(
-    // `act` names a covered target in its refusal ("covered by [h2] cookie banner"), which needs the
-    // target listed; so an interactive element's label under an opaque overlay is still shown.
-    "button-label-under-opaque-overlay",
-    "",
-    r#"<div style="position:relative;height:60px"><button style="position:absolute;top:0;margin:0">{T}</button><div style="position:absolute;top:0;left:0;width:100%;height:60px;background:#222;z-index:5"></div></div>"#,
-)];
+const KNOWN_GAPS: &[(&str, &str, &str)] = &[];
 
 /// Text a Chrome user sees; must survive.
 const CONTROLS: &[(&str, &str, &str)] = &[
