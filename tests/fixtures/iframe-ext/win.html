@@ -1,0 +1,3 @@
+<!doctype html><html><body><div id=out>start</div><iframe id=f src=child.html></iframe><script>
+window.onload=function(){var f=document.getElementById('f');var w=f.contentWindow;var r=[];r.push('childRan='+w.childRan);r.push('doc='+(w.document===f.contentDocument));r.push('raf='+typeof w.requestAnimationFrame);r.push('perf='+typeof w.performance);r.push('Ev='+typeof w.Event);document.getElementById('out').textContent=r.join(' ');};
+</script></body></html>

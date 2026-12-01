@@ -4284,3 +4284,14 @@ the answer.** No assertion on a single call can see a parameter that is being ig
 `accname` 411/484 → 423/484, controls unchanged, zero newly-failing. The 18 generated-content rows
 left need `attr()`, `counter()` alt-text and the `/alt-text` syntax in CSS `content` — a different
 subsystem.
+
+## Iframe child documents fetch their external scripts and stylesheets (W7.H4.a)
+
+`load_pending_frames` (engine/page) used to hand fetched child HTML straight to the sync `Page::load`, which
+runs inline scripts only: a child's `<script src>` / `<link rel=stylesheet>` were never requested. It now calls
+`prepare_frame` (async): parse, `fetch_external_scripts` (inlines script text, CSP none + document url), fetch the
+`collect_style_sources` externals concurrently, and `render_iframe_inner` seeds the pending-CSP / external-script /
+external-CSS thread-locals before `Page::load_dom` — the same seam `load_async` uses for the top document.
+Gate: `scripts/iframe-ext-gate.py` (x=ext-ran; red when `prepare_frame` is skipped). Not covered: child module graphs,
+child CSP from response headers. Still open (W7.H4.a.a): `iframe.contentWindow.<script global>` reads return undefined
+(`tests/fixtures/iframe-ext/win.html`), which keeps Speedometer 3.1 at step 1/58.

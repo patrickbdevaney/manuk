@@ -6610,7 +6610,17 @@ impl Page {
         content_type: Option<&str>,
         charset: Option<&str>,
     ) {
-        self.render_iframe_inner(node, html, url, fonts, depth, content_type, charset, false)
+        self.render_iframe_inner(
+            node,
+            html,
+            url,
+            fonts,
+            depth,
+            content_type,
+            charset,
+            false,
+            None,
+        )
     }
 
     /// **The same, with two steps withheld — the INITIAL `about:blank` of a frame that has not
@@ -6650,6 +6660,7 @@ impl Page {
         content_type: Option<&str>,
         charset: Option<&str>,
         provisional: bool,
+        prepared: Option<PreparedFrame>,
     ) {
         // **Depth limit.** An iframe whose document contains an iframe is normal; a page that frames
         // itself is a fork bomb. Chromium's limit is far higher, but ours renders each level to a
@@ -6677,7 +6688,18 @@ impl Page {
 
         // A whole page, at the iframe's own viewport width — so its media queries and its layout see the
         // size of the frame, not the size of the window. That is what makes a responsive embed responsive.
-        let mut child = if is_xml_mime(content_type) {
+        let mut child = if let Some(p) = prepared {
+            // **The child's external `<script src>` / `<link rel=stylesheet>` were fetched by the async
+            // frame loader and are seeded here, on the thread that builds the page** — the same
+            // thread-local seam `load_async` uses for the top document. Without this a child ran its
+            // inline scripts and never its external ones (Speedometer's workloads live in iframes).
+            set_pending_csp_with_authorized(manuk_net::csp::Csp::none(), p.authorized);
+            set_pending_external_scripts(p.origins.keys().copied().collect());
+            if !p.css.is_empty() {
+                set_pending_external_css(p.css);
+            }
+            Page::load_dom(p.dom, url, fonts, w as f32)
+        } else if is_xml_mime(content_type) {
             Page::load_xml(html, url, fonts, w as f32)
         } else {
             Page::load(html, url, fonts, w as f32)
@@ -6983,7 +7005,7 @@ impl Page {
         }
         for node in provisional {
             let base = self.final_url.clone();
-            self.render_iframe_inner(node, "", &base, fonts, 0, None, None, true);
+            self.render_iframe_inner(node, "", &base, fonts, 0, None, None, true, None);
         }
         for (node, html) in work {
             // **The parent's URL, not `about:blank`.** A `srcdoc` document's base URL is the
@@ -7073,7 +7095,12 @@ impl Page {
                 .map(|(_, v)| v.clone());
             // **What the bytes were decoded FROM** travels with them: the sniffer computed it and
             // every caller threw it away, which is why `document.characterSet` was a constant.
-            self.render_iframe_with_type(
+            let prepared = if is_xml_mime(ct.as_deref()) {
+                None
+            } else {
+                Some(prepare_frame(&html, &final_url).await)
+            };
+            self.render_iframe_inner(
                 node,
                 &html,
                 &final_url,
@@ -7081,6 +7108,8 @@ impl Page {
                 0,
                 ct.as_deref(),
                 Some(charset.as_str()),
+                false,
+                prepared,
             );
         }
     }
@@ -14325,6 +14354,59 @@ fn sri_matches(spec: &str, bytes: &[u8]) -> bool {
 /// (parse-time and dynamic) is blocked before the request; passive/other subresources are not touched here.
 pub fn mixed_content_blocks(doc_url: &str, sub: &Url) -> bool {
     sub.scheme() == "http" && Url::parse(doc_url).map_or(false, |d| d.scheme() == "https")
+}
+
+/// A fetched child document, parsed, with its external scripts inlined and its external stylesheets in hand.
+struct PreparedFrame {
+    dom: Dom,
+    authorized: Vec<NodeId>,
+    origins: HashMap<NodeId, String>,
+    css: HashMap<String, String>,
+}
+
+/// Fetch a child document's external `<script src>` and `<link rel=stylesheet>` (all concurrent
+/// within each kind) so the synchronous frame builder can run them like the top document does.
+async fn prepare_frame(html: &str, final_url: &str) -> PreparedFrame {
+    let mut dom = manuk_html::parse(html);
+    #[allow(unused_mut)]
+    let mut authorized: Vec<NodeId> = Vec::new();
+    #[allow(unused_mut)]
+    let mut origins: HashMap<NodeId, String> = HashMap::new();
+    #[cfg(feature = "spidermonkey")]
+    {
+        let mut csp = manuk_net::csp::Csp::none();
+        csp.set_document_url(Url::parse(final_url).ok().as_ref());
+        let (a, o) = fetch_external_scripts(&mut dom, final_url, &csp).await;
+        authorized = a;
+        origins = o;
+    }
+    let mut seen = std::collections::HashSet::new();
+    let urls: Vec<String> = collect_style_sources(&dom, final_url)
+        .iter()
+        .filter_map(|src| match src {
+            StyleSource::External(u, _) => Some(u.clone()),
+            _ => None,
+        })
+        .filter(|u| seen.insert(u.clone()))
+        .collect();
+    let fetched = futures_util::future::join_all(urls.into_iter().map(|u| async move {
+        let css = manuk_net::fetch(&u)
+            .await
+            .ok()
+            .and_then(|r| subresource_text(&r));
+        (u, css)
+    }))
+    .await;
+    let css = fetched
+        .into_iter()
+        .filter_map(|(u, c)| c.map(|c| (u, c)))
+        .collect();
+    PreparedFrame {
+        dom,
+        authorized,
+        origins,
+        css,
+    }
 }
 
 async fn fetch_external_scripts(

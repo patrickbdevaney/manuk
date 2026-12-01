@@ -1859,6 +1859,7 @@
   - L4235 · display:none PRUNES; visibility:hidden DOES NOT
   - L4249 · t1097 WAS FIXED AT ONE ENTRANCE, AND THE CONFORMANCE SUITE ONLY EVER USED THE OTHER (t1355)
   - L4267 · ⭐⭐⭐ THE TWO-ENTRANCE SHAPE, THREE TIMES IN ONE SESSION
+  - L4288 · Iframe child documents fetch their external scripts and stylesheets (W7.H4.a)
 
 ## A `<script>` inserted by script — the path that ran nothing
 `docs/wiki/dynamic-script-insertion.md`
@@ -3862,4 +3863,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3125 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3126 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
