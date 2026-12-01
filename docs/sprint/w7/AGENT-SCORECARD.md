@@ -96,3 +96,25 @@ The per-run token range is wide because run 1 pays the prompt-cache creation (ca
 3. Footprint harness vs conc harness disagree on engine MB/fork/cold (section 3b); un-bisected.
 4. External slice not re-run at HEAD; the default flip rests on the own suite as pre-registered.
 5. Shared host with load 14–58: timings are relative within one table. Checkpoint/restore as a decisive win (bar 2 third option) not measured here.
+
+## 6. Determinism/replay over many pages + fork ms/MB with bands (W7.A2)
+
+chrome_ver = 145.0.7632.116 on every row. HEAD 3cb940ea, `a11y-dump` and `manuk-mcp` rebuilt at HEAD. Raw: `docs/sprint/w7/a2/{replay.tsv,replay.log,footprint/,footprint.log}`.
+
+**Replay** (`scripts/w7a2-replay-gate.sh 10`, fixtures `tests/fixtures/replay-pages/`, 12 pages: Date.now/performance.now, Math.random, timer chains, parallel fetch ordering, XHR, localStorage, tables, forms, Intl/locale/libm, microtask order). Each page: live `--deterministic` digest, recorded, server KILLED, replayed 10 times from the recording alone.
+- **12 pages x 10 replays = 120/120 replays byte-identical to the live digest**; record-run digest = live digest on 12/12.
+- Gate can go red: one flipped byte in each recorded HTML body changed the digest on 12/12 pages; the 12 pages give 12 distinct digests (the digest is not a constant); the wall-clock control (no `--deterministic`) gave 5 distinct digests in 5 loads of the clock page.
+- Scope: a11y tree (names include script-written text, plus layout boxes) of the settled page; not pixels, not multi-step action traces. Chrome: 10 distinct of 10 (SCOREBOARD 2026-11-23, with and without page.clock); Lightpanda: n/a.
+
+**Fork ms / MB** (`scripts/w4e0-footprint.py --skip-urls`, 3 runs, same harness as FOOTPRINT.md and section 3b; bands = min-max over runs):
+
+| row | engine (replay-fork) | Chrome (context / tabs) |
+|---|---|---|
+| ms per new page at a checkpoint | **53-63 ms** (N=10, 27 forks), **53-66 ms** (N=50, 147 forks) | new context + navigate **66-71 ms** |
+| MB per page, N=1 | 36.0-36.3 | 391.5-397.6 (tabs) |
+| MB per page, N=10 | **7.9** (fork) / 15.9 (one process per page) | 51.0-51.2 (tabs) / 204-206 (procs) |
+| MB per page, N=50 | **5.3** (fork) / 13.8 (procs) | 20.0 (tabs) / 190-191 (procs) |
+| cold spawn -> first observation | 94-97 ms | 293-306 ms |
+
+- The fork p50 band overlaps Chrome's context band edge (63 vs 66 ms): speed is a tie-to-slight-win, **not** a decisive win; memory per fork is (5.3 vs 20.0 MB/page at N=50, disjoint bands). Replay-fork is a page load, not a heap copy.
+- The 3b regression (fork 1.6-2.3 s, 386-404 MB/page) **did not reproduce at HEAD** with freshly built binaries (cause not established; the 3b run was on a host at load 40-58). W7.A0.a.a's premise is gone; it is left to re-confirm.

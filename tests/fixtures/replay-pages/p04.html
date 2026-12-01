@@ -1,0 +1,2 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fetch order</title><link rel="stylesheet" href="common.css"></head>
+<body><h1>Fetch order</h1><h2 id="out" class="box">pending</h2><script>Promise.all([fetch('more.json'),fetch('data.json')]).then(function(rs){return Promise.all(rs.map(function(r){return r.json()}))}).then(function(d){document.getElementById('out').textContent=d.map(function(x){return x.msg}).join('|');});</script></body></html>

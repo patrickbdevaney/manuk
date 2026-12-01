@@ -1,0 +1,2 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Promise and microtask order</title><link rel="stylesheet" href="common.css"></head>
+<body><h1>Promise and microtask order</h1><h2 id="out" class="box">pending</h2><script>var o=[];setTimeout(function(){o.push('t');},0);Promise.resolve().then(function(){o.push('m')});queueMicrotask(function(){o.push('q')});o.push('s');setTimeout(function(){document.getElementById('out').textContent=o.join('')+' '+Object.keys({b:1,a:2,10:3,2:4}).join(',')+' '+new Set([3,1,2]).size;},50);</script></body></html>

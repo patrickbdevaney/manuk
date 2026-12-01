@@ -1,0 +1,2 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Table</title><link rel="stylesheet" href="common.css"></head>
+<body><h1>Table</h1><h2 id="out" class="box">pending</h2><table id=t></table><script>var t=document.getElementById('t');for(var i=0;i<30;i++){var r=t.insertRow();r.insertCell().textContent='row '+i;r.insertCell().textContent=(i*7919%101);}document.getElementById('out').textContent='rows '+t.rows.length;</script></body></html>

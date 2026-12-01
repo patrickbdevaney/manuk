@@ -1,0 +1,20 @@
+axis	arm	n	value	per_page	per_GB	runs	chrome_ver
+pages	manuk-proc	1	36-36MB total	36.0-36.1MB/page	28.3-28.4 pages/GB (derived)	runs=3	145.0.7632.116
+pages	manuk-fork	1	36-36MB total	36.0-36.3MB/page	28.2-28.5 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-tabs	1	392-398MB total	391.5-397.6MB/page	2.6-2.6 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-procs	1	393-398MB total	392.8-397.7MB/page	2.6-2.6 pages/GB (derived)	runs=3	145.0.7632.116
+pages	manuk-proc	10	159-159MB total	15.9-15.9MB/page	64.2-64.4 pages/GB (derived)	runs=3	145.0.7632.116
+pages	manuk-fork	10	79-79MB total	7.9-7.9MB/page	129.7-129.9 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-tabs	10	510-512MB total	51.0-51.2MB/page	20.0-20.1 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-procs	10	2041-2057MB total	204.1-205.7MB/page	5.0-5.0 pages/GB (derived)	runs=3	145.0.7632.116
+pages	manuk-proc	50	690-691MB total	13.8-13.8MB/page	74.1-74.2 pages/GB (derived)	runs=3	145.0.7632.116
+pages	manuk-fork	50	265-266MB total	5.3-5.3MB/page	192.4-193.0 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-tabs	50	998-999MB total	20.0-20.0MB/page	51.3-51.3 pages/GB (derived)	runs=3	145.0.7632.116
+pages	chrome-procs	50	9501-9529MB total	190.0-190.6MB/page	5.4-5.4 pages/GB (derived)	runs=3	145.0.7632.116
+fork	manuk-fork	10	53-63 ms	-	-	forks=27	145.0.7632.116
+fork	manuk-fork	50	53-66 ms	-	-	forks=147	145.0.7632.116
+fork	chrome-context	1	66-71 ms	-	-	runs=3	145.0.7632.116
+cold	manuk-proc	1	94-97 ms	-	-	runs=3	145.0.7632.116
+cold	chrome-proc	1	293-306 ms	-	-	runs=3	145.0.7632.116
+urls	manuk-proc / chrome-proc	0 paired URLs	manuk:{'OK': 0, 'CHALLENGE': 0, 'FAIL': 0, 'TIMEOUT': 0} chrome:{'OK': 0, 'CHALLENGE': 0, 'FAIL': 0, 'TIMEOUT': 0}	-	-	OK-in-all-runs	145.0.7632.116
+urls	manuk/chrome wall VERDICT	0 URLs	NOT_SETTLED (no paired URLs)	-	-	runs=0	145.0.7632.116
