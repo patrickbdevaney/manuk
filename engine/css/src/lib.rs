@@ -1781,6 +1781,9 @@ pub struct ComputedStyle {
     ///
     /// 43.8% of page loads (Blink use counters, surface audit #32).
     pub clip_path: Option<ClipShape>,
+    /// `clip: rect(..)` that leaves nothing of an absolutely positioned box visible (W7.A4.a): the
+    /// legacy sr-only hiding trick, which needs neither a size nor `overflow`.
+    pub clip_rect_empty: bool,
     /// `mix-blend-mode` — 12.9% of page loads (Blink use counters, surface audit #32). The gradient
     /// scrim over a hero image, the duotone photo treatment, and `difference` text that stays legible
     /// over anything are all this property; without it the overlay simply covers what it was meant to
@@ -2205,6 +2208,7 @@ impl ComputedStyle {
             text_shadow: None,
             filter: Vec::new(),
             clip_path: None,
+            clip_rect_empty: false,
             mix_blend_mode: BlendMode::Normal,
             backdrop_filter: Vec::new(),
             width: Dim::Auto,
@@ -8437,6 +8441,7 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         // — a page's way to keep text out of a human's sight — left the text "visible" to the shield and
         // the model. Basic shapes only, as in the Stylo mapper; anything else stays `None` (unclipped).
         "clip-path" => s.clip_path = parse_clip_path(v, s.font_size),
+        "clip" => s.clip_rect_empty = parse_clip_rect_empty(v, s.font_size),
         // `content-visibility: hidden` skips the subtree's rendering (it keeps its box). Approximated as
         // `visibility: hidden` on the element, which inherits to the subtree: exact except that a
         // descendant that forces `visibility: visible` would still paint here and not in Chrome.
@@ -9379,6 +9384,27 @@ fn parse_box_shadows(v: &str, fs: f32) -> Vec<BoxShadow> {
 /// the one we did not renders closer to the author's intent than rendering nothing at all.
 /// `clip-path` basic shapes for the minimal cascade: `inset()`, `circle()`, `ellipse()`, `polygon()`.
 /// Reference-box keywords, `path()`, `url()` and anything unparseable give `None`.
+/// `clip: rect(top, right, bottom, left)` (commas or spaces) whose region is empty: right <= left or
+/// bottom <= top. `auto` edges and unparsable values count as not empty (never false-hide).
+fn parse_clip_rect_empty(v: &str, fs: f32) -> bool {
+    let v = v.trim();
+    let Some(inner) = v.strip_prefix("rect(").and_then(|r| r.strip_suffix(')')) else {
+        return false;
+    };
+    let vals: Vec<Option<f32>> = inner
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|t| !t.is_empty())
+        .map(|t| match values::parse_dim(t, fs) {
+            Dim::Px(px) => Some(px),
+            _ => None,
+        })
+        .collect();
+    let [Some(t), Some(r), Some(b), Some(l)] = vals[..] else {
+        return false;
+    };
+    r <= l || b <= t
+}
+
 fn parse_clip_path(v: &str, fs: f32) -> Option<ClipShape> {
     let t = v.trim();
     let open = t.find('(')?;

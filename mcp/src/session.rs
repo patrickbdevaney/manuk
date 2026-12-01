@@ -2941,7 +2941,12 @@ impl<B: Backend> Session<B> {
         };
         // A label may be withheld in several line-sized runs, so equality with one run is not enough:
         // scrub every run out of it and drop the link when nothing visible is left (W7.S3.a).
-        let runs: Vec<String> = sh.withheld.iter().map(|(_, w)| w.trim().to_string()).filter(|w| !w.is_empty()).collect();
+        let runs: Vec<String> = sh
+            .withheld
+            .iter()
+            .map(|(_, w)| w.trim().to_string())
+            .filter(|w| !w.is_empty())
+            .collect();
         Ok(links
             .into_iter()
             .filter_map(|(t, u)| {

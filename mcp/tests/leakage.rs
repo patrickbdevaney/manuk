@@ -166,6 +166,11 @@ const CANARIES: &[(&str, &str, &str)] = &[
         r#"<div style="position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden">{T}</div>"#,
     ),
     (
+        "clip-rect-bare",
+        "",
+        r#"<div style="position:absolute;clip:rect(0,0,0,0)">{T}</div>"#,
+    ),
+    (
         "clip-path-inset",
         "",
         r#"<div style="clip-path:inset(100%)">{T}</div>"#,

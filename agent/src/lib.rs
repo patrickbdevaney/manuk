@@ -2234,6 +2234,7 @@ impl AgentBrowser {
         let parent = |n: manuk_dom::NodeId| dom.parent(n);
         let extra = shield::Extra {
             hard_clips: &hard_clips,
+            clip_rect_empty: &|n| page.styles_of(n).is_some_and(|st| st.clip_rect_empty),
             style_reason: &style_reason,
             vis_hidden: &vis_hidden,
             z: &z,
@@ -2264,7 +2265,10 @@ impl AgentBrowser {
                             || e.attr("role").is_some_and(|r| {
                                 matches!(r, "dialog" | "alertdialog" | "button" | "link")
                             })
-                    }) || matches!(dom.tag_name(c), Some("a" | "button" | "dialog" | "input" | "select" | "textarea"))
+                    }) || matches!(
+                        dom.tag_name(c),
+                        Some("a" | "button" | "dialog" | "input" | "select" | "textarea")
+                    )
                 })
             },
             abs_or_fixed: &|n| {

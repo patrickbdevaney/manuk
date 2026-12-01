@@ -96,6 +96,8 @@ pub fn contrast(a: Rgba, b: Rgba) -> f32 {
 pub struct Extra<'a> {
     /// `overflow: hidden|clip` on this element (a real clip a human cannot scroll past).
     pub hard_clips: &'a dyn Fn(NodeId) -> bool,
+    /// `clip: rect()` leaving nothing of an abspos/fixed box (W7.A4.a).
+    pub clip_rect_empty: &'a dyn Fn(NodeId) -> bool,
     /// A reason this element (or an ancestor) paints nothing for style reasons the box tree does not
     /// record on inline elements: effective opacity ~0, `content-visibility: hidden`.
     pub style_reason: &'a dyn Fn(NodeId) -> Option<&'static str>,
@@ -226,7 +228,10 @@ fn hidden_by_geometry(
         for &((ox0, oy0, ox1, oy1), on) in &w.overlays {
             // An interactive label stays listed under a cover `act` can name and dismiss; a cover
             // that is neither is just a hiding place for the label.
-            if inter && (std::env::var_os("MANUK_COVERED_LABEL_MUTATE").is_some() || (w.extra.dismissable)(on)) {
+            if inter
+                && (std::env::var_os("MANUK_COVERED_LABEL_MUTATE").is_some()
+                    || (w.extra.dismissable)(on))
+            {
                 continue;
             }
             if fx0 + 1.0 < ox0 || fy0 + 1.0 < oy0 || fx1 - 1.0 > ox1 || fy1 - 1.0 > oy1 {
@@ -337,6 +342,9 @@ fn walk(b: &LayoutBox, mut ctx: Ctx, w: &mut Walk<'_>) {
         // A positioned box escapes the overflow clip of ancestors that are not its containing block;
         // the containing block is not known here, so never false-hide a dropdown: drop the clip.
         ctx.clip = None;
+        if (w.extra.clip_rect_empty)(b.node.unwrap()) {
+            ctx.clip = Some((0.0, 0.0, 0.0, 0.0));
+        }
     }
     if let Some(cp) = b
         .clip_path
