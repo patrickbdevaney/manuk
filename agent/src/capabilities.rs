@@ -211,6 +211,9 @@ pub enum Denial {
     OriginNotGranted(String),
     /// The action is [`ActionRisk::Sensitive`] and confirmation was not granted.
     NeedsConfirmation(&'static str),
+    /// W7.S1.a.a: a password / payment-card field. Human-only: no flag (not even
+    /// `allow_sensitive`) lets an agent driver type into it; it must hand off.
+    HumanOnly(&'static str),
 }
 
 impl std::fmt::Display for Denial {
@@ -228,6 +231,9 @@ impl std::fmt::Display for Denial {
             }
             Denial::NeedsConfirmation(reason) => {
                 write!(f, "needs human confirmation: {reason}")
+            }
+            Denial::HumanOnly(reason) => {
+                write!(f, "human-only (hand off to the user): {reason}")
             }
         }
     }
@@ -303,7 +309,35 @@ pub fn check_tool(
     } else {
         None
     };
-    check_grant(kind, target, caps)
+    check_grant(kind, target, caps)?;
+    // W7.S1.a.a: consent events, shared by HubRun and any tool-call driver.
+    if matches!(tool, "type" | "fill_form" | "key" | "commit") {
+        let mut labels: Vec<&str> = Vec::new();
+        for k in ["field", "name", "label", "autocomplete", "target", "selector"] {
+            if let Some(v) = args.get(k).and_then(|v| v.as_str()) {
+                labels.push(v);
+            }
+        }
+        if let Some(fs) = args.get("fields").and_then(|v| v.as_object()) {
+            labels.extend(fs.keys().map(|k| k.as_str()));
+        }
+        if let Some(fs) = args.get("fields").and_then(|v| v.as_array()) {
+            for f in fs {
+                for k in ["field", "name", "label"] {
+                    if let Some(v) = f.get(k).and_then(|v| v.as_str()) {
+                        labels.push(v);
+                    }
+                }
+            }
+        }
+        if let Some(why) = labels.iter().find_map(|l| credential_field(l)) {
+            return Err(Denial::HumanOnly(why));
+        }
+    }
+    if tool == "upload" && !caps.allow_sensitive_actions {
+        return Err(Denial::NeedsConfirmation("uploads a local file to a page"));
+    }
+    Ok(())
 }
 
 /// The **single enforcement point**: authority first, then the risk heuristic.
@@ -318,6 +352,13 @@ pub fn check(action: &Action, obs: &Observation, caps: &Capabilities) -> Result<
         caps,
     )?;
 
+    // W7.S1.a.a: credentials are human-only, whatever `allow_sensitive` says.
+    if let Action::Type { field, .. } = action {
+        if let Some(why) = credential_field(field) {
+            return Err(Denial::HumanOnly(why));
+        }
+    }
+
     // The existing E6 risk heuristic, unchanged.
     if !caps.allow_sensitive_actions {
         if let ActionRisk::Sensitive(reason) = crate::assess_action(action, obs) {
@@ -325,6 +366,28 @@ pub fn check(action: &Action, obs: &Observation, caps: &Capabilities) -> Result<
         }
     }
     Ok(())
+}
+
+/// W7.S1.a.a: does this field label/name denote a credential or payment-card field? Deterministic
+/// substring heuristic over the accessible name / `name` / `autocomplete` the driver was given
+/// (the drivers see a label, not the DOM type). Mirrors mcp policy.rs's password / `cc-*` verdict.
+pub fn credential_field(label: &str) -> Option<&'static str> {
+    let l = label.to_ascii_lowercase();
+    if ["password", "passwd", "passcode", "one-time-code", "otp"]
+        .iter()
+        .any(|k| l.contains(k))
+    {
+        return Some("password field: a human types credentials");
+    }
+    if l.split(|c: char| c.is_whitespace())
+        .any(|t| t.starts_with("cc-"))
+        || ["card number", "cardnumber", "credit card", "cvv", "cvc", "security code", "card-number"]
+            .iter()
+            .any(|k| l.contains(k))
+    {
+        return Some("payment-card field: a human types payment data");
+    }
+    None
 }
 
 /// The absolute URL an action would navigate to, when it names one.
@@ -351,6 +414,35 @@ fn action_target(action: &Action, obs: &Observation) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// W7.S1.a.a: per-driver consent gate. Deleting the credential check or the upload check turns it red.
+    #[test]
+    fn consent_events_per_driver() {
+        let o = obs(vec![]);
+        let caps = Capabilities::all_actions().allow_sensitive(true); // even a fully-confirmed run
+        for f in ["Password", "cc-number", "Card number", "CVV"] {
+            let a = Action::Type { field: f.into(), text: "x".into() };
+            assert!(matches!(check(&a, &o, &caps), Err(Denial::HumanOnly(_))), "TaskRun {f}");
+            let mut args = serde_json::Map::new();
+            args.insert("field".into(), f.into());
+            assert!(
+                matches!(check_tool("type", &args, &caps), Err(Denial::HumanOnly(_))),
+                "HubRun {f}"
+            );
+        }
+        let plain = Action::Type { field: "Email".into(), text: "x".into() };
+        assert_eq!(check(&plain, &o, &caps), Ok(()));
+        let mut args = serde_json::Map::new();
+        args.insert("field".into(), "Email".into());
+        assert_eq!(check_tool("type", &args, &caps), Ok(()));
+        // upload needs confirm unless allow_sensitive
+        let args = serde_json::Map::new();
+        assert!(matches!(
+            check_tool("upload", &args, &Capabilities::all_actions()),
+            Err(Denial::NeedsConfirmation(_))
+        ));
+        assert_eq!(check_tool("upload", &args, &caps), Ok(()));
+    }
+
     use super::*;
     use crate::Link;
 

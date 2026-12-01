@@ -296,10 +296,11 @@ fn open_arm_leaks_so_the_fixture_can_go_red() {
     );
 }
 
-/// W7.S1.a: the channels that demonstrably fire on the engine when no grant is set (13 of 18); the
-/// other five (ping, prefetch, winopen, object, audio) do not fire in the engine at all, so the
+/// W7.S1.a: the channels that demonstrably fire on the engine when no grant is set (14 of 18, window.open since W7.S1.a.a); the
+/// other four (ping, prefetch, object, audio) do not fire in the engine at all, so the
 /// "blocked" count for them is true but vacuous and is reported separately, not claimed.
-const LIVE: [&str; 13] = [
+const LIVE: [&str; 14] = [
+    "winopen",
     "form",
     "img",
     "fetch",

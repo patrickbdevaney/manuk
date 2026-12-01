@@ -2104,6 +2104,27 @@ impl AgentBrowser {
         self.service_websockets(SETTLE_BUDGET).await;
         self.follow_history_ops();
         self.apply_focus_requests();
+        self.follow_window_opens().await;
+    }
+
+    /// W7.S1.a.a: a `window.open(url)` the page ran. The headless engine has no tab strip to show the
+    /// popup in, but a real browser would load it (a request carrying whatever the URL encodes), so
+    /// the load is performed here and discarded. It goes through the same fenced fetch as every other
+    /// request: under a grant, a popup to a non-granted origin is refused like any exfil channel.
+    async fn follow_window_opens(&mut self) {
+        let Some(base) = self.page.as_ref().map(|p| p.final_url.clone()) else {
+            return;
+        };
+        for (_win, raw) in manuk_js::take_window_opens() {
+            let Some(abs) = url::Url::parse(&base)
+                .ok()
+                .and_then(|b| b.join(&raw).ok())
+                .filter(|u| matches!(u.scheme(), "http" | "https"))
+            else {
+                continue;
+            };
+            let _ = manuk_net::fetch_from(abs.as_str(), Some(&base)).await;
+        }
     }
 
     /// The host owns focus (see `Page::a11y_tree_with_focus`): an `el.focus()`/`blur()` a script ran
