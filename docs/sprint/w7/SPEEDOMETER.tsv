@@ -1,0 +1,6 @@
+chrome	run1	iters=3	score=20.5	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run2	iters=3	score=21.0	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run3	iters=3	score=20.2	wall_s=9	chrome_ver=145.0.7632.116
+manuk	run1	steps_reached=1/58	score=none	wall_s=40	chrome_ver=145.0.7632.116
+manuk	run2	steps_reached=1/58	score=none	wall_s=40	chrome_ver=145.0.7632.116
+manuk	run3	steps_reached=1/58	score=none	wall_s=40	chrome_ver=145.0.7632.116

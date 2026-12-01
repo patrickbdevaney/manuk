@@ -89,3 +89,7 @@ Gate 2: same-HEAD A/B, 3 runs each, chrome_ver=145.0.7632.116 (HUMAN-SCORECARD-H
 is unblocked, so the pixel-diff rubric scores a correct block as divergence; amazon (h20) degraded->broken in 2/3 runs is a bot
 interstitial page served that run (not attributable to blocking); facebook/paypal/bestbuy flipped on server-side variance. MB/tab
 rose (+4 to +14 MB median: the 3.5 MB of lists compiled in the blocker thread); cold start median fell. Follow-up W7.H3.a.
+
+## W7.H4 rows (chrome_ver=145.0.7632.116; detail in SPEEDOMETER.md)
+- Speedometer 3.1: Chrome pin 20.2-21.0 runs/min (3 runs); manuk engine NO SCORE (stalls at step 1/58; iframe child documents never fetch external scripts/CSS) -> follow-up W7.H4.a, W7.H4.b.
+- Scroll frame p95: light 3.5-4.2 ms, heavy 90.9-92.0 ms (100% dropped; Chrome 16.7) -> W7.H7.a/b.
