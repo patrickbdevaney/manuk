@@ -152,6 +152,19 @@ pub fn drain_events() -> Vec<TransitionEventRec> {
     EVENTS.with(|e| std::mem::take(&mut *e.borrow_mut()))
 }
 
+/// Queue an event for the page to dispatch (animation events share this queue; `property` carries
+/// the `animation-name` for them).
+pub fn push_event(node: NodeId, ty: &'static str, property: String, elapsed_s: f64) {
+    EVENTS.with(|e| {
+        e.borrow_mut().push(TransitionEventRec {
+            node,
+            ty,
+            property,
+            elapsed_s,
+        })
+    });
+}
+
 /// Are there queued transition events?
 pub fn has_events() -> bool {
     EVENTS.with(|e| !e.borrow().is_empty())

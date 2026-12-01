@@ -58,6 +58,53 @@ thread_local! {
     static TIME_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
+thread_local! {
+    /// **LIVE MODE**: a host that ticks per frame ([`set_live`]) makes each animation run from the
+    /// moment its cascade first saw it, instead of every animation sitting at the static clock 0.
+    static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Did any cascade meet an `animation-name` while not live? The host then knows to go live.
+    static SAW_ANIMATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Per (element, list index, animation name): start time and event bookkeeping.
+    static ANIMS: std::cell::RefCell<std::collections::HashMap<(manuk_dom::NodeId, usize, String), AnimState>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+struct AnimState {
+    start_ms: f64,
+    started: bool,
+    iteration: u64,
+    ended: bool,
+    seen: bool,
+}
+
+/// Turn live (per-frame) animation on or off. Off = the static clock-0 behaviour every render
+/// and every existing gate relies on.
+pub fn set_live(on: bool) {
+    LIVE.with(|l| l.set(on));
+    if !on {
+        ANIMS.with(|a| a.borrow_mut().clear());
+    }
+}
+pub fn is_live() -> bool {
+    LIVE.with(|l| l.get())
+}
+/// True once if a non-live cascade saw an animation (and clears the flag).
+pub fn take_saw_animation() -> bool {
+    SAW_ANIMATION.with(|s| s.replace(false))
+}
+/// Is any live animation still running (not yet ended)? Infinite ones never end.
+pub fn any_running_live() -> bool {
+    ANIMS.with(|a| a.borrow().values().any(|st| !st.ended))
+}
+/// Forget animations the last cascade did not mention (their element or `animation-name` went
+/// away), so re-adding one restarts it. Call `begin_pass` before the cascade, `end_pass` after.
+pub fn begin_pass() {
+    ANIMS.with(|a| a.borrow_mut().values_mut().for_each(|s| s.seen = false));
+}
+pub fn end_pass() {
+    ANIMS.with(|a| a.borrow_mut().retain(|_, s| s.seen));
+}
+
 /// Set the animation clock the next cascade will sample. Milliseconds since the document began.
 pub fn set_time_ms(ms: f64) {
     TIME_MS.with(|t| t.set(ms));
@@ -323,6 +370,7 @@ pub fn samples_for<'a, E>(
     stylist: &'a stylo::stylist::Stylist,
     guard: &stylo::shared_lock::SharedRwLockReadGuard<'_>,
     element: E,
+    node: manuk_dom::NodeId,
     cv: &ComputedValues,
 ) -> Vec<Sample>
 where
@@ -359,6 +407,23 @@ where
         };
         let dir = ui.animation_direction_at(i);
         let fill = ui.animation_fill_mode_at(i);
+        let live = is_live();
+        if !live {
+            SAW_ANIMATION.with(|s| s.set(true));
+        }
+        let now = if live {
+            live_now(
+                node,
+                i,
+                name_str(&atom),
+                now,
+                ui.animation_duration_at(i).seconds(),
+                ui.animation_delay_at(i).seconds(),
+                ui.animation_iteration_count_at(i).0,
+            )
+        } else {
+            now
+        };
         let Some(p) = iteration_progress(
             now,
             ui.animation_duration_at(i).seconds(),
@@ -378,6 +443,66 @@ where
         }
     }
     out
+}
+
+fn name_str(a: &stylo::Atom) -> String {
+    a.to_string()
+}
+
+/// Live-mode bookkeeping for one animation: returns the element-local animation time (ms since the
+/// animation's own start) and queues `animationstart` / `animationiteration` / `animationend`.
+fn live_now(
+    node: manuk_dom::NodeId,
+    idx: usize,
+    name: String,
+    clock: f64,
+    dur_s: f32,
+    delay_s: f32,
+    count: f32,
+) -> f64 {
+    let mut ev: Vec<(&'static str, f64)> = Vec::new();
+    let local = ANIMS.with(|a| {
+        let mut a = a.borrow_mut();
+        let st = a.entry((node, idx, name.clone())).or_insert(AnimState {
+            start_ms: clock,
+            started: false,
+            iteration: 0,
+            ended: false,
+            seen: true,
+        });
+        st.seen = true;
+        let local = clock - st.start_ms;
+        let dur = dur_s as f64 * 1000.0;
+        let elapsed = local - delay_s as f64 * 1000.0;
+        if dur > 0.0 && !st.ended {
+            if elapsed >= 0.0 && !st.started {
+                st.started = true;
+                ev.push(("animationstart", (-(delay_s as f64)).max(0.0)));
+            }
+            if st.started {
+                let total = if count.is_infinite() {
+                    f64::INFINITY
+                } else {
+                    dur * count as f64
+                };
+                if elapsed >= total {
+                    st.ended = true;
+                    ev.push(("animationend", total / 1000.0));
+                } else {
+                    let it = (elapsed / dur).floor() as u64;
+                    if it > st.iteration {
+                        st.iteration = it;
+                        ev.push(("animationiteration", it as f64 * dur / 1000.0));
+                    }
+                }
+            }
+        }
+        local
+    });
+    for (ty, el) in ev {
+        crate::transition::push_event(node, ty, name.clone(), el);
+    }
+    local
 }
 
 /// **Did `Animate` hand back an answer this engine cannot actually resolve?**

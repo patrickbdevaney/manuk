@@ -1587,6 +1587,7 @@
   - L5047 · The FLOAT half of align, and why the element set is not a TAG set (t1368)
   - L5111 · AN @importED SHEET DELIVERED ITS FONTS AND NOT ONE OF ITS RULES (t1347)
   - L5141 · A ; INSIDE url() ENDED THE AT-RULE — AND THE EXPENSIVE HALF IS NOT THE AT-RULE (t1348)
+  - L5165 · Live animations (W7.J1)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -3860,4 +3861,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3123 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3124 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

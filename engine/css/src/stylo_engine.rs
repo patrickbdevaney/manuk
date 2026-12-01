@@ -1104,7 +1104,7 @@ pub fn cascade_via_stylo_sized(
                     abort_incr = true;
                     break 'walk;
                 }
-                let samples = crate::animation::samples_for(&stylist, &guard, el, &cv);
+                let samples = crate::animation::samples_for(&stylist, &guard, el, node, &cv);
                 // **One final cascade for ALL of them, not one per animation.** `animation-name` is a
                 // list and a later entry beats an earlier one on the properties they share; cascading
                 // per-sample would instead throw the earlier sample away, because each sample's own

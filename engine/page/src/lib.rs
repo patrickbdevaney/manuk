@@ -11960,9 +11960,21 @@ impl Page {
     /// `transitionrun` / `transitionstart` / `transitionend` events to script. A no-op (one
     /// emptiness check) on a page with no running transition and no queued event.
     pub fn tick_transitions(&mut self, fonts: &FontContext, viewport_width: f32) {
-        if manuk_css::transition::any_running_realtime() {
+        // A host that ticks gets LIVE animations: `@keyframes` run from when each animation began.
+        // Static renders (no tick) keep the clock-0 behaviour.
+        if !manuk_css::animation::is_live() && manuk_css::animation::take_saw_animation() {
+            manuk_css::animation::set_live(true);
             manuk_css::transition::tick_realtime();
+            manuk_css::animation::set_time_ms(manuk_css::transition::realtime_now_ms());
             self.recascade_all_sources(viewport_width);
+        }
+        let anim_live = manuk_css::animation::is_live() && manuk_css::animation::any_running_live();
+        if manuk_css::transition::any_running_realtime() || anim_live {
+            manuk_css::transition::tick_realtime();
+            manuk_css::animation::set_time_ms(manuk_css::transition::realtime_now_ms());
+            manuk_css::animation::begin_pass();
+            self.recascade_all_sources(viewport_width);
+            manuk_css::animation::end_pass();
             let root = layout_document(&self.dom, &self.styles, fonts, viewport_width);
             self.set_root_box(root);
             self.reapply_scroll_offsets();

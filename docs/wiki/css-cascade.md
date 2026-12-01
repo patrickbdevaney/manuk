@@ -5161,3 +5161,14 @@ single non-subsetted **58,628-byte TTF whose charset is Latin only** (`fc-query`
 the `unicode-range`-split WOFF2 set with the Japanese subset. Our CJK therefore falls back to Noto
 Sans CJK and takes its metrics. Competitor mimicry is out of scope by policy — this is a named
 divergence, not a bug to fix by lying about who we are.
+
+## Live animations (W7.J1)
+
+`animation::time_ms()` is 0 for a static render. A host that calls `Page::tick_transitions` per frame flips
+`animation::set_live(true)` the first time a cascade saw an `animation-name`; from then each
+(element, list index, name) records its own start time (`live_now` in `engine/css/src/animation.rs`) and
+queues `animationstart` / `animationiteration` / `animationend` onto the same queue as transition events
+(`transition::push_event`; the page dispatches with `animationName` instead of `propertyName`). Entries
+not seen by a tick's cascade are dropped (`begin_pass`/`end_pass`) so re-adding an animation restarts it.
+Not modelled: `animationcancel`, `animation-play-state: paused` while live, zero-duration animations' events.
+Gate: `engine/page/tests/g_animation_events.rs`.

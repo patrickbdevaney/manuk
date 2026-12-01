@@ -15471,9 +15471,10 @@ impl PageContext {
             let _ = new_reflector(raw_cx, dom as *mut Dom, node);
         }
         let script = format!(
-            "__dispatchEvent({}, {{type:{}, propertyName:{}, elapsedTime:{}, pseudoElement:'', bubbles:true, cancelable:false}})",
+            "__dispatchEvent({}, {{type:{}, {}:{}, elapsedTime:{}, pseudoElement:'', bubbles:true, cancelable:false}})",
             node.0,
             js_string_literal(ty),
+            if ty.starts_with("animation") { "animationName" } else { "propertyName" },
             js_string_literal(property),
             if elapsed_s.is_finite() { elapsed_s } else { 0.0 }
         );
