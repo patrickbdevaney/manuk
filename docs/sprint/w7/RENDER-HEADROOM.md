@@ -1,6 +1,6 @@
 # RENDER-HEADROOM (W7.I1) — real-site render re-baselined on the CORS-corrected oracle
 
-chrome_ver=145.0.7632.116 · runs=3 · corpus docs/bench/corpus-crux-trend.txt (200 sites) · instrument scripts/tri-sweep.sh --no-m2 --no-a11y (M1 only) · analysis scripts/render-headroom.py
+chrome_ver=145.0.7632.116 · runs=6 · corpus docs/bench/corpus-crux-trend.txt (200 sites) · instrument scripts/tri-sweep.sh --no-m2 --no-a11y (M1 only) · analysis scripts/render-headroom.py
 
 ## Headline (reachable sites only; unreachable/bot-wall/timeouts are excluded from these means and counted below)
 
@@ -9,10 +9,13 @@ chrome_ver=145.0.7632.116 · runs=3 · corpus docs/bench/corpus-crux-trend.txt (
 | 1 (tri-sweep-20261128-185109.tsv) | 96 | 61 | 0.7317 | 58.3596 | 0.8330 |
 | 2 (tri-sweep-20261128-191659.tsv) | 101 | 63 | 0.7343 | 57.2926 | 0.8554 |
 | 3 (tri-sweep-20261128-194316.tsv) | 94 | 54 | 0.7274 | 59.8193 | 0.8204 |
+| 4 (tri-sweep-20261201-001926.tsv) | 106 | 59 | 0.6833 | 57.3309 | 0.8555 |
+| 5 (tri-sweep-20261201-010115.tsv) | 105 | 63 | 0.7193 | 58.3367 | 0.8561 |
+| 6 (tri-sweep-20261201-014318.tsv) | 110 | 63 | 0.7089 | 57.9149 | 0.8410 |
 
-- **shape>=0.75 count: 59.3 of reachable 97.0 (per-run [61, 63, 54]; band 54..63)**
-- **mean visual: 58.4905 (band 57.29..59.82)**; mean shape 0.7311 (band 0.7274..0.7343); mean coverage 0.8362 (band 0.8204..0.8554)
-- CSS declared-feature data exists for 112/112 scored sites (stylesheets fetched once, reused for all runs; features = declared in parsed CSS, not 'decided layout' — chromestatus has the same caveat).
+- **shape>=0.75 count: 60.5 of reachable 102.0 (per-run [61, 63, 54, 59, 63, 63]; band 54..63)**
+- **mean visual: 58.1757 (band 57.29..59.82)**; mean shape 0.7175 (band 0.6833..0.7343); mean coverage 0.8436 (band 0.8204..0.8561)
+- CSS declared-feature data exists for 119/120 scored sites (stylesheets fetched once, reused for all runs; features = declared in parsed CSS, not 'decided layout' — chromestatus has the same caveat).
 
 ## Ranked mechanism table
 
@@ -20,56 +23,59 @@ score = chromestatus share/100 × P(site shape<0.75 | feature declared) × mean(
 
 | rank | mechanism | chromestatus % | n sites (run1) | P(wrong) | mean shape loss | excess loss | score (band over runs) | rank r1/r2/r3 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | unicode-range | 46.0 | 24 | 0.58 | 0.457 | +0.251 | 0.1095..0.1347 | 1/1/1 |
-| 2 | position:absolute/fixed | 91.6 | 88 | 0.36 | 0.277 | +0.105 | 0.09227..0.1086 | 2/2/2 |
-| 3 | box-sizing | 85.8 | 85 | 0.38 | 0.283 | +0.132 | 0.09156..0.1079 | 3/3/3 |
-| 4 | transform | 85.1 | 83 | 0.36 | 0.277 | +0.068 | 0.08535..0.1014 | 4/5/5 |
-| 5 | overflow | 87.2 | 86 | 0.36 | 0.270 | +0.021 | 0.08502..0.1005 | 5/6/7 |
-| 6 | z-index | 86.8 | 86 | 0.36 | 0.270 | +0.021 | 0.08463..0.1 | 6/7/8 |
-| 7 | white-space | 82.2 | 82 | 0.37 | 0.280 | +0.082 | 0.08427..0.1018 | 7/12/4 |
-| 8 | min-height | 81.6 | 85 | 0.36 | 0.281 | +0.111 | 0.08363..0.09888 | 8/9/9 |
-| 9 | max-width | 83.7 | 89 | 0.36 | 0.276 | +0.111 | 0.08318..0.09783 | 9/10/10 |
-| 10 | @font-face src | 71.5 | 71 | 0.38 | 0.299 | +0.118 | 0.08131..0.1005 | 10/11/6 |
-| 11 | flex-shrink | 64.5 | 58 | 0.41 | 0.296 | +0.070 | 0.07902..0.08468 | 11/13/16 |
-| 12 | display:flex | 72.3 | 84 | 0.38 | 0.286 | +0.144 | 0.07887..0.09039 | 12/15/12 |
-| 13 | letter-spacing | 69.6 | 75 | 0.39 | 0.287 | +0.087 | 0.07733..0.08865 | 13/8/14 |
-| 14 | inset | 49.8 | 31 | 0.48 | 0.315 | +0.069 | 0.07595..0.09575 | 14/4/11 |
-| 15 | font-display | 54.4 | 51 | 0.43 | 0.307 | +0.082 | 0.07197..0.09025 | 15/14/13 |
-| 16 | flex-grow | 59.2 | 51 | 0.41 | 0.288 | +0.043 | 0.07032..0.08044 | 16/19/19 |
-| 17 | gap | 68.2 | 68 | 0.37 | 0.277 | +0.031 | 0.06956..0.08205 | 17/17/18 |
-| 18 | vertical-align | 81.5 | 76 | 0.33 | 0.259 | -0.043 | 0.06954..0.08681 | 18/18/15 |
-| 19 | clip-path | 48.9 | 29 | 0.45 | 0.305 | +0.053 | 0.06685..0.08373 | 19/16/17 |
-| 20 | grid-auto-flow | 19.9 | 14 | 0.71 | 0.464 | +0.229 | 0.04368..0.06592 | 20/37/40 |
-| 21 | mask-image | 33.6 | 20 | 0.50 | 0.383 | +0.145 | 0.05886..0.07556 | 21/29/22 |
-| 22 | text-overflow | 66.8 | 65 | 0.35 | 0.265 | -0.009 | 0.06028..0.0775 | 22/26/21 |
-| 23 | flex-basis | 45.8 | 36 | 0.44 | 0.307 | +0.061 | 0.06026..0.07815 | 23/27/20 |
-| 24 | flex-wrap | 71.0 | 72 | 0.33 | 0.259 | -0.038 | 0.06124..0.07271 | 24/22/23 |
-| 25 | object-fit | 58.1 | 59 | 0.36 | 0.285 | +0.042 | 0.05885..0.07408 | 25/20/25 |
-| 26 | -webkit-box | 51.3 | 35 | 0.40 | 0.286 | +0.028 | 0.05876..0.06128 | 26/28/30 |
-| 27 | word-break | 58.1 | 60 | 0.37 | 0.274 | +0.016 | 0.0584..0.07366 | 27/21/24 |
-| 28 | align-self | 56.9 | 45 | 0.36 | 0.282 | +0.026 | 0.05707..0.06569 | 28/25/28 |
-| 29 | -webkit-line-clamp | 46.0 | 22 | 0.41 | 0.296 | +0.036 | 0.05578..0.06133 | 29/24/33 |
-| 30 | grid-area | 28.6 | 17 | 0.59 | 0.327 | +0.071 | 0.0481..0.05506 | 30/36/37 |
-| 31 | filter | 56.8 | 65 | 0.35 | 0.269 | +0.003 | 0.05412..0.06925 | 31/23/26 |
-| 32 | scroll-snap-type | 22.4 | 15 | 0.67 | 0.361 | +0.110 | 0.04044..0.05504 | 32/39/38 |
-| 33 | grid-template-areas | 21.8 | 11 | 0.73 | 0.331 | +0.071 | 0.04264..0.05255 | 33/38/39 |
-| 34 | order | 44.0 | 45 | 0.40 | 0.291 | +0.042 | 0.04828..0.05703 | 34/35/35 |
-| 35 | float | 71.2 | 70 | 0.30 | 0.225 | -0.161 | 0.04801..0.06023 | 35/32/31 |
-| 36 | display:grid | 52.2 | 55 | 0.35 | 0.262 | -0.014 | 0.04732..0.05869 | 36/31/34 |
-| 37 | container-type | 26.0 | 9 | 0.56 | 0.312 | +0.048 | 0.04505..0.06919 | 37/30/27 |
-| 38 | clear | 58.4 | 59 | 0.31 | 0.237 | -0.081 | 0.04225..0.0563 | 38/34/36 |
-| 39 | aspect-ratio | 42.4 | 32 | 0.34 | 0.265 | -0.005 | 0.03864..0.06362 | 39/40/29 |
-| 40 | backdrop-filter | 39.2 | 16 | 0.31 | 0.300 | +0.038 | 0.03677..0.05977 | 40/33/32 |
-| 41 | zoom | 31.0 | 22 | 0.23 | 0.199 | -0.091 | 0.01331..0.0146 | 41/42/42 |
-| 42 | table-layout | 20.1 | 27 | 0.26 | 0.228 | -0.056 | 0.01189..0.01641 | 42/41/41 |
-| 43 | column-count | 8.1 | 18 | 0.22 | 0.172 | -0.118 | 0.003104..0.003615 | 43/43/43 |
+| 1 | unicode-range | 46.0 | 22 | 0.64 | 0.484 | +0.283 | 0.09975..0.1466 | 1/1/1/1/3/1 |
+| 2 | position:absolute/fixed | 91.6 | 84 | 0.37 | 0.280 | +0.112 | 0.09454..0.1306 | 2/2/3/3/1/3 |
+| 3 | box-sizing | 85.8 | 84 | 0.37 | 0.282 | +0.131 | 0.08923..0.1336 | 3/3/2/2/2/2 |
+| 4 | transform | 85.1 | 79 | 0.37 | 0.280 | +0.081 | 0.08757..0.1228 | 4/4/6/6/5/7 |
+| 5 | overflow | 87.2 | 82 | 0.37 | 0.273 | +0.046 | 0.08706..0.1221 | 5/5/7/7/6/8 |
+| 6 | z-index | 86.8 | 82 | 0.37 | 0.273 | +0.046 | 0.08666..0.1215 | 6/7/9/10/7/9 |
+| 7 | white-space | 82.2 | 78 | 0.37 | 0.283 | +0.093 | 0.08591..0.1215 | 7/9/5/9/4/6 |
+| 8 | @font-face src | 71.5 | 67 | 0.39 | 0.304 | +0.126 | 0.08427..0.1256 | 8/8/4/4/10/10 |
+| 9 | min-height | 81.6 | 84 | 0.36 | 0.279 | +0.109 | 0.08139..0.1232 | 9/10/8/5/8/4 |
+| 10 | max-width | 83.7 | 88 | 0.35 | 0.275 | +0.109 | 0.08099..0.1218 | 10/11/10/8/9/5 |
+| 11 | letter-spacing | 69.6 | 71 | 0.39 | 0.291 | +0.097 | 0.0799..0.1068 | 11/6/12/16/15/12 |
+| 12 | flex-shrink | 64.5 | 56 | 0.41 | 0.295 | +0.070 | 0.07679..0.1149 | 12/14/17/11/14/13 |
+| 13 | display:flex | 72.3 | 84 | 0.37 | 0.283 | +0.143 | 0.07557..0.1107 | 13/15/13/13/13/11 |
+| 14 | font-display | 54.4 | 48 | 0.44 | 0.311 | +0.089 | 0.07397..0.1123 | 14/12/11/12/19/17 |
+| 15 | vertical-align | 81.5 | 72 | 0.33 | 0.262 | -0.021 | 0.07104..0.1075 | 15/16/14/15/16/15 |
+| 16 | flex-grow | 59.2 | 49 | 0.41 | 0.288 | +0.044 | 0.0696..0.1046 | 16/19/16/17/17/16 |
+| 17 | gap | 68.2 | 66 | 0.36 | 0.276 | +0.031 | 0.06852..0.09319 | 17/17/18/21/18/20 |
+| 18 | inset | 49.8 | 32 | 0.44 | 0.302 | +0.053 | 0.06578..0.1107 | 18/13/15/14/12/14 |
+| 19 | text-overflow | 66.8 | 61 | 0.36 | 0.269 | +0.006 | 0.06081..0.09504 | 19/25/19/20/23/22 |
+| 20 | clip-path | 48.9 | 28 | 0.43 | 0.298 | +0.044 | 0.06241..0.08924 | 20/21/21/24/11/18 |
+| 21 | flex-wrap | 71.0 | 69 | 0.33 | 0.260 | -0.026 | 0.06142..0.09002 | 21/22/22/23/21/23 |
+| 22 | flex-basis | 45.8 | 35 | 0.43 | 0.303 | +0.058 | 0.05809..0.08733 | 22/26/20/25/26/29 |
+| 23 | mask-image | 33.6 | 21 | 0.48 | 0.369 | +0.131 | 0.05558..0.09977 | 23/28/25/19/27/26 |
+| 24 | word-break | 58.1 | 57 | 0.37 | 0.275 | +0.021 | 0.05891..0.08663 | 24/18/23/26/30/28 |
+| 25 | object-fit | 58.1 | 57 | 0.35 | 0.284 | +0.044 | 0.05791..0.08312 | 25/20/27/28/24/25 |
+| 26 | filter | 56.8 | 61 | 0.36 | 0.273 | +0.018 | 0.05592..0.07771 | 26/23/24/31/31/30 |
+| 27 | align-self | 56.9 | 44 | 0.34 | 0.277 | +0.019 | 0.05374..0.09161 | 27/27/30/22/25/24 |
+| 28 | scroll-snap-type | 22.4 | 15 | 0.67 | 0.356 | +0.106 | 0.03692..0.05496 | 28/38/36/38/38/38 |
+| 29 | -webkit-box | 51.3 | 35 | 0.37 | 0.277 | +0.016 | 0.04973..0.07834 | 29/29/35/30/29/27 |
+| 30 | order | 44.0 | 42 | 0.40 | 0.294 | +0.049 | 0.04795..0.07203 | 30/35/33/32/34/33 |
+| 31 | grid-auto-flow | 19.9 | 15 | 0.60 | 0.426 | +0.189 | 0.0357..0.05364 | 31/39/40/39/39/37 |
+| 32 | container-type | 26.0 | 10 | 0.60 | 0.321 | +0.060 | 0.05003..0.1018 | 32/24/28/18/20/21 |
+| 33 | grid-template-areas | 21.8 | 10 | 0.70 | 0.322 | +0.062 | 0.03932..0.05089 | 33/37/38/40/36/40 |
+| 34 | float | 71.2 | 66 | 0.30 | 0.225 | -0.137 | 0.04854..0.0819 | 34/31/29/29/28/31 |
+| 35 | -webkit-line-clamp | 46.0 | 22 | 0.36 | 0.281 | +0.019 | 0.0436..0.08507 | 35/30/39/27/22/19 |
+| 36 | grid-area | 28.6 | 17 | 0.53 | 0.308 | +0.050 | 0.04076..0.05805 | 36/36/37/37/33/35 |
+| 37 | display:grid | 52.2 | 54 | 0.33 | 0.260 | -0.016 | 0.04519..0.07179 | 37/32/34/33/32/32 |
+| 38 | clear | 58.4 | 55 | 0.31 | 0.239 | -0.066 | 0.04312..0.06566 | 38/34/32/35/35/36 |
+| 39 | aspect-ratio | 42.4 | 31 | 0.32 | 0.257 | -0.014 | 0.0352..0.06106 | 39/40/31/36/40/39 |
+| 40 | backdrop-filter | 39.2 | 17 | 0.29 | 0.288 | +0.026 | 0.03322..0.06987 | 40/33/26/34/37/34 |
+| 41 | zoom | 31.0 | 19 | 0.21 | 0.190 | -0.096 | 0.01116..0.01754 | 41/42/42/43/42/43 |
+| 42 | table-layout | 20.1 | 23 | 0.26 | 0.231 | -0.047 | 0.0121..0.01987 | 42/41/41/42/41/42 |
+| 43 | column-count | 8.1 | 18 | 0.22 | 0.172 | -0.116 | 0.003104..0.006344 | 43/43/43/44/43/44 |
 
 ## Top-5 repeatability
 
-top-5 set identical in all 3 runs: **False**
+top-5 set identical in all 6 runs: **False**
 - run 1: box-sizing, overflow, position:absolute/fixed, transform, unicode-range
-- run 2: box-sizing, inset, position:absolute/fixed, transform, unicode-range
-- run 3: box-sizing, position:absolute/fixed, transform, unicode-range, white-space
+- run 2: box-sizing, overflow, position:absolute/fixed, transform, unicode-range
+- run 3: @font-face src, box-sizing, position:absolute/fixed, unicode-range, white-space
+- run 4: @font-face src, box-sizing, min-height, position:absolute/fixed, unicode-range
+- run 5: box-sizing, position:absolute/fixed, transform, unicode-range, white-space
+- run 6: box-sizing, max-width, min-height, position:absolute/fixed, unicode-range
 
 ## Secondary ranking: excess score (added after seeing that the primary ranking is dominated by near-universal features)
 
@@ -77,32 +83,46 @@ xscore = chromestatus/100 × P(wrong | declared) × max(excess loss, 0). Excess 
 
 | rank | mechanism | chromestatus % | n (run1) | P(wrong) | excess loss | xscore (band) | rank r1/r2/r3 |
 |---|---|---|---|---|---|---|---|
-| 1 | unicode-range | 46.0 | 24 | 0.58 | +0.251 | 0.0548..0.06733 | 1/1/1 |
-| 2 | box-sizing | 85.8 | 85 | 0.38 | +0.132 | 0.04273..0.05207 | 2/2/2 |
-| 3 | display:flex | 72.3 | 84 | 0.38 | +0.144 | 0.0301..0.03979 | 3/8/7 |
-| 4 | position:absolute/fixed | 91.6 | 88 | 0.36 | +0.105 | 0.03148..0.05019 | 4/4/6 |
-| 5 | max-width | 83.7 | 89 | 0.36 | +0.111 | 0.0295..0.04981 | 5/5/8 |
-| 6 | min-height | 81.6 | 85 | 0.36 | +0.111 | 0.03295..0.04247 | 6/6/5 |
-| 7 | grid-auto-flow | 19.9 | 14 | 0.71 | +0.229 | 0.01252..0.03253 | 7/19/18 |
-| 8 | @font-face src | 71.5 | 71 | 0.38 | +0.118 | 0.0321..0.04204 | 8/7/3 |
-| 9 | white-space | 82.2 | 82 | 0.37 | +0.082 | 0.02385..0.03613 | 9/14/4 |
-| 10 | mask-image | 33.6 | 20 | 0.50 | +0.145 | 0.02041..0.02616 | 10/16/11 |
-| 11 | letter-spacing | 69.6 | 75 | 0.39 | +0.087 | 0.02168..0.05162 | 11/3/13 |
-| 12 | transform | 85.1 | 83 | 0.36 | +0.068 | 0.01852..0.02809 | 12/11/15 |
-| 13 | font-display | 54.4 | 51 | 0.43 | +0.082 | 0.01921..0.03313 | 13/10/10 |
-| 14 | flex-shrink | 64.5 | 58 | 0.41 | +0.070 | 0.007291..0.02647 | 14/12/21 |
-| 15 | inset | 49.8 | 31 | 0.48 | +0.069 | 0.01668..0.03353 | 15/9/9 |
+| 1 | unicode-range | 46.0 | 22 | 0.64 | +0.283 | 0.03709..0.08297 | 1/1/1/2/6/3 |
+| 2 | box-sizing | 85.8 | 84 | 0.37 | +0.131 | 0.04135..0.07493 | 2/3/3/1/1/1 |
+| 3 | display:flex | 72.3 | 84 | 0.37 | +0.143 | 0.02749..0.05273 | 3/9/7/5/2/2 |
+| 4 | position:absolute/fixed | 91.6 | 84 | 0.37 | +0.112 | 0.001822..0.05018 | 4/4/21/13/4/22 |
+| 5 | @font-face src | 71.5 | 67 | 0.39 | +0.126 | 0.02491..0.04694 | 5/7/2/6/12/7 |
+| 6 | max-width | 83.7 | 88 | 0.35 | +0.109 | 0.02845..0.06014 | 6/5/5/4/7/5 |
+| 7 | min-height | 81.6 | 84 | 0.36 | +0.109 | 0.03177..0.06039 | 7/6/4/3/5/4 |
+| 8 | white-space | 82.2 | 78 | 0.37 | +0.093 | 0.01724..0.04057 | 8/12/10/12/3/10 |
+| 9 | letter-spacing | 69.6 | 71 | 0.39 | +0.097 | 0.009675..0.0524 | 9/2/8/19/27/17 |
+| 10 | transform | 85.1 | 79 | 0.37 | +0.081 | 0.001264..0.03099 | 10/10/22/15/13/24 |
+| 11 | grid-auto-flow | 19.9 | 15 | 0.60 | +0.189 | 0.007531..0.02253 | 11/24/15/16/17/12 |
+| 12 | font-display | 54.4 | 48 | 0.44 | +0.089 | 0.01273..0.04015 | 12/8/6/9/22/11 |
+| 13 | mask-image | 33.6 | 21 | 0.48 | +0.131 | 0.01681..0.04396 | 13/18/11/8/10/8 |
+| 14 | flex-shrink | 64.5 | 56 | 0.41 | +0.070 | 0..0.03062 | 14/13/24/11/14/14 |
+| 15 | scroll-snap-type | 22.4 | 15 | 0.67 | +0.106 | 0.004863..0.0158 | 15/31/17/20/21/21 |
 
-top-5 set identical in all 3 runs (excess ranking): **False**
-- run 1: box-sizing, display:flex, max-width, position:absolute/fixed, unicode-range
+top-5 set identical in all 6 runs (excess ranking): **False**
+- run 1: @font-face src, box-sizing, display:flex, position:absolute/fixed, unicode-range
 - run 2: box-sizing, letter-spacing, max-width, position:absolute/fixed, unicode-range
-- run 3: @font-face src, box-sizing, min-height, unicode-range, white-space
+- run 3: @font-face src, box-sizing, max-width, min-height, unicode-range
+- run 4: box-sizing, display:flex, max-width, min-height, unicode-range
+- run 5: box-sizing, display:flex, min-height, position:absolute/fixed, white-space
+- run 6: box-sizing, display:flex, max-width, min-height, unicode-range
 
-## Findings and caveats (read before using the table)
+## W7.I1.a status: repeat at low host load (2026-12-01)
 
-- **Gate status, stated plainly: the "top 5 repeat across runs" part is only partly met.** Primary ranking: 4 of the top 5 (box-sizing, position:absolute/fixed, transform, unicode-range) are identical in all 3 runs; the 5th slot moves (overflow / inset / white-space), because near-universal declarations (overflow, z-index, white-space, min-height, max-width ≈ 82–87% of pages) score within noise of each other. Excess ranking: only unicode-range, box-sizing and (rank ≤8) position/max-width repeat. The strict set-equality check (`--check`) is RED on both rankings; the instrument can go red (selftest: identical runs → stable, shuffled shapes → unstable).
-- **Only the declared-in-CSS signal is measured**, not whether the feature decided a wrong box. Ubiquitous features (box-sizing, overflow, z-index, flex) are largely proxies for "a modern, CSS-heavy page", which is why `excess loss` is printed. The one feature that is both low-ubiquity (24 of 112 scored sites) and has a large excess loss (+0.25, rank 1 in all 3 runs on both rankings) is **`unicode-range`** (subsetted webfaces — Google-Fonts-style pages). That is the strongest actionable lead; `grid-auto-flow` (+0.23, n=14) and `mask-image` (+0.15) are next but with n<25 their ranks flip between runs.
-- **Reachability is the bigger problem than any mechanism.** Only 94–101 of 200 sites were scored per run (OK); the rest: TIMEOUT 36–44, BOTWALL 27–30, EMPTY 24–28, NAVFAIL 4, CRASH 3–4, BLANK 2–3. The host ran at load average ~45 during the sweep with `--m1-timeout 60 --jobs 4`, so some of the TIMEOUTs are contention, not engine. Headline numbers are over reachable sites only (a site that never scores is not averaged in); the 3–4 CRASH rows per run are engine-side and unexcused.
-- Headline: shape>=0.75 on 54–63 of ~97 scored sites (mean 59.3, band 54..63); mean visual 58.49 (band 57.29..59.82); mean shape 0.7311; mean coverage 0.8362. All three runs: chrome_ver=145.0.7632.116, corpus docs/bench/corpus-crux-trend.txt, binary target/release/manuk-wpt built Nov 26 (no engine change since).
-- Feature declarations come from one fetch of each site's stylesheets (render-headroom-css.py, ≤12 sheets, run-1 HTML) reused for all 3 runs, so presence is identical across runs and only shape varies.
-- Raw per-site rows: docs/bench/tri-sweep-20261128-{185109,191659,194316}.tsv. Reproduce: `scripts/tri-sweep.sh --corpus docs/bench/corpus-crux-trend.txt --no-m2 --no-a11y --jobs 4 --m1-timeout 60` ×3, `scripts/render-headroom-css.py ISO_DIR CSS_DIR`, `scripts/render-headroom.py --runs … --css CSS_DIR --out docs/sprint/w7/RENDER-HEADROOM.md`.
+**Gate, stated plainly: the top-5 set-equality check is RED and cannot be met by this instrument. `--check` exits 1 on the 6-run set and on every subset tried.**
+- 6 runs: primary top-5 not identical (`--check` rc=1); excess top-5 not identical (rc=1).
+- The 3 new runs alone (`tri-sweep-20261201-{001926,010115,014318}`): rc=1.
+- The 3 old runs alone (`tri-sweep-20261128-{185109,191659,194316}`): rc=1.
+- Stable core under the primary ranking, present in the top-5 of all 6 runs: **box-sizing, position:absolute/fixed, unicode-range**. `transform` is in 3 of 6 (runs 1, 2, 5), and the 5th slot varies (`overflow`, `white-space`, `max-width`, `min-height`, `@font-face src`). Under the excess ranking, unicode-range is top-3 in 5 of 6 runs and box-sizing is top-3 in all 6.
+- The instrument can go red: `render-headroom.py --selftest` returns control stable=True and shuffled stable=False, rc=0.
+
+**Reachability band: 94–110 OK of 200 per run.** The 3 new runs (host load 1.5–4) gave 105, 106 and 110 OK. The 3 old runs (load ~45) gave 94, 96 and 101. TIMEOUT fell from 36–44 per run to 21–27 per run. So load-sensitivity is real, and it accounts for part of the old band. The residual 21–27 TIMEOUTs at low load are not explained by this node.
+
+**CRASH is not a load effect:** 3 per run in all 6 runs, at both loads. This supports W7.I1.b, which is still needed.
+
+**Caveats for this regeneration:**
+- The 6-run table uses one CSS cache built from new run 1's HTML (`render-headroom-css.py`, 119/120 scored sites have CSS). The old cache is gone. Feature presence is therefore not identical to the original 3-run table.
+- Runs 1–3 used the `manuk-wpt` binary built Nov 26. Runs 4–6 used the binary built Nov 30 23:14. Engine commits between those dates (W7.S2.a, W7.O1, W7.J1 and others) sit in this difference. The old-3 and new-3 subsets are therefore not a pure load comparison.
+- chrome_ver is 145.0.7632.116 in all six rows.
+
+**Reproduce:** `scripts/tri-sweep.sh --corpus docs/bench/corpus-crux-trend.txt --no-m2 --no-a11y --jobs 2 --m1-timeout 60 --out DIR` (×3 at load < 8); `scripts/render-headroom-css.py DIR/iso CSS_DIR`; `scripts/render-headroom.py --runs <6 tri-sweep TSVs> --css CSS_DIR --out docs/sprint/w7/RENDER-HEADROOM.md`.
