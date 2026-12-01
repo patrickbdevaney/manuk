@@ -1,0 +1,7 @@
+<!doctype html><html><body><pre id="r">pending</pre>
+<script>
+var N=50,t0=performance.now(),fs=[];
+for(var i=0;i<N;i++){var f=document.createElement('iframe');document.body.appendChild(f);fs.push(f);f.contentWindow.eval('1+1');}
+var dt=performance.now()-t0;
+var e=document.createElement('p');e.textContent='M iframe_realms_ms '+dt.toFixed(2);document.body.appendChild(e);
+</script></body></html>
