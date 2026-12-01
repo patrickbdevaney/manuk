@@ -608,7 +608,7 @@ impl<B: Backend> Session<B> {
     /// W3.9: judge a call against the grants BEFORE it reaches the backend; a refusal sends nothing.
     fn gate(&mut self, op: crate::policy::Op, node: Option<NodeId>, name: &str) -> Result<()> {
         use crate::policy::Verdict;
-        if self.grants.is_open() || std::env::var_os("MANUK_POLICY_MUTATE").is_some() {
+        if self.grants.is_open() || manuk_net::scope::mutant("MANUK_POLICY_MUTATE") {
             return Ok(());
         }
         let facts = node.and_then(|n| self.b.node_facts(n));

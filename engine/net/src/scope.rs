@@ -1,7 +1,7 @@
 //! W3.9.a: origin sets enforced below the MCP hub. The hub judges what the *agent* asks for; this
 //! judges what the *page* asks for (subresources, redirect hops, fetch/XHR, form POSTs, frames).
 //! Every request passes `send_raw`, which asks [`check`] first, so a refused URL never reaches a
-//! socket (W4.D1: WebSocket upgrades too, judged as a write: frames carry data out). Empty set = unrestricted. `MANUK_SCOPE_MUTATE=1` disables the check (gate mutation).
+//! socket (W4.D1: WebSocket upgrades too, judged as a write: frames carry data out). Empty set = unrestricted. `MANUK_SCOPE_MUTATE=1` disables the check (gate mutation; only in a `--features gate-mutation` build).
 
 use std::sync::Mutex;
 
@@ -19,6 +19,18 @@ static SCOPE: Mutex<Scope> = Mutex::new(Scope {
     write: Vec::new(),
     refused: Vec::new(),
 });
+
+/// REVIEW.1.a: the test-only gate-mutation seam. True iff built with the non-default `gate-mutation` feature
+/// AND the named env var is set. Without the feature it is a constant `false`: the env var is never read.
+#[cfg(feature = "gate-mutation")]
+pub fn mutant(var: &str) -> bool {
+    std::env::var_os(var).is_some()
+}
+#[cfg(not(feature = "gate-mutation"))]
+#[inline(always)]
+pub fn mutant(_var: &str) -> bool {
+    false
+}
 
 fn origin(url: &str) -> Option<String> {
     let u = Url::parse(url.trim()).ok()?;
@@ -91,7 +103,7 @@ pub fn check(method: &str, url: &str) -> Result<(), String> {
     } else {
         (&s.write, "write")
     };
-    if in_set(set, url) || std::env::var_os("MANUK_SCOPE_MUTATE").is_some() {
+    if in_set(set, url) || mutant("MANUK_SCOPE_MUTATE") {
         return Ok(());
     }
     let msg = format!("origin not in {kind} set: {method} {url}");

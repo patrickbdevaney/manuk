@@ -1,6 +1,6 @@
 //! W3.9.a gate: origin sets hold below the hub. An in-set page whose redirect, <img>, <iframe>,
 //! <script src>, fetch() and form-POST targets are all on evil.test must produce 0 egress there, on
-//! BOTH backends. `MANUK_SCOPE_MUTATE=1` disables the check and this file must go red under it.
+//! BOTH backends. (with `--features gate-mutation`) `MANUK_SCOPE_MUTATE=1` disables the check and this file must go red under it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

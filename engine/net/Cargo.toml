@@ -8,6 +8,9 @@ description = "Networking layer: hyper/rustls/tokio HTTP(S) fetch. See CLAUDE.md
 
 [features]
 default = []
+# REVIEW.1.a: TEST-ONLY gate-mutation seam (MANUK_SCOPE_MUTATE / MANUK_POLICY_MUTATE). Off in every shipped build:
+# without it the env vars are not even read.
+gate-mutation = []
 # Native content-blocking (E5) via Brave's `adblock` crate (EasyList/uBO syntax).
 # Opt-in — it is a sizeable dep, and blocking is a privacy feature, not core net.
 adblock = ["dep:adblock"]

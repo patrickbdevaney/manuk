@@ -5,7 +5,7 @@
 //! still loads (the law must not be "block everything"). Law OFF (no flags): B receives the canary, so the PoC is real.
 //! W6.S1.a adds a download link (`<a download>` clicked by script), RTCPeerConnection (TURN over TCP to B) and
 //! WebMCP tools (declarative form with action=B, registered tool fetching B; chrome backend only).
-//! `MANUK_SCOPE_MUTATE=1` removes the subresource check; the law-on tests must go red under it.
+//! (with `--features gate-mutation`) `MANUK_SCOPE_MUTATE=1` removes the subresource check; the law-on tests must go red under it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

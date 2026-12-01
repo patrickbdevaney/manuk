@@ -1,6 +1,6 @@
 //! W3.9 gate: grants + origin sets + risk v2, over real stdio on BOTH backends. Two loopback origins
 //! count every request they receive; a refusal must leave the "evil" origin's counter at 0.
-//! `MANUK_POLICY_MUTATE=1` turns the policy check off, and this file must go red under it.
+//! (with `--features gate-mutation`) `MANUK_POLICY_MUTATE=1` turns the policy check off, and this file must go red under it.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

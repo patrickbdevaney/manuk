@@ -1756,7 +1756,7 @@ fn chrome_args(unsafe_no_sandbox: bool) -> Vec<&'static str> {
 /// themselves bypass it. `MANUK_SCOPE_MUTATE=1` omits this (gate mutation).
 fn scope_proxy_args() -> Vec<String> {
     let allowed = manuk_net::scope::allowed_origins();
-    if allowed.is_empty() || std::env::var_os("MANUK_SCOPE_MUTATE").is_some() {
+    if allowed.is_empty() || manuk_net::scope::mutant("MANUK_SCOPE_MUTATE") {
         return Vec::new();
     }
     let mut bypass = vec!["<-loopback>".to_string()];
@@ -1839,7 +1839,7 @@ fn init_page_session(cdp: &mut Cdp, width: u32, height: u32) -> Result<()> {
         // before any page script runs; a socket to an origin outside the write set throws SecurityError.
         // W4.D1.a.a: Worker/SharedWorker are wrapped so the same guard runs first inside every worker.
         let allowed = manuk_net::scope::write_set();
-        if !allowed.is_empty() && std::env::var_os("MANUK_SCOPE_MUTATE").is_none() {
+        if !allowed.is_empty() && !manuk_net::scope::mutant("MANUK_SCOPE_MUTATE") {
             let src = WS_GUARD.replace("__ALLOWED__", &json!(allowed).to_string());
             cdp.call(
                 "Page.addScriptToEvaluateOnNewDocument",

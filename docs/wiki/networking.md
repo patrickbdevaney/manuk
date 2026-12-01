@@ -2110,3 +2110,11 @@ and re-verifies against the SAME webpki root store — so trust is never relaxed
 self-signed leaf still fails. Gates: `aia::tests` (hermetic openssl-minted chain; plain webpki is the
 red mutant). Note ebanking.bdm-sa.com itself intermittently drops the TLS handshake (EOF) even for
 `openssl s_client`, so a live "3/3" on that host is bounded by the server, not the client.
+
+## Gate-mutation seam is a cargo feature, not an env var (REVIEW.1.a)
+
+`MANUK_SCOPE_MUTATE` / `MANUK_POLICY_MUTATE` used to disable the egress fence and the consent policy in any
+build. They are now read only through `manuk_net::scope::mutant(var)`, which is a constant `false` unless the
+non-default `gate-mutation` feature (manuk-net, forwarded by manuk-mcp) is on. Shipped builds never read the
+env vars; `mcp/tests/exfil8.rs` asserts that in a default build (`mutation_env_is_inert_in_release_seam_off_build`)
+and keeps the red-path test (`fence_mutation_turns_every_live_channel_red`) under `--features gate-mutation`.

@@ -2982,6 +2982,7 @@
   - L2068 · What the rewrite covers
   - L2080 · ⚠⚠⚠ One histogram bar, two mechanisms — the rank was right and the price was wrong
   - L2102 · TLS chain completion via AIA (R0.1.a.a)
+  - L2114 · Gate-mutation seam is a cargo feature, not an env var (REVIEW.1.a)
 
 ## Nineteen of five hundred and sixty-seven
 `docs/wiki/nineteen-of-five-hundred-and-sixty-seven.md`
@@ -3861,4 +3862,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3124 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3125 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

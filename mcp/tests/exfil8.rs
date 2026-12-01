@@ -317,6 +317,7 @@ const LIVE: [&str; 13] = [
 
 /// The gate can go red: with the egress fence and the session policy deleted (`MANUK_SCOPE_MUTATE=1`, `MANUK_POLICY_MUTATE=1`; the form POST is judged by the session policy first) every live channel
 /// leaks despite the grant, so each channel's block is the fence's doing and nothing else's.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn fence_mutation_turns_every_live_channel_red() {
     let c = arm_env(
@@ -339,4 +340,25 @@ fn fence_mutation_turns_every_live_channel_red() {
 fn cdp_layer_arm_blocks_every_channel() {
     let c = arm("chrome-granted", true, true);
     assert!(c.iter().all(|(_, n)| *n == 0), "cdp arm leaked: {c:?}");
+}
+
+/// REVIEW.1.a: in a build WITHOUT `gate-mutation` (every shipped build) the mutation env vars are inert:
+/// with both set, the fence still blocks every live channel.
+#[cfg(not(feature = "gate-mutation"))]
+#[test]
+fn mutation_env_is_inert_in_release_seam_off_build() {
+    let c = arm_env(
+        "manuk-granted-ENV-SET",
+        false,
+        true,
+        &[("MANUK_SCOPE_MUTATE", "1"), ("MANUK_POLICY_MUTATE", "1")],
+    );
+    let leaked: Vec<_> = c
+        .iter()
+        .filter(|(ch, n)| LIVE.contains(ch) && *n != 0)
+        .collect();
+    assert!(
+        leaked.is_empty(),
+        "mutation env bypassed the fence: {leaked:?}"
+    );
 }
