@@ -470,13 +470,36 @@ fn walk_where(
     }
 }
 
+/// Remove `run` from `s`. A run of three characters or fewer ("to", "nd") is removed only as a whole word, so a
+/// short hidden fragment cannot cut letters out of a visible word ("Standard" -> "Stard"); longer runs go anywhere.
+fn remove_run(s: &str, run: &str) -> String {
+    if run.chars().count() > 3 {
+        return s.replace(run, "");
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find(run) {
+        let before = rest[..i].chars().next_back().or_else(|| out.chars().next_back());
+        let after = rest[i + run.len()..].chars().next();
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric());
+        if word(before) || word(after) {
+            out.push_str(&rest[..i + run.len()]);
+        } else {
+            out.push_str(&rest[..i]);
+        }
+        rest = &rest[i + run.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Remove each withheld text run from the accessible names (and values) in `n`'s subtree.
 fn scrub_names(n: &mut A11yNode, runs: &[String]) {
     for field in [&mut n.name] {
         if runs.iter().any(|r| field.contains(r.as_str())) {
             let mut v = field.clone();
             for r in runs {
-                v = v.replace(r.as_str(), "");
+                v = remove_run(&v, r);
             }
             *field = v.split_whitespace().collect::<Vec<_>>().join(" ");
         }

@@ -337,3 +337,68 @@ fn a_chrome_run_with_signing_disabled_fails_the_verifier() {
     assert!(!reqs.is_empty());
     assert!(!ok, "unsigned requests passed the verifier: {out}");
 }
+
+// ---- W7.A3: 0% of human-mode requests carry identity; the published directory is public-only ----
+
+/// Header names that identify an agent. A human-mode (no key configured) request must carry none.
+fn identity_headers(r: &Value) -> Vec<String> {
+    r["headers"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| matches!(k.as_str(), "signature" | "signature-input" | "signature-agent" | "content-digest"))
+        .cloned()
+        .collect()
+}
+
+fn count_signed(reqs: &[Value]) -> usize {
+    reqs.iter().filter(|r| !identity_headers(r).is_empty()).count()
+}
+
+#[test]
+fn human_mode_requests_carry_no_identity_on_both_backends() {
+    for chrome in [false, true] {
+        let (_, _, reqs) = run(chrome, false, None);
+        assert!(reqs.len() >= 6, "chrome={chrome}: too few requests: {}", reqs.len());
+        assert_eq!(count_signed(&reqs), 0, "chrome={chrome}: human-mode request carried identity: {reqs:?}");
+    }
+}
+
+/// The twin: the same counter sees 100% of agent-mode requests signed, so the human-mode zero is not vacuous.
+#[test]
+fn agent_mode_requests_all_carry_identity_on_both_backends() {
+    for chrome in [false, true] {
+        let (_, _, reqs) = run(chrome, true, None);
+        assert!(reqs.len() >= 6);
+        assert_eq!(count_signed(&reqs), reqs.len(), "chrome={chrome}: an agent-mode request was unsigned");
+        for r in &reqs {
+            let h = identity_headers(r);
+            for want in ["signature", "signature-input", "signature-agent"] {
+                assert!(h.iter().any(|k| k == want), "{want} missing on {}", r["path"]);
+            }
+        }
+    }
+}
+
+#[test]
+fn published_key_directory_is_public_only() {
+    let dir = work_dir("keydir");
+    let keyfile = dir.join("key.jwk");
+    std::fs::write(&keyfile, JWK).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"))
+        .arg("--agent-key")
+        .arg(&keyfile)
+        .args(["--signature-agent", AGENT, "--print-key-directory"])
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let v: Value = serde_json::from_str(text.trim()).unwrap();
+    let keys = v["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 1);
+    assert_eq!(keys[0]["kty"], "OKP");
+    assert_eq!(keys[0]["crv"], "Ed25519");
+    assert!(keys[0].get("d").is_none(), "private part leaked into the directory: {text}");
+    let jwk: Value = serde_json::from_str(JWK).unwrap();
+    let d = jwk["d"].as_str().unwrap();
+    assert!(!text.contains(d), "private seed appears in the directory");
+}
