@@ -70,6 +70,24 @@ pub struct FrameTimeline {
 }
 
 impl FrameTimeline {
+    /// Build a timeline from frames decoded elsewhere (a measurement harness, a future sandboxed
+    /// decoder process). Sorted here; no decoder is invoked and nothing is spawned.
+    pub fn from_frames(mut frames: Vec<Frame>, duration: f64) -> Result<Self, VideoError> {
+        if frames.is_empty() {
+            return Err(VideoError::Failed("no frames".into()));
+        }
+        frames.sort_by(|a, b| {
+            a.presentation_time
+                .partial_cmp(&b.presentation_time)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let last = frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
+        Ok(Self {
+            frames,
+            duration: duration.max(last),
+        })
+    }
+
     /// Decode every sample of `track` out of `buffer` and index the result by presentation time.
     ///
     /// A sample that the decoder consumes without emitting a frame is normal (it is buffering
@@ -378,6 +396,15 @@ impl VideoPlayer {
             timeline,
             transport,
         })
+    }
+
+    /// A player over an already-built timeline (see [`FrameTimeline::from_frames`]).
+    pub fn from_timeline(timeline: FrameTimeline) -> Self {
+        let transport = Transport::new(timeline.duration());
+        Self {
+            timeline,
+            transport,
+        }
     }
 
     /// Advance playback. Pass the device clock when the stream has audio; `None` slaves the position
