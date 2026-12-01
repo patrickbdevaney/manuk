@@ -1984,7 +1984,8 @@ static WEB_DOCUMENT_ACTIVE: std::sync::atomic::AtomicBool =
 /// `data:`/`about:`/`blob:` are NOT local — they are opaque origins and get no disk access.
 pub fn is_local_url(url: &str) -> bool {
     let u = url.trim_start();
-    if u.len() >= 5 && u[..5].eq_ignore_ascii_case("file:") {
+    // `get` not `[..5]`: byte 5 may fall inside a multibyte char (e.g. "ws//ң"), and a slice there panics.
+    if u.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("file:")) {
         return true;
     }
     // A scheme is `alpha *( alpha / digit / "+" / "-" / "." ) ":"`; a Windows drive letter is a path.
