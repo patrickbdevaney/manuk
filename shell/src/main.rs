@@ -343,6 +343,18 @@ fn cmd_render(args: &[String]) -> Result<()> {
     // Icons: an empty element with a background-colour shaped by `mask-image`. Without the mask
     // the background paints as a solid block.
     rt.block_on(page.fetch_and_apply_masks());
+    // W7.H5: the window's post-paint image task also fetches CSS `url()` backgrounds
+    // (`Page::pending_background_urls` -> `apply_images_by_url`); the GUI-path render runs the same
+    // two calls so the scorecard measures what a person sees. `MANUK_NO_BG_IMAGES=1` is the red control.
+    let imgs = if gui_path && std::env::var_os("MANUK_NO_BG_IMAGES").is_none() {
+        let urls = page.pending_background_urls();
+        let (found, raws) = rt.block_on(manuk_page::fetch_image_urls_with_raw(urls));
+        let mut found = found;
+        found.extend(media::decode_raw_images(raws));
+        imgs + page.apply_images_by_url(found, &fonts, width as f32)
+    } else {
+        imgs
+    };
     if imgs > 0 {
         println!("  images: {imgs} decoded");
     }

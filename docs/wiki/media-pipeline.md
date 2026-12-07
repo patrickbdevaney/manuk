@@ -1929,3 +1929,22 @@ at all.
 > same lesson from the other side: there the instrument was *wrong* where the product was right, here
 > it is *blind* to a path the product has. Both times the check that settled it was the same — run
 > the fixture through the live path and look at what the code actually receives.
+
+## W7.H5 — the human view never fetched a CSS `url()` background (2026-12-07)
+
+Same shape as `<video src>` above, one more producer missing. The window builds its page with zero
+network calls and loads images on a post-paint task: `pending_image_urls` -> `fetch_image_urls_with_raw`
+-> `apply_images_by_url`. That worklist reads `<img src>` and `<video poster>` only. The
+`background-image` pass (`fetch_and_apply_background_images`) existed, gated and correct, and ran only
+on the agent load paths (`finish_loading`, the budgeted load). So in the GUI every hero photo, sprite and
+logo drawn as a background stayed blank (usa.gov's flag banner was a white box).
+
+`Page::pending_background_urls` is the producer: the first `url()` layer of each styled non-replaced
+element, the same one-bitmap-per-node choice the agent pass makes. `apply_images_by_url` binds
+backgrounds AFTER the `<img>` pass and never on `<img>`/`<video>`: the window re-runs its image task as
+scripts add nodes, so a background can land before a src, and binding it would take the one per-node
+slot that src needs. The gate (`engine/page/tests/w7h5_human_path_backgrounds.rs`) fetches
+backgrounds first for exactly that reason; with the exclusion removed, the `<img>` paints green. A
+background never changes layout, so no relayout runs for it. `render --gui-path` runs the same calls
+(`MANUK_NO_BG_IMAGES=1` turns them off for an A/B). Priced on HUMAN-SCORECARD: 2 corpus sites move up
+(usa.gov and bankofamerica, broken -> degraded), 0 down.

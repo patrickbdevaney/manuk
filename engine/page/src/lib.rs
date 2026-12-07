@@ -7727,6 +7727,68 @@ impl Page {
         out
     }
 
+    /// The first `url()` background layer of a styled, non-replaced element, resolved — the one
+    /// bitmap the per-node image map can hold for it (same choice as
+    /// [`Page::fetch_and_apply_background_images`]).
+    fn background_url_for(
+        &self,
+        n: manuk_dom::NodeId,
+        s: &manuk_css::ComputedStyle,
+    ) -> Option<String> {
+        if matches!(self.dom.tag_name(n), Some("img") | Some("video")) {
+            return None;
+        }
+        let u = s.background_images.iter().find_map(|i| match i {
+            manuk_css::BackgroundImage::Url(u) => Some(u),
+            _ => None,
+        })?;
+        Some(if u.starts_with("data:") {
+            u.clone()
+        } else {
+            resolve_url(&self.final_url, u)
+        })
+    }
+
+    /// **W7.H5 — the CSS `url()` backgrounds the human view still has to fetch.** Distinct, sorted,
+    /// none already resolved. The window's post-paint image task fetched only `<img>`/poster URLs, so
+    /// every hero photo, sprite and logo drawn as a background stayed blank in the GUI (usa.gov's
+    /// flag banner). The agent load paths had [`Page::fetch_and_apply_background_images`]; the human
+    /// path never called it. Kept apart from [`Page::pending_image_urls`], whose count gates pin.
+    pub fn pending_background_urls(&self) -> Vec<String> {
+        let mut out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for (&n, s) in &self.styles {
+            if self.images.contains_key(&n) {
+                continue;
+            }
+            if let Some(url) = self.background_url_for(n, s) {
+                if !self.image_by_url.contains_key(&url) {
+                    out.insert(url);
+                }
+            }
+        }
+        out.into_iter().collect()
+    }
+
+    /// Bind already-fetched (`image_by_url`) bitmaps to every element whose first `url()` background
+    /// names them. Returns how many nodes were newly filled.
+    fn bind_background_images(&mut self) -> usize {
+        let mut bound: Vec<(manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>)> =
+            Vec::new();
+        for (&n, s) in &self.styles {
+            if self.images.contains_key(&n) {
+                continue;
+            }
+            if let Some(url) = self.background_url_for(n, s) {
+                if let Some(Some(img)) = self.image_by_url.get(&url) {
+                    bound.push((n, img.clone()));
+                }
+            }
+        }
+        let count = bound.len();
+        self.images.extend(bound);
+        count
+    }
+
     /// Apply images that a background task fetched, binding each URL to every node that names it.
     /// Returns how many nodes were newly filled — 0 means nothing changed and no repaint is owed.
     pub fn apply_images_by_url(
@@ -7760,10 +7822,13 @@ impl Page {
             }
             self.image_attempts.insert((n, url));
         }
+        // W7.H5: bind CSS `url()` backgrounds AFTER the `<img>` pass, so a replaced element's own
+        // bitmap always wins the one per-node slot. A background never changes layout — no relayout.
+        let backgrounds = self.bind_background_images();
         if rc.is_empty() {
-            return 0;
+            return backgrounds;
         }
-        self.apply_images(rc, fonts, viewport_width)
+        self.apply_images(rc, fonts, viewport_width) + backgrounds
     }
 
     /// The **pure** half of image application (DEBT-1): given already-fetched+decoded images,

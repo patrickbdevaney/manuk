@@ -2810,6 +2810,7 @@
   - L1884 · A fragment on an image URL meant NO IMAGE AT ALL (t1061)
   - L1913 · The mutation that came back green
   - L1921 · The honest headline: the tests that aimed the tick cannot see the fix
+  - L1933 · W7.H5 — the human view never fetched a CSS url() background (2026-12-07)
 
 ## `line-height` in the MinimalCascade — the property a `font-size` declaration threw away
 `docs/wiki/minimal-cascade-line-height.md`
@@ -3863,4 +3864,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3126 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3127 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

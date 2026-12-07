@@ -1,0 +1,54 @@
+# W7.H5 pricing: same binary, MANUK_NO_BG_IMAGES=1 (off) vs default (on), render --gui-path, 1 run, frozen rubric vs Chrome refs of the H5-base run, chrome_ver=145.0.7632.116
+h01 search         off=usable   D=4.9 ink_ratio=0.75         on=usable   D=4.9 ink_ratio=0.75
+h02 search         off=degraded D=40.6 ink_ratio=0.38        on=degraded D=40.6 ink_ratio=0.38
+h03 search         off=usable   D=3.9 ink_ratio=0.63         on=usable   D=3.9 ink_ratio=0.63
+h04 search         off=broken   engine-blank                 on=broken   engine-blank
+h05 search         off=degraded D=9.7 ink_ratio=0.46         on=degraded D=9.8 ink_ratio=0.48
+h06 news           off=usable   D=3.4 ink_ratio=1.04         on=usable   D=3.4 ink_ratio=1.05
+h07 news           off=degraded D=55.3 ink_ratio=0.70        on=degraded D=55.3 ink_ratio=0.70
+h08 news           off=broken   engine-blank                 on=broken   engine-blank
+h09 news           off=broken   D=97.8 ink_ratio=0.43        on=broken   D=97.8 ink_ratio=0.43
+h10 news           off=broken   engine:timeout               on=broken   engine:timeout
+h11 news           off=usable   D=3.5 ink_ratio=0.85         on=usable   D=3.5 ink_ratio=0.85
+h12 video          off=degraded D=2.1 ink_ratio=0.17         on=degraded D=2.1 ink_ratio=0.17
+h13 video          off=degraded D=47.0 ink_ratio=1.26        on=degraded D=47.0 ink_ratio=1.26
+h14 video          off=broken   engine-blank                 on=broken   engine-blank
+h15 video          off=broken   engine-blank                 on=broken   engine-blank
+h16 mail-login     off=degraded D=1.8 ink_ratio=0.13         on=degraded D=1.8 ink_ratio=0.13
+h17 mail-login     off=broken   engine-blank                 on=broken   engine-blank
+h18 mail-login     off=broken   engine:timeout               on=broken   engine-blank
+h19 mail-login     off=usable   D=10.7 ink_ratio=0.81        on=usable   D=10.7 ink_ratio=0.81
+h20 shopping       off=broken   engine-blank                 on=broken   D=98.7 ink_ratio=0.03
+h21 shopping       off=broken   D=115.7 ink_ratio=6.35       on=broken   D=115.7 ink_ratio=6.35
+h22 shopping       off=broken   engine-blank                 on=broken   engine-blank
+h23 shopping       off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+h24 shopping       off=broken   D=111.0 ink_ratio=2.53       on=broken   D=110.3 ink_ratio=2.53
+h25 docs-wiki      off=usable   D=9.1 ink_ratio=1.15         on=usable   D=9.1 ink_ratio=1.15
+h26 docs-wiki      off=usable   D=20.6 ink_ratio=1.04        on=usable   D=20.6 ink_ratio=1.04
+h27 docs-wiki      off=usable   D=3.8 ink_ratio=1.03         on=usable   D=3.8 ink_ratio=1.03
+h28 docs-wiki      off=usable   D=1.0 ink_ratio=1.01         on=usable   D=1.0 ink_ratio=1.01
+h29 docs-wiki      off=degraded D=8.2 ink_ratio=2.74         on=degraded D=8.2 ink_ratio=2.74
+h30 social         off=degraded D=6.0 ink_ratio=0.30         on=degraded D=6.0 ink_ratio=0.30
+h31 social         off=degraded D=22.3 ink_ratio=10.96       on=degraded D=22.3 ink_ratio=10.96
+h32 social         off=usable   D=5.8 ink_ratio=0.95         on=usable   D=5.8 ink_ratio=0.95
+h33 social         off=usable   D=22.6 ink_ratio=1.02        on=usable   D=22.6 ink_ratio=1.02
+h34 social         off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+h35 dev            off=usable   D=7.9 ink_ratio=0.75         on=usable   D=7.9 ink_ratio=0.75
+h36 dev            off=broken   engine-blank                 on=broken   engine-blank
+h37 dev            off=degraded D=39.0 ink_ratio=0.23        on=degraded D=38.2 ink_ratio=0.19
+h38 dev            off=broken   D=68.3 ink_ratio=20.68       on=broken   D=103.4 ink_ratio=20.79
+h39 dev            off=broken   D=82.2 ink_ratio=0.35        on=broken   D=82.2 ink_ratio=0.35
+h40 banking-login  off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+h41 banking-login  off=broken   engine-blank                 on=degraded D=1.4 ink_ratio=0.29         UP
+h42 banking-login  off=usable   D=6.9 ink_ratio=0.95         on=usable   D=6.9 ink_ratio=0.95
+h43 banking-login  off=broken   engine-blank                 on=broken   engine-blank
+h44 gov            off=broken   D=71.3 ink_ratio=0.58        on=degraded D=51.1 ink_ratio=1.13        UP
+h45 gov            off=degraded D=26.5 ink_ratio=1.08        on=degraded D=26.8 ink_ratio=1.09
+h46 gov            off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+h47 gov            off=usable   D=15.1 ink_ratio=1.07        on=usable   D=15.1 ink_ratio=1.07
+h48 gov            off=broken   D=76.1 ink_ratio=0.07        on=broken   D=76.1 ink_ratio=0.07
+h49 docs-wiki      off=usable   D=7.6 ink_ratio=1.23         on=usable   D=7.6 ink_ratio=1.23
+h50 news           off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+h51 dev            off=usable   D=0.8 ink_ratio=0.94         on=usable   D=0.8 ink_ratio=0.95
+h52 shopping       off=noref    no usable Chrome reference   on=noref    no usable Chrome reference
+moved: [('h41', 'UP'), ('h44', 'UP')] up: 2 down: 0

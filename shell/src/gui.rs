@@ -1753,7 +1753,13 @@ impl App {
         let Some(page) = self.page.as_ref() else {
             return;
         };
-        let urls = page.pending_image_urls();
+        // W7.H5: CSS `url()` backgrounds ride the same task — `apply_images_by_url` binds both.
+        let mut urls = page.pending_image_urls();
+        for u in page.pending_background_urls() {
+            if !urls.contains(&u) {
+                urls.push(u);
+            }
+        }
         if urls.is_empty() {
             return;
         }

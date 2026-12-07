@@ -93,3 +93,22 @@ rose (+4 to +14 MB median: the 3.5 MB of lists compiled in the blocker thread); 
 ## W7.H4 rows (chrome_ver=145.0.7632.116; detail in SPEEDOMETER.md)
 - Speedometer 3.1: Chrome pin 20.2-21.0 runs/min (3 runs); manuk engine NO SCORE (stalls at step 1/58; iframe child documents never fetch external scripts/CSS) -> follow-up W7.H4.a, W7.H4.b.
 - Scroll frame p95: light 3.5-4.2 ms, heavy 90.9-92.0 ms (100% dropped; Chrome 16.7) -> W7.H7.a/b.
+
+## W7.H5 (2026-12-07): re-baseline at HEAD aafd6fc2, cause triage, and the CSS `url()` background lever (priced: 2 sites, BLOCKED)
+Re-baseline, 3 runs, chrome_ver=145.0.7632.116, GUI path (HUMAN-SCORECARD-H5-base.txt): usable 32.6-34.8%, degraded 23.9-26.1%,
+broken 41.3-43.5% (46 scored, 6 noref). Broken sites by cause (run 1, 20 sites): engine-blank on a client-rendered page 8
+(startpage, twitch, dailymotion, login.live, login.yahoo, amazon, bankofamerica, paypal; heterogeneous roots, 4 already filed as
+W7.H1.b.a); bot wall served to the engine 3 (etsy + reuters: DataDome 401/403 "Please enable JS"; stackoverflow: Cloudflare "Just a
+moment..."; out of scope under the honest-UA rule, no fingerprint mimicry); bot wall served to the *Chrome reference* while the engine
+rendered the real page 2 (ebay "SORRY", npmjs Cloudflare verification; a rubric artifact, the rubric is frozen); large-D layout/paint
+divergence 5 (usa.gov, europa.eu, target, theguardian, crates.io); timeout 1 (apnews).
+Finding: the human view never painted CSS `url()` backgrounds. The window's post-paint image task fetched only `<img src>` /
+`<video poster>` (`pending_image_urls`); `fetch_and_apply_background_images` ran only on the agent load paths. Fix:
+`Page::pending_background_urls` + binding in `apply_images_by_url` (an `<img>`'s own bitmap keeps its slot), used by `gui.rs` and by
+`render --gui-path` (`MANUK_NO_BG_IMAGES=1` restores the old behaviour for A/B). Reduced-case gate:
+`engine/page/tests/w7h5_human_path_backgrounds.rs` (red with the bind removed: hero [255,255,255]; red with the img/video exclusion
+removed: the img paints its background instead of its src).
+Price (HUMAN-SCORECARD-H5-price.txt, same binary off vs on, 1 run, refs of the base run): 2 sites move, both up, 0 down: usa.gov
+broken -> degraded (D 71.3 -> 51.1; the flag hero now paints), bankofamerica broken (engine-blank) -> degraded (D 1.4); amazon goes
+blank -> non-blank but stays broken (D 98.7). **2 < the 3-site floor in the node's PRICE FIRST rule, so the node is BLOCKED with this
+price; no 3-run after-band is claimed.**
