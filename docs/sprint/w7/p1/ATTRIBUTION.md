@@ -61,3 +61,67 @@ Bar: `<=2x Lightpanda on the same traces` = ≤ 8.2 ms p50 (Lightpanda 4.1 [3.8�
 navigate (~24 ms): `event_loop::install` 7–9 ms, the binding/prelude remainder in `install` ~4 ms, IPC 4–8 ms, fetch 1–6 ms. Follow-ups are in GRAPH.tsv (W7.P1.a, W7.P1.b).
 Lightpanda has no layout, no a11y-from-layout and no real JS realm per page; whatever fixed cost remains after the follow-ups is the price of keeping layout truth and a full DOM realm, and will be
 stated as such rather than cut.
+
+## 4. W7.P1.a: the realm left over, line by line, and the one lever tried
+
+chrome_ver = 145.0.7632.116. Host: same dev box, **quiet** (load 0.9–1.3), so these numbers are not comparable with sections 1–3 (load 29–81); the
+A/B arms below were taken interleaved in one session. Instruments: `bench/conc/w7_p1a_realm_probe.py` (new `realm.*` and `el:<file>` phase lines,
+`MANUK_PHASE_TIMING`), raw in `realm-p1a.tsv`; scorecard rows in `grid-p1a.tsv`.
+
+### 4.1 Tiny-page navigate, engine side (median of 196 navigations, default build)
+
+| stage | ms |
+|---|---|
+| `b_navigate_total` | 12.6 |
+| — `load_async` | 11.6 |
+| — — `realm.event_loop_install` (16 preludes, instantiated from cached stencils + run) | 5.0 |
+| — — — `event_loop_prelude.js` (8,100-line prelude, run) | 2.54 |
+| — — — `reflect.js` | 0.95 |
+| — — — `collections.js` | 0.23 |
+| — — — `reflect_table.js` (22 KB JSON literal, compiled from source each time) | 0.16 |
+| — — — mutation 0.12, iframe 0.11, clock_skew 0.11, wire_inline 0.09, range 0.08, **mse 0.07**, attrs 0.06, **xpath 0.04**, **animatable 0.03**, traversal 0.02, document_url 0.02, inline_handlers 0.01, doc_proto 0.01 | 0.77 |
+| — — `realm.window_prelude` (329 KB window prelude, from stencil, run) | 2.9 |
+| — — `realm.install_inner` (native bindings + global) | 1.1 |
+| — — rest of `load_async` (page context, parse, cascade/layout of 15 nodes, settle bookkeeping) | ~2.6 |
+| `settled` / `fetch_join_total` / `finish_loading` / `tree_seed_snapshot` | 0.7 / 0.6 / 0.4 / 0.05 |
+
+Realm construction is 9.0 ms of the 12.6 ms. That alone is above the bar (≤ 8.2 ms per *call*, Lightpanda 4.1).
+
+Inside `event_loop_prelude.js` (diagnostic build, not committed: a native high-resolution mark before each of its ~90 top-level sections,
+30 navigations): 3.3 ms in total, spread out. The largest section is 0.28 ms (the known-HTML-tag tables), and the next are 0.27, 0.19, 0.16 and 0.15 ms
+(inert-interface sweep, `defineProperty` loops over name lists, `DOMException` code tables). No section is a cheap, isolated cut. This is a full
+DOM realm being built in an interpreter, one `defineProperty` at a time.
+
+### 4.2 Levers
+
+* **Lazily install xpath / mse / iframe / animatable** (the node's suggestion): **not taken.** The four cost 0.25 ms together (table above). A
+  lazy accessor would also change what a page can observe: `Object.getOwnPropertyDescriptor(window, 'MediaSource')` becomes an accessor instead
+  of a writable data property, which idlharness checks.
+* **Eager delazification of the cached stencils** (`ParseEverythingEagerly`, so a new realm runs full bytecode instead of re-parsing every
+  prelude function it calls): **landed opt-in, default off** (`MANUK_STENCIL_EAGER=1`).
+
+| engine-proc-full N=1, interleaved, load ~1 | p50 ms/call | p95 ms/call | peak PSS MB |
+|---|---|---|---|
+| lazy stencils (default) | 16.2, 16.2, 16.4 | 436.8, 408.3, 410.0 | 104.4, 104.2, 104.5 |
+| eager stencils | 14.6, 14.9, 14.7 | 407.7, 407.5, 424.2 | 109.9, 110.0, 109.9 |
+
+  The p50 bands are disjoint (−1.6 ms, −10%). The cost is memory, and it grows with each navigation: the PSS after 200 tiny navigations is 447 MB
+  with lazy stencils and 521 MB with eager ones (+0.36 MB per navigation). That is because **old realms are never freed** (4.3). As long as they
+  are retained, eager bytecode multiplies the leak, so the default stays lazy. Re-run this A/B once 4.3 is fixed.
+
+  Gates: `w7_p1_prelude_check.py` PASS on both arms and FAIL under `--mutate`. The `r31-determinism-gate.sh` a11y digest is `c44d7b0fd590b951`
+  for both arms and for the Dec-01 binary.
+
+### 4.3 Found: every navigation retains ~2.08 MB, with no plateau
+
+PSS of one manuk-mcp engine process navigating a 90-byte page: 9.7 MB → 239 MB (100 navs) → 447 MB (200) → 655 MB (300) → 862 MB (400) →
+1,071 MB (500) → 1,278 MB (600). The growth is linear and is the same when the URL repeats (655 MB after 300 navs to one URL). A long agent session leaks about 2 MB per page.
+Follow-up: W7.P1.a.a.
+
+### 4.4 What is left, and why the bar is not met by this node
+
+The engine-side tiny navigate is 12.6 ms. 9.0 ms of it is building a fresh full DOM realm (5.0 event-loop preludes + 2.9 window prelude + 1.1 bindings).
+The rest is page bookkeeping, about 2.6 ms, plus ~1.7 ms of settle/fetch/finish. On top come IPC and serialisation per call. To reach ≤ 8.2 ms per call, the
+realm has to come off the critical path: build the next document's realm during the agent's idle time between calls, before the DOM exists. Today
+that is blocked by `install_inner` / the window prelude taking the DOM and URL at install time. Not filed, per the stop rule: the one follow-up goes
+to the leak in 4.3, which costs more.

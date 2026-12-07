@@ -8538,6 +8538,19 @@ const DRAIN_MICRO: &str = "(function(){ \
 const NEXT_PENDING: &str =
     "(function(){ return __pendingFetches.length ? __pendingFetches.shift() : null; })()";
 
+/// W7.P1.a: `eval` plus a `phase el:<file> <ms>` line under `MANUK_PHASE_TIMING` (per-prelude attribution).
+fn eval_timed(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    src: &str,
+    file: &str,
+) -> Result<mozjs::jsapi::Value, String> {
+    let t = std::time::Instant::now();
+    let r = eval(rt, global, src, file);
+    crate::phase_log(&format!("el:{file}"), t);
+    r
+}
+
 /// Install the event-loop host surface onto `global` (the queues + schedulers). Call
 /// once, inside the global's realm.
 pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<(), String> {
@@ -8549,24 +8562,24 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     unsafe { crate::job_queue::install_once(raw_cx) }?;
     crate::job_queue::reset_global_cache();
     // BEFORE the prelude — the prelude's own `createTreeWalker` fallback calls `__defDoc`.
-    eval(rt, global, DOC_PROTO_JS, "doc_proto.js")?;
+    eval_timed(rt, global, DOC_PROTO_JS, "doc_proto.js")?;
     if crate::determinism::enabled() {
         crate::determinism::reset();
-        eval(
+        eval_timed(
             rt,
             global,
             &crate::determinism::prelude_js(),
             "determinism.js",
         )?;
     } else {
-        eval(
+        eval_timed(
             rt,
             global,
             crate::determinism::skew_prelude_js(),
             "clock_skew.js",
         )?;
     }
-    eval(rt, global, PRELUDE, "event_loop_prelude.js")?;
+    eval_timed(rt, global, PRELUDE, "event_loop_prelude.js")?;
 
     // **AFTER the prelude, never before.** The prelude's inert-interface list creates a stub `Range`, so
     // installing the real one first would have it immediately overwritten by a do-nothing constructor —
@@ -8574,13 +8587,13 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // for sixty ticks. This is the same ordering bug that once let a stub `AbortSignal` shadow the real
     // one; the lesson is cheap to re-learn and expensive to miss: **a stub satisfies every check that only
     // asks whether a name exists.**
-    eval(rt, global, crate::range_js::RANGE_JS, "range.js")?;
+    eval_timed(rt, global, crate::range_js::RANGE_JS, "range.js")?;
 
     // Also after the prelude — it REPLACES the plain-object `createTreeWalker` shim installed there. If
     // it ran first the shim's `typeof document.createTreeWalker !== 'function'` guard would see a real
     // function, decline to install, and leave the real one in place — which happens to be right, and is
     // right by accident. Ordering that works by luck is ordering that breaks on the next edit.
-    eval(
+    eval_timed(
         rt,
         global,
         crate::traversal_js::TRAVERSAL_JS,
@@ -8591,7 +8604,7 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // wraps must already exist. It works at all only because tick 64 gave the DOM real prototypes: before
     // that, `children` was an own-property of every element and patching the prototype did nothing,
     // silently.
-    eval(
+    eval_timed(
         rt,
         global,
         crate::collections_js::COLLECTIONS_JS,
@@ -8599,7 +8612,7 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     )?;
 
     // `Attr` / `NamedNodeMap`. It wraps the element prototype too.
-    eval(rt, global, crate::attrs_js::ATTRS_JS, "attrs.js")?;
+    eval_timed(rt, global, crate::attrs_js::ATTRS_JS, "attrs.js")?;
 
     // **HTML attribute reflection** — ~38,000 WPT subtests, and how ordinary page code touches the DOM.
     // After `attrs.js`, because it is built on `setAttribute`/`getAttribute`/`hasAttribute`; before
@@ -8612,8 +8625,8 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
             serde_json::to_string(crate::reflect_table::REFLECT_TABLE)
                 .unwrap_or_else(|_| "\"\"".to_string())
         );
-        eval(rt, global, &table, "reflect_table.js")?;
-        eval(rt, global, crate::reflect_js::REFLECT_JS, "reflect.js")?;
+        eval_timed(rt, global, &table, "reflect_table.js")?;
+        eval_timed(rt, global, crate::reflect_js::REFLECT_JS, "reflect.js")?;
     }
 
     // `Animatable` (`animate` / `getAnimations`) onto **`Element.prototype`**, where the spec puts it.
@@ -8621,7 +8634,7 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // probe element happens to have then — below `Element`, which makes `'animate' in Element.prototype`
     // read FALSE for an API that works, and makes it genuinely ABSENT on SVG. This must run after the
     // chain is built; here is the first point at which every link is real.
-    eval(
+    eval_timed(
         rt,
         global,
         crate::animatable_js::ANIMATABLE_JS,
@@ -8632,13 +8645,13 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // of them — including the ones the collections and attrs layers have already replaced. Install it
     // earlier and it observes a method that is later swapped out from under it, so a page's mutations
     // stop being reported and nothing says so.
-    eval(rt, global, crate::mutation_js::MUTATION_JS, "mutation.js")?;
+    eval_timed(rt, global, crate::mutation_js::MUTATION_JS, "mutation.js")?;
     // AFTER reflection: `contentDocument` must not collide with a reflected accessor, and reflect.js
     // skips any IDL name already `in proto`.
-    eval(rt, global, crate::iframe_js::IFRAME_JS, "iframe.js")?;
+    eval_timed(rt, global, crate::iframe_js::IFRAME_JS, "iframe.js")?;
     // AFTER iframe.js: both define on `Document.prototype`, and this one asks `!('URL' in DP)`,
     // so it must run once the prototype chain is fully built.
-    eval(
+    eval_timed(
         rt,
         global,
         crate::document_url_js::DOCUMENT_URL_JS,
@@ -8649,14 +8662,14 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // which is where `URL` comes from — `URL.createObjectURL` is the whole attachment channel, so
     // installing this before `URL` exists would silently drop it and leave `video.src` unable to
     // ever name a MediaSource.
-    eval(rt, global, crate::mse_js::MSE_JS, "mse.js")?;
+    eval_timed(rt, global, crate::mse_js::MSE_JS, "mse.js")?;
     // **XPath (tick 644).** After `dom_bindings`' install — it needs `document` and `DOMException`.
     // htmx builds its `hx-on:` expression at module TOP LEVEL, so an absent `XPathEvaluator` is a
     // ReferenceError that kills the whole library before it ever defines `window.htmx`.
     // A real subset that THROWS on anything outside it; see `xpath_js` for why a stub would be
     // worse than the ReferenceError it replaces.
-    eval(rt, global, crate::xpath_js::XPATH_JS, "xpath.js")?;
-    eval(
+    eval_timed(rt, global, crate::xpath_js::XPATH_JS, "xpath.js")?;
+    eval_timed(
         rt,
         global,
         crate::inline_handlers_js::INLINE_HANDLERS_JS,
@@ -8668,7 +8681,7 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
     // a script lower in the same document routinely dispatches to a button parsed above it. The DOM is
     // fully parsed by the time bindings install, so a single pass here catches every static handler;
     // the DCL and load passes then pick up anything a script adds later. Idempotent (per-node mark).
-    eval(
+    eval_timed(
         rt,
         global,
         "globalThis.__wireInlineHandlers && __wireInlineHandlers()",
@@ -9342,6 +9355,17 @@ fn compile_stencil(
     use mozjs::rust::{transform_str_to_source_text, wrappers2, CompileOptionsWrapper};
     let fname = std::ffi::CString::new(file).ok()?;
     let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), fname, 1);
+    // W7.P1.a: OPT-IN (`MANUK_STENCIL_EAGER=1`) full bytecode for every inner function in the stencil.
+    // With lazy inner functions (the default) every new realm re-parses and re-compiles from source each
+    // prelude function it calls, per navigation. Eager measured p50/call 14.6-14.9 vs 16.2-16.4 ms, but
+    // +0.36 MB PSS retained per navigation while old realms are not freed (docs/sprint/w7/p1/ATTRIBUTION.md
+    // section 4), so it stays off until that retention is fixed.
+    if std::env::var_os("MANUK_STENCIL_EAGER").is_some() {
+        unsafe {
+            (*opts.ptr)._base.eagerDelazificationStrategy_ =
+                mozjs::jsapi::DelazificationOption::ParseEverythingEagerly;
+        }
+    }
     let mut text = transform_str_to_source_text(src);
     let st = unsafe { wrappers2::CompileGlobalScriptToStencil(rt.cx(), opts.ptr, &mut text) };
     let st: mozjs::rust::Stencil = unsafe { std::mem::transmute(st) };

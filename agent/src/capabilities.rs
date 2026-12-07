@@ -313,7 +313,14 @@ pub fn check_tool(
     // W7.S1.a.a: consent events, shared by HubRun and any tool-call driver.
     if matches!(tool, "type" | "fill_form" | "key" | "commit") {
         let mut labels: Vec<&str> = Vec::new();
-        for k in ["field", "name", "label", "autocomplete", "target", "selector"] {
+        for k in [
+            "field",
+            "name",
+            "label",
+            "autocomplete",
+            "target",
+            "selector",
+        ] {
             if let Some(v) = args.get(k).and_then(|v| v.as_str()) {
                 labels.push(v);
             }
@@ -381,9 +388,17 @@ pub fn credential_field(label: &str) -> Option<&'static str> {
     }
     if l.split(|c: char| c.is_whitespace())
         .any(|t| t.starts_with("cc-"))
-        || ["card number", "cardnumber", "credit card", "cvv", "cvc", "security code", "card-number"]
-            .iter()
-            .any(|k| l.contains(k))
+        || [
+            "card number",
+            "cardnumber",
+            "credit card",
+            "cvv",
+            "cvc",
+            "security code",
+            "card-number",
+        ]
+        .iter()
+        .any(|k| l.contains(k))
     {
         return Some("payment-card field: a human types payment data");
     }
@@ -420,8 +435,14 @@ mod tests {
         let o = obs(vec![]);
         let caps = Capabilities::all_actions().allow_sensitive(true); // even a fully-confirmed run
         for f in ["Password", "cc-number", "Card number", "CVV"] {
-            let a = Action::Type { field: f.into(), text: "x".into() };
-            assert!(matches!(check(&a, &o, &caps), Err(Denial::HumanOnly(_))), "TaskRun {f}");
+            let a = Action::Type {
+                field: f.into(),
+                text: "x".into(),
+            };
+            assert!(
+                matches!(check(&a, &o, &caps), Err(Denial::HumanOnly(_))),
+                "TaskRun {f}"
+            );
             let mut args = serde_json::Map::new();
             args.insert("field".into(), f.into());
             assert!(
@@ -429,7 +450,10 @@ mod tests {
                 "HubRun {f}"
             );
         }
-        let plain = Action::Type { field: "Email".into(), text: "x".into() };
+        let plain = Action::Type {
+            field: "Email".into(),
+            text: "x".into(),
+        };
         assert_eq!(check(&plain, &o, &caps), Ok(()));
         let mut args = serde_json::Map::new();
         args.insert("field".into(), "Email".into());

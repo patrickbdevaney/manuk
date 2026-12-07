@@ -14979,7 +14979,10 @@ impl PageContext {
         let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
         // A fresh document holds no window handles, even if its realm reuses a dead one's address.
         unsafe { forget_held_windows(raw_cx) };
+        let t_ii = std::time::Instant::now();
         unsafe { install_inner(raw_cx, &global, dom as *mut Dom, doc_url) };
+        crate::phase_log("realm.install_inner", t_ii);
+        let t_wp = std::time::Instant::now();
         // W7.P1: the window prelude through the per-runtime stencil cache (compiled once, not per navigation).
         unsafe {
             run_window_prelude(
@@ -14995,7 +14998,10 @@ impl PageContext {
                 }),
             )
         };
+        crate::phase_log("realm.window_prelude", t_wp);
+        let t_el = std::time::Instant::now();
         crate::event_loop::install(runtime, global.handle())?;
+        crate::phase_log("realm.event_loop_install", t_el);
         // Identity BEFORE scripts. A popup's load-time script reads `window.opener` to post its
         // result back; seeding after the scripts have run (which is all `set_identity` can do) means
         // it reads `null` and the opener's callback never fires.
