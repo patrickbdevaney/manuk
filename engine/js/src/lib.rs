@@ -172,7 +172,17 @@ fn with_runtime_arming<R>(
     let handle = spidermonkey::engine_handle()?;
     phase_log("prewarm.engine_init", t_eng);
     spidermonkey::RUNTIME.with(|cell| {
-        let mut slot = cell.borrow_mut();
+        // ⚠ **W7.I1.b: a RE-ENTRANT call is an error, never a panic.** Every caller of this function
+        // can be reached from a native the page's script invoked (a getter, a host hook), and a
+        // panic there unwinds into an `extern "C"` frame, which Rust turns into `abort()` — the
+        // whole browser dies (bbs.ruliweb.com, neutypechic.com: `iframe.contentDocument` on a
+        // `srcdoc` frame with a `<script>` built a child `Page`, whose load asked for this same
+        // runtime while the parent's script still held it). An `Err` lets the caller degrade.
+        let Ok(mut slot) = cell.try_borrow_mut() else {
+            return Err(JsError {
+                message: "JS runtime re-entered while already in use (nested script round)".into(),
+            });
+        };
         if slot.is_none() {
             let t_rt = std::time::Instant::now();
             let mut rt = Runtime::new(handle);

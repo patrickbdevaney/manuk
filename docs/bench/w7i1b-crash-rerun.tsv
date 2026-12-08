@@ -1,0 +1,22 @@
+phase	run	url	rc	crash_lines	cause	chrome_ver
+before	1	https://bbs.ruliweb.com/	139	1	iframe.contentDocument re-entrant JS runtime borrow (RefCell panic in extern C -> abort)	145.0.7632.116
+before	1	https://creaturecock.com/	139	1	iframe src=.mp4 parsed as HTML -> ~1700-deep DOM -> cascade stack overflow	145.0.7632.116
+before	1	https://neutypechic.com/	139	1	iframe.contentDocument re-entrant JS runtime borrow (RefCell panic in extern C -> abort)	145.0.7632.116
+before	1	https://www.heart.org/	139	-	replaceChild returns unrooted JSObject across allocating record_mutation -> SIGSEGV js::ToBooleanSlow (intermittent)	145.0.7632.116
+before	2	https://www.heart.org/	0	-	replaceChild returns unrooted JSObject across allocating record_mutation -> SIGSEGV js::ToBooleanSlow (intermittent)	145.0.7632.116
+before	3	https://www.heart.org/	139	-	replaceChild returns unrooted JSObject across allocating record_mutation -> SIGSEGV js::ToBooleanSlow (intermittent)	145.0.7632.116
+interim(3 of 4 fixes; replaceChild unrooted)	1	https://www.heart.org/	139	-	same	145.0.7632.116
+interim(3 of 4 fixes; replaceChild unrooted)	2	https://www.heart.org/	139	-	same	145.0.7632.116
+interim(3 of 4 fixes; replaceChild unrooted)	3	https://www.heart.org/	139	-	same	145.0.7632.116
+after	1	https://bbs.ruliweb.com/	124	0	-	145.0.7632.116
+after	2	https://bbs.ruliweb.com/	0	0	-	145.0.7632.116
+after	3	https://bbs.ruliweb.com/	0	0	-	145.0.7632.116
+after	1	https://creaturecock.com/	0	0	-	145.0.7632.116
+after	2	https://creaturecock.com/	0	0	-	145.0.7632.116
+after	3	https://creaturecock.com/	0	0	-	145.0.7632.116
+after	1	https://neutypechic.com/	0	0	-	145.0.7632.116
+after	2	https://neutypechic.com/	0	0	-	145.0.7632.116
+after	3	https://neutypechic.com/	0	0	-	145.0.7632.116
+after	1	https://www.heart.org/	0	0	-	145.0.7632.116
+after	2	https://www.heart.org/	0	0	-	145.0.7632.116
+after	3	https://www.heart.org/	0	0	-	145.0.7632.116

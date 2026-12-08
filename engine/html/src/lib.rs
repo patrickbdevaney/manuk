@@ -19,6 +19,7 @@ use html5ever::{parse_document, parse_fragment, ParseOpts, Parser};
 use manuk_dom::{Dom, NodeData, NodeId};
 /// N3 — our `TreeSink` directly over the arena DOM (enables Declarative Shadow DOM).
 pub mod sink;
+pub use sink::MAX_PARSER_TREE_DEPTH;
 
 /// HTML **void elements** (no closing tag, no children) — used by serialization.
 const VOID_ELEMENTS: &[&str] = &[

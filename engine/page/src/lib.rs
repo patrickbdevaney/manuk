@@ -4436,6 +4436,27 @@ fn arm_dynamic_frames(fonts: &FontContext, base_url: &str) {
     });
 }
 
+/// Does any element carry an inline `on…` handler attribute? The same predicate
+/// `dom_bindings::inline_handler_nodes` uses to FIND those handlers — an attribute named `on…` of
+/// at least three characters — so the decision to build a context and the decision to wire the
+/// handlers cannot disagree.
+fn has_inline_handler(dom: &manuk_dom::Dom) -> bool {
+    dom.descendants(dom.root()).any(|n| {
+        dom.element(n).is_some_and(|el| {
+            el.attrs.iter().any(|a| {
+                a.name.len() >= 3 && a.name.as_bytes()[0] == b'o' && a.name.as_bytes()[1] == b'n'
+            })
+        })
+    })
+}
+
+/// Will loading this document build a script context (i.e. call into the JS runtime)? ONE
+/// statement of the rule, shared by `from_dom` and the on-demand frame builder, which must decline
+/// exactly the documents this says yes to (W7.I1.b).
+fn needs_script_context(dom: &manuk_dom::Dom, has_inline_handler: bool) -> bool {
+    dom.find_first("script").is_some() || has_inline_handler
+}
+
 /// **Build the document for a frame the SCRIPT just created, at the moment it is first read.**
 ///
 /// ⚠⚠⚠ HTML §4.8.5 navigates a srcless `<iframe>` to `about:blank` **when it is inserted**, so
@@ -4493,6 +4514,17 @@ unsafe extern "C" fn frame_create_on_demand(
     if INLINE_FRAME_DEPTH.with(|d| d.get()) >= MAX_IFRAME_DEPTH {
         return false;
     }
+    // ⚠⚠ **W7.I1.b — a frame whose document has SCRIPT is declined here, not built.** This runs
+    // INSIDE the parent's script round: the parent holds the JS runtime, and loading a scripted
+    // child would need it too (that re-borrow aborted the whole process on bbs.ruliweb.com and
+    // neutypechic.com), and would also overwrite the parent's per-round thread-local state
+    // (external CSS, scroll geometry, script-error harvest) mid-round. Declining is the honest
+    // answer: the read sees `null` exactly as it did before t-on-demand, and the ordinary
+    // post-round frame path builds this frame WITH its scripts.
+    let parsed = manuk_html::parse(&html);
+    if needs_script_context(&parsed, has_inline_handler(&parsed)) {
+        return false;
+    }
     let fonts = unsafe { &*fonts_ptr };
     // ⚠ **300x150, the HTML default object size** — and it is the honest answer, not a fallback. A
     // frame created this instant has not been laid out, so it HAS no box yet; the next layout gives
@@ -4501,7 +4533,7 @@ unsafe extern "C" fn frame_create_on_demand(
     INLINE_FRAME_DEPTH.with(|d| d.set(d.get() + 1));
     let mut child = {
         let _vp = ViewportScope::set(w, h);
-        Page::load(&html, &base, fonts, w)
+        Page::load_dom(parsed, &base, fonts, w)
     };
     INLINE_FRAME_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
     {
@@ -10322,15 +10354,7 @@ impl Page {
         // The predicate is the same one `dom_bindings::inline_handler_nodes` uses to FIND those
         // handlers — an attribute named `on…` of at least three characters — so the decision to
         // build a context and the decision to wire the handlers cannot disagree.
-        let has_inline_handler = dom.descendants(dom.root()).any(|n| {
-            dom.element(n).is_some_and(|el| {
-                el.attrs.iter().any(|a| {
-                    a.name.len() >= 3
-                        && a.name.as_bytes()[0] == b'o'
-                        && a.name.as_bytes()[1] == b'n'
-                })
-            })
-        });
+        let has_inline_handler = has_inline_handler(&dom);
         // The `<script src>` nodes the host fetched and inlined — filled inside the block below on
         // the scripted path, and empty in a build (or a document) with no script context. It becomes
         // `dyn_scripts_ran`, i.e. HTML's "already started" flag, for the reason stated at the seed.
@@ -10350,7 +10374,7 @@ impl Page {
         // a two-page gate on one thread could not see it because both its pages have scripts.
         #[cfg(feature = "spidermonkey")]
         manuk_js::clear_script_errors();
-        let js = if dom.find_first("script").is_none() && !has_inline_handler {
+        let js = if !needs_script_context(&dom, has_inline_handler) {
             None
         } else {
             // The CSSOM's view of the external sheets — see `manuk_js::set_external_css`.

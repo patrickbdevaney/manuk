@@ -11313,8 +11313,10 @@ unsafe fn el_insert_adjacent_element(cx: *mut RawJSContext, argc: u32, vp: *mut 
         let el = arg_object(vp, argc, 1).and_then(|o| node_and_dom(o).map(|(_, n)| (o, n)));
         if let (Some(pos), Some((obj, child))) = (pos, el) {
             if let Some(parent) = insert_adjacent(dom, node, pos, &[child]) {
+                // W7.I1.b: rooted across the allocating `record_mutation` (see `el_replace_child`).
+                rooted!(in(cx) let obj_root = obj);
                 record_mutation(cx, dom, "childList", parent, None, None, &[child], &[]);
-                out = ObjectValue(obj);
+                out = ObjectValue(obj_root.get());
             }
         }
     }
@@ -11762,10 +11764,15 @@ unsafe fn el_replace_child(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> 
         let new_child = arg_object(vp, argc, 0).and_then(|o| node_and_dom(o).map(|(_, n)| n));
         let old_child = arg_object(vp, argc, 1).and_then(|o| node_and_dom(o).map(|(_, n)| (o, n)));
         if let (Some(nc), Some((old_obj, oc))) = (new_child, old_child) {
+            // ⚠ W7.I1.b — the FOURTH copy of the `el_append_child` rule, and the one that was
+            // missed: `record_mutation` allocates, a nursery GC MOVES `old_obj`, and returning the
+            // raw pointer handed the page a dangling object. heart.org's `out || a[1]` (mutation.js
+            // `replaceChild` wrapper) then segfaulted in `js::ToBooleanSlow`, 3 of 3 release runs.
+            rooted!(in(cx) let old_root = old_obj);
             (*dom).insert_before(parent, nc, oc);
             (*dom).remove_child(parent, oc);
             record_mutation(cx, dom, "childList", parent, None, None, &[nc], &[oc]);
-            out = ObjectValue(old_obj);
+            out = ObjectValue(old_root.get());
         }
     }
     *vp = out;

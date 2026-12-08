@@ -96,6 +96,7 @@ impl ArenaSink {
     /// works but layout emits two runs.
     fn append_node_or_text(&self, parent: NodeId, child: NodeOrText<NodeId>) {
         let mut dom = self.dom.borrow_mut();
+        let parent = capped_parent(&dom, parent);
         match child {
             NodeOrText::AppendNode(n) => dom.append_child(parent, n),
             NodeOrText::AppendText(t) => {
@@ -109,6 +110,32 @@ impl ArenaSink {
             }
         }
     }
+}
+
+/// **The parser's tree-depth cap — Blink's `kMaximumHTMLParserDOMTreeDepth`, 512.**
+///
+/// ⚠ W7.I1.b: `<iframe src="intro/cc.mp4">` (creaturecock.com) handed ~1 MB of MP4 bytes to this
+/// parser; every stray `<` in binary opened an element that never closed, and the result was a
+/// tree ~1,700 levels deep that overflowed the recursive cascade's stack and killed the process.
+/// Real browsers bound this at the parser: Blink's `HTMLConstructionSite::AttachLater` attaches a
+/// node to its parent's PARENT once the open-element stack is deeper than 512, so pathological
+/// markup comes out wide instead of deep. Doing the same here makes every recursive walker
+/// downstream (cascade, layout, paint, a11y) safe against parsed input, and it matches the
+/// oracle: Chrome builds the same flattened tree.
+pub const MAX_PARSER_TREE_DEPTH: usize = 512;
+
+/// `parent`, or its own parent when `parent` already sits at [`MAX_PARSER_TREE_DEPTH`].
+fn capped_parent(dom: &Dom, parent: NodeId) -> NodeId {
+    let mut depth = 0usize;
+    let mut cur = parent;
+    while let Some(p) = dom.parent(cur) {
+        depth += 1;
+        if depth >= MAX_PARSER_TREE_DEPTH {
+            return dom.parent(parent).unwrap_or(parent);
+        }
+        cur = p;
+    }
+    parent
 }
 
 impl TreeSink for ArenaSink {
