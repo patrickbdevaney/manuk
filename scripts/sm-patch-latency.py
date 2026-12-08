@@ -72,6 +72,13 @@ def main():
         # our pin: first pin whose line/minor is >= a fixing entry
         ours = [p for p in P if any(p[1] == l and p[2] >= m for l, m in c['fixed'])]
         our_d = ours[0][0] if ours else None
+        # W7.S4.a: a fix counts only while the CURRENT pin (last lockfile change) still covers it; a later
+        # downgrade of mozjs_sys re-opens the CVE instead of staying 'patched' on the strength of history. A pin on a
+        # NEWER ESR line than every fixing line carries the fix (an older line's fix predates the newer line's branch).
+        cur = P[-1]
+        covered = any(cur[1] == l and cur[2] >= m for l, m in c['fixed']) or cur[1] > max(l for l, _ in c['fixed'])
+        if our_d is not None and not covered:
+            our_d = None
         pre = c['ann'] < P[0][0] and our_d == P[0][0]  # fixed before our git history begins
         rows.append(dict(cve=cve, mfsa=','.join(sorted(c['mfsa'])), impact=c['impact'], tier=tier(c['title']), title=c['title'],
                          ann=c['ann'], up=up_d, ours=our_d, pre=pre))

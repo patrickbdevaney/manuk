@@ -69,7 +69,7 @@ CVE-2026-124884	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	p
 CVE-2026-124892	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
 CVE-2026-124897	mfsa2026-127	high	interp	2026-11-10	2026-11-14	4	2026-11-21	11	patched	Use-after-free in the JavaScript: GC component
 CVE-2026-124939	mfsa2026-127	low	jit	2026-11-10	2026-11-14	4	2026-11-21	11	patched	JIT miscompilation in the JavaScript Engine: JIT component
-CVE-2026-135524	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1		6	OPEN	Use-after-free in the JavaScript Engine component
-CVE-2026-135540	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1		6	OPEN	Incorrect boundary conditions in the JavaScript Engine: JIT component
-CVE-2026-135556	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1		6	OPEN	Invalid pointer in the JavaScript Engine: JIT component
-CVE-2026-135557	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1		6	OPEN	Use-after-free in the JavaScript Engine component
+CVE-2026-135524	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1	2026-12-07	13	patched	Use-after-free in the JavaScript Engine component
+CVE-2026-135540	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1	2026-12-07	13	patched	Incorrect boundary conditions in the JavaScript Engine: JIT component
+CVE-2026-135556	mfsa2026-133	high	jit	2026-11-24	2026-11-25	1	2026-12-07	13	patched	Invalid pointer in the JavaScript Engine: JIT component
+CVE-2026-135557	mfsa2026-133	high	interp	2026-11-24	2026-11-25	1	2026-12-07	13	patched	Use-after-free in the JavaScript Engine component

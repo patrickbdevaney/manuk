@@ -66,7 +66,7 @@ version. Caveat: git history begins 2026-07-09 and commit date is the adoption d
 | MFSA 2026-108 (10-13, 153.5) | 7 | 11 d | 11-21 | 39 d |
 | MFSA 2026-120 (10-27, 153.6) | 17 | 1 d | 11-21 | 25 d |
 | MFSA 2026-127 (11-10, 153.7) | 6 | 4 d | 11-21 | 11 d |
-| **MFSA 2026-133 (11-24, 153.8)** | 4 | 1 d | **not adopted (pin is 153.7.0-0)** | **OPEN, 6 d at 2026-11-30** |
+| MFSA 2026-133 (11-24, 153.8) | 4 | 1 d | 12-07 (W7.S4.a) | 13 d |
 
 Summary over the 53 post-history CVEs (SM_TODAY=2026-11-30): upstream crate lag median **1 d** (min 1, max 34); our lag over
 49 patched CVEs min 11, median **26**, max **96** days; 4 open. **The delay is ours, not upstream's**: servo/mozjs republishes
@@ -74,7 +74,8 @@ within about a day of nearly every ESR release, we pin by hand. Two structural c
 140.17 (the last 140.x ESR; MFSA 2026-77 onwards were 153-only fixes), so every 153.x advisory waited for the 153.3 migration
 (W6.J3.a); (b) no scheduled check, so even same-line fixes (MFSA 2026-70) waited ~3 months. Policy follow-up W7.S4.c: a
 weekly script that diffs crates.io against the lockfile and files a node; bar = adopt within 7 days of the crate publish.
-W7.S4.a lands the open 153.8 bump.
+W7.S4.a landed the 153.8 bump on 2026-12-07 (13 d after announce, 12 d after the crate). With it, at SM_TODAY=2026-12-07,
+all 53 post-history CVEs are patched: our lag min 11, median **25**, max 96 days; 0 open (`docs/sprint/w7/SM-153.8-BUMP.md`).
 
 ## 4. Process-per-site isolation design (input to W7.S6)
 
@@ -125,5 +126,7 @@ read blocking (CORB/ORB) in the broker, the V8 build. W7.S6 owns Linux first.
    (mutation: map `none` to Full ⇒ `env=none: [1, 1, 1, 1, 1, 1]`, test fails; restored ⇒ green).
  - `scripts/sm-patch-latency.py --check`: re-derives the table from the public sources and asserts ≥50 CVEs; the
    latency columns recompute from `git log -- Cargo.lock`, so adopting 153.8 flips MFSA 2026-133 from OPEN to patched.
+   Since W7.S4.a, status is judged against the CURRENT pin, so a later downgrade re-opens a CVE (mutation: commit the
+   153.7 lockfile on top of HEAD in a scratch worktree ⇒ 4 OPEN, all mfsa2026-133; HEAD ⇒ 0 OPEN).
  - The per-mode rows in `SM-JITLESS.tsv` are the shape/M2 evidence; a mode with a measured shape or M2 loss outside the band
    would show as a row difference.
