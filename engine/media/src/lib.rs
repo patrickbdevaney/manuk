@@ -332,6 +332,58 @@ impl std::fmt::Display for DemuxError {
 
 impl std::error::Error for DemuxError {}
 
+/// A `Cursor` that refuses to read more than [`READ_BUDGET_FACTOR`]x the buffer (W7.S5.c).
+///
+/// **Why.** Every container loop in `re_mp4` (`moof`, `traf`, `moov`, `trak`, `mdia`, `minf`,
+/// `stbl`, `dinf`, `mvex`, `udta`, `meta`, `ilst`, `mp4a`) is `while pos < end { header; skip_box }`
+/// with no guard against a child box whose declared size is 0..=7: `skip_box` seeks to
+/// `box_start + size`, i.e. back onto (or before) the header it just read, and the loop re-reads
+/// it forever. The top-level loop guards `size == 0` but not the nested ones, so a 69-byte file —
+/// `moof` holding a zero-size child — pinned a renderer thread at 100% CPU indefinitely. Found by
+/// the `media_demux` fuzz target (63 distinct timeout inputs, all this shape).
+///
+/// The fix is at our boundary rather than in the crate, and it is a budget rather than a size
+/// check, because the budget is the one invariant every loop shape breaks: a hang re-reads the
+/// same bytes without end, while a legitimate parse reads each byte about once (twice under
+/// `RawBox`, which re-reads codec-config boxes to keep the raw bytes). Exceeding the budget turns
+/// into an I/O error, which `re_mp4` propagates as an ordinary parse failure — no panic, no
+/// partial `Movie`.
+struct BudgetReader<'a> {
+    inner: std::io::Cursor<&'a [u8]>,
+    left: u64,
+}
+
+/// Bytes `demux` may read per byte of input before a parse is declared a loop.
+const READ_BUDGET_FACTOR: u64 = 16;
+
+impl<'a> BudgetReader<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self {
+            inner: std::io::Cursor::new(bytes),
+            left: (bytes.len() as u64).saturating_mul(READ_BUDGET_FACTOR) + 4096,
+        }
+    }
+}
+
+impl std::io::Read for BudgetReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = std::io::Read::read(&mut self.inner, buf)?;
+        self.left = self.left.checked_sub(n as u64).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "mp4 box structure re-reads itself (nested box size < 8)",
+            )
+        })?;
+        Ok(n)
+    }
+}
+
+impl std::io::Seek for BudgetReader<'_> {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
 /// Demux a whole buffer.
 ///
 /// ## SYNC FLAGS — a borrowed bug, corrected here
@@ -390,7 +442,8 @@ pub fn demux(bytes: &[u8]) -> Result<Movie, DemuxError> {
         }
     }
 
-    let mp4 = re_mp4::Mp4::read_bytes(bytes).map_err(|e| DemuxError::Invalid(e.to_string()))?;
+    let mp4 = re_mp4::Mp4::read(BudgetReader::new(bytes), bytes.len() as u64)
+        .map_err(|e| DemuxError::Invalid(e.to_string()))?;
     let fragmented = !mp4.moofs.is_empty();
 
     let mut tracks = Vec::new();
@@ -537,6 +590,20 @@ fn sample_rate_for(freq_index: u8) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// W7.S5.c: a `moof` holding a zero-size child box looped forever inside `re_mp4`. The
+    /// gate is wall-clock — without `BudgetReader` this test never finishes the `recv_timeout`.
+    #[test]
+    fn a_zero_size_nested_box_is_an_error_not_a_hang() {
+        let repro: &[u8] =
+            include_bytes!("../../../docs/sprint/w7/fuzz-repros/media_demux-timeout.bin");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(demux(repro).is_err()).unwrap());
+        let errored = rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("demux hung on a 69-byte moof (nested box size < 8)");
+        assert!(errored);
+    }
 
     #[test]
     fn sniffs_the_forms_a_player_appends() {

@@ -24,3 +24,9 @@ spins >60 s, benign HTML input exits 0 on the same binary type).
 Limits: no seed corpus, one 10-minute run, so "clean" means no crash in 0.9-5.5 M cold execs, not "safe". LeakSanitizer is
 off (SpiderMonkey/singletons leak until exit by design). The page/layout/paint stages and the network stack proper are not
 yet targets. Findings W7.S5.a-d and the nightly job W7.S5.e are graph rows.
+
+## Fixes
+
+| finding | fix | evidence |
+|---|---|---|
+| W7.S5.c media_demux hang | `manuk_media::demux` feeds `re_mp4` through a `BudgetReader` (reads capped at 16x input + 4 KiB; over budget -> `DemuxError::Invalid`). Root cause: every nested container loop in re_mp4 0.4 (`moof`, `traf`, `moov`, `trak`, ...) re-reads a child box declaring size 0..=7 forever. | 63/63 pre-fix timeout inputs (repro + 62 artifacts) exit 0 under `timeout 3` (were 63/63 hung); repro 32 ms; `fuzz.sh 600 media_demux` 2026-12-07: 7,516,026 execs, 0 timeouts; unit test `a_zero_size_nested_box_is_an_error_not_a_hang` red (1 s timeout) with the plain Cursor restored |
