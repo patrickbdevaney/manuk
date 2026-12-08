@@ -138,3 +138,28 @@ Follow-up W7.H5.1.a: find what X's hydration trips on under the module path, the
 Also seen in the same probe (for the next ratchet, not priced): forced reflow consumes most of the 5 s event-loop TIME budget on
 theguardian (reflow_ms 3557 of 5008), target (5451 of 6124) and ebay (5783 of 5849); ebay's Chrome reference is a bot wall, so this
 is 2 scored large-D sites, not 3.
+
+## W7.H5.2 (2026-12-07): forced-reflow lever priced at its upper bound (0 sites) and the redirect lever (1 site, 0 scored); BLOCKED
+Ranking input: the W7.H5.1 probe (17 broken of 46: engine-blank 11, large-D 5, timeout 1) plus its unpriced candidate, forced reflow
+eating the 5 s event-loop TIME budget on theguardian/target/ebay. Raw rows: `HUMAN-SCORECARD-H52-price.txt` (1 run per arm,
+chrome_ver=145.0.7632.116, refs of the H5-base run, frozen classify).
+**Lever A, forced reflow: priced by its upper bound, not built.** Any reflow speedup can at most reach what the same pages reach with
+more time, so the same binary ran with default budgets vs `MANUK_MAX_DRAIN_MS=60000 MANUK_LOAD_BUDGET_MS=60000` (12x). Scored up-moves:
+**0**. theguardian (D 97.8), ebay (119.7), crates.io (82.2), europa.eu (76.1) and apnews (engine-blank) are byte-for-byte the same
+class and D; target goes D 110.3 -> 66.4 but stays broken; facebook (usable -> broken) and paypal (degraded -> engine-blank)
+get WORSE with more time. In user terms the trio is also not what the probe suggested: target's and ebay's Chrome references are bot
+walls ("Quick verification" / "SORRY"), and the engine shows the real storefront in both, so only theguardian is a real defect, and its
+cause is layout (the page is laid out shifted left with the masthead clipped), not time.
+**Lever B, redirects: built, gated, priced at 1 site.** `render --gui-path` (what this scorecard scores) never followed a redirect, and
+the window dropped one asked for from DOMContentLoaded/load (it looked only right after the blocking scripts). europa.eu is exactly
+that: a Drupal behavior on jQuery-ready `location.replace`s to the browser-language page, so Chrome shows the EU homepage and manuk
+showed the language-picker stub. Fix: `render --gui-path` follows a sub-second `<meta refresh>` / script navigation after the blocking
+scripts and after load (5-hop bound, self-target refused; `MANUK_NO_FOLLOW_NAV=1` = old behaviour), and `gui.rs`
+`run_deferred_scripts` checks `follow_script_navigation` after DOMContentLoaded/load. Gate: `shell/tests/w7h52_redirect_follow.rs`
+(DCL redirect lands on /dest 555 px; red with the after-load follow removed: 111 px, the stub). Price (off/on, same binary, whole
+corpus): 1 site issues a followable redirect (europa.eu); class flips 0 (europa.eu now paints the real homepage but stays broken,
+D 76.1 -> 93.2: its blue nav bar and hero image do not paint). 1-run tallies at this HEAD: usable 34.8% degraded 28.3% broken 37.0%
+(both arms; drift since H5-base from other landings, 1 run, not a band). **Both levers < the 3-site floor: BLOCKED with this price.**
+For the next ratchet: degraded-by-ink-deficit (D <= 25 but engine ink < half of Chrome's) is 4 sites (google, youtube,
+accounts.google, bankofamerica; BofA's reference is an "Access Denied" page) with at least two different-looking roots (youtube's app
+shell does not render; accounts.google's sign-in card text is missing; google's buttons overlap).

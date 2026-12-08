@@ -276,52 +276,81 @@ fn cmd_render(args: &[String]) -> Result<()> {
             std::env::var("MANUK_CONTENT_BLOCK").as_deref() != Ok("0"),
         );
     }
+    // W7.H5.2: the human view follows a document's redirect (`<meta refresh>` under 1 s, or a script
+    // navigation: `location.replace/assign/href=`), at BOTH points the window takes one: after the
+    // blocking scripts and after DOMContentLoaded/load. `render --gui-path` followed neither, so the
+    // scorecard scored the stub a person never sees (europa.eu's language picker, whose Drupal
+    // behavior `location.replace`s to the browser language on DOMContentLoaded).
+    // `MANUK_NO_FOLLOW_NAV=1` restores the old behaviour (the A/B off arm and the gate's red control).
+    let follow_nav = std::env::var_os("MANUK_NO_FOLLOW_NAV").is_none();
+    let mut doc_url = url.to_string();
+    let mut hops = 0u32;
     let (mut page, first_paint) = if gui_path {
-        match rt.block_on(manuk_page::prefetch_document(url))? {
-            manuk_page::Loaded::Prefetched(pre) => {
-                let mut p =
-                    manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
-                let diag = std::env::var_os("MANUK_RENDER_DIAG").is_some();
-                let t0 = std::time::Instant::now();
-                p.run_deferred_scripts(&fonts, width as f32);
-                if diag {
-                    eprintln!("diag deferred done at {:?}", t0.elapsed());
-                }
-                p.fire_lifecycle("DOMContentLoaded", &fonts, width as f32);
-                if diag {
-                    eprintln!("diag DCL done at {:?}", t0.elapsed());
-                }
-                // A person's window keeps pumping timers and fetches after load; a one-shot render
-                // must give a client-rendered app the same few virtual seconds to mount.
-                rt.block_on(p.settle_async(
-                    &fonts,
-                    width as f32,
-                    std::time::Duration::from_secs(8),
-                ));
-                p.fire_lifecycle("load", &fonts, width as f32);
-                if diag {
-                    eprintln!("diag load done at {:?}", t0.elapsed());
-                }
-                if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
-                    for e in p.boot_errors() {
+        loop {
+            match rt.block_on(manuk_page::prefetch_document(&doc_url))? {
+                manuk_page::Loaded::Prefetched(pre) => {
+                    let mut p =
+                        manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
+                    if let Some(next) = render_nav_target(&p, &doc_url, true) {
+                        if follow_nav && hops < 5 {
+                            hops += 1;
+                            println!("  redirect: {next} (hop {hops}, before deferred scripts)");
+                            doc_url = next;
+                            continue;
+                        }
+                        println!("  redirect-not-followed: {next}");
+                    }
+                    let diag = std::env::var_os("MANUK_RENDER_DIAG").is_some();
+                    let t0 = std::time::Instant::now();
+                    p.run_deferred_scripts(&fonts, width as f32);
+                    if diag {
+                        eprintln!("diag deferred done at {:?}", t0.elapsed());
+                    }
+                    p.fire_lifecycle("DOMContentLoaded", &fonts, width as f32);
+                    if diag {
+                        eprintln!("diag DCL done at {:?}", t0.elapsed());
+                    }
+                    // A person's window keeps pumping timers and fetches after load; a one-shot render
+                    // must give a client-rendered app the same few virtual seconds to mount.
+                    rt.block_on(p.settle_async(
+                        &fonts,
+                        width as f32,
+                        std::time::Duration::from_secs(8),
+                    ));
+                    p.fire_lifecycle("load", &fonts, width as f32);
+                    if diag {
+                        eprintln!("diag load done at {:?}", t0.elapsed());
+                    }
+                    if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
+                        for e in p.boot_errors() {
+                            eprintln!(
+                                "boot-error [{}] {}",
+                                e.phase,
+                                e.message.chars().take(300).collect::<String>()
+                            );
+                        }
+                    }
+                    if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
+                        let t = p.visible_text();
                         eprintln!(
-                            "boot-error [{}] {}",
-                            e.phase,
-                            e.message.chars().take(300).collect::<String>()
+                            "diag visible_text_len={} head={:?}",
+                            t.len(),
+                            t.chars().take(160).collect::<String>()
                         );
                     }
+                    if let Some(next) = render_nav_target(&p, &doc_url, false) {
+                        if follow_nav && hops < 5 {
+                            hops += 1;
+                            println!("  redirect: {next} (hop {hops}, after load)");
+                            doc_url = next;
+                            continue;
+                        }
+                        println!("  redirect-not-followed: {next}");
+                    }
+                    break (p, None);
                 }
-                if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
-                    let t = p.visible_text();
-                    eprintln!(
-                        "diag visible_text_len={} head={:?}",
-                        t.len(),
-                        t.chars().take(160).collect::<String>()
-                    );
-                }
-                (p, None)
+                _ => bail!("render --gui-path: {doc_url} is not a document"),
             }
-            _ => bail!("render --gui-path: {url} is not a document"),
         }
     } else {
         rt.block_on(manuk_page::fetch_streaming_page(url, &fonts, width as f32))?
@@ -388,6 +417,19 @@ fn cmd_render(args: &[String]) -> Result<()> {
     }
     println!("  wrote:  {out}");
     Ok(())
+}
+
+/// W7.H5.2: the navigation the human view would take now, under the window's own rules
+/// (`App::follow_meta_refresh` / `App::follow_script_navigation`): a `<meta refresh>` only under 1 s
+/// and only when `with_meta` (the window checks it right after the blocking scripts), a script
+/// navigation always; never to the document itself (the spin guard).
+fn render_nav_target(p: &manuk_page::Page, cur: &str, with_meta: bool) -> Option<String> {
+    let meta = with_meta
+        .then(|| p.meta_refresh())
+        .flatten()
+        .filter(|(secs, u)| *secs < 1.0 && u != cur)
+        .map(|(_, u)| u);
+    meta.or_else(|| p.take_script_navigation().filter(|u| u != cur))
 }
 
 /// `manuk eval <expr>` — evaluate JavaScript via SpiderMonkey and print the result.

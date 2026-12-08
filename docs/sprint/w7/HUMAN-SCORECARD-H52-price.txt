@@ -1,0 +1,111 @@
+# W7.H5.2 price, HEAD fd9fae75 + uncommitted shell change, chrome_ver=145.0.7632.116, 1 run per arm, refs = target/hs-h5-base (H5-base run), frozen classify (scripts/human-scorecard.py)
+# A) forced-reflow lever UPPER BOUND: same binary, default budgets (off) vs MANUK_MAX_DRAIN_MS=60000 MANUK_LOAD_BUDGET_MS=60000 (ub). Any reflow speedup reaches at most what 12x the time reaches.
+#    tally off: usable 16 degraded 13 broken 18 noref 5 (n=47, broken 38.3%); ub: usable 15 degraded 12 broken 19 noref 6 (n=46, broken 41.3%)
+#    class flips off->ub: h33 usable->broken, h43 degraded->broken (engine-blank), h52 broken(timeout)->noref. Up-moves among scored sites: 0.
+h01 | off:usable:D=4.9 ink_ratio=0.75 | ub:usable:D=4.9 ink_ratio=0.75
+h02 | off:degraded:D=40.6 ink_ratio=0.38 | ub:degraded:D=40.6 ink_ratio=0.38
+h03 | off:usable:D=3.9 ink_ratio=0.63 | ub:usable:D=3.9 ink_ratio=0.63
+h04 | off:broken:engine-blank | ub:broken:engine-blank
+h05 | off:degraded:D=9.8 ink_ratio=0.48 | ub:degraded:D=9.8 ink_ratio=0.48
+h06 | off:usable:D=3.5 ink_ratio=1.13 | ub:usable:D=3.5 ink_ratio=1.13
+h07 | off:broken:D=74.5 ink_ratio=1.28 | ub:broken:engine:timeout
+h08 | off:broken:engine-blank | ub:broken:engine-blank
+h09 | off:broken:D=97.8 ink_ratio=0.43 | ub:broken:D=97.8 ink_ratio=0.43
+h10 | off:broken:engine-blank | ub:broken:engine-blank
+h11 | off:usable:D=6.4 ink_ratio=0.91 | ub:usable:D=6.4 ink_ratio=0.91
+h12 | off:degraded:D=2.1 ink_ratio=0.17 | ub:degraded:D=2.1 ink_ratio=0.17
+h13 | off:degraded:D=47.0 ink_ratio=1.26 | ub:degraded:D=47.0 ink_ratio=1.26
+h14 | off:broken:engine-blank | ub:broken:engine-blank
+h15 | off:broken:engine-blank | ub:broken:engine-blank
+h16 | off:degraded:D=1.8 ink_ratio=0.13 | ub:degraded:D=1.8 ink_ratio=0.13
+h17 | off:broken:engine-blank | ub:broken:engine-blank
+h18 | off:broken:engine-blank | ub:broken:engine:timeout
+h19 | off:usable:D=10.7 ink_ratio=0.81 | ub:usable:D=10.7 ink_ratio=0.81
+h20 | off:broken:engine-blank | ub:broken:D=98.7 ink_ratio=0.03
+h21 | off:broken:D=119.7 ink_ratio=6.43 | ub:broken:D=119.7 ink_ratio=6.43
+h22 | off:broken:engine-blank | ub:broken:engine-blank
+h23 | off:noref:no usable Chrome reference | ub:noref:no usable Chrome reference
+h24 | off:broken:D=110.3 ink_ratio=2.53 | ub:broken:D=66.4 ink_ratio=0.82
+h25 | off:usable:D=9.1 ink_ratio=1.15 | ub:usable:D=9.1 ink_ratio=1.15
+h26 | off:usable:D=19.3 ink_ratio=1.03 | ub:usable:D=19.3 ink_ratio=1.03
+h27 | off:usable:D=3.8 ink_ratio=1.03 | ub:usable:D=3.8 ink_ratio=1.03
+h28 | off:usable:D=1.0 ink_ratio=1.01 | ub:usable:D=1.0 ink_ratio=1.01
+h29 | off:degraded:D=8.2 ink_ratio=2.74 | ub:degraded:D=8.2 ink_ratio=2.74
+h30 | off:usable:D=7.7 ink_ratio=0.54 | ub:usable:D=7.7 ink_ratio=0.54
+h31 | off:degraded:D=22.3 ink_ratio=10.96 | ub:degraded:D=22.3 ink_ratio=10.96
+h32 | off:degraded:D=29.4 ink_ratio=1.20 | ub:degraded:D=29.4 ink_ratio=1.20
+h33 | off:usable:D=22.6 ink_ratio=1.02 | ub:broken:D=84.1 ink_ratio=0.14
+h34 | off:noref:no usable Chrome reference | ub:noref:no usable Chrome reference
+h35 | off:usable:D=7.9 ink_ratio=0.75 | ub:usable:D=7.9 ink_ratio=0.75
+h36 | off:broken:engine-blank | ub:broken:engine-blank
+h37 | off:degraded:D=38.2 ink_ratio=0.19 | ub:degraded:D=38.2 ink_ratio=0.19
+h38 | off:broken:D=103.4 ink_ratio=20.79 | ub:broken:D=103.4 ink_ratio=20.79
+h39 | off:broken:D=82.2 ink_ratio=0.35 | ub:broken:D=82.2 ink_ratio=0.35
+h40 | off:noref:no usable Chrome reference | ub:noref:no usable Chrome reference
+h41 | off:degraded:D=1.4 ink_ratio=0.29 | ub:degraded:D=1.4 ink_ratio=0.29
+h42 | off:usable:D=6.9 ink_ratio=0.95 | ub:usable:D=6.9 ink_ratio=0.95
+h43 | off:degraded:D=7.0 ink_ratio=2.93 | ub:broken:engine-blank
+h44 | off:degraded:D=51.1 ink_ratio=1.13 | ub:degraded:D=43.7 ink_ratio=1.18
+h45 | off:degraded:D=26.8 ink_ratio=1.09 | ub:degraded:D=26.8 ink_ratio=1.09
+h46 | off:noref:no usable Chrome reference | ub:noref:no usable Chrome reference
+h47 | off:usable:D=15.1 ink_ratio=1.07 | ub:usable:D=15.1 ink_ratio=1.07
+h48 | off:broken:D=76.1 ink_ratio=0.07 | ub:broken:D=76.1 ink_ratio=0.07
+h49 | off:usable:D=8.2 ink_ratio=1.22 | ub:usable:D=8.2 ink_ratio=1.22
+h50 | off:noref:no usable Chrome reference | ub:noref:no usable Chrome reference
+h51 | off:usable:D=0.8 ink_ratio=0.95 | ub:usable:D=0.8 ink_ratio=0.95
+h52 | off:broken:engine:timeout | ub:noref:no usable Chrome reference
+
+# B) redirect-follow lever: same binary, MANUK_NO_FOLLOW_NAV=1 (off) vs default (on). Corpus sites issuing a followable redirect: 1 (h48 europa.eu -> european-union.europa.eu/index_en, from DOMContentLoaded).
+#    tally off = on: usable 16 degraded 13 broken 17 noref 6 (n=46, broken 37.0% degraded 28.3%). Class flips: 0. h48 stays broken (D 76.1 -> 93.2; now the real EU homepage, but its nav bar/hero do not paint).
+h01 | off:usable:D=4.9 ink_ratio=0.75 | on:usable:D=4.9 ink_ratio=0.75
+h02 | off:degraded:D=40.6 ink_ratio=0.38 | on:degraded:D=40.6 ink_ratio=0.38
+h03 | off:usable:D=3.9 ink_ratio=0.63 | on:usable:D=3.9 ink_ratio=0.63
+h04 | off:broken:engine-blank | on:broken:engine-blank
+h05 | off:degraded:D=9.8 ink_ratio=0.48 | on:degraded:D=9.8 ink_ratio=0.48
+h06 | off:usable:D=3.7 ink_ratio=1.14 | on:usable:D=3.7 ink_ratio=1.14
+h07 | off:degraded:D=55.3 ink_ratio=0.70 | on:degraded:D=55.3 ink_ratio=0.70
+h08 | off:broken:engine-blank | on:broken:engine-blank
+h09 | off:broken:D=97.8 ink_ratio=0.43 | on:broken:D=97.8 ink_ratio=0.43
+h10 | off:broken:engine-blank | on:broken:engine-blank
+h11 | off:usable:D=6.1 ink_ratio=0.90 | on:usable:D=6.1 ink_ratio=0.90
+h12 | off:degraded:D=2.1 ink_ratio=0.17 | on:degraded:D=2.1 ink_ratio=0.17
+h13 | off:degraded:D=47.0 ink_ratio=1.26 | on:degraded:D=47.0 ink_ratio=1.26
+h14 | off:broken:engine-blank | on:broken:engine-blank
+h15 | off:broken:engine-blank | on:broken:engine-blank
+h16 | off:degraded:D=1.8 ink_ratio=0.13 | on:degraded:D=1.8 ink_ratio=0.13
+h17 | off:broken:engine-blank | on:broken:engine-blank
+h18 | off:broken:engine-blank | on:broken:engine-blank
+h19 | off:usable:D=10.7 ink_ratio=0.81 | on:usable:D=10.7 ink_ratio=0.81
+h20 | off:broken:engine-blank | on:broken:D=98.7 ink_ratio=0.03
+h21 | off:broken:D=119.7 ink_ratio=6.43 | on:broken:D=119.7 ink_ratio=6.43
+h22 | off:broken:engine-blank | on:broken:engine-blank
+h23 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h24 | off:broken:D=110.3 ink_ratio=2.53 | on:broken:D=110.3 ink_ratio=2.53
+h25 | off:usable:D=9.1 ink_ratio=1.15 | on:usable:D=9.1 ink_ratio=1.15
+h26 | off:usable:D=20.6 ink_ratio=1.04 | on:usable:D=19.3 ink_ratio=1.03
+h27 | off:usable:D=3.8 ink_ratio=1.03 | on:usable:D=3.8 ink_ratio=1.03
+h28 | off:usable:D=1.0 ink_ratio=1.01 | on:usable:D=1.0 ink_ratio=1.01
+h29 | off:degraded:D=8.2 ink_ratio=2.74 | on:degraded:D=8.2 ink_ratio=2.74
+h30 | off:usable:D=7.7 ink_ratio=0.54 | on:usable:D=7.7 ink_ratio=0.54
+h31 | off:degraded:D=22.3 ink_ratio=10.96 | on:degraded:D=22.3 ink_ratio=10.96
+h32 | off:degraded:D=29.4 ink_ratio=1.20 | on:degraded:D=29.4 ink_ratio=1.20
+h33 | off:usable:D=22.6 ink_ratio=1.02 | on:usable:D=22.6 ink_ratio=1.02
+h34 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h35 | off:usable:D=7.9 ink_ratio=0.75 | on:usable:D=7.9 ink_ratio=0.75
+h36 | off:broken:engine-blank | on:broken:engine-blank
+h37 | off:degraded:D=38.2 ink_ratio=0.19 | on:degraded:D=38.2 ink_ratio=0.19
+h38 | off:broken:D=103.4 ink_ratio=20.79 | on:broken:D=103.4 ink_ratio=20.79
+h39 | off:broken:D=82.2 ink_ratio=0.35 | on:broken:D=82.2 ink_ratio=0.35
+h40 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h41 | off:degraded:D=1.4 ink_ratio=0.29 | on:degraded:D=1.4 ink_ratio=0.29
+h42 | off:usable:D=6.9 ink_ratio=0.95 | on:usable:D=6.9 ink_ratio=0.95
+h43 | off:broken:engine-blank | on:broken:engine-blank
+h44 | off:degraded:D=51.1 ink_ratio=1.13 | on:degraded:D=51.1 ink_ratio=1.13
+h45 | off:degraded:D=26.8 ink_ratio=1.09 | on:degraded:D=26.8 ink_ratio=1.09
+h46 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h47 | off:usable:D=15.1 ink_ratio=1.07 | on:usable:D=15.1 ink_ratio=1.07
+h48 | off:broken:D=76.1 ink_ratio=0.07 | on:broken:D=93.2 ink_ratio=0.39
+h49 | off:usable:D=8.2 ink_ratio=1.22 | on:usable:D=8.2 ink_ratio=1.22
+h50 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h51 | off:usable:D=0.8 ink_ratio=0.95 | on:usable:D=0.8 ink_ratio=0.95
+h52 | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference

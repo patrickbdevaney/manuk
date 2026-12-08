@@ -1740,6 +1740,12 @@ impl App {
         self.pump_websockets();
         self.handle_history_ops();
         self.pump_messages();
+        // W7.H5.2: a redirect asked for from DOMContentLoaded/load (jQuery-ready / Drupal behaviors:
+        // europa.eu `location.replace`s to the browser language there) was taken and dropped, because
+        // the window only looked right after the blocking scripts. Same rules, same hop counter.
+        if self.follow_script_navigation() {
+            return;
+        }
         self.rerender();
     }
 
