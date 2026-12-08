@@ -1,0 +1,289 @@
+diff --git a/engine/js/src/dom_bindings.rs b/engine/js/src/dom_bindings.rs
+index c6629f2c..744c1d22 100644
+--- a/engine/js/src/dom_bindings.rs
++++ b/engine/js/src/dom_bindings.rs
+@@ -15364,6 +15364,69 @@ impl PageContext {
+         Ok(())
+     }
+ 
++    /// **A runtime-inserted `<script type="module" src>` — evaluated as a MODULE (W7.H5.1).**
++    ///
++    /// [`Self::eval`] compiles its source as a classic script, and for a module that is a guaranteed
++    /// `SyntaxError: import declarations may only appear at top level of a module` before one line
++    /// runs. The parse path ([`run_module`] via `run_deferred_scripts`) has always honoured
++    /// `type=module`; the runtime-fetched path did not, and that is how Vite/Rollup-built apps
++    /// hydrate (`startpage.com` throws exactly this and paints white). Measured on the human corpus
++    /// at W7.H5.1: the error appeared on 4 of 52 sites.
++    ///
++    /// The module's base is its own `url` (imports resolve against it, `import.meta.url` reads it),
++    /// and its static import graph is fetched before linking — the page-level graph pre-fetch ran at
++    /// load and has been dropped by now, so this goes through the same capped on-demand fetch
++    /// `import()` uses. Modules are never `document.currentScript`. After the drain the graph state
++    /// is dropped again, mirroring the navigation seam: the registry must not outlive its use.
++    #[allow(clippy::too_many_arguments)]
++    pub fn eval_module(
++        &self,
++        runtime: &mut Runtime,
++        dom: &mut Dom,
++        src: &str,
++        url: &str,
++        layout: &std::collections::HashMap<NodeId, [f32; 4]>,
++        styles: &manuk_css::StyleMap,
++        script_node: NodeId,
++    ) -> Result<(), String> {
++        set_view_maps(layout, styles);
++        set_current_dom(dom as *mut Dom);
++        let raw_cx = unsafe { runtime.cx().raw_cx() };
++        rooted!(&in(runtime.cx()) let global = self.global.get());
++        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
++        crate::forkpool::reseed_if_pending(runtime, global.handle());
++        publish_named_globals(runtime, global.handle());
++        MODULE_NODE_BASES.with(|m| m.borrow_mut().insert(script_node.index(), url.to_string()));
++        MODULE_GRAPH_SOURCES.with(|m| m.borrow_mut().insert(url.to_string(), src.to_string()));
++        for spec in crate::import_scan::scan_static_import_specifiers(src) {
++            if let Some(dep) = resolve_module_specifier(url, &spec) {
++                fetch_module_graph_on_demand(&dep);
++            }
++        }
++        {
++            let budget = crate::event_loop::max_drain_ms();
++            let _deadline = crate::watchdog::ScriptDeadline::arm(raw_cx, budget);
++            if !unsafe { run_module(raw_cx, src, Some(script_node)) } {
++                if crate::watchdog::fired() {
++                    tracing::warn!(
++                        budget_ms = budget as u64,
++                        "PREEMPTED a dynamically-loaded module that was over budget and not \
++                         returning. Painting what we have."
++                    );
++                } else {
++                    let msg = module_failure_message(pending_exception(raw_cx));
++                    tracing::warn!(error = %msg, "a dynamically loaded module failed");
++                    record_script_error("module", msg);
++                }
++            }
++        }
++        let drained = crate::event_loop::run_deferred(runtime, global.handle());
++        clear_module_graph_sources();
++        MODULE_NODE_BASES.with(|m| m.borrow_mut().remove(&script_node.index()));
++        clear_module_registry();
++        drained.map(|_| ())
++    }
++
+     /// Does this page have anything that *wants* to know the view changed — a `scroll` listener, an
+     /// IntersectionObserver, a ResizeObserver?
+     ///
+diff --git a/engine/js/src/lib.rs b/engine/js/src/lib.rs
+index d4db7a9e..2bac42a0 100644
+--- a/engine/js/src/lib.rs
++++ b/engine/js/src/lib.rs
+@@ -1732,6 +1732,37 @@ pub fn eval_in_page(
+     })
+ }
+ 
++/// Evaluate a runtime-fetched `<script type="module" src>` as an ES module whose base is `url`.
++/// See [`PageContext::eval_module`] (W7.H5.1).
++#[cfg(feature = "_sm")]
++pub fn eval_module_in_page(
++    ctx: &PageContext,
++    dom: &mut manuk_dom::Dom,
++    src: &str,
++    url: &str,
++    layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
++    styles: &manuk_css::StyleMap,
++    script_node: manuk_dom::NodeId,
++) -> Result<(), JsError> {
++    with_runtime(|rt| {
++        ctx.eval_module(rt, dom, src, url, layout, styles, script_node)
++            .map_err(|message| JsError { message })
++    })
++}
++
++#[cfg(not(feature = "_sm"))]
++pub fn eval_module_in_page(
++    _ctx: &PageContext,
++    _dom: &mut manuk_dom::Dom,
++    _src: &str,
++    _url: &str,
++    _layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
++    _styles: &manuk_css::StyleMap,
++    _script_node: manuk_dom::NodeId,
++) -> Result<(), JsError> {
++    Ok(())
++}
++
+ /// Dispatch a `TransitionEvent` to `node`. See [`PageContext::dispatch_transition`].
+ #[cfg(feature = "_sm")]
+ #[allow(clippy::too_many_arguments)]
+diff --git a/engine/page/src/lib.rs b/engine/page/src/lib.rs
+index 237efad9..c2dabb90 100644
+--- a/engine/page/src/lib.rs
++++ b/engine/page/src/lib.rs
+@@ -2555,6 +2555,18 @@ fn dyn_script_prefetch_enabled() -> bool {
+     std::env::var_os("MANUK_NO_DYN_PREFETCH").is_none()
+ }
+ 
++/// W7.H5.1: is this runtime-inserted `<script src>` a `type="module"` script? Such a script must be
++/// compiled as a module (`import`/`export` are syntax errors in a classic script). `MANUK_NO_DYN_MODULES=1`
++/// restores the old classic-only behaviour — the A/B arm the node was priced with.
++#[cfg(feature = "spidermonkey")]
++fn dyn_script_is_module(dom: &manuk_dom::Dom, node: manuk_dom::NodeId) -> bool {
++    std::env::var_os("MANUK_NO_DYN_MODULES").is_none()
++        && dom
++            .element(node)
++            .and_then(|e| e.attr("type"))
++            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
++}
++
+ /// PERF.1.2.b.b: `MANUK_NET_TRACE_NO_EVAL=1` drops the `dynscript_eval` trace lines and nothing else.
+ /// It exists so the profiler's sum check can be shown to go red when the eval attribution is missing.
+ fn dyn_eval_trace_off() -> bool {
+@@ -7995,7 +8007,7 @@ impl Page {
+                         .await
+                         .ok()
+                         .and_then(|r| subresource_text(&r));
+-                    (node, text)
++                    (node, url, text)
+                 })
+                 .collect();
+             // The next round exists only if this one is not the last; a script inserted in the last
+@@ -8005,7 +8017,7 @@ impl Page {
+             loop {
+                 // PERF.1.2.b.b: the time this round spends waiting on the next script's bytes.
+                 let w0 = std::time::Instant::now();
+-                let Some((node, text)) = futures_util::stream::StreamExt::next(&mut fetched).await
++                let Some((node, url, text)) = futures_util::stream::StreamExt::next(&mut fetched).await
+                 else {
+                     break;
+                 };
+@@ -8039,7 +8051,20 @@ impl Page {
+                 let fetched_ok = text.is_some();
+                 let t_eval = std::time::Instant::now();
+                 if let Some(src) = &text {
+-                    if !src.trim().is_empty() {
++                    if !src.trim().is_empty() && dyn_script_is_module(&self.dom, node) {
++                        if let Err(e) = manuk_js::eval_module_in_page(
++                            ctx,
++                            &mut self.dom,
++                            src,
++                            &url,
++                            &rects,
++                            &self.styles,
++                            node,
++                        ) {
++                            tracing::warn!("dynamic module: {e}");
++                        }
++                        ran += 1;
++                    } else if !src.trim().is_empty() {
+                         if let Err(e) = manuk_js::eval_in_page(
+                             ctx,
+                             &mut self.dom,
+diff --git a/engine/page/tests/w7h51_dynamic_module_script.rs b/engine/page/tests/w7h51_dynamic_module_script.rs
+new file mode 100644
+index 00000000..ee064ef1
+--- /dev/null
++++ b/engine/page/tests/w7h51_dynamic_module_script.rs
+@@ -0,0 +1,104 @@
++//! **W7.H5.1 — a runtime-inserted `<script type="module" src>` runs as a MODULE.**
++//!
++//! `fetch_and_run_dynamic_scripts` compiled every fetched source as a classic script, so a module a
++//! loader appends (`s.type = 'module'; s.src = …; appendChild(s)`, the Vite/Rollup hydration shape)
++//! died on `SyntaxError: import declarations may only appear at top level of a module` before one line
++//! ran. Measured on the human corpus: startpage.com painted white because of exactly this.
++//!
++//! The reduced case pins the three things the module path must get right: it is compiled as a module
++//! (`import` is legal), its static import resolves against the MODULE's url (`./lib/dep.js` under
++//! `/app/`, not the document's `/`), and `import.meta.url` is the module's own url.
++//! Red without the fix: `#d` stays `x`. `MANUK_NO_DYN_MODULES=1` is the old behaviour (arm 2).
++//!
++//! ⚠ ONE `#[test]` in this binary: two SpiderMonkey contexts in one manuk-page binary tear each
++//! other down.
++
++use manuk_text::FontContext;
++use std::io::{Read, Write};
++use std::net::TcpListener;
++
++const HTML: &str = r##"<!doctype html><html><body><div id="d">x</div>
++<script>
++  var s = document.createElement('script');
++  s.type = 'module';
++  s.src = 'app/app.js';
++  document.body.appendChild(s);
++</script>
++</body></html>"##;
++
++const APP: &str = "import { v } from './lib/dep.js';\n\
++document.getElementById('d').textContent = v + ':' + import.meta.url.endsWith('/app/app.js');\n\
++export const done = true;";
++const DEP: &str = "export const v = 'dep';";
++
++fn serve() -> String {
++    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++    let addr = listener.local_addr().unwrap().to_string();
++    std::thread::spawn(move || {
++        for stream in listener.incoming() {
++            let Ok(mut sock) = stream else { continue };
++            std::thread::spawn(move || {
++                let mut buf = vec![0u8; 8192];
++                let n = sock.read(&mut buf).unwrap_or(0);
++                let req = String::from_utf8_lossy(&buf[..n]).to_string();
++                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
++                let (status, body) = match path.as_str() {
++                    "/app/app.js" => ("200 OK", APP),
++                    "/app/lib/dep.js" => ("200 OK", DEP),
++                    _ => ("404 Not Found", ""),
++                };
++                let _ = sock.write_all(
++                    format!(
++                        "HTTP/1.1 {status}\r\nContent-Type: text/javascript\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
++                        body.len(),
++                        body
++                    )
++                    .as_bytes(),
++                );
++                let _ = sock.flush();
++            });
++        }
++    });
++    format!("http://{addr}/index.html")
++}
++
++fn run(rt: &tokio::runtime::Runtime, fonts: &FontContext) -> String {
++    let base = serve();
++    rt.block_on(async {
++        let mut p = manuk_page::Page::load_async(HTML, &base, fonts, 800.0).await;
++        p.finish_loading(fonts, 800.0).await;
++        let root = p.dom().root();
++        let hit = manuk_css::query_selector_all(p.dom(), root, "#d");
++        p.dom().text_content(hit[0])
++    })
++}
++
++#[test]
++fn a_runtime_inserted_module_script_runs_as_a_module() {
++    let tmp = std::env::temp_dir().join(format!("manuk-w7h51-{}", std::process::id()));
++    std::fs::create_dir_all(&tmp).ok();
++    unsafe { std::env::set_var("MANUK_STATE", &tmp) };
++    let rt = tokio::runtime::Builder::new_multi_thread()
++        .enable_all()
++        .build()
++        .unwrap();
++    let fonts = FontContext::new();
++
++    let on = run(&rt, &fonts);
++    println!("W7H51 dyn modules ON: d={on:?}");
++    assert_eq!(
++        on, "dep:true",
++        "the inserted module must run as a module, resolve ./lib/dep.js against its own url, and see \
++         its own import.meta.url"
++    );
++
++    unsafe { std::env::set_var("MANUK_NO_DYN_MODULES", "1") };
++    let off = run(&rt, &fonts);
++    unsafe { std::env::remove_var("MANUK_NO_DYN_MODULES") };
++    let _ = std::fs::remove_dir_all(&tmp);
++    println!("W7H51 dyn modules OFF (old classic-only path): d={off:?}");
++    assert_eq!(
++        off, "x",
++        "control: the classic-only path must fail on this page, or the gate proves nothing"
++    );
++}

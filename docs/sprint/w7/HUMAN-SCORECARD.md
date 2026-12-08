@@ -112,3 +112,29 @@ Price (HUMAN-SCORECARD-H5-price.txt, same binary off vs on, 1 run, refs of the b
 broken -> degraded (D 71.3 -> 51.1; the flag hero now paints), bankofamerica broken (engine-blank) -> degraded (D 1.4); amazon goes
 blank -> non-blank but stays broken (D 98.7). **2 < the 3-site floor in the node's PRICE FIRST rule, so the node is BLOCKED with this
 price; no 3-run after-band is claimed.**
+
+## W7.H5.1 (2026-12-07): the runtime-inserted `<script type=module src>` lever (priced: 2 scored sites, 1 of them a user-visible regression; BLOCKED)
+Ranking input: the H5 triage (engine-blank 8; unfiled startpage, twitch, paypal). Probe at HEAD e23e9804, 1 run of the whole corpus with
+stderr kept (chrome_ver=145.0.7632.116): the three unfiled engine-blank sites have three different roots: startpage = a runtime-inserted
+`<script type=module src>` compiled as a CLASSIC script (`SyntaxError: import declarations may only appear at top level of a module`, the
+hydration bundle never runs); twitch = event loop never converges (an IntersectionObserver polyfill's `_checkForIntersections` timer
+loop, 3,847 queued copies of one web-vitals task, task ceiling + preemption); paypal = an obfuscated inline script throws
+`_0xcac0d is undefined`. Only the first is shared: the same classic-compile error appears on 4 of 52 sites (startpage, x.com, irs.gov,
+bestbuy).
+Fix built and priced (not landed): `fetch_and_run_dynamic_scripts` routes a `type=module` node to a new `PageContext::eval_module`
+(module compile, base = the script's own url, static import graph fetched through the capped on-demand fetcher, graph state dropped
+after the drain); `MANUK_NO_DYN_MODULES=1` = old path. Reduced-case gate `engine/page/tests/w7h51_dynamic_module_script.rs`: with the
+fix `#d` = `dep:true` (module compiled, `./lib/dep.js` resolved against `/app/`, own `import.meta.url`), old path `#d` = `x` (red).
+Saved as `docs/sprint/w7/patches/W7.H5.1-dyn-modules.patch` (applies cleanly at e23e9804).
+Price (HUMAN-SCORECARD-H51-price.txt, same binary off vs on, 1 run + 2 repeats on the movers, refs of the H5-base run): scored moves 2.
+startpage broken (engine-blank) -> degraded (D 8.6; the real hydrated page now paints, while Chrome's reference is a "Access Temporarily
+Suspended" page). x.com degraded -> usable (D 22.3 -> 2.3, deterministic over 3 runs per arm) **but that is a rubric artifact pointing
+the wrong way**: Chrome's reference is a 403 "Access denied" page; the off arm showed X's real SSR login page, the on arm runs the
+hydration module, which fails inside X's app and paints X's own "Something went wrong" error boundary. In user terms: +1 (startpage),
+-1 (x.com). irs.gov stays degraded (D 26.8 both arms; the error is gone), bestbuy stays noref. linkedin (usable/degraded) and walmart
+(timeout) flipped in single runs but are arm-independent noise (repeats). **2 < the 3-site floor and net user-visible effect 0, so the
+node is BLOCKED with this price; the engine change is not landed** (landing it as is trades x.com's login page for an error page).
+Follow-up W7.H5.1.a: find what X's hydration trips on under the module path, then land the patch.
+Also seen in the same probe (for the next ratchet, not priced): forced reflow consumes most of the 5 s event-loop TIME budget on
+theguardian (reflow_ms 3557 of 5008), target (5451 of 6124) and ebay (5783 of 5849); ebay's Chrome reference is a bot wall, so this
+is 2 scored large-D sites, not 3.
