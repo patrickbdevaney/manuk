@@ -17,3 +17,4 @@ date	target	seconds	execs	crashes	exit	chrome_ver
 2026-12-01	url_policy	3600	3651698	9668	1	n/a (no browser)
 2026-12-01	url_policy	600	7677833	0	0	n/a (no browser)
 2026-12-07	media_demux	600	7516026	0	0	n/a (no browser)
+2026-12-09	js_eval	600	3992844	0	0	n/a (no browser)
