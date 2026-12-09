@@ -15371,6 +15371,74 @@ impl PageContext {
         Ok(())
     }
 
+    /// **A runtime-inserted `<script type="module" src>` — evaluated as a MODULE (W7.H5.1).**
+    ///
+    /// [`Self::eval`] compiles its source as a classic script, and for a module that is a guaranteed
+    /// `SyntaxError: import declarations may only appear at top level of a module` before one line
+    /// runs. The parse path ([`run_module`] via `run_deferred_scripts`) has always honoured
+    /// `type=module`; the runtime-fetched path did not, and that is how Vite/Rollup-built apps
+    /// hydrate (`startpage.com` throws exactly this and paints white). Measured on the human corpus
+    /// at W7.H5.1: the error appeared on 4 of 52 sites.
+    ///
+    /// The module's base is its own `url` (imports resolve against it, `import.meta.url` reads it),
+    /// and its static import graph is fetched before linking — the page-level graph pre-fetch ran at
+    /// load and has been dropped by now, so this goes through the same capped on-demand fetch
+    /// `import()` uses. Modules are never `document.currentScript`. After the drain the graph state
+    /// is dropped again, mirroring the navigation seam: the registry must not outlive its use.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_module(
+        &self,
+        runtime: &mut Runtime,
+        dom: &mut Dom,
+        src: &str,
+        url: &str,
+        layout: &std::collections::HashMap<NodeId, [f32; 4]>,
+        styles: &manuk_css::StyleMap,
+        script_node: NodeId,
+    ) -> Result<(), String> {
+        set_view_maps(layout, styles);
+        set_current_dom(dom as *mut Dom);
+        let raw_cx = unsafe { runtime.cx().raw_cx() };
+        rooted!(&in(runtime.cx()) let global = self.global.get());
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+        crate::forkpool::reseed_if_pending(runtime, global.handle());
+        publish_named_globals(runtime, global.handle());
+        MODULE_NODE_BASES.with(|m| m.borrow_mut().insert(script_node.index(), url.to_string()));
+        MODULE_GRAPH_SOURCES.with(|m| m.borrow_mut().insert(url.to_string(), src.to_string()));
+        for spec in crate::import_scan::scan_static_import_specifiers(src) {
+            if let Some(dep) = resolve_module_specifier(url, &spec) {
+                fetch_module_graph_on_demand(&dep);
+            }
+        }
+        {
+            let budget = crate::event_loop::max_drain_ms();
+            let _deadline = crate::watchdog::ScriptDeadline::arm(raw_cx, budget);
+            if !unsafe { run_module(raw_cx, src, Some(script_node)) } {
+                if crate::watchdog::fired() {
+                    tracing::warn!(
+                        budget_ms = budget as u64,
+                        "PREEMPTED a dynamically-loaded module that was over budget and not \
+                         returning. Painting what we have."
+                    );
+                } else {
+                    let msg = module_failure_message(pending_exception(raw_cx));
+                    tracing::warn!(error = %msg, "a dynamically loaded module failed");
+                    record_script_error("module", msg);
+                }
+            }
+        }
+        let drained = crate::event_loop::run_deferred(runtime, global.handle());
+        clear_module_graph_sources();
+        MODULE_NODE_BASES.with(|m| m.borrow_mut().remove(&script_node.index()));
+        // The module REGISTRY is deliberately kept: a page loads its app as several runtime-inserted
+        // module scripts that all import the same React/runtime chunk, and a registry cleared per
+        // script re-instantiates that shared dependency for each — two copies of React, so the second
+        // script's hooks see a null dispatcher (`can't access property "useMemoCache", t.H is null`)
+        // and X's hydration falls into its error boundary (W7.H5.1.a). It is dropped at the next
+        // navigation's seed (`set_module_graph_sources`) and at the end of the next deferred pass.
+        drained.map(|_| ())
+    }
+
     /// Does this page have anything that *wants* to know the view changed — a `scroll` listener, an
     /// IntersectionObserver, a ResizeObserver?
     ///
@@ -16484,6 +16552,9 @@ pub fn clear_module_node_bases() {
 }
 
 pub fn set_module_graph_sources(mut sources: std::collections::HashMap<String, String>) {
+    // A navigation's seed is also the point where the previous document's module instances (kept
+    // across its runtime-inserted module scripts, see `eval_module`) must die.
+    esm_registry_clear();
     ON_DEMAND_SOURCES.with(|o| {
         for (k, v) in o.borrow().iter() {
             sources.entry(k.clone()).or_insert_with(|| v.clone());
@@ -17612,7 +17683,11 @@ unsafe extern "C" fn module_load_hook(
         let Some(source) = source else {
             return fail(c"module source not available");
         };
-        let opts = CompileOptionsWrapper::new(&wrap_cx(cx), c"esm-dep.js".to_owned(), 1);
+        let opts = CompileOptionsWrapper::new(
+            &wrap_cx(cx),
+            std::ffi::CString::new(url.as_str()).unwrap_or_else(|_| c"esm-dep.js".to_owned()),
+            1,
+        );
         let utf16: Vec<u16> = source.encode_utf16().collect();
         let mut text = mozjs::rust::transform_u16_to_source_text(&utf16);
         module.set(CompileModule(cx, opts.ptr, &mut text));
@@ -21944,7 +22019,7 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
             return function () {
                 var parts = [];
                 for (var i = 0; i < arguments.length; i++) {
-                    try { parts.push(String(arguments[i])); } catch (e) { parts.push('?'); }
+                    try { var a = arguments[i]; parts.push((a && typeof a === 'object' && typeof a.stack === 'string' && a.stack) ? (String(a) + ' ' + a.stack) : String(a)); } catch (e) { parts.push('?'); }
                 }
                 try { g.__hostLog(level, parts.join(' ')); } catch (e) {}
             };

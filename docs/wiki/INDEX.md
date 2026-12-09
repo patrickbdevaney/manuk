@@ -2646,6 +2646,7 @@
   - L3915 · CLOSED (t1342): the twelve are merged, and the rule is now a gate — but the claim above was wrong
   - L3946 · The rule, enforced
   - L3962 · W7.J1.a — Promise allocation was capturing a stack every time (async-stack capture)
+  - L3966 · W7.H5.1.a — runtime-inserted module scripts: compile as modules, and SHARE one module registry
 
 ## The JS runtime is built while the document request is in flight
 `docs/wiki/js-runtime-is-prewarmed-during-document-fetch.md`
@@ -3897,4 +3898,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3144 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3145 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

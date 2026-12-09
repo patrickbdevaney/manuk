@@ -2555,6 +2555,18 @@ fn dyn_script_prefetch_enabled() -> bool {
     std::env::var_os("MANUK_NO_DYN_PREFETCH").is_none()
 }
 
+/// W7.H5.1: is this runtime-inserted `<script src>` a `type="module"` script? Such a script must be
+/// compiled as a module (`import`/`export` are syntax errors in a classic script). `MANUK_NO_DYN_MODULES=1`
+/// restores the old classic-only behaviour — the A/B arm the node was priced with.
+#[cfg(feature = "spidermonkey")]
+fn dyn_script_is_module(dom: &manuk_dom::Dom, node: manuk_dom::NodeId) -> bool {
+    std::env::var_os("MANUK_NO_DYN_MODULES").is_none()
+        && dom
+            .element(node)
+            .and_then(|e| e.attr("type"))
+            .is_some_and(|t| t.trim().eq_ignore_ascii_case("module"))
+}
+
 /// PERF.1.2.b.b: `MANUK_NET_TRACE_NO_EVAL=1` drops the `dynscript_eval` trace lines and nothing else.
 /// It exists so the profiler's sum check can be shown to go red when the eval attribution is missing.
 fn dyn_eval_trace_off() -> bool {
@@ -8027,7 +8039,7 @@ impl Page {
                         .await
                         .ok()
                         .and_then(|r| subresource_text(&r));
-                    (node, text)
+                    (node, url, text)
                 })
                 .collect();
             // The next round exists only if this one is not the last; a script inserted in the last
@@ -8037,7 +8049,8 @@ impl Page {
             loop {
                 // PERF.1.2.b.b: the time this round spends waiting on the next script's bytes.
                 let w0 = std::time::Instant::now();
-                let Some((node, text)) = futures_util::stream::StreamExt::next(&mut fetched).await
+                let Some((node, url, text)) =
+                    futures_util::stream::StreamExt::next(&mut fetched).await
                 else {
                     break;
                 };
@@ -8071,7 +8084,20 @@ impl Page {
                 let fetched_ok = text.is_some();
                 let t_eval = std::time::Instant::now();
                 if let Some(src) = &text {
-                    if !src.trim().is_empty() {
+                    if !src.trim().is_empty() && dyn_script_is_module(&self.dom, node) {
+                        if let Err(e) = manuk_js::eval_module_in_page(
+                            ctx,
+                            &mut self.dom,
+                            src,
+                            &url,
+                            &rects,
+                            &self.styles,
+                            node,
+                        ) {
+                            tracing::warn!("dynamic module: {e}");
+                        }
+                        ran += 1;
+                    } else if !src.trim().is_empty() {
                         if let Err(e) = manuk_js::eval_in_page(
                             ctx,
                             &mut self.dom,

@@ -1673,6 +1673,37 @@ pub fn eval_in_page(
     })
 }
 
+/// Evaluate a runtime-fetched `<script type="module" src>` as an ES module whose base is `url`.
+/// See [`PageContext::eval_module`] (W7.H5.1).
+#[cfg(feature = "_sm")]
+pub fn eval_module_in_page(
+    ctx: &PageContext,
+    dom: &mut manuk_dom::Dom,
+    src: &str,
+    url: &str,
+    layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
+    styles: &manuk_css::StyleMap,
+    script_node: manuk_dom::NodeId,
+) -> Result<(), JsError> {
+    with_runtime(|rt| {
+        ctx.eval_module(rt, dom, src, url, layout, styles, script_node)
+            .map_err(|message| JsError { message })
+    })
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn eval_module_in_page(
+    _ctx: &PageContext,
+    _dom: &mut manuk_dom::Dom,
+    _src: &str,
+    _url: &str,
+    _layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
+    _styles: &manuk_css::StyleMap,
+    _script_node: manuk_dom::NodeId,
+) -> Result<(), JsError> {
+    Ok(())
+}
+
 /// Dispatch a `TransitionEvent` to `node`. See [`PageContext::dispatch_transition`].
 #[cfg(feature = "_sm")]
 #[allow(clippy::too_many_arguments)]

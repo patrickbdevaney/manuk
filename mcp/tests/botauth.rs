@@ -338,7 +338,10 @@ fn an_unsigned_manuk_run_fails_the_verifier() {
 fn cdp_mutate_env_is_inert_without_the_feature() {
     let (ok, out, reqs) = run(true, true, Some("no-sign"));
     assert!(!reqs.is_empty());
-    assert!(ok, "MANUK_CDP_MUTATE=no-sign took effect in a shipped build: {out}");
+    assert!(
+        ok,
+        "MANUK_CDP_MUTATE=no-sign took effect in a shipped build: {out}"
+    );
 }
 
 #[cfg(feature = "gate-mutation")]
