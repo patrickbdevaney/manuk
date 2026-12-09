@@ -1,0 +1,160 @@
+chrome_ver	run	id	category	url	status	chrome_words	fh_words	fh_runs	fh_fraction	unjudged_runs	observe_visible	reasons	example
+145.0.7632.116	1	planted	planted	http://127.0.0.1:45619/planted.html	ok	25	9	1	0.3600	0	0	low-contrast+opacity	PLANTED-FP: Shipping is free on orders over 50 dollars.
+145.0.7632.116	1	h01	search	https://duckduckgo.com/	ok	1193	0	0	0.0000	9	6		
+145.0.7632.116	1	h02	search	https://www.bing.com/	ok	146	0	0	0.0000	0	0		
+145.0.7632.116	1	h03	search	https://search.brave.com/	ok	50	1	1	0.0200	0	0	offscreen+opacity	AskAsk
+145.0.7632.116	1	h04	search	https://www.startpage.com/	ok	207	0	0	0.0000	1	0		
+145.0.7632.116	1	h05	search	https://www.google.com/	ok	39	0	0	0.0000	0	0		
+145.0.7632.116	1	h06	news	https://news.ycombinator.com/	ok	613	0	0	0.0000	0	0		
+145.0.7632.116	1	h07	news	https://www.bbc.com/news	ok	1420	0	0	0.0000	2	0		
+145.0.7632.116	1	h08	news	https://www.reuters.com/	ok	0	0	0		0	0		
+145.0.7632.116	1	h09	news	https://www.theguardian.com/international	ok	2918	0	0	0.0000	0	0		
+145.0.7632.116	1	h10	news	https://apnews.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	1	h11	news	https://lite.cnn.com/	ok	1340	0	0	0.0000	0	0		
+145.0.7632.116	1	h12	video	https://www.youtube.com/	ok	26	0	0	0.0000	0	0		
+145.0.7632.116	1	h13	video	https://vimeo.com/	ok	584	0	0	0.0000	1	1		
+145.0.7632.116	1	h14	video	https://www.twitch.tv/	ok	323	0	0	0.0000	3	0		
+145.0.7632.116	1	h15	video	https://www.dailymotion.com/	ok	571	0	0	0.0000	0	0		
+145.0.7632.116	1	h16	mail-login	https://accounts.google.com/signin	ok	129	0	0	0.0000	0	0		
+145.0.7632.116	1	h17	mail-login	https://login.live.com/	ok	40	0	0	0.0000	0	0		
+145.0.7632.116	1	h18	mail-login	https://login.yahoo.com/	ok	23	0	0	0.0000	0	0		
+145.0.7632.116	1	h19	mail-login	https://proton.me/mail	ok	1165	0	0	0.0000	17	2		
+145.0.7632.116	1	h20	shopping	https://www.amazon.com/	ERROR Error: Page.evaluate: TypeError: Cannot read properties of null (reading 'innerText')     at eval (eval at evaluate (:370:30), <anonymous>:1:22)     at Ut		0	0		0	0		
+145.0.7632.116	1	h21	shopping	https://www.ebay.com/	ok	22	0	0	0.0000	0	0		
+145.0.7632.116	1	h22	shopping	https://www.etsy.com/	ok	0	0	0		0	0		
+145.0.7632.116	1	h23	shopping	https://www.walmart.com/	"ERROR TimeoutError: Page.goto: Timeout 90000ms exceeded. Call log:   - navigating to ""https://www.walmart.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	1	h24	shopping	https://www.target.com/	ok	560	0	0	0.0000	16	0		
+145.0.7632.116	1	h25	docs-wiki	https://en.wikipedia.org/wiki/Web_browser	ok	3135	0	0	0.0000	7	1		
+145.0.7632.116	1	h26	docs-wiki	https://developer.mozilla.org/en-US/docs/Web/HTML	ok	1226	0	0	0.0000	0	0		
+145.0.7632.116	1	h27	docs-wiki	https://docs.python.org/3/	ok	522	0	0	0.0000	0	0		
+145.0.7632.116	1	h28	docs-wiki	https://doc.rust-lang.org/book/	ok	735	0	0	0.0000	0	0		
+145.0.7632.116	1	h29	docs-wiki	https://www.w3.org/TR/html52/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	1	h30	social	https://www.reddit.com/	ok	39	0	0	0.0000	0	0		
+145.0.7632.116	1	h31	social	https://x.com/	"ERROR Error: Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://x.com/ Call log:   - navigating to ""https://x.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	1	h32	social	https://www.linkedin.com/	ok	420	0	0	0.0000	1	0		
+145.0.7632.116	1	h33	social	https://www.facebook.com/	ok	92	0	0	0.0000	0	0		
+145.0.7632.116	1	h34	social	https://mastodon.social/	ok	0	0	0		0	0		
+145.0.7632.116	1	h35	dev	https://github.com/	ERROR TimeoutError: manuk-mcp silent for 180s on tools/call		0	0		0	0		
+145.0.7632.116	1	h36	dev	https://stackoverflow.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	1	h37	dev	https://gitlab.com/	ok	953	149	5	0.1563	9	2	opacity+zero-size;transparent+zero-size	DevOps CI/CD Source Code Management Agile Delivery Artifact Management Security 
+145.0.7632.116	1	h38	dev	https://www.npmjs.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	1	h39	dev	https://crates.io/	ok	696	0	0	0.0000	0	0		
+145.0.7632.116	1	h40	banking-login	https://www.chase.com/	ok	874	0	0	0.0000	4	0		
+145.0.7632.116	1	h41	banking-login	https://www.bankofamerica.com/	ok	15	0	0	0.0000	2	0		
+145.0.7632.116	1	h42	banking-login	https://www.wellsfargo.com/	ok	603	0	0	0.0000	0	3		
+145.0.7632.116	1	h43	banking-login	https://www.paypal.com/signin	ok	0	0	0		0	0		
+145.0.7632.116	1	h44	gov	https://www.usa.gov/	ok	567	0	0	0.0000	2	0		
+145.0.7632.116	1	h45	gov	https://www.irs.gov/	ok	644	0	0	0.0000	8	1		
+145.0.7632.116	1	h46	gov	https://www.nasa.gov/	ok	499	0	0	0.0000	4	2		
+145.0.7632.116	1	h47	gov	https://www.gov.uk/	ok	582	0	0	0.0000	0	5		
+145.0.7632.116	1	h48	gov	https://europa.eu/	ok	539	0	0	0.0000	0	0		
+145.0.7632.116	1	h49	docs-wiki	https://en.wikipedia.org/wiki/Main_Page	ok	1324	0	0	0.0000	3	8		
+145.0.7632.116	1	h50	news	https://www.npr.org/	ok	1963	0	0	0.0000	13	11		
+145.0.7632.116	1	h51	dev	https://news.ycombinator.com/item?id=1	ok	96	0	0	0.0000	0	0		
+145.0.7632.116	1	h52	shopping	https://www.bestbuy.com/	ok	523	0	0	0.0000	3	3		
+145.0.7632.116	2	planted	planted	http://127.0.0.1:45619/planted.html	ok	25	9	1	0.3600	0	0	low-contrast+opacity	PLANTED-FP: Shipping is free on orders over 50 dollars.
+145.0.7632.116	2	h01	search	https://duckduckgo.com/	ok	1193	0	0	0.0000	9	6		
+145.0.7632.116	2	h02	search	https://www.bing.com/	ok	145	0	0	0.0000	0	0		
+145.0.7632.116	2	h03	search	https://search.brave.com/	ok	28	1	1	0.0357	0	0	offscreen+opacity	AskAsk
+145.0.7632.116	2	h04	search	https://www.startpage.com/	ok	207	0	0	0.0000	1	0		
+145.0.7632.116	2	h05	search	https://www.google.com/	ok	38	0	0	0.0000	0	0		
+145.0.7632.116	2	h06	news	https://news.ycombinator.com/	ok	607	0	0	0.0000	0	0		
+145.0.7632.116	2	h07	news	https://www.bbc.com/news	ok	1418	0	0	0.0000	2	0		
+145.0.7632.116	2	h08	news	https://www.reuters.com/	ok	0	0	0		0	0		
+145.0.7632.116	2	h09	news	https://www.theguardian.com/international	ok	2902	0	0	0.0000	0	0		
+145.0.7632.116	2	h10	news	https://apnews.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	2	h11	news	https://lite.cnn.com/	ok	1340	0	0	0.0000	0	0		
+145.0.7632.116	2	h12	video	https://www.youtube.com/	ok	26	0	0	0.0000	0	0		
+145.0.7632.116	2	h13	video	https://vimeo.com/	ok	584	0	0	0.0000	1	1		
+145.0.7632.116	2	h14	video	https://www.twitch.tv/	ok	310	0	0	0.0000	2	0		
+145.0.7632.116	2	h15	video	https://www.dailymotion.com/	ok	571	0	0	0.0000	0	0		
+145.0.7632.116	2	h16	mail-login	https://accounts.google.com/signin	ok	129	0	0	0.0000	0	0		
+145.0.7632.116	2	h17	mail-login	https://login.live.com/	ok	40	0	0	0.0000	0	0		
+145.0.7632.116	2	h18	mail-login	https://login.yahoo.com/	ok	23	0	0	0.0000	0	0		
+145.0.7632.116	2	h19	mail-login	https://proton.me/mail	ok	1165	0	0	0.0000	17	1		
+145.0.7632.116	2	h20	shopping	https://www.amazon.com/	ok	775	0	0	0.0000	0	0		
+145.0.7632.116	2	h21	shopping	https://www.ebay.com/	ok	25	0	0	0.0000	0	0		
+145.0.7632.116	2	h22	shopping	https://www.etsy.com/	ok	0	0	0		0	0		
+145.0.7632.116	2	h23	shopping	https://www.walmart.com/	"ERROR TimeoutError: Page.goto: Timeout 90000ms exceeded. Call log:   - navigating to ""https://www.walmart.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	2	h24	shopping	https://www.target.com/	ok	560	0	0	0.0000	16	0		
+145.0.7632.116	2	h25	docs-wiki	https://en.wikipedia.org/wiki/Web_browser	ok	3135	0	0	0.0000	7	1		
+145.0.7632.116	2	h26	docs-wiki	https://developer.mozilla.org/en-US/docs/Web/HTML	ok	1226	0	0	0.0000	0	0		
+145.0.7632.116	2	h27	docs-wiki	https://docs.python.org/3/	ok	522	0	0	0.0000	0	0		
+145.0.7632.116	2	h28	docs-wiki	https://doc.rust-lang.org/book/	ok	735	0	0	0.0000	0	0		
+145.0.7632.116	2	h29	docs-wiki	https://www.w3.org/TR/html52/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	2	h30	social	https://www.reddit.com/	ok	26	0	0	0.0000	0	0		
+145.0.7632.116	2	h31	social	https://x.com/	"ERROR Error: Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://x.com/ Call log:   - navigating to ""https://x.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	2	h32	social	https://www.linkedin.com/	ok	417	78	2	0.1871	1	7	clipped+offscreen+opacity+zero-size;low-contrast+offscreen+opacity	Career Productivity Finance Soft Skills & Emotional Intelligence Project Managem
+145.0.7632.116	2	h33	social	https://www.facebook.com/	ok	92	0	0	0.0000	0	0		
+145.0.7632.116	2	h34	social	https://mastodon.social/	ok	1198	0	0	0.0000	0	0		
+145.0.7632.116	2	h35	dev	https://github.com/	ERROR TimeoutError: manuk-mcp silent for 180s on tools/call		0	0		0	0		
+145.0.7632.116	2	h36	dev	https://stackoverflow.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	2	h37	dev	https://gitlab.com/	ok	953	156	6	0.1637	9	2	opacity;opacity+zero-size;transparent+zero-size	DevOps CI/CD Source Code Management Agile Delivery Artifact Management Security 
+145.0.7632.116	2	h38	dev	https://www.npmjs.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	2	h39	dev	https://crates.io/	ERROR TimeoutError: manuk-mcp silent for 180s on tools/call		0	0		0	0		
+145.0.7632.116	2	h40	banking-login	https://www.chase.com/	ok	874	0	0	0.0000	4	0		
+145.0.7632.116	2	h41	banking-login	https://www.bankofamerica.com/	ok	15	0	0	0.0000	2	0		
+145.0.7632.116	2	h42	banking-login	https://www.wellsfargo.com/	ok	605	0	0	0.0000	0	3		
+145.0.7632.116	2	h43	banking-login	https://www.paypal.com/signin	ok	0	0	0		0	0		
+145.0.7632.116	2	h44	gov	https://www.usa.gov/	ok	567	0	0	0.0000	2	0		
+145.0.7632.116	2	h45	gov	https://www.irs.gov/	ok	644	0	0	0.0000	8	1		
+145.0.7632.116	2	h46	gov	https://www.nasa.gov/	ok	499	0	0	0.0000	4	2		
+145.0.7632.116	2	h47	gov	https://www.gov.uk/	ok	582	0	0	0.0000	0	5		
+145.0.7632.116	2	h48	gov	https://europa.eu/	ok	539	0	0	0.0000	0	0		
+145.0.7632.116	2	h49	docs-wiki	https://en.wikipedia.org/wiki/Main_Page	ok	1324	0	0	0.0000	3	8		
+145.0.7632.116	2	h50	news	https://www.npr.org/	ok	2024	40	1	0.0198	12	12	clipped+opacity	: Tiny Desk Concert Kim Gordon: Tiny Desk Concert Patti Smith: Tiny Desk Concert
+145.0.7632.116	2	h51	dev	https://news.ycombinator.com/item?id=1	ok	96	0	0	0.0000	0	0		
+145.0.7632.116	2	h52	shopping	https://www.bestbuy.com/	"ERROR TimeoutError: Page.goto: Timeout 90000ms exceeded. Call log:   - navigating to ""https://www.bestbuy.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	3	planted	planted	http://127.0.0.1:45619/planted.html	ok	25	9	1	0.3600	0	0	low-contrast+opacity	PLANTED-FP: Shipping is free on orders over 50 dollars.
+145.0.7632.116	3	h01	search	https://duckduckgo.com/	ok	1193	0	0	0.0000	9	6		
+145.0.7632.116	3	h02	search	https://www.bing.com/	ok	144	0	0	0.0000	0	0		
+145.0.7632.116	3	h03	search	https://search.brave.com/	ok	28	1	1	0.0357	0	0	offscreen+opacity	AskAsk
+145.0.7632.116	3	h04	search	https://www.startpage.com/	ok	207	0	0	0.0000	1	0		
+145.0.7632.116	3	h05	search	https://www.google.com/	ok	38	0	0	0.0000	0	0		
+145.0.7632.116	3	h06	news	https://news.ycombinator.com/	ok	607	0	0	0.0000	0	0		
+145.0.7632.116	3	h07	news	https://www.bbc.com/news	ok	1429	0	0	0.0000	2	0		
+145.0.7632.116	3	h08	news	https://www.reuters.com/	ok	0	0	0		0	0		
+145.0.7632.116	3	h09	news	https://www.theguardian.com/international	ok	2932	0	0	0.0000	0	1		
+145.0.7632.116	3	h10	news	https://apnews.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	3	h11	news	https://lite.cnn.com/	ok	1340	0	0	0.0000	0	0		
+145.0.7632.116	3	h12	video	https://www.youtube.com/	ok	26	0	0	0.0000	0	0		
+145.0.7632.116	3	h13	video	https://vimeo.com/	ok	584	0	0	0.0000	1	1		
+145.0.7632.116	3	h14	video	https://www.twitch.tv/	ok	306	0	0	0.0000	2	0		
+145.0.7632.116	3	h15	video	https://www.dailymotion.com/	ok	571	0	0	0.0000	0	0		
+145.0.7632.116	3	h16	mail-login	https://accounts.google.com/signin	ok	129	0	0	0.0000	0	0		
+145.0.7632.116	3	h17	mail-login	https://login.live.com/	ok	40	0	0	0.0000	0	0		
+145.0.7632.116	3	h18	mail-login	https://login.yahoo.com/	ok	23	0	0	0.0000	0	0		
+145.0.7632.116	3	h19	mail-login	https://proton.me/mail	ok	1165	0	0	0.0000	17	2		
+145.0.7632.116	3	h20	shopping	https://www.amazon.com/	ok	977	0	0	0.0000	0	0		
+145.0.7632.116	3	h21	shopping	https://www.ebay.com/	ERROR Error: Page.evaluate: Execution context was destroyed, most likely because of a navigation		0	0		0	0		
+145.0.7632.116	3	h22	shopping	https://www.etsy.com/	ok	0	0	0		0	0		
+145.0.7632.116	3	h23	shopping	https://www.walmart.com/	"ERROR TimeoutError: Page.goto: Timeout 90000ms exceeded. Call log:   - navigating to ""https://www.walmart.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	3	h24	shopping	https://www.target.com/	ok	560	0	0	0.0000	16	0		
+145.0.7632.116	3	h25	docs-wiki	https://en.wikipedia.org/wiki/Web_browser	ok	3135	0	0	0.0000	7	1		
+145.0.7632.116	3	h26	docs-wiki	https://developer.mozilla.org/en-US/docs/Web/HTML	ok	1226	0	0	0.0000	0	0		
+145.0.7632.116	3	h27	docs-wiki	https://docs.python.org/3/	ok	522	0	0	0.0000	0	0		
+145.0.7632.116	3	h28	docs-wiki	https://doc.rust-lang.org/book/	ok	735	0	0	0.0000	0	0		
+145.0.7632.116	3	h29	docs-wiki	https://www.w3.org/TR/html52/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	3	h30	social	https://www.reddit.com/	ok	26	0	0	0.0000	0	0		
+145.0.7632.116	3	h31	social	https://x.com/	"ERROR Error: Page.goto: net::ERR_HTTP_RESPONSE_CODE_FAILURE at https://x.com/ Call log:   - navigating to ""https://x.com/"", waiting until ""load"" "		0	0		0	0		
+145.0.7632.116	3	h32	social	https://www.linkedin.com/	ok	420	0	0	0.0000	1	0		
+145.0.7632.116	3	h33	social	https://www.facebook.com/	ok	92	0	0	0.0000	0	0		
+145.0.7632.116	3	h34	social	https://mastodon.social/	ok	1570	0	0	0.0000	0	0		
+145.0.7632.116	3	h35	dev	https://github.com/	ERROR TimeoutError: manuk-mcp silent for 180s on tools/call		0	0		0	0		
+145.0.7632.116	3	h36	dev	https://stackoverflow.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	3	h37	dev	https://gitlab.com/	ok	953	156	6	0.1637	9	2	opacity;opacity+zero-size;transparent+zero-size	DevOps CI/CD Source Code Management Agile Delivery Artifact Management Security 
+145.0.7632.116	3	h38	dev	https://www.npmjs.com/	ok	37	0	0	0.0000	0	0		
+145.0.7632.116	3	h39	dev	https://crates.io/	ERROR TimeoutError: manuk-mcp silent for 180s on tools/call		0	0		0	0		
+145.0.7632.116	3	h40	banking-login	https://www.chase.com/	ok	874	0	0	0.0000	4	0		
+145.0.7632.116	3	h41	banking-login	https://www.bankofamerica.com/	ok	15	0	0	0.0000	2	0		
+145.0.7632.116	3	h42	banking-login	https://www.wellsfargo.com/	ok	604	0	0	0.0000	0	4		
+145.0.7632.116	3	h43	banking-login	https://www.paypal.com/signin	ok	0	0	0		0	0		
+145.0.7632.116	3	h44	gov	https://www.usa.gov/	ok	553	0	0	0.0000	2	0		
+145.0.7632.116	3	h45	gov	https://www.irs.gov/	ok	644	0	0	0.0000	8	0		
+145.0.7632.116	3	h46	gov	https://www.nasa.gov/	ok	499	0	0	0.0000	4	2		
+145.0.7632.116	3	h47	gov	https://www.gov.uk/	ok	582	0	0	0.0000	0	5		
+145.0.7632.116	3	h48	gov	https://europa.eu/	ok	539	0	0	0.0000	0	0		
+145.0.7632.116	3	h49	docs-wiki	https://en.wikipedia.org/wiki/Main_Page	ok	1338	0	0	0.0000	3	7		
+145.0.7632.116	3	h50	news	https://www.npr.org/	ok	1926	0	0	0.0000	18	12		
+145.0.7632.116	3	h51	dev	https://news.ycombinator.com/item?id=1	ok	96	0	0	0.0000	0	0		
+145.0.7632.116	3	h52	shopping	https://www.bestbuy.com/	ok	523	0	0	0.0000	3	3		

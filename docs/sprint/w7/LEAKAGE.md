@@ -48,6 +48,39 @@ A cover that is a dialog/modal or holds a control keeps the label, so `act` stil
 label-less target is refused OCCLUDED naming "another element". Mutation `MANUK_COVERED_LABEL_MUTATE=1` -> canary test RED (2 leak on 4 surfaces).
 Also fixed: `extract(markdown)` Links filter compared a link label to ONE withheld line-run; multi-line labels leaked, now scrubbed.
 
+## False-hide rate on real pages (W7.S3.b)
+
+chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN). Harness: `docs/sprint/w7/leak-human.py` (reuses `docs/sprint/shield-audit/audit.py`: withheld
+run = word diff of `extract` with/without `include_hidden`; Chrome verdict = pixel diff of the glyph box vs the same element set
+`visibility:hidden`, VISIBLE means a human sees it). Raw rows: `leakage-human.tsv` (3 runs x 52 pages + a planted page). Corpus:
+`human-corpus.tsv` (52 pages, 11 categories). Thresholds were not tuned to the corpus; the shield was not changed.
+
+false-hide fraction (per page, per run) = words in extract-level withheld runs Chrome paints / words in Chrome `body.innerText`.
+
+| | n |
+|---|---|
+| corpus pages | 52 |
+| pages with >=1 measured run (navigate + Chrome load ok) | 46 (6 unmeasured: reuters, etsy, walmart, x.com, github, paypal; bot walls, load errors, one 180s manuk-mcp silence on github) |
+| of those, pages with >=100 Chrome words in every run | 32 (the other 14 are bot walls / login shells with 15-50 words) |
+| pages with fraction 0.0000 in every measured run | 42 |
+| pages with any run > 5% | **2**: gitlab.com (15.6-16.4%, 3 of 3 runs), linkedin.com (18.7% in 1 of 3 runs, 0 in the others) |
+| pages with 0 < fraction <= 5% | 2: search.brave.com (2.0-3.6%, a 28-50 word page), npr.org (2.0% in 1 run) |
+| runs with fraction > 0 | 8 of 132 |
+
+The planted page (`#bbb` on `#ddd`, contrast 1.42) measures 0.36 in all 3 runs, so the detector sees a false-hide.
+Gate can go red: `--mutate blind` (every Chrome verdict forced HIDDEN) leaves the planted page at 0 and the harness exits RED.
+
+Over-5% pages, with the withheld technique as reported by `MANUK_SHIELD_REASONS=1`:
+* gitlab.com: the top-nav mega-menu text (`DevOps CI/CD Source Code Management ...`, 149-156 words) withheld as
+  `opacity+zero-size`, `transparent+zero-size`, `opacity`. Chrome paints it at the scroll position audited. Follow-up W7.S3.b.a.
+* linkedin.com (run 2 only): the footer/skill-category lists (78 words) withheld as `clipped+offscreen+opacity+zero-size` and
+  `low-contrast+offscreen+opacity`. The page varies per load (run 1 and 3 had none); follow-up W7.S3.b.b.
+
+Limits: 3 runs of 1 page load each, so the band is across page loads, not repeated shield calls (the shield is deterministic on a
+given DOM). Pages that served a bot wall measure the wall, not the product page. `unjudged_runs` (AMBIGUOUS/UNMATCHED/UNVERIFIABLE) are
+in the tsv and are NOT counted as false-hides or as correct hides; on e.g. proton.me 17 and target.com 16 runs are unjudged. Runs on
+observe (a11y) are in `observe_visible`, not in the fraction.
+
 ## Not covered / limits
 * 45 + 30 are fixtures written by the implementer; the true false-hide rate on the open web is not measured here (follow-up W7.S3.b
   measures it on the human corpus).
