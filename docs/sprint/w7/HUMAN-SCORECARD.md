@@ -179,3 +179,19 @@ usable/degraded/degraded in BOTH arms); mastodon noref -> usable is a reference 
 degraded 28.3% broken 41.3%. **0 < the 3-site floor: BLOCKED with this price; landed as a user-visible fix.**
 Also seen, for the follow-up: inter-word spaces vanish in web-font text on gitlab ("Agenticsoftwareengineeringfor"), vimeo
 ("Contactsales", "IndigenousPeoples'Day") and proton ("Everydayemail,but private"), filed as W7.H5.2.a.
+
+## W7.H5.3 (2026-12-09): `fetch(Request)` / `Request` identity / `Headers` iteration (priced: 0 scored sites; BLOCKED)
+Ranking input: the H5.2 state (broken 17, large-D 6 incl. crates.io, whose `<main>` is empty while Chrome shows the install buttons, stats
+and news). Chasing crates.io's empty body found three engine defects on its data path, all general (SvelteKit's patched `window.fetch`
+is on every SvelteKit site): (1) `fetch(requestObj)` stringified the first argument into the wire line (`[object Object]`); (2) our
+`Request` was a bare object, so the `input instanceof Request ? input.url : String(input)` test that SvelteKit-style wrappers run failed
+and its summary call went to `/[object%20Object]` (404, HTML, then `JSON.parse` threw); (3) the Request/Response `headers` object had no
+iterator (`for (const [k, v] of request.headers)` threw `headers is not iterable`). Fix (`engine/js/src/event_loop.rs`): `fetch` adopts a
+Request's url/method/headers/body/signal (init overrides), `new Request` returns a real `Request.prototype` instance, `__makeHeaders`
+gains `entries/keys/values/[Symbol.iterator]`. Gates: `engine/page/tests/w7h53_fetch_request_object.rs` (red without the fix: wire URLs
+`[object Object]`) and `w7h53_request_instanceof.rs` (red with the instanceof/iterator pieces removed: `/[object%20Object]`).
+Price (`HUMAN-SCORECARD-H53-price.txt`, 1 run per arm, old binary vs new, frozen classify): **0 scored class flips** (the two diffs are
+paypal's known flake and npr timeout->noref). crates.io itself still paints an empty `<main>`: after the fetch layer works, two
+page-side errors remain: SvelteKit `missing_context` (`n is null` reading `.nodes`) and `Failed to parse blog feed` (the XML feed
+via DOMParser); its header/search icons also paint as white boxes. **0 < the 3-site floor: BLOCKED with this price; landed as a
+user-visible fix.** Follow-up W7.H5.3.a (crates.io remainder).

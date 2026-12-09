@@ -382,7 +382,7 @@ const PRELUDE: &str = r#"
         if (pairs) { for (var i = 0; i < pairs.length; i++) {
             if (pairs[i] && pairs[i].length >= 2) norm.push([String(pairs[i][0]), String(pairs[i][1])]);
         } }
-        return {
+        var hobj = {
             get: function(name){
                 name = String(name).toLowerCase(); var vals = [];
                 for (var i = 0; i < norm.length; i++) { if (norm[i][0].toLowerCase() === name) vals.push(norm[i][1]); }
@@ -397,6 +397,23 @@ const PRELUDE: &str = r#"
                 for (var i = 0; i < norm.length; i++) { cb.call(thisArg, norm[i][1], norm[i][0], this); }
             }
         };
+        // Iteration, as on a real Headers: `for (const [k, v] of request.headers)` is how SvelteKit's
+        // patched fetch (crates.io) copies a Request's headers; without an iterator it threw
+        // "headers is not iterable". Names lowercased, same-name values joined, sorted by name.
+        var combined = function () {
+            var seen = {}, names = [];
+            for (var i = 0; i < norm.length; i++) {
+                var n = norm[i][0].toLowerCase();
+                if (!seen[n]) { seen[n] = true; names.push(n); }
+            }
+            names.sort();
+            return names.map(function (n) { return [n, hobj.get(n)]; });
+        };
+        hobj.entries = function () { return combined()[Symbol.iterator](); };
+        hobj.keys = function () { return combined().map(function (e) { return e[0]; })[Symbol.iterator](); };
+        hobj.values = function () { return combined().map(function (e) { return e[1]; })[Symbol.iterator](); };
+        hobj[Symbol.iterator] = hobj.entries;
+        return hobj;
     };
 
     // ── ReadableStream — a REAL one, because `response.body` is the streaming entry point. ──────
@@ -827,13 +844,16 @@ const PRELUDE: &str = r#"
                 for (var k in h) { if (Object.prototype.hasOwnProperty.call(h, k)) pairs.push([k, String(h[k])]); }
             }
         }
-        var req = {
-            url: url, method: method, headers: globalThis.__makeHeaders(pairs),
-            credentials: init.credentials || 'same-origin',
-            mode: init.mode || 'cors', cache: init.cache || 'default',
-            redirect: init.redirect || 'follow', body: init.body,
-            clone: function () { return new globalThis.Request(url, init); }
-        };
+        // A REAL instance of `Request` (not a bare object): SvelteKit's patched `window.fetch` — and
+        // every wrapper like it — tests `input instanceof Request` to pick `input.url` over
+        // `String(input)`; a plain object failed that and became the path "/[object Object]"
+        // (crates.io's summary API call, so its page body never rendered).
+        var req = (this instanceof globalThis.Request) ? this : Object.create(globalThis.Request.prototype);
+        req.url = url; req.method = method; req.headers = globalThis.__makeHeaders(pairs);
+        req.credentials = init.credentials || 'same-origin';
+        req.mode = init.mode || 'cors'; req.cache = init.cache || 'default';
+        req.redirect = init.redirect || 'follow'; req.body = init.body;
+        req.clone = function () { return new globalThis.Request(url, init); };
         return req;
     };
 
@@ -994,6 +1014,19 @@ const PRELUDE: &str = r#"
     // DOMException named 'AbortError') and drops the pending callback so a late host delivery is a
     // no-op (it cannot resolve an already-rejected fetch).
     globalThis.fetch = function(url, opts) {
+        // `fetch(request[, init])`: a Request (our Request is a plain object with a string `url`) names
+        // the resource AND carries its method/headers/body/signal; `init` overrides it field by field.
+        // Without this the object was string-concatenated into the wire line as `[object Object]`
+        // (crates.io's Ember/ky data layer, whose every API call is `fetch(new Request(..))`).
+        if (url && typeof url === 'object' && typeof url.url === 'string') {
+            var _rq = url, _mo = {};
+            if (_rq.method) _mo.method = _rq.method;
+            if (_rq.headers) _mo.headers = _rq.headers;
+            if (_rq.body != null) _mo.body = _rq.body;
+            if (_rq.signal) _mo.signal = _rq.signal;
+            if (opts) { for (var _k in opts) { if (opts[_k] !== undefined) _mo[_k] = opts[_k]; } }
+            url = _rq.url; opts = _mo;
+        }
         var signal = opts && opts.signal;
         if (signal && signal.aborted) {
             return Promise.reject(signal.reason !== undefined ? signal.reason

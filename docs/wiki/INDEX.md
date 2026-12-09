@@ -1896,6 +1896,14 @@
   - L39 · The history this closes
   - L51 · Gate
 
+## `fetch(Request)`: a Request is a real `Request`, and its headers iterate
+`docs/wiki/fetch-of-a-request-must-use-its-url-and-a-request-is-a-request.md`
+
+  - L3 · The gap
+  - L13 · The mechanism
+  - L18 · Gate
+  - L23 · Not covered
+
 ## THE FIDELITY INSTRUMENT — what it can and cannot see
 `docs/wiki/fidelity-instrument.md`
 
@@ -3872,4 +3880,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3131 sections across 184 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3135 sections across 185 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

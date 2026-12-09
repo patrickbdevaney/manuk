@@ -1,0 +1,58 @@
+# W7.H5.3 price: fetch(Request)/Request-instanceof/Headers-iteration, HEAD dab55379 + engine/js change, chrome_ver=145.0.7632.116, 1 run per arm, frozen classify (scripts/human-scorecard.py),
+# refs copied from the H5.2 set (same pinned Chrome). off = /tmp/manuk-off (binary built at HEAD before the change), on = after. Sequential runs.
+# tally off: {'usable': 14, 'degraded': 15, 'broken': 19, 'noref': 4}
+# tally on: {'usable': 14, 'degraded': 14, 'broken': 19, 'noref': 5}
+# class flips (both are noise, neither is arm-dependent in user terms): paypal (known flaky: degraded<->engine-blank over the H5.2 repeats), npr (timeout -> noref)
+id	url	off	on
+h01	https://duckduckgo.com/	usable D=4.9 ink_ratio=0.75	usable D=4.9 ink_ratio=0.75
+h02	https://www.bing.com/	degraded D=49.4 ink_ratio=0.38	degraded D=50.0 ink_ratio=0.38
+h03	https://search.brave.com/	usable D=3.9 ink_ratio=0.63	usable D=3.9 ink_ratio=0.63
+h04	https://www.startpage.com/	broken engine-blank	broken engine-blank
+h05	https://www.google.com/	degraded D=9.7 ink_ratio=0.45	degraded D=9.7 ink_ratio=0.45
+h06	https://news.ycombinator.com/	usable D=3.0 ink_ratio=1.06	usable D=3.4 ink_ratio=1.05
+h07	https://www.bbc.com/news	broken D=67.6 ink_ratio=0.44	broken D=67.9 ink_ratio=0.45
+h08	https://www.reuters.com/	broken engine-blank	broken engine-blank
+h09	https://www.theguardian.com/international	broken D=101.9 ink_ratio=0.61	broken D=101.9 ink_ratio=0.61
+h10	https://apnews.com/	broken engine:timeout	broken engine:timeout
+h11	https://lite.cnn.com/	usable D=6.1 ink_ratio=0.83	usable D=6.1 ink_ratio=0.83
+h12	https://www.youtube.com/	degraded D=2.0 ink_ratio=0.17	degraded D=2.0 ink_ratio=0.17
+h13	https://vimeo.com/	degraded D=44.2 ink_ratio=1.28	degraded D=44.2 ink_ratio=1.28
+h14	https://www.twitch.tv/	broken engine-blank	broken engine-blank
+h15	https://www.dailymotion.com/	broken engine-blank	broken engine-blank
+h16	https://accounts.google.com/signin	degraded D=1.8 ink_ratio=0.13	degraded D=1.8 ink_ratio=0.13
+h17	https://login.live.com/	broken engine-blank	broken engine-blank
+h18	https://login.yahoo.com/	broken engine-blank	broken engine:timeout
+h19	https://proton.me/mail	usable D=10.7 ink_ratio=0.81	usable D=10.7 ink_ratio=0.81
+h20	https://www.amazon.com/	broken engine-blank	broken engine-blank
+h21	https://www.ebay.com/	broken D=121.9 ink_ratio=6.46	broken D=110.7 ink_ratio=6.32
+h22	https://www.etsy.com/	broken engine-blank	broken engine-blank
+h23	https://www.walmart.com/	noref no usable Chrome reference	noref no usable Chrome reference
+h24	https://www.target.com/	broken D=110.3 ink_ratio=2.53	broken D=110.3 ink_ratio=2.53
+h25	https://en.wikipedia.org/wiki/Web_browser	broken D=77.6 ink_ratio=0.31	broken D=77.6 ink_ratio=0.31
+h26	https://developer.mozilla.org/en-US/docs/Web/HTML	usable D=18.0 ink_ratio=0.92	usable D=17.7 ink_ratio=0.93
+h27	https://docs.python.org/3/	usable D=3.8 ink_ratio=1.03	usable D=3.8 ink_ratio=1.03
+h28	https://doc.rust-lang.org/book/	usable D=1.0 ink_ratio=1.01	usable D=1.0 ink_ratio=1.01
+h29	https://www.w3.org/TR/html52/	degraded D=8.2 ink_ratio=2.74	degraded D=8.2 ink_ratio=2.74
+h30	https://www.reddit.com/	degraded D=6.0 ink_ratio=0.30	degraded D=6.0 ink_ratio=0.30
+h31	https://x.com/	degraded D=22.3 ink_ratio=10.96	degraded D=22.3 ink_ratio=10.96
+h32	https://www.linkedin.com/	degraded D=28.3 ink_ratio=0.81	degraded D=28.3 ink_ratio=0.81
+h33	https://www.facebook.com/	usable D=22.8 ink_ratio=1.02	usable D=22.8 ink_ratio=1.02
+h34	https://mastodon.social/	noref no usable Chrome reference	noref no usable Chrome reference
+h35	https://github.com/	usable D=7.8 ink_ratio=0.72	usable D=7.8 ink_ratio=0.72
+h36	https://stackoverflow.com/	broken engine-blank	broken engine-blank
+h37	https://gitlab.com/	degraded D=38.2 ink_ratio=0.19	degraded D=38.2 ink_ratio=0.19
+h38	https://www.npmjs.com/	broken engine-blank	broken D=103.4 ink_ratio=20.79
+h39	https://crates.io/	broken D=82.2 ink_ratio=0.35	broken D=82.2 ink_ratio=0.35
+h40	https://www.chase.com/	noref no usable Chrome reference	noref no usable Chrome reference
+h41	https://www.bankofamerica.com/	degraded D=1.4 ink_ratio=0.29	degraded D=1.4 ink_ratio=0.29
+h42	https://www.wellsfargo.com/	usable D=6.8 ink_ratio=0.94	usable D=6.8 ink_ratio=0.94
+h43	https://www.paypal.com/signin	degraded D=6.8 ink_ratio=2.87	broken engine-blank
+h44	https://www.usa.gov/	degraded D=51.1 ink_ratio=1.13	degraded D=51.1 ink_ratio=1.13
+h45	https://www.irs.gov/	degraded D=26.5 ink_ratio=1.09	degraded D=26.5 ink_ratio=1.09
+h46	https://www.nasa.gov/	degraded D=28.8 ink_ratio=1.53	degraded D=28.8 ink_ratio=1.53
+h47	https://www.gov.uk/	usable D=15.1 ink_ratio=1.07	usable D=15.1 ink_ratio=1.07
+h48	https://europa.eu/	broken D=93.2 ink_ratio=0.39	broken D=93.2 ink_ratio=0.39
+h49	https://en.wikipedia.org/wiki/Main_Page	usable D=7.5 ink_ratio=1.25	usable D=7.5 ink_ratio=1.25
+h50	https://www.npr.org/	broken engine:timeout	noref no usable Chrome reference
+h51	https://news.ycombinator.com/item?id=1	usable D=0.8 ink_ratio=0.95	usable D=0.8 ink_ratio=0.95
+h52	https://www.bestbuy.com/	noref no usable Chrome reference	noref no usable Chrome reference
