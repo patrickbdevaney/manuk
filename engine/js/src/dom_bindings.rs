@@ -22846,7 +22846,12 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         if (typeof g.innerHeight === 'undefined') g.innerHeight = VH;
         if (typeof g.outerWidth === 'undefined') g.outerWidth = VW;
         if (typeof g.outerHeight === 'undefined') g.outerHeight = VH;
-        if (typeof g.devicePixelRatio === 'undefined') g.devicePixelRatio = 1;
+        if (typeof g.devicePixelRatio === 'undefined') {
+          // Live getter: the window can move to a monitor with another scale factor after load.
+          Object.defineProperty(g, 'devicePixelRatio', { configurable: true, enumerable: true,
+            get: function () { return parseFloat(String(__viewportSize()).split(',')[2]) || 1; },
+            set: function (v) { Object.defineProperty(g, 'devicePixelRatio', { value: v, writable: true, configurable: true, enumerable: true }); } });
+        }
         // ── **`isSecureContext` and `HTMLDocument`: two ABSENT globals that pages read UNGUARDED**
         //
         // Both from this loop's own 200-site CrUX throw histogram (surface audit #68, t1263), 2 of
@@ -23907,7 +23912,11 @@ unsafe fn host_crypto_random_hex(cx: *mut RawJSContext, argc: u32, vp: *mut Valu
 unsafe fn host_viewport_size(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
     let _ = argc;
     let (w, h) = manuk_css::values::viewport_size();
-    return_string(cx, vp, &format!("{w},{h}"));
+    return_string(
+        cx,
+        vp,
+        &format!("{w},{h},{}", manuk_css::values::device_pixel_ratio()),
+    );
     true
 }
 

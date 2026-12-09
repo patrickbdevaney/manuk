@@ -124,6 +124,7 @@ _launch glb cargo test -q -p manuk-page --features stylo,spidermonkey --test g_l
 _launch gg cargo test -q -p manuk-page --features stylo,spidermonkey --test g_globals
 _launch gau cargo test -q -p manuk-dom pointer_width
 _launch gvp cargo test -q -p manuk-page --features stylo,spidermonkey --test g_viewport
+_launch ghd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_hidpi
 _launch gdi cargo test -q -p manuk-page --features stylo,spidermonkey --test g_dom_impl
 _launch gcn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_contain_native
 _launch gsn cargo test -q -p manuk-dom stale_handle

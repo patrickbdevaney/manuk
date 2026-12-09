@@ -3794,6 +3794,13 @@
   - L37 · Two things about the terms that are not obvious
   - L47 · The method, repeated
 
+## The window scale factor is layout zoom times device pixel ratio
+`docs/wiki/the-window-scale-factor-is-layout-zoom-times-device-pixel-ratio.md`
+
+  - L5 · The rule
+  - L9 · Pinned by
+  - L13 · Not done (follow-ups)
+
 ## A guard that fires on a clock cannot name a cause — and will name whoever the author had in mind
 `docs/wiki/timeout-names-whose-clock.md`
 
@@ -3887,4 +3894,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3138 sections across 186 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3141 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

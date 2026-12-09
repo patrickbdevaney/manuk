@@ -18,6 +18,25 @@ use crate::Dim;
 /// re-cascade for viewport-unit lengths to update — which the page pipeline already
 /// does on relayout. Defaults to a common desktop size so tests/pre-cascade parses
 /// stay sane.
+/// Device pixel ratio (physical px per CSS px) the host window reports; `window.devicePixelRatio`
+/// reads it. Default 1.0. W7.H6.2.
+static DPR: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+
+/// Set the device pixel ratio (clamped to a sane 0.25..=8 range; non-finite -> 1).
+pub fn set_device_pixel_ratio(r: f32) {
+    let r = if r.is_finite() {
+        r.clamp(0.25, 8.0)
+    } else {
+        1.0
+    };
+    DPR.store(r.to_bits(), Ordering::Relaxed);
+}
+
+/// The device pixel ratio the host last reported (see [`set_device_pixel_ratio`]).
+pub fn device_pixel_ratio() -> f32 {
+    f32::from_bits(DPR.load(Ordering::Relaxed))
+}
+
 static VP_W: AtomicU32 = AtomicU32::new(1280.0_f32.to_bits());
 static VP_H: AtomicU32 = AtomicU32::new(720.0_f32.to_bits());
 

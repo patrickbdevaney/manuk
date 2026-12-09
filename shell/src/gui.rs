@@ -196,6 +196,11 @@ enum FormSubmission {
 // session persistence but not this GUI module, can use it. The menu shows these records.
 use crate::session::DownloadRecord;
 
+/// Layout zoom = user zoom x device pixel ratio, clamped to the engine's zoom range.
+pub fn effective_zoom(zoom: f32, dpr: f32) -> f32 {
+    (zoom * dpr).clamp(manuk_page::MIN_ZOOM, manuk_page::MAX_ZOOM)
+}
+
 pub fn run(url: String, width: u32, measure_frames: Option<usize>) -> Result<()> {
     // SEC.DID.3: the GUI saves a download only after a real user gesture (agent path unchanged).
     manuk_net::downloads::require_user_gesture(true);
@@ -316,6 +321,8 @@ struct App {
     visited: crate::visited::VisitedHistory,
     settings: Settings,
     zoom: f32,
+    /// Window scale factor (physical px per CSS px) from winit; `window.devicePixelRatio`. W7.H6.2.
+    dpr: f32,
     /// Find-in-page. `find_open` drives whether typed characters go to the find bar.
     find_open: bool,
     find_query: String,
@@ -533,6 +540,7 @@ impl App {
             visited,
             settings,
             zoom: 1.0,
+            dpr: 1.0,
             find_open: false,
             find_query: String::new(),
             find_session: FindSession::default(),
@@ -756,6 +764,7 @@ impl App {
     /// exclusive: checking it clears every other radio with the same `name`.
     fn toggle_checkbox(&mut self, node: manuk_dom::NodeId) {
         let width = self.viewport.width;
+        let eff = self.eff_zoom();
         if let Some(page) = self.page.as_mut() {
             let dom = page.dom();
             let is_radio = dom
@@ -797,7 +806,7 @@ impl App {
                     page.dom_mut().set_attr(node, "checked", "");
                 }
             }
-            page.relayout_zoomed(&self.fonts, width, self.zoom);
+            page.relayout_zoomed(&self.fonts, width, eff);
         }
         self.rerender();
     }
@@ -967,7 +976,7 @@ impl App {
             return;
         };
         let width = self.viewport.width;
-        let zoom = self.zoom;
+        let zoom = self.eff_zoom();
         if let Some(page) = self.page.as_mut() {
             let mut val = page
                 .dom()
@@ -1019,7 +1028,7 @@ impl App {
         };
         let before = self.focus_value.take();
         let width = self.viewport.width;
-        let zoom = self.zoom;
+        let zoom = self.eff_zoom();
         if let Some(page) = self.page.as_mut() {
             let now = page
                 .dom()
@@ -1836,7 +1845,7 @@ impl App {
         // document already parsed, cascaded and laid out. That JS has no business being between the user
         // and the article, and no browser a person would use puts it there.
         let mut page = Page::from_prefetched_blocking_only(pre, &self.fonts, w as f32);
-        page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+        page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
         page
     }
 
@@ -1894,7 +1903,7 @@ impl App {
 
     fn build_page_contained(&self, html: &str, final_url: &str, w: u32) -> Option<Page> {
         let fonts = &self.fonts;
-        let zoom = self.zoom;
+        let zoom = self.eff_zoom();
         self.publish_viewport(w);
         manuk_page::contained("navigation", || {
             let mut page = Page::load(html, final_url, fonts, w as f32);
@@ -1907,7 +1916,7 @@ impl App {
     fn build_page(&self, html: &str, final_url: &str, w: u32) -> Page {
         self.publish_viewport(w);
         let mut page = Page::load(html, final_url, &self.fonts, w as f32);
-        page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+        page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
         page
     }
 
@@ -3614,6 +3623,37 @@ impl App {
     }
 
     /// E1 full-page zoom: re-lay-out at the new factor (crisp), not a bitmap scale.
+    /// Layout zoom actually applied: the user's page zoom times the window scale factor, so a 2x
+    /// display lays out and rasterizes every CSS px as 2 physical px.
+    fn eff_zoom(&self) -> f32 {
+        self.eff_zoom_for(self.zoom)
+    }
+
+    fn eff_zoom_for(&self, zoom: f32) -> f32 {
+        effective_zoom(zoom, self.dpr)
+    }
+
+    /// The window's scale factor changed (or became known): publish it to JS and relayout.
+    fn set_scale_factor(&mut self, dpr: f64) {
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr as f32
+        } else {
+            1.0
+        };
+        if (dpr - self.dpr).abs() < 1e-4 {
+            return;
+        }
+        self.dpr = dpr;
+        manuk_css::values::set_device_pixel_ratio(dpr);
+        let (width, z) = (self.viewport.width, self.eff_zoom());
+        if let Some(page) = &mut self.page {
+            page.relayout_zoomed(&self.fonts, width, z);
+            self.viewport.content_height = page.content_height;
+        }
+        self.clamp_scroll();
+        self.rerender();
+    }
+
     fn apply_zoom(&mut self, zoom: f32) {
         self.zoom = zoom;
         // Remember this zoom for the site (per-origin, as a real browser does): the next visit to
@@ -3628,8 +3668,9 @@ impl App {
             self.persist_settings();
         }
         let width = self.viewport.width;
+        let eff = self.eff_zoom_for(zoom);
         if let Some(page) = &mut self.page {
-            page.relayout_zoomed(&self.fonts, width, zoom);
+            page.relayout_zoomed(&self.fonts, width, eff);
             self.viewport.content_height = page.content_height;
         }
         self.clamp_scroll();
@@ -4225,7 +4266,7 @@ impl App {
             let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
             self.scroll_y = h.scroll_y;
             let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
             self.viewport.content_height = page.content_height;
             self.page = Some(page);
             self.clamp_scroll();
@@ -4263,7 +4304,7 @@ impl App {
             let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
             self.scroll_y = h.scroll_y;
             let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
             self.viewport.content_height = page.content_height;
             self.page = Some(page);
             self.clamp_scroll();
@@ -4280,7 +4321,7 @@ impl App {
             let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
             self.scroll_y = h.scroll_y;
             let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
             self.viewport.content_height = page.content_height;
             self.page = Some(page);
             self.clamp_scroll();
@@ -4898,6 +4939,13 @@ impl ApplicationHandler<NavEvent> for App {
         window.set_visible(true);
         window.set_ime_allowed(true);
         let size = window.inner_size();
+        {
+            let sf = window.scale_factor() as f32;
+            if sf.is_finite() && sf > 0.0 {
+                self.dpr = sf;
+                manuk_css::values::set_device_pixel_ratio(sf);
+            }
+        }
         match pollster::block_on(Gpu::new(
             window.clone(),
             size.width.max(1),
@@ -5020,7 +5068,7 @@ impl App {
                             _ => return,
                         };
                         self.focus_input(id);
-                        let (width, zoom) = (self.viewport.width, self.zoom);
+                        let (width, zoom) = (self.viewport.width, self.eff_zoom());
                         if let Some(page) = self.page.as_mut() {
                             page.dispatch_input(id, &val, &self.fonts, width);
                             if zoom != 1.0 {
@@ -5077,13 +5125,17 @@ impl App {
                     self.dispatch_keyup(&event.logical_key);
                 }
             },
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.set_scale_factor(scale_factor);
+            }
             WindowEvent::Resized(size) => {
                 let (w, h) = (size.width.max(1), size.height.max(1));
                 if let Some(gpu) = &mut self.gpu {
                     gpu.resize(w, h);
                 }
+                let eff = self.eff_zoom();
                 if let Some(page) = &mut self.page {
-                    page.relayout_zoomed(&self.fonts, w as f32, self.zoom);
+                    page.relayout_zoomed(&self.fonts, w as f32, eff);
                     self.viewport.width = w as f32;
                     self.viewport.height = (h as f32 - CHROME_TOP).max(1.0);
                     self.viewport.content_height = page.content_height;
