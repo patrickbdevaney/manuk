@@ -20,3 +20,11 @@ undecodable so those clips play silent; 60 fps content on a jittery 60 Hz displa
 TSV); `canPlayType`/`isTypeSupported` still answer no for the OS-decoded codecs (kept conservative so MSE
 players keep their fallback); the bench drives the media crate, the GUI shell link is covered by the
 existing shell media gates. No DRM/EME.
+
+## W7.H8.e price (2026-12-09, chrome_ver=145.0.7632.116)
+Lever: a confined OS H.264/VP8/VP9 decoder. Priced on the 4 `video` sites of the human corpus (h12-h15), raw HTML fetched
+with curl: youtube 0 `<video>` tags in the served HTML, twitch 0, dailymotion 0 (all three build players client-side, MSE);
+vimeo 3 `<video>` tags with .mp4/.webm src. So at most 1 of 4 corpus sites (vimeo) could use progressive decode; the rest
+need Media Source Extensions, which this lever does not touch. HUMAN-UX `video` row is a code-path check, not a pixel score,
+and the HUMAN-SCORECARD video category is 0-0 degraded already. 1 < 3 sites: BLOCKED on price, no confinement code written.
+Re-open if MSE (new row) lands, or if the corpus gains progressive-video sites.
