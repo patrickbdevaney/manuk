@@ -4,7 +4,11 @@ Inputs (all public, fetched by --fetch): Mozilla foundation-security-advisories 
 crates.io mozjs_sys publish dates, Mozilla product-details ESR release dates. Our adoption dates come from
 `git log -- Cargo.lock` (first commit whose Cargo.lock pins a mozjs_sys on that ESR line at >= the fix minor).
 Output: TSV rows, one per CVE, then a per-advisory summary. --check re-derives and asserts invariants.
-usage: sm-patch-latency.py [--fetch DIR] [DIR] [--tsv OUT] [--check]"""
+--watch (W7.S4.c): weekly adoption gate. Reads the CURRENT Cargo.lock (or --lock PATH) instead of git history, lists
+every SpiderMonkey advisory CVE our pin does not cover whose fix was published more than 7 days ago (the crates.io
+publish date, else the Mozilla announce date), and exits 1 if there is any, 0 if none, 2 on a lockfile with no mozjs_sys.
+Never bumps anything. Weekly cron (not installed here):  0 9 * * 1  cd ~/manuk && python3 scripts/sm-patch-latency.py --watch --fetch /var/tmp/sm-watch
+usage: sm-patch-latency.py [--fetch DIR] [DIR] [--tsv OUT] [--check] [--watch [--lock PATH]]"""
 import sys, os, re, glob, json, subprocess, datetime, urllib.request, yaml
 
 def d(s): return datetime.datetime.strptime(s.replace(',', ''), '%B %d %Y').date()
@@ -40,17 +44,30 @@ def pins():
             prev = (m[1], m[2]); out.append((datetime.date.fromisoformat(day), int(m[1]), int(m[2])))
     return out
 
+def lock_pin(text, day):
+    """[(day, line, minor)] for the single mozjs_sys pin in a Cargo.lock text (empty list if none)."""
+    m = re.search(r'name = "mozjs_sys"\nversion = "(\d+)\.(\d+)\.\d+-', text)
+    return [(day, int(m[1]), int(m[2]))] if m else []
+
 def main():
     a = sys.argv[1:]
     if '--fetch' in a:
         fetch(a[a.index('--fetch') + 1])
     dirs = [x for x in a if os.path.isdir(x)] or ['/tmp/s4']
     D = dirs[-1]
+    watch = '--watch' in a
     crates = []
     for v in json.load(open(D + '/crates.json'))['versions']:
         m = re.match(r'(\d+)\.(\d+)\.\d+-', v['num'])
         if m and int(m[1]) in (140, 153): crates.append((int(m[1]), int(m[2]), datetime.date.fromisoformat(v['created_at'][:10]), v['num']))
-    P = pins()
+    if watch:
+        lock = a[a.index('--lock') + 1] if '--lock' in a else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Cargo.lock')
+        # exit 2 (not 1) on a config error, so the cron never reads a missing lockfile as 'unadopted'
+        if not os.path.isfile(lock): print('watch: no lockfile at ' + lock, file=sys.stderr); sys.exit(2)
+        P = lock_pin(open(lock).read(), datetime.date.today())
+        if not P: print('watch: no mozjs_sys pin in ' + lock, file=sys.stderr); sys.exit(2)
+    else:
+        P = pins()
     cves = {}
     for f in sorted(glob.glob(D + '/mfsa/*.yml')):
         y = yaml.safe_load(open(f))
@@ -77,8 +94,10 @@ def main():
         # NEWER ESR line than every fixing line carries the fix (an older line's fix predates the newer line's branch).
         cur = P[-1]
         covered = any(cur[1] == l and cur[2] >= m for l, m in c['fixed']) or cur[1] > max(l for l, _ in c['fixed'])
-        if our_d is not None and not covered:
+        if not covered:
             our_d = None
+        elif our_d is None:
+            our_d = cur[0]  # covered only by a newer line's pin (no pin on a fixing line in history): adopted when it landed
         pre = c['ann'] < P[0][0] and our_d == P[0][0]  # fixed before our git history begins
         rows.append(dict(cve=cve, mfsa=','.join(sorted(c['mfsa'])), impact=c['impact'], tier=tier(c['title']), title=c['title'],
                          ann=c['ann'], up=up_d, ours=our_d, pre=pre))
@@ -87,7 +106,17 @@ def main():
 if __name__ == '__main__':
     rows, P = main()
     today = datetime.date.fromisoformat(os.environ.get('SM_TODAY', datetime.date.today().isoformat()))
-    out = ['cve\tmfsa\timpact\ttier\tmozilla_announce\tcrate_published\tcrate_lag_d\tour_pin_date\tour_lag_d\tstatus\ttitle']
+    if '--watch' in sys.argv:
+        # a fix counts as published at its crates.io publish (the adoption clock), else at the Mozilla announce
+        opened = [r for r in rows if r['ours'] is None]
+        bad = [((today - (r['up'] or r['ann'])).days, r) for r in opened]
+        bad = [(age, r) for age, r in bad if age > 7]
+        for age, r in sorted(bad, key=lambda x: -x[0]):
+            print('UNADOPTED\t%s\t%s\tfix_published=%s\tage_d=%d\t%s' % (r['cve'], r['mfsa'], r['up'] or r['ann'], age, r['title']))
+        pin = P[-1]
+        print('watch: pin ESR %d.%d, %d CVEs open, %d unadopted >7 d as of %s' % (pin[1], pin[2], len(opened), len(bad), today), file=sys.stderr)
+        sys.exit(1 if bad else 0)
+    out =['cve\tmfsa\timpact\ttier\tmozilla_announce\tcrate_published\tcrate_lag_d\tour_pin_date\tour_lag_d\tstatus\ttitle']
     for r in rows:
         cl = (r['up'] - r['ann']).days if r['up'] else ''
         if r['ours'] is None: ol, st = (today - r['ann']).days, 'OPEN'
