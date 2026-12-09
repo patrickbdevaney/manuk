@@ -1,0 +1,60 @@
+# W7.H7.a pricing — box-shadow raster lever (2026-12-09, chrome_ver=145.0.7632.116)
+Method: manuk frame-bench <url> --width 1280 over the 52-site human corpus (docs/sprint/w7/human-corpus.tsv), one run, release binary; then the 3 sites over the 16.7 ms bar re-run with fill_shadow short-circuited (temporary env switch, reverted, not committed).
+Corpus sites with p95 > 16.7 ms: 3 of 52 (h01 duckduckgo 48.05, h37 gitlab 42.50, h02 bing 38.05); the other 49 are <= 11.9 ms.
+With ALL box-shadow painting removed: duckduckgo 47.33 -> 35.86, gitlab 41.11 -> 40.78, bing 37.63 -> 31.75 ms p95. All three stay over 16.7.
+Corpus sites a perfect (zero-cost) shadow lever moves under the bar: 0. Threshold for building: >=3. => BLOCKED (priced).
+The cost on those 3 sites is something other than shadows; the shadow-heavy fixture (tests/fixtures/scroll/heavy.html, ~91 ms) is synthetic.
+
+## per-site p95_ms
+h01 search https://duckduckgo.com/ p95_ms=48.05
+h02 search https://www.bing.com/ p95_ms=38.05
+h03 search https://search.brave.com/ p95_ms=1.09
+h04 search https://www.startpage.com/ p95_ms=0.76
+h05 search https://www.google.com/ p95_ms=1.00
+h06 news https://news.ycombinator.com/ p95_ms=2.56
+h07 news https://www.bbc.com/news p95_ms=4.42
+h08 news https://www.reuters.com/ p95_ms=0.46
+h09 news https://www.theguardian.com/international p95_ms=11.90
+h10 news https://apnews.com/ p95_ms=0.38
+h11 news https://lite.cnn.com/ p95_ms=2.34
+h12 video https://www.youtube.com/ p95_ms=0.50
+h13 video https://vimeo.com/ p95_ms=2.58
+h14 video https://www.twitch.tv/ p95_ms=0.85
+h15 video https://www.dailymotion.com/ p95_ms=0.34
+h16 mail-login https://accounts.google.com/signin p95_ms=1.62
+h17 mail-login https://login.live.com/ p95_ms=0.36
+h18 mail-login https://login.yahoo.com/ p95_ms=0.35
+h19 mail-login https://proton.me/mail p95_ms=7.36
+h20 shopping https://www.amazon.com/ p95_ms=0.40
+h21 shopping https://www.ebay.com/ p95_ms=0.93
+h22 shopping https://www.etsy.com/ p95_ms=0.38
+h23 shopping https://www.walmart.com/ p95_ms=4.73
+h24 shopping https://www.target.com/ p95_ms=2.35
+h25 docs-wiki https://en.wikipedia.org/wiki/Web_browser p95_ms=9.36
+h26 docs-wiki https://developer.mozilla.org/en-US/docs/Web/HTML p95_ms=3.12
+h27 docs-wiki https://docs.python.org/3/ p95_ms=1.90
+h28 docs-wiki https://doc.rust-lang.org/book/ p95_ms=1.59
+h29 docs-wiki https://www.w3.org/TR/html52/ p95_ms=5.34
+h30 social https://www.reddit.com/ p95_ms=0.38
+h31 social https://x.com/ p95_ms=1.46
+h32 social https://www.linkedin.com/ p95_ms=2.30
+h33 social https://www.facebook.com/ p95_ms=0.89
+h34 social https://mastodon.social/ p95_ms=0.35
+h35 dev https://github.com/ p95_ms=2.85
+h36 dev https://stackoverflow.com/ p95_ms=0.33
+h37 dev https://gitlab.com/ p95_ms=42.50
+h38 dev https://www.npmjs.com/ p95_ms=0.42
+h39 dev https://crates.io/ p95_ms=0.39
+h40 banking-login https://www.chase.com/ p95_ms=4.85
+h41 banking-login https://www.bankofamerica.com/ p95_ms=2.36
+h42 banking-login https://www.wellsfargo.com/ p95_ms=3.17
+h43 banking-login https://www.paypal.com/signin p95_ms=0.34
+h44 gov https://www.usa.gov/ p95_ms=2.20
+h45 gov https://www.irs.gov/ p95_ms=3.89
+h46 gov https://www.nasa.gov/ p95_ms=6.35
+h47 gov https://www.gov.uk/ p95_ms=1.92
+h48 gov https://europa.eu/ p95_ms=0.63
+h49 docs-wiki https://en.wikipedia.org/wiki/Main_Page p95_ms=7.57
+h50 news https://www.npr.org/ p95_ms=9.13
+h51 dev https://news.ycombinator.com/item?id=1 p95_ms=1.08
+h52 shopping https://www.bestbuy.com/ p95_ms=2.76
