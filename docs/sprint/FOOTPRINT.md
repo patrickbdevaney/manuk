@@ -363,3 +363,24 @@ Gate: `reconcile.py --selftest` goes red on swapped arms (ratio inverts above 1.
 exits 1 (`RED: paired_urls=0`). The N=5 run landed 5 of 5 pages on every arm in all 3 runs; the page-landing mutants of the
 earlier nodes cover the same code path (`--real-pages-n5-mutant`, `--real-pages-procs-mutant`). Not tested: the 10-URL sweep's
 remaining sites (CHALLENGE and FAIL rows are excluded from every figure above).
+
+## HEAD re-run (W7.A0.a.a): the 1.6–2.3 s / 386–404 MB regression does not reproduce
+
+`scripts/w4e0-footprint.py --skip-urls` at HEAD 1e41e2f1 (release `manuk-mcp` built 2026-12-09 06:25, quiet host, load ~2.6),
+3 runs, chrome_ver 145.0.7632.116, output in `docs/sprint/footprint/w7a0aa/`.
+
+| axis (N=10 unless noted) | 2026-10-31 band | HEAD | ratio |
+|---|---|---|---|
+| manuk-fork, wall per fork | 36–43 ms | 42–47 ms | ≤1.1× |
+| manuk-fork, per page | 7.0 MB | 7.7–7.8 MB | 1.1× |
+| manuk-proc, per page | 14.2 MB | 15.8–15.9 MB | 1.1× |
+| cold start (N=1) | 55–57 ms | 85–87 ms | 1.55× |
+| chrome-context new page / chrome cold | 65–70 / 305–314 ms | 69–71 / 335–346 ms | ~1.1× |
+
+All inside the 2× gate (`scripts/w7-footprint-band.py`; `--selftest` feeds it the reported regression numbers 1.6–2.3 s,
+386–404 MB, cold 1.9 s and it exits RED on all three axes). Cause: **not found, because there is no regression at HEAD.**
+The earlier readings came from a stale or mismatched `target/release/manuk-mcp` (W7.A2 saw the same on rebuilt binaries:
+fork 53–63 ms, 8–16 MB/page). No bisect was run since there is no bad commit to find; I did not confirm the stale-binary
+explanation, it is the only reading consistent with a clean rebuild. Cold start drifted +30 ms (56 → 87 ms) since October;
+that is within the gate and not attributed. The old regression numbers are not a mutant of the code, so the "red" evidence
+is the checker's rejection of those numbers, not a re-added cause.
