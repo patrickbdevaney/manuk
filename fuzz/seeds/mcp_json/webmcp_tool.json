@@ -1,0 +1,1 @@
+{"name":"search","description":"find","inputSchema":{"type":"object","properties":{"q":{"type":"string"}}}}

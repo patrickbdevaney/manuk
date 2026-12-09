@@ -15,6 +15,9 @@ cd fuzz
 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" cargo +nightly fuzz build || { echo "fuzz build failed" >&2; exit 2; }
 for t in "${TARGETS[@]}"; do
   mkdir -p "corpus/$t" "artifacts/$t"
+  # committed seed set (fuzz/seeds/<t>/, W7.S5.e): copied in once, never overwritten, so the run starts from real
+  # HTML/CSS/image/media/JSON inputs instead of cold bytes. libFuzzer keeps growing corpus/$t from there.
+  if [ -d "seeds/$t" ]; then cp -n "seeds/$t/"* "corpus/$t/" 2>/dev/null || true; fi
   # fork mode + ignore_*: a finding is saved to artifacts/ and the target KEEPS RUNNING, so a known crash never
   # starves the rest of the budget. LeakSanitizer is off: SpiderMonkey and the process-global singletons are
   # leak-by-design until process exit, so a leak report there is noise (real memory growth is caught by -rss_limit_mb).
@@ -25,11 +28,17 @@ done
 wait
 cd ..
 [ -f "$OUT" ] || printf 'date\ttarget\tseconds\texecs\tcrashes\texit\tchrome_ver\n' >"$OUT"
+PIN="${MANUK_CHROME_PIN:-unset}"   # every measurement row carries chrome_ver (no browser here, but the pin is recorded)
+[ -f docs/sprint/w7/fuzz-corpus.tsv ] || printf 'date\ttarget\tcorpus_files\tcorpus_bytes\tseed_files\n' >docs/sprint/w7/fuzz-corpus.tsv
 for t in "${TARGETS[@]}"; do
+  # corpus growth, sampled after each run (W7.S5.e gate reads it): files and bytes under fuzz/corpus/<t>
+  cf=$(find "fuzz/corpus/$t" -type f 2>/dev/null | wc -l); cb=$(cat "fuzz/corpus/$t"/* 2>/dev/null | wc -c)
+  sf=$(ls "fuzz/seeds/$t" 2>/dev/null | wc -l)
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%F)" "$t" "$cf" "$cb" "$sf" >>docs/sprint/w7/fuzz-corpus.tsv
   # fork mode prints "#<execs>: cov: ..." progress lines; the last one is the total for the run
   execs=$(grep -oE '^#[0-9]+' "$LOG/$t.log" | tail -1 | tr -d '#')
   crashes=$(ls fuzz/artifacts/$t 2>/dev/null | grep -cE '^(crash|oom|timeout|leak)-')
-  printf '%s\t%s\t%s\t%s\t%s\t%s\tn/a (no browser)\n' "$(date -u +%F)" "$t" "$SECS" "${execs:-0}" "$crashes" "$(cat "$LOG/$t.rc")" >>"$OUT"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\tchrome_ver=%s\n' "$(date -u +%F)" "$t" "$SECS" "${execs:-0}" "$crashes" "$(cat "$LOG/$t.rc")" "$PIN" >>"$OUT"
 done
 tail -n "${#TARGETS[@]}" "$OUT"
 echo "logs: $LOG"

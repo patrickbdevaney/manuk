@@ -1,0 +1,1 @@
+Set-Cookie: sid=1; Path=/; Secure; HttpOnly; SameSite=Lax
