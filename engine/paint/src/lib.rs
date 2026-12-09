@@ -766,8 +766,38 @@ impl DisplayList {
                     style: m.style,
                 });
             }
+            // ⚠ **A BOX'S OWN TEXT IS ITS CONTENT, SO ITS OWN `overflow` CLIPS IT (W7.H5.2).** `clip` above
+            // is this box's clip *from its ancestors* — right for its background and border, and wrong
+            // for the runs it lays out, which `overflow: hidden` on this very box must cut. Every run
+            // whose nearest block box was the clipper (bare text in `<div style="overflow:hidden">`, a
+            // `.sr-only` 1x1 span, an anonymous block inside one) painted in full: screen-reader-only
+            // labels over headers, a truncated title's whole tail. `clip_map` already holds the right
+            // rect for every DOM descendant of a clipper, the text node included, and the run names
+            // its text node (`origin`), so a run takes that entry; when it differs from the group's
+            // clip the group is split there (same z/filters/shapes/blend, order preserved).
+            let mut cur_clip = clip;
             if let BoxContent::Inline(frags) = &b.content {
                 for f in frags {
+                    let fc = if text_overflow_clip_enabled() {
+                        f.origin.and_then(|o| clip_map.get(&o)).copied().or(clip)
+                    } else {
+                        clip
+                    };
+                    if fc != cur_clip {
+                        if !items.is_empty() {
+                            groups.push(PaintGroup {
+                                z,
+                                clip: cur_clip,
+                                filters: filters.to_vec(),
+                                shapes: shapes.to_vec(),
+                                blend,
+                                backdrop: b.backdrop.clone(),
+                                bounds: b.rect,
+                                items: std::mem::take(&mut items),
+                            });
+                        }
+                        cur_clip = fc;
+                    }
                     // ⚠ A run in a VERTICAL writing mode keeps logical fields on the fragment (see
                     // `TextFragment::vertical`), so the two numbers the display list wants are asked
                     // for by name: the pen's starting **y** and the baseline's **x**. They arrive in
@@ -829,7 +859,20 @@ impl DisplayList {
                 }
             }
             // `outline` paints OUTSIDE the border box and never affects layout — which is exactly
-            // what makes it usable as a focus ring.
+            // what makes it usable as a focus ring. It is the box's own, so it takes the box's clip.
+            if cur_clip != clip && b.outline.is_some() && !items.is_empty() {
+                groups.push(PaintGroup {
+                    z,
+                    clip: cur_clip,
+                    filters: filters.to_vec(),
+                    shapes: shapes.to_vec(),
+                    blend,
+                    backdrop: b.backdrop.clone(),
+                    bounds: b.rect,
+                    items: std::mem::take(&mut items),
+                });
+                cur_clip = clip;
+            }
             if let Some((ow, oc)) = b.outline {
                 let oc = fade(oc);
                 if ow > 0.0 && oc.a > 0 {
@@ -854,7 +897,7 @@ impl DisplayList {
             if !items.is_empty() {
                 groups.push(PaintGroup {
                     z,
-                    clip,
+                    clip: cur_clip,
                     filters: filters.to_vec(),
                     shapes: shapes.to_vec(),
                     blend,
@@ -1730,6 +1773,14 @@ static VIEWPORT_CULL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// Enable/disable the W7.H7 viewport cull (test hook).
 pub fn set_viewport_cull(on: bool) {
     VIEWPORT_CULL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// W7.H5.2: a text run is clipped by the `overflow` of its own block box (see `layered_groups`).
+/// `MANUK_NO_TEXT_OVERFLOW_CLIP=1` restores the old behaviour (the run took only its box's ancestor
+/// clip) — the same-binary A/B used to price the fix; nothing in the product sets it.
+fn text_overflow_clip_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_NO_TEXT_OVERFLOW_CLIP").is_none())
 }
 
 /// W7.H7: conservative viewport cull for the plain (unfiltered, untransformed) item path. `true`

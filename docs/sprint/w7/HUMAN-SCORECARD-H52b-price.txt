@@ -1,0 +1,61 @@
+# W7.H5.2 (opus retry) price: own-overflow text clip, HEAD f246388a + engine/paint change, chrome_ver=145.0.7632.116, 1 run per arm,
+# refs regenerated 2026-12-08 (target/ was wiped; same pinned Chrome, sequential), copied into both arms; frozen classify (scripts/human-scorecard.py).
+# off = MANUK_NO_TEXT_OVERFLOW_CLIP=1 (pre-fix paint), on = default. Same binary.
+#   tally off: usable 14 degraded 13 broken 19 noref 6 (n=46: usable 30.4% degraded 28.3% broken 41.3%)
+#   tally on : n=47 (h34 mastodon got a ref in the on arm only: the harness retried its missing ref), broken 40.4%
+#   class flips off->on: h32 linkedin degraded->usable = arm-INDEPENDENT noise (3 repeats per arm: off usable/degraded/degraded D 4.6/28.4/28.4, on usable/degraded/degraded D 4.7/28.3/28.3);
+#   h34 noref->usable = reference asymmetry, not the arm. Scored arm-dependent class flips: 0. D moves <= 0.5 on 8 sites.
+#   user-visible: irs.gov 'Main navigation' / 'Information M..' sr-only headings no longer printed over the menu; vimeo 'Search video' label no longer doubled over its search box.
+h01 https://duckduckgo.com/ | off:usable:D=4.9 ink_ratio=0.75 | on:usable:D=4.9 ink_ratio=0.75
+h02 https://www.bing.com/ | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h03 https://search.brave.com/ | off:usable:D=3.9 ink_ratio=0.63 | on:usable:D=3.9 ink_ratio=0.63
+h04 https://www.startpage.com/ | off:broken:engine-blank | on:broken:engine-blank
+h05 https://www.google.com/ | off:degraded:D=9.7 ink_ratio=0.45 | on:degraded:D=9.7 ink_ratio=0.45
+h06 https://news.ycombinator.com/ | off:usable:D=2.6 ink_ratio=1.08 | on:usable:D=3.1 ink_ratio=1.09
+h07 https://www.bbc.com/news | off:broken:D=67.7 ink_ratio=0.44 | on:broken:D=67.7 ink_ratio=0.44
+h08 https://www.reuters.com/ | off:broken:engine-blank | on:broken:engine-blank
+h09 https://www.theguardian.com/international | off:broken:D=101.9 ink_ratio=0.61 | on:broken:D=101.9 ink_ratio=0.61
+h10 https://apnews.com/ | off:broken:engine:timeout | on:broken:engine:timeout
+h11 https://lite.cnn.com/ | off:usable:D=3.7 ink_ratio=0.87 | on:usable:D=3.7 ink_ratio=0.87
+h12 https://www.youtube.com/ | off:degraded:D=2.0 ink_ratio=0.17 | on:degraded:D=2.0 ink_ratio=0.17
+h13 https://vimeo.com/ | off:degraded:D=44.3 ink_ratio=1.28 | on:degraded:D=44.2 ink_ratio=1.28
+h14 https://www.twitch.tv/ | off:broken:engine-blank | on:broken:engine-blank
+h15 https://www.dailymotion.com/ | off:broken:engine-blank | on:broken:engine-blank
+h16 https://accounts.google.com/signin | off:degraded:D=1.8 ink_ratio=0.13 | on:degraded:D=1.8 ink_ratio=0.13
+h17 https://login.live.com/ | off:broken:engine-blank | on:broken:engine-blank
+h18 https://login.yahoo.com/ | off:broken:engine-blank | on:broken:engine-blank
+h19 https://proton.me/mail | off:usable:D=10.7 ink_ratio=0.81 | on:usable:D=10.7 ink_ratio=0.81
+h20 https://www.amazon.com/ | off:broken:engine-blank | on:broken:engine-blank
+h21 https://www.ebay.com/ | off:broken:D=117.7 ink_ratio=6.41 | on:broken:D=117.7 ink_ratio=6.41
+h22 https://www.etsy.com/ | off:broken:engine-blank | on:broken:engine-blank
+h23 https://www.walmart.com/ | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h24 https://www.target.com/ | off:broken:D=110.3 ink_ratio=2.53 | on:broken:D=110.3 ink_ratio=2.53
+h25 https://en.wikipedia.org/wiki/Web_browser | off:broken:D=77.6 ink_ratio=0.32 | on:broken:D=77.6 ink_ratio=0.31
+h26 https://developer.mozilla.org/en-US/docs/Web/HTML | off:usable:D=17.7 ink_ratio=0.93 | on:usable:D=18.0 ink_ratio=0.92
+h27 https://docs.python.org/3/ | off:usable:D=3.8 ink_ratio=1.03 | on:usable:D=3.8 ink_ratio=1.03
+h28 https://doc.rust-lang.org/book/ | off:usable:D=1.0 ink_ratio=1.01 | on:usable:D=1.0 ink_ratio=1.01
+h29 https://www.w3.org/TR/html52/ | off:degraded:D=8.2 ink_ratio=2.74 | on:degraded:D=8.2 ink_ratio=2.74
+h30 https://www.reddit.com/ | off:degraded:D=6.0 ink_ratio=0.30 | on:degraded:D=6.0 ink_ratio=0.30
+h31 https://x.com/ | off:degraded:D=22.3 ink_ratio=10.96 | on:degraded:D=22.3 ink_ratio=10.96
+h32 https://www.linkedin.com/ | off:degraded:D=28.4 ink_ratio=0.81 | on:usable:D=4.7 ink_ratio=1.02
+h33 https://www.facebook.com/ | off:usable:D=22.8 ink_ratio=1.02 | on:usable:D=22.8 ink_ratio=1.02
+h34 https://mastodon.social/ | off:noref:no usable Chrome reference | on:usable:D=11.5 ink_ratio=0.93
+h35 https://github.com/ | off:usable:D=8.0 ink_ratio=0.75 | on:usable:D=7.8 ink_ratio=0.72
+h36 https://stackoverflow.com/ | off:broken:engine-blank | on:broken:engine-blank
+h37 https://gitlab.com/ | off:degraded:D=38.2 ink_ratio=0.19 | on:degraded:D=38.2 ink_ratio=0.19
+h38 https://www.npmjs.com/ | off:broken:D=103.4 ink_ratio=20.80 | on:broken:D=103.4 ink_ratio=20.79
+h39 https://crates.io/ | off:broken:D=82.2 ink_ratio=0.35 | on:broken:D=82.2 ink_ratio=0.35
+h40 https://www.chase.com/ | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h41 https://www.bankofamerica.com/ | off:degraded:D=1.4 ink_ratio=0.29 | on:degraded:D=1.4 ink_ratio=0.29
+h42 https://www.wellsfargo.com/ | off:usable:D=6.9 ink_ratio=0.95 | on:usable:D=6.8 ink_ratio=0.94
+h43 https://www.paypal.com/signin | off:broken:engine-blank | on:broken:engine-blank
+h44 https://www.usa.gov/ | off:degraded:D=43.7 ink_ratio=1.18 | on:degraded:D=43.7 ink_ratio=1.18
+h45 https://www.irs.gov/ | off:degraded:D=26.8 ink_ratio=1.09 | on:degraded:D=26.5 ink_ratio=1.09
+h46 https://www.nasa.gov/ | off:degraded:D=28.8 ink_ratio=1.53 | on:degraded:D=28.8 ink_ratio=1.53
+h47 https://www.gov.uk/ | off:usable:D=15.1 ink_ratio=1.07 | on:usable:D=15.1 ink_ratio=1.07
+h48 https://europa.eu/ | off:broken:D=93.2 ink_ratio=0.39 | on:broken:D=93.2 ink_ratio=0.39
+h49 https://en.wikipedia.org/wiki/Main_Page | off:usable:D=7.6 ink_ratio=1.25 | on:usable:D=7.5 ink_ratio=1.25
+h50 https://www.npr.org/ | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h51 https://news.ycombinator.com/item?id=1 | off:usable:D=0.8 ink_ratio=0.95 | on:usable:D=0.8 ink_ratio=0.95
+h52 https://www.bestbuy.com/ | off:noref:no usable Chrome reference | on:noref:no usable Chrome reference
+h32 repeats | off: usable D=4.6, degraded D=28.4, degraded D=28.4 | on: usable D=4.7, degraded D=28.3, degraded D=28.3

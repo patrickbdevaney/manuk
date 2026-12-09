@@ -163,3 +163,19 @@ D 76.1 -> 93.2: its blue nav bar and hero image do not paint). 1-run tallies at 
 For the next ratchet: degraded-by-ink-deficit (D <= 25 but engine ink < half of Chrome's) is 4 sites (google, youtube,
 accounts.google, bankofamerica; BofA's reference is an "Access Denied" page) with at least two different-looking roots (youtube's app
 shell does not render; accounts.google's sign-in card text is missing; google's buttons overlap).
+
+## W7.H5.2, opus retry (2026-12-08): a box's own text clipped by its own `overflow` (priced: 0 scored sites; BLOCKED)
+Re-probe at HEAD f246388a (refs regenerated: target/ had been wiped; chrome_ver=145.0.7632.116). Looking at the degraded/broken pairs
+side by side, one defect showed on several real pages at once: screen-reader-only text painted on the page (irs.gov "Main navigation"
+and "Information M..." over its menu, vimeo's "Search video" label doubled over its search box, ghost labels in gitlab's hero). Reduced
+case: `overflow: hidden` clipped every descendant BOX but never the text runs a box lays out itself (they rode in the box's own paint
+group, whose clip is its ancestors'), so text in `<div style="overflow:hidden">` and the 1x1 `.sr-only` idiom painted in full. Fix
+(`engine/paint`, `layered_groups`): a run takes the `clip_map` entry of its own text node (`TextFragment::origin`), splitting the paint
+group where that clip differs; `MANUK_NO_TEXT_OVERFLOW_CLIP=1` = old path. Gate: `engine/page/tests/w7h52_text_overflow_clip.rs`
+(0 ink past a 100 px nowrap box and 0 from an sr-only label; with the fix off 938 and 1361 ink px).
+Price (`HUMAN-SCORECARD-H52b-price.txt`, same binary off/on, 1 run, frozen classify): **0 arm-dependent class flips**; D moves <= 0.5 on
+8 sites (the hidden labels are small against a 64x36 grid). linkedin degraded -> usable in the single run is noise (3 repeats per arm:
+usable/degraded/degraded in BOTH arms); mastodon noref -> usable is a reference asymmetry. 1-run tallies (off): usable 30.4%
+degraded 28.3% broken 41.3%. **0 < the 3-site floor: BLOCKED with this price; landed as a user-visible fix.**
+Also seen, for the follow-up: inter-word spaces vanish in web-font text on gitlab ("Agenticsoftwareengineeringfor"), vimeo
+("Contactsales", "IndigenousPeoples'Day") and proton ("Everydayemail,but private"), filed as W7.H5.2.a.

@@ -12,6 +12,14 @@
   - L47 · What this does not fix, measured and named
   - L55 · ⚠⚠ And document.elementFromPoint is a second implementation that ignores z-index entirely
 
+## A box's own text is clipped by its own overflow
+`docs/wiki/a-box-s-own-text-is-clipped-by-its-own-overflow.md`
+
+  - L5 · The gap
+  - L28 · The mechanism
+  - L40 · Gate
+  - L46 · Not covered
+
 ## A `<br>` is not content its parent is made of — two places, one rule, 23 of 23
 `docs/wiki/a-br-is-not-content-its-parent-is-made-of.md`
 
@@ -3864,4 +3872,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3127 sections across 183 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3131 sections across 184 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
