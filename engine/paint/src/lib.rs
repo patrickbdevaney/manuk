@@ -1533,8 +1533,15 @@ impl CpuPainter<'_> {
         // `text-shadow` pass (offset, shadow colour) and once for the text itself.
         let mut paint_run =
             |pixmap: &mut tiny_skia::Pixmap, off_x: f32, off_y: f32, color: Rgba| {
-                for g in &run.glyphs {
-                    let pen_x = origin_x + off_x + g.x;
+                for (gi, g) in run.glyphs.iter().enumerate() {
+                    // `letter-spacing` adds a fixed advance after every character, so glyph `i`
+                    // sits `i × letter_spacing` past its shaped pen position. Layout has always
+                    // widened the run and moved the NEXT word by that amount; without this the
+                    // glyphs inside a word stayed at their untracked positions, so a negative
+                    // tracking (`-.02em`, the design-system default on gitlab/vimeo/proton)
+                    // painted the words tight while the spaces absorbed the whole difference:
+                    // "Agentic software" read "Agenticsoftware".
+                    let pen_x = origin_x + off_x + g.x + style.letter_spacing * gi as f32;
                     // swash rasterizes at the fractional pen position for crisp subpixel placement.
                     let Some(bitmap) =
                         self.fonts

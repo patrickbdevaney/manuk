@@ -4075,3 +4075,5 @@ elements.
 ⚠ **A FROZEN DOCUMENT IS NOT A FROZEN PAGE.** `www.unoeste.br` read 81.0 / 74.6 / 74.6 across three
 runs of one binary — its `<base>` points at the live origin, so images still load over the network
 and their natural sizes land differently per run. Measure the spread before believing a delta.
+
+- **letter-spacing is painted per glyph (W7.H5.2.a).** `CpuPainter::draw_text` offsets glyph `i` by `i × style.letter_spacing`. Layout already widened the run by that amount; painting only the word origin left in-word glyphs untracked, so negative tracking made "words run together" (the spaces took all the shrink). Gate `engine/page/tests/w7h52a_letter_spacing_paint.rs`.
