@@ -573,6 +573,31 @@ GI=$(printf '%s' "${SHELL_OUT:-}" | grep -E "^  (open|switch|close)")
 if [ "${SHELL_FAILED:-1}" -eq 0 ] && [ -n "$GI" ]; then echo "$GI" | sed 's/^/  /'; ok "every tab operation under one frame"
 else bad "G_INTERACT failed — a tab operation stalls the UI thread"; fi
 
+head_ "G_H5_FORK · our html5ever fork parses byte-identically to upstream (W7.O1 — Track F independence)"
+# W7.O1.a: the in-tree fork vs upstream 0.39.0 (DOM dump + parse errors). It runs ALONE, after every parallel gate
+# is reaped: inside the parallel pool it was killed mid-run (3 of 3 wall attempts, the 4th test never reported).
+# The fetched site corpus joins when /tmp/manuk-h5-corpus exists (scripts/h5-corpus-fetch.sh). A run with no verdict
+# is an instrument fault and is re-run (up to 3x); an explicit FAILED is never retried.
+wait
+H5_OUT=""
+for _t in 1 2 3; do
+  H5_OUT=$(sh -c 'if [ -d /tmp/manuk-h5-corpus ]; then export MANUK_H5_CORPUS=/tmp/manuk-h5-corpus; fi; exec cargo test -q -p manuk-html5ever --test oracle' 2>&1)
+  printf '%s' "$H5_OUT" | grep -qE 'test result: (ok|FAILED)' && break
+  printf '  %s⟳%s oracle produced no verdict — re-running alone (attempt %s/3)\n' "$YEL" "$OFF" "$_t"
+done
+H5_V=$(printf '%s' "$H5_OUT" | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+if [ -n "$H5_V" ] && ! printf '%s' "$H5_OUT" | grep -q 'test result: FAILED'; then ok "fork == upstream: tree-construction, tokenizer, fuzz corpus, site corpus ($H5_V)"
+else
+  # Separate the engine's verdict from the instrument's (as the crate suite does): an explicit FAILED is a
+  # real divergence; no verdict at all means the oracle did not run to completion (signal, OOM, build fault).
+  if printf '%s' "$H5_OUT" | grep -q 'test result: FAILED'; then bad "G_H5_FORK: the fork DIVERGES from upstream html5ever — the oracle's first diffs:"
+  else bad "G_H5_FORK: INSTRUMENT FAULT — the oracle produced no verdict (killed or not built); its last output:"; fi
+  # Keep the raw oracle output for the next reader (the verdict line alone cannot say why it died).
+  printf '%s' "$H5_OUT" > .git/h5-last.out
+  printf '      raw oracle output: %s bytes, kept at .git/h5-last.out; last lines:\n' "$(printf '%s' "$H5_OUT" | wc -c)"
+  printf '%s\n' "$H5_OUT" | grep -aE 'DIFF|panicked|diffs|FAILED|signal|SIG|error|running' | tail -12 | sed 's/^/      /'
+fi
+
 head_ "T · crate tests"
 
 # ── A KILLED GATE IS NOT A FAILING GATE.

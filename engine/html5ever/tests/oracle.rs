@@ -297,3 +297,62 @@ fn fetched_site_corpus_matches_upstream() {
     let n = corpus_dir(Path::new(&d), min);
     eprintln!("site corpus: {n} pages, 0 diffs");
 }
+
+/// W7.O1.a: what dropping the SIMD data-state fast path costs in parse time. Ignored by default because
+/// it measures time (a benchmark that shares the machine with a compile is not a benchmark): run it alone as
+/// `MANUK_H5_CORPUS=<dir> cargo test -q -p manuk-html5ever --test oracle -- --ignored --nocapture parse_time`.
+/// The first 20 pages (by file name) of the corpus are parsed by upstream and by the fork in the same process,
+/// interleaved, 3 runs each; the reported figure is the median of the per-run totals.
+#[test]
+#[ignore]
+fn parse_time_fork_vs_upstream() {
+    use std::hint::black_box;
+    use std::time::Instant;
+    let d = std::env::var("MANUK_H5_CORPUS")
+        .expect("set MANUK_H5_CORPUS=<dir> (scripts/h5-corpus-fetch.sh)");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&d)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    assert!(files.len() >= 20, "{d}: only {} files (< 20)", files.len());
+    files.truncate(20);
+    let docs: Vec<String> = files
+        .iter()
+        .map(|p| String::from_utf8_lossy(&std::fs::read(p).unwrap()).into_owned())
+        .collect();
+    let bytes: usize = docs.iter().map(|s| s.len()).sum();
+
+    let mut up = vec![];
+    let mut fk = vec![];
+    for _ in 0..3 {
+        let t = Instant::now();
+        for s in &docs {
+            use upstream::tendril::TendrilSink;
+            let dom = upstream::parse_document(RcDom::default(), upstream::ParseOpts::default())
+                .one(s.as_str());
+            black_box(dom);
+        }
+        up.push(t.elapsed().as_secs_f64() * 1e3);
+
+        let t = Instant::now();
+        for s in &docs {
+            use html5ever::tendril::TendrilSink;
+            let dom = html5ever::parse_document(RcDom::default(), html5ever::ParseOpts::default())
+                .one(s.as_str());
+            black_box(dom);
+        }
+        fk.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    let median = |v: &[f64]| {
+        let mut v = v.to_vec();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v[v.len() / 2]
+    };
+    let (mu, mf) = (median(&up), median(&fk));
+    eprintln!("parse-time pages=20 bytes={bytes} files={files:?}");
+    eprintln!("parse-time upstream_ms_runs={up:.3?} median={mu:.3}");
+    eprintln!("parse-time fork_ms_runs={fk:.3?} median={mf:.3}");
+    eprintln!("parse-time fork/upstream={:.4}", mf / mu);
+}

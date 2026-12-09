@@ -1,0 +1,4 @@
+ts	chrome_ver	corpus	pages	bytes	profile	invocation	upstream_median_ms	fork_median_ms	fork_over_upstream	load_1m_at_start	node
+2026-12-09T18:30Z	145.0.7632.116	/tmp/manuk-h5-corpus:first20	20	10536385	release	1	76.562	75.429	0.9852	2.37	W7.O1.a
+2026-12-09T18:30Z	145.0.7632.116	/tmp/manuk-h5-corpus:first20	20	10536385	release	2	77.257	76.602	0.9915	2.37	W7.O1.a
+2026-12-09T18:30Z	145.0.7632.116	/tmp/manuk-h5-corpus:first20	20	10536385	release	3	75.934	75.411	0.9931	2.37	W7.O1.a
