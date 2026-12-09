@@ -331,6 +331,17 @@ fn an_unsigned_manuk_run_fails_the_verifier() {
     assert!(!ok, "unsigned requests passed the verifier: {out}");
 }
 
+/// REVIEW.2.a: in a build WITHOUT `gate-mutation` (every shipped build) `MANUK_CDP_MUTATE=no-sign` is inert: the
+/// env var cannot switch Web Bot Auth signing off, so every request still verifies.
+#[cfg(not(feature = "gate-mutation"))]
+#[test]
+fn cdp_mutate_env_is_inert_without_the_feature() {
+    let (ok, out, reqs) = run(true, true, Some("no-sign"));
+    assert!(!reqs.is_empty());
+    assert!(ok, "MANUK_CDP_MUTATE=no-sign took effect in a shipped build: {out}");
+}
+
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn a_chrome_run_with_signing_disabled_fails_the_verifier() {
     let (ok, out, reqs) = run(true, true, Some("no-sign"));

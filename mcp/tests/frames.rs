@@ -201,6 +201,7 @@ fn child_documents_nest_under_their_iframe_and_type_reaches_them() {
     );
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn without_the_merge_the_card_field_is_invisible() {
     let (mut c, nav) = page(true);
@@ -279,6 +280,7 @@ fn frame_outside_read_origins_is_hidden_until_granted() {
     assert!(inn.contains("Card number"), "granted frame shown:\n{inn}");
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn no_hide_mutant_leaks_the_frame() {
     let out = grant_run(&[], true);

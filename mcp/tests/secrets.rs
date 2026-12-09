@@ -633,6 +633,7 @@ fn guard_off_chrome_run_leaks_the_w316b_channels() {
     }
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn guard_off_chrome_run_leaks_the_w316ba_channels() {
     let o = run(true, true, None);

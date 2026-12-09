@@ -351,6 +351,7 @@ fn every_tool_on_the_chrome_backend() {
 }
 
 /// Twin: with the chrome screenshot path removed the chrome screenshot call must fail.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn chrome_screenshot_mutant_fails() {
     let url = serve();
@@ -464,6 +465,7 @@ fn storage_state_two_origins_on_the_chrome_backend() {
 }
 
 /// Twin: a chrome backend that only handles the current origin must fail the two-origin check.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn chrome_current_origin_only_mutant_fails() {
     if std::env::var("MANUK_CDP_MUTATE").is_ok() {

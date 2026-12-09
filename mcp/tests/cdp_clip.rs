@@ -124,6 +124,7 @@ fn unclipped_overflow_still_occludes() {
 }
 
 /// Twin: with `clip` left None the clipped slide occludes `Link` (proves the gate can go red).
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn no_clip_mutant_reads_the_clipped_slide_as_occluding() {
     let (err, txt) = click(Some("no-clip"), "Link");

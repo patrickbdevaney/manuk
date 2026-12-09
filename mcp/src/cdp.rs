@@ -1282,7 +1282,7 @@ impl Builder<'_> {
             ),
             None => (None, 0, true),
         };
-        let clip = if std::env::var("MANUK_CDP_MUTATE").as_deref() == Ok("no-clip") {
+        let clip = if cdp_mutant().as_deref() == Some("no-clip") {
             None
         } else {
             self.clip_of(i)
@@ -1509,7 +1509,7 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     }
     // A visible form control (a box a human can see and type into) is something seen too: a container holding
     // one is not "all hidden" because its only text is a visually-hidden live region.
-    if std::env::var("MANUK_CDP_MUTATE").as_deref() != Ok("drop-form-containers") {
+    if cdp_mutant().as_deref() != Some("drop-form-containers") {
         for i in 0..n {
             let editable = r.attr(i, "contenteditable").is_some_and(|v| v != "false");
             if r.kind[i] != 1
@@ -1667,8 +1667,20 @@ pub struct CdpBackend {
 
 /// Test-only: `MANUK_CDP_MUTATE=no-taint|no-revalidate|no-remount` switches one discipline off, so the
 /// gate can be shown to go red without it.
+///
+/// REVIEW.2.a: compiled out of shipped builds. Without the non-default `gate-mutation` feature the env var is never
+/// read and every mutant is off (no-sign / no-taint / no-revalidate / ... cannot be switched on in a release binary).
+#[cfg(feature = "gate-mutation")]
+fn cdp_mutant() -> Option<String> {
+    std::env::var("MANUK_CDP_MUTATE").ok()
+}
+#[cfg(not(feature = "gate-mutation"))]
+#[inline(always)]
+fn cdp_mutant() -> Option<String> {
+    None
+}
 fn mutated(what: &str) -> bool {
-    std::env::var("MANUK_CDP_MUTATE").is_ok_and(|v| v == what)
+    cdp_mutant().is_some_and(|v| v == what)
 }
 
 /// W3.20: the WebMCP bridge (`webmcp.js`). `MANUK_CDP_MUTATE=webmcp-no-taint` drops the hidden-text check.

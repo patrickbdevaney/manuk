@@ -99,6 +99,7 @@ fn a_form_beside_a_hidden_live_region_stays_in_the_tree() {
     );
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn the_old_rule_drops_the_form() {
     let obs = observe(Some("drop-form-containers"));

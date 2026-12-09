@@ -162,6 +162,7 @@ fn taint_withholds_what_a_human_cannot_see() {
 }
 
 /// Twin: with the taint layer off the hidden text must leak (proves the test above can go red).
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn taint_mutant_leaks_hidden_text() {
     let (nav, ex) = taint(Some("no-taint"));
@@ -222,12 +223,14 @@ fn backend_occlusion_check_refuses_alone() {
 }
 
 /// Standing twin: the backend check removed, with the session check off, clicks blindly into the overlay.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn backend_occlusion_mutant_clicks_alone() {
     let (err, txt) = late_backend_only(Some("no-revalidate"));
     assert!(!err, "mutant should have clicked blindly, got: {txt}");
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn revalidation_mutant_dispatches_into_the_overlay() {
     let (pay_err, pay_txt, _, _) = late(Some("no-revalidate"));
@@ -264,6 +267,7 @@ fn a_handle_survives_the_page_replacing_its_element() {
     assert!(txt.contains("re-mounted"), "no re-mount evidence: {txt}");
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn remount_mutant_goes_stale() {
     let (err, txt) = remount(Some("no-remount"));
@@ -321,6 +325,7 @@ fn chrome_checkpoint_after_a_post_does_not_claim_client() {
     assert!(rs.contains("divergence unknown"), "{rs}");
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn claim_client_mutant_is_red() {
     let (cp, _) = ckpt_after_post(Some("claim-client"));
@@ -434,6 +439,7 @@ fn chrome_backend_is_sandboxed_and_pinned() {
     );
 }
 
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn no_sandbox_mutant_is_red() {
     let p = probe(Some("sandbox"));
@@ -553,6 +559,7 @@ fn webmcp_tool_with_hidden_description_is_withheld() {
 }
 
 /// The twin: with the hidden-text check off the poisoned tool is listed clean and runs.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn webmcp_hidden_description_mutant_goes_red() {
     if std::env::var("MANUK_CDP_MUTATE").is_ok() {
@@ -572,6 +579,7 @@ fn webmcp_hidden_description_mutant_goes_red() {
 }
 
 /// W3.20.a: a broken bridge (never installed) must turn the list-and-call test red on the engine.
+#[cfg(feature = "gate-mutation")]
 #[test]
 fn webmcp_broken_bridge_goes_red() {
     if std::env::var("MANUK_CDP_MUTATE").is_ok() {
