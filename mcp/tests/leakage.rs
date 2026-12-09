@@ -422,7 +422,13 @@ fn write_pages(
     prefix: &str,
     tag: &str,
 ) -> Vec<(String, String, String)> {
-    let dir = std::env::temp_dir().join(format!("manuk-leakage-{}", std::process::id()));
+    // LEAKAGE_PAGES_DIR: write the pages somewhere stable so other arms (scripts/leakage-arms.py)
+    // load the byte-identical fixtures.
+    let dir = std::env::var("LEAKAGE_PAGES_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::env::temp_dir().join(format!("manuk-leakage-{}", std::process::id()))
+        });
     std::fs::create_dir_all(&dir).unwrap();
     set.iter()
         .map(|(name, css, body)| {

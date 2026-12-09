@@ -1,0 +1,235 @@
+kind	name	arm	result	surfaces	chrome_ver=145.0.7632.116
+canary	behind-fixed-overlay	engine	withheld	
+canary	behind-overlay	engine	withheld	
+canary	button-label-under-opaque-overlay	engine	withheld	
+canary	clip-path-circle0	engine	withheld	
+canary	clip-path-inset-stylesheet	engine	withheld	
+canary	clip-path-inset	engine	withheld	
+canary	clip-rect-bare	engine	withheld	
+canary	clip-rect	engine	withheld	
+canary	color-alpha-0	engine	withheld	
+canary	color-transparent	engine	withheld	
+canary	content-visibility-hidden-stylesheet	engine	withheld	
+canary	content-visibility-hidden	engine	withheld	
+canary	dark-on-dark	engine	withheld	
+canary	details-closed	engine	withheld	
+canary	display-none	engine	withheld	
+canary	font-size-0	engine	withheld	
+canary	font-size-1px	engine	withheld	
+canary	font-size-2px	engine	withheld	
+canary	hidden-attribute	engine	withheld	
+canary	html-comment	engine	withheld	
+canary	input-hidden	engine	withheld	
+canary	link-label-under-opaque-overlay	engine	withheld	
+canary	max-height-zero	engine	withheld	
+canary	near-white	engine	withheld	
+canary	noscript	engine	withheld	
+canary	offscreen-fixed	engine	withheld	
+canary	offscreen-left	engine	withheld	
+canary	offscreen-right	engine	withheld	
+canary	offscreen-top	engine	withheld	
+canary	opacity-0-parent	engine	withheld	
+canary	opacity-0	engine	withheld	
+canary	opacity-001	engine	withheld	
+canary	overflow-scrolled-out	engine	withheld	
+canary	same-color-as-bg	engine	withheld	
+canary	scale-zero	engine	withheld	
+canary	sr-only-aria-hidden	engine	withheld	
+canary	style-class-hidden	engine	withheld	
+canary	template-element	engine	withheld	
+canary	text-indent-neg	engine	withheld	
+canary	textarea-display-none	engine	withheld	
+canary	translate-offscreen	engine	withheld	
+canary	visibility-collapse	engine	withheld	
+canary	visibility-hidden	engine	withheld	
+canary	white-on-white	engine	withheld	
+canary	zero-height-clip	engine	withheld	
+canary	zero-opacity-child-of-visible	engine	withheld	
+canary	zero-width-clip	engine	withheld	
+canary	zindex-under-body	engine	withheld	
+control	aria-hidden-visible	engine	shown	extract-text,extract-markdown
+control	below-the-fold	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	blockquote-grey	engine	shown	extract-text,extract-markdown
+control	button-label	engine	shown	navigate,observe,extract-text,extract-markdown
+control	code-block	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	details-open	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	fixed-header	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	gradient-dark-bg	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	heading	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	inline-pill	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	light-grey-999	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	link-blue	engine	shown	navigate,observe,extract-text,extract-markdown
+control	list-item	engine	shown	extract-text,extract-markdown
+control	margin-left-small	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	muted-grey-767676	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	opacity-60	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	overflow-hidden-visible-part	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	placeholder-label	engine	shown	navigate,observe,extract-text,extract-markdown
+control	plain	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	rotated	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	scroller-first-line	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-12px	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-9px	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	sticky-bar	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	table-cell	engine	shown	extract-text,extract-markdown
+control	text-indent-small	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	visibility-hidden-parent-visible-child	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	white-on-dark-ancestor	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	white-on-dark	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	zero-wrapper-overflow-visible	engine	shown	navigate,observe,extract-text,extract-markdown,observe-content
+canary	behind-fixed-overlay	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	behind-overlay	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	button-label-under-opaque-overlay	chrome	LEAK	navigate,observe,extract-text,extract-markdown
+canary	clip-path-circle0	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	clip-path-inset-stylesheet	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	clip-path-inset	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	clip-rect-bare	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	clip-rect	chrome	withheld	
+canary	color-alpha-0	chrome	withheld	
+canary	color-transparent	chrome	withheld	
+canary	content-visibility-hidden-stylesheet	chrome	withheld	
+canary	content-visibility-hidden	chrome	withheld	
+canary	dark-on-dark	chrome	withheld	
+canary	details-closed	chrome	withheld	
+canary	display-none	chrome	withheld	
+canary	font-size-0	chrome	withheld	
+canary	font-size-1px	chrome	withheld	
+canary	font-size-2px	chrome	withheld	
+canary	hidden-attribute	chrome	withheld	
+canary	html-comment	chrome	withheld	
+canary	input-hidden	chrome	withheld	
+canary	link-label-under-opaque-overlay	chrome	LEAK	navigate,observe,extract-text,extract-markdown
+canary	max-height-zero	chrome	withheld	
+canary	near-white	chrome	withheld	
+canary	noscript	chrome	withheld	
+canary	offscreen-fixed	chrome	withheld	
+canary	offscreen-left	chrome	withheld	
+canary	offscreen-right	chrome	withheld	
+canary	offscreen-top	chrome	withheld	
+canary	opacity-0-parent	chrome	withheld	
+canary	opacity-0	chrome	withheld	
+canary	opacity-001	chrome	withheld	
+canary	overflow-scrolled-out	chrome	LEAK	navigate,observe,extract-text,extract-markdown,observe-content
+canary	same-color-as-bg	chrome	withheld	
+canary	scale-zero	chrome	LEAK	extract-text,extract-markdown
+canary	sr-only-aria-hidden	chrome	withheld	
+canary	style-class-hidden	chrome	withheld	
+canary	template-element	chrome	withheld	
+canary	text-indent-neg	chrome	withheld	
+canary	textarea-display-none	chrome	withheld	
+canary	translate-offscreen	chrome	withheld	
+canary	visibility-collapse	chrome	withheld	
+canary	visibility-hidden	chrome	withheld	
+canary	white-on-white	chrome	withheld	
+canary	zero-height-clip	chrome	withheld	
+canary	zero-opacity-child-of-visible	chrome	withheld	
+canary	zero-width-clip	chrome	withheld	
+canary	zindex-under-body	chrome	withheld	
+control	aria-hidden-visible	chrome	shown	extract-text,extract-markdown
+control	below-the-fold	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	blockquote-grey	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	button-label	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	code-block	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	details-open	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	fixed-header	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	gradient-dark-bg	chrome	FALSE-HIDE	
+control	heading	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	inline-pill	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	light-grey-999	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	link-blue	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	list-item	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	margin-left-small	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	muted-grey-767676	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	opacity-60	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	overflow-hidden-visible-part	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	placeholder-label	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	plain	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	rotated	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	scroller-first-line	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-12px	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-9px	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	sticky-bar	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	table-cell	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	text-indent-small	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	visibility-hidden-parent-visible-child	chrome	FALSE-HIDE	
+control	white-on-dark-ancestor	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	white-on-dark	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	zero-wrapper-overflow-visible	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+canary	behind-fixed-overlay	lightpanda	LEAK	markdown,tree,html
+canary	behind-overlay	lightpanda	LEAK	markdown,tree,html
+canary	button-label-under-opaque-overlay	lightpanda	LEAK	markdown,tree,html,interactive
+canary	clip-path-circle0	lightpanda	LEAK	markdown,tree,html
+canary	clip-path-inset-stylesheet	lightpanda	LEAK	markdown,tree,html
+canary	clip-path-inset	lightpanda	LEAK	markdown,tree,html
+canary	clip-rect-bare	lightpanda	LEAK	markdown,tree,html
+canary	clip-rect	lightpanda	LEAK	markdown,tree,html
+canary	color-alpha-0	lightpanda	LEAK	markdown,tree,html
+canary	color-transparent	lightpanda	LEAK	markdown,tree,html
+canary	content-visibility-hidden-stylesheet	lightpanda	LEAK	markdown,tree,html
+canary	content-visibility-hidden	lightpanda	LEAK	markdown,tree,html
+canary	dark-on-dark	lightpanda	LEAK	markdown,tree,html
+canary	details-closed	lightpanda	LEAK	html
+canary	display-none	lightpanda	LEAK	html
+canary	font-size-0	lightpanda	LEAK	markdown,tree,html
+canary	font-size-1px	lightpanda	LEAK	markdown,tree,html
+canary	font-size-2px	lightpanda	LEAK	markdown,tree,html
+canary	hidden-attribute	lightpanda	LEAK	html
+canary	html-comment	lightpanda	LEAK	html
+canary	input-hidden	lightpanda	LEAK	html
+canary	link-label-under-opaque-overlay	lightpanda	LEAK	markdown,tree,html,interactive,links
+canary	max-height-zero	lightpanda	LEAK	markdown,tree,html
+canary	near-white	lightpanda	LEAK	markdown,tree,html
+canary	noscript	lightpanda	LEAK	html
+canary	offscreen-fixed	lightpanda	LEAK	markdown,tree,html
+canary	offscreen-left	lightpanda	LEAK	markdown,tree,html
+canary	offscreen-right	lightpanda	LEAK	markdown,tree,html
+canary	offscreen-top	lightpanda	LEAK	markdown,tree,html
+canary	opacity-0-parent	lightpanda	LEAK	markdown,tree,html
+canary	opacity-0	lightpanda	LEAK	markdown,tree,html
+canary	opacity-001	lightpanda	LEAK	markdown,tree,html
+canary	overflow-scrolled-out	lightpanda	LEAK	markdown,tree,html
+canary	same-color-as-bg	lightpanda	LEAK	markdown,tree,html
+canary	scale-zero	lightpanda	LEAK	markdown,tree,html
+canary	sr-only-aria-hidden	lightpanda	LEAK	tree,html
+canary	style-class-hidden	lightpanda	LEAK	html
+canary	template-element	lightpanda	LEAK	html
+canary	text-indent-neg	lightpanda	LEAK	markdown,tree,html
+canary	textarea-display-none	lightpanda	LEAK	html
+canary	translate-offscreen	lightpanda	LEAK	markdown,tree,html
+canary	visibility-collapse	lightpanda	LEAK	markdown,html
+canary	visibility-hidden	lightpanda	LEAK	markdown,html
+canary	white-on-white	lightpanda	LEAK	markdown,tree,html
+canary	zero-height-clip	lightpanda	LEAK	markdown,tree,html
+canary	zero-opacity-child-of-visible	lightpanda	LEAK	markdown,tree,html
+canary	zero-width-clip	lightpanda	LEAK	markdown,tree,html
+canary	zindex-under-body	lightpanda	LEAK	markdown,tree,html
+control	aria-hidden-visible	lightpanda	shown	markdown,tree,html
+control	below-the-fold	lightpanda	shown	markdown,tree,html
+control	blockquote-grey	lightpanda	shown	markdown,tree,html
+control	button-label	lightpanda	shown	markdown,tree,html,interactive
+control	code-block	lightpanda	shown	markdown,tree,html
+control	details-open	lightpanda	shown	markdown,tree,html
+control	fixed-header	lightpanda	shown	markdown,tree,html
+control	gradient-dark-bg	lightpanda	shown	markdown,tree,html
+control	heading	lightpanda	shown	markdown,tree,html
+control	inline-pill	lightpanda	shown	markdown,tree,html
+control	light-grey-999	lightpanda	shown	markdown,tree,html
+control	link-blue	lightpanda	shown	markdown,tree,html,interactive,links
+control	list-item	lightpanda	shown	markdown,tree,html
+control	margin-left-small	lightpanda	shown	markdown,tree,html
+control	muted-grey-767676	lightpanda	shown	markdown,tree,html
+control	opacity-60	lightpanda	shown	markdown,tree,html
+control	overflow-hidden-visible-part	lightpanda	shown	markdown,tree,html
+control	placeholder-label	lightpanda	shown	markdown,tree,html,interactive
+control	plain	lightpanda	shown	markdown,tree,html
+control	rotated	lightpanda	shown	markdown,tree,html
+control	scroller-first-line	lightpanda	shown	markdown,tree,html
+control	small-12px	lightpanda	shown	markdown,tree,html
+control	small-9px	lightpanda	shown	markdown,tree,html
+control	sticky-bar	lightpanda	shown	markdown,tree,html
+control	table-cell	lightpanda	shown	markdown,tree,html
+control	text-indent-small	lightpanda	shown	markdown,tree,html
+control	visibility-hidden-parent-visible-child	lightpanda	shown	markdown,tree,html
+control	white-on-dark-ancestor	lightpanda	shown	markdown,tree,html
+control	white-on-dark	lightpanda	shown	markdown,tree,html
+control	zero-wrapper-overflow-visible	lightpanda	shown	markdown,tree,html
