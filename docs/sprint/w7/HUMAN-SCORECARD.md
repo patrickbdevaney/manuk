@@ -195,3 +195,13 @@ paypal's known flake and npr timeout->noref). crates.io itself still paints an e
 page-side errors remain: SvelteKit `missing_context` (`n is null` reading `.nodes`) and `Failed to parse blog feed` (the XML feed
 via DOMParser); its header/search icons also paint as white boxes. **0 < the 3-site floor: BLOCKED with this price; landed as a
 user-visible fix.** Follow-up W7.H5.3.a (crates.io remainder).
+
+## W7.H3.a (2026-12-09): blocking-fair Chrome reference + MB/tab cut (priced: 1 attributable site, BLOCKED)
+Price from the W7.H3 same-HEAD A/B (3 runs ON vs 3 OFF, chrome_ver=145.0.7632.116; per-site diff recorded in the W7.H3 section above).
+Sites the blocking-fair reference lever (Chrome reference with the same EasyList network + cosmetic rules applied, via CDP Fetch + injected
+`display:none` sheet) would move: **1** (MDN h26, usable->degraded 3/3 runs, a correctly hidden house ad scored as divergence). The other
+ON-vs-OFF flips are not attributable to blocking (amazon: bot interstitial served that run; facebook/paypal/bestbuy: server-side variance).
+1 < the 3-corpus-site floor, and the ON-vs-OFF usable count (13-14 vs 14) is a 1-site / <=1-count move, inside the row's band.
+MB/tab: ON 157.9-169.3 vs OFF 153.5-155.8 (+4 to +14 MB median); the gate wants blocker RAM +<=5 MB median, the upper end exceeds it, but
+the lever (compile lists lazily / drop the 3.5 MB source text after compile) is a separate item with its own measurement: follow-up W7.H3.a.a.
+The frozen rubric is untouched. No new measurement was taken; this is a pricing verdict from existing banded data.
