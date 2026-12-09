@@ -53,3 +53,10 @@ the peak is reached while the old page is still held, so trimming after the load
 
 Bands are disjoint for MB per agent at both N. **The pre-registered bar (<=2x Lightpanda at N=5 = <=25.4 MB per agent) is NOT met: 83 MB is 6.5x.** p50 differs by +1.3 / +2.8 ms between arms but the arms ran at different host load (28-36 vs 37-40) and the bands overlap at N=1;
 whether `malloc_trim` per navigation costs p50 is not settled here (W7.P2.c). Gate: `python3 -I bench/conc/w7_p2_check.py` (one process walks rfc>w3c>mdn>form, 3 reps per arm: steady PSS 111 MB old order vs 55 MB drop-first; `--mutate` runs old order as the candidate and FAILs).
+
+## 5. W7.P2.a — cap decoded images at the viewport (921,600 px) instead of 1080p: NULL on the scorecard (one attempt, reverted)
+
+chrome_ver = 145.0.7632.116. Lever: `set_decode_cap_px(921_600)` (1280x720) in manuk-mcp, old arm = `MANUK_IMG_MAX_PX=2073600`. Raw: `grid-cap921k.tsv`, `grid-cap1080p.tsv`.
+The cap DID bite (`MANUK_IMG_LOG`, rfc>w3c>mdn): w3c's three photos 8.29+8.29+6.0 MB -> 3.68+3.68+3.68 MB decoded (22.6 -> 11.0 MB).
+AGENT-SCORECARD engine-proc-full N=5, 3 runs each, harness peak PSS (5 agents): cap 921,600 = 417.4/416.0/416.2 MB = 83.2 [83.2-83.5] per agent; cap 1080p = 416.0/416.3/416.0 MB = 83.2 [83.2-83.3]. Bands overlap completely, so the cut is outside no band.
+Reading: the N=5 peak is not set by decoded image bitmaps at these fixtures (the w3c bitmaps are live only while w3c is the current page and are freed by W7.P2's drop-first). Reverted (no fidelity risk for no measured gain). Bar (<=25.4 MB) still open; next: W7.P2.a.a finds which trace/phase sets the 416 MB peak.
