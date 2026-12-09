@@ -14,7 +14,7 @@ l=$(grep -n 'Script terminated by timeout' "$d" | head -1 | cut -d: -f1)
 grep -q 'Script terminated by timeout' "$r" && fail "release log has a termination"
 grep -q 'style is null' "$r" && fail "release log has the style-null error"
 # 3. code path: lazy_view maps a failed JS_CallFunctionName to null
-grep -q 'let ok = mozjs::rust::wrappers2::JS_CallFunctionName' engine/js/src/dom_bindings.rs &&
-grep -q '\*vp = if ok { rval.get() } else { NullValue() };' engine/js/src/dom_bindings.rs || fail "lazy_view null-on-failure path not found"
+grep -q 'let ok = mozjs::rust::wrappers2::JS_CallFunctionName' engine/js/src/sm/dom_bindings.rs &&
+grep -q '\*vp = if ok { rval.get() } else { NullValue() };' engine/js/src/sm/dom_bindings.rs || fail "lazy_view null-on-failure path not found"
 [ $rc = 0 ] && echo GREEN
 exit $rc

@@ -65,6 +65,20 @@ pub trait JsRuntime {
     fn gc(&mut self) {}
 }
 
+/// Process-level engine boundary (TRACK-R §2, W7.T0.a). `sm::SpiderMonkeyEngine` is the sole impl; callers that
+/// need "which engine, is it alive, tear it down" go through this instead of naming SpiderMonkey. The realm-level
+/// `JsRealm`/`HostHooks`/`ClassSpec` layers of the sketch are later steps (W7.T0.b+).
+pub trait JsEngine {
+    /// Engine name for diagnostics.
+    fn name(&self) -> &'static str;
+    /// Whether script can run in this process right now (see [`js_available`]).
+    fn available(&self) -> bool;
+    /// Build a fresh evaluation runtime.
+    fn new_runtime(&self) -> Result<Box<dyn JsRuntime>, JsError>;
+    /// Tear the engine down before process exit (owns the teardown-order rule, ADR-009).
+    fn shutdown(&self);
+}
+
 /// The default runtime: executes nothing. Correct for the GUI-only, no-JS phase —
 /// `<script>` content is parsed into the DOM but not run.
 #[derive(Debug, Default)]
@@ -98,8 +112,8 @@ impl JsRuntime for NoScriptRuntime {
 pub fn new_runtime() -> Box<dyn JsRuntime> {
     #[cfg(feature = "_sm")]
     {
-        match spidermonkey::SpiderMonkeyRuntime::new() {
-            Ok(rt) => return Box::new(rt),
+        match sm::SpiderMonkeyEngine.new_runtime() {
+            Ok(rt) => return rt,
             Err(e) => {
                 tracing::error!("SpiderMonkey init failed ({e}); falling back to NoScriptRuntime");
             }
@@ -149,67 +163,6 @@ pub mod bindings {
 /// thread-affine; one live runtime per thread). Held in `ManuallyDrop` — leaked deliberately
 /// for the process lifetime, since tearing a runtime down mid-process is the fragile path.
 #[cfg(feature = "_sm")]
-#[cfg(feature = "_sm")]
-fn with_runtime<R>(
-    f: impl FnOnce(&mut mozjs::rust::Runtime) -> Result<R, JsError>,
-) -> Result<R, JsError> {
-    with_runtime_arming(true, f)
-}
-
-/// [`with_runtime`], optionally leaving the teardown guard unarmed (see [`prewarm`]).
-#[cfg(feature = "_sm")]
-fn with_runtime_arming<R>(
-    arm: bool,
-    f: impl FnOnce(&mut mozjs::rust::Runtime) -> Result<R, JsError>,
-) -> Result<R, JsError> {
-    use mozjs::rust::Runtime;
-
-    // The runtime lives in the SAME thread-local as the engine (`spidermonkey::JS_THREAD`), and that
-    // is the entire fix for the exit segfault: two separate thread-locals have an *unspecified* drop
-    // order relative to one another, so the only way to guarantee "context first, then JS_ShutDown()"
-    // is to put them in one struct and let its `Drop` say so. See `spidermonkey::JsThread`.
-    let t_eng = std::time::Instant::now();
-    let handle = spidermonkey::engine_handle()?;
-    phase_log("prewarm.engine_init", t_eng);
-    spidermonkey::RUNTIME.with(|cell| {
-        // ⚠ **W7.I1.b: a RE-ENTRANT call is an error, never a panic.** Every caller of this function
-        // can be reached from a native the page's script invoked (a getter, a host hook), and a
-        // panic there unwinds into an `extern "C"` frame, which Rust turns into `abort()` — the
-        // whole browser dies (bbs.ruliweb.com, neutypechic.com: `iframe.contentDocument` on a
-        // `srcdoc` frame with a `<script>` built a child `Page`, whose load asked for this same
-        // runtime while the parent's script still held it). An `Err` lets the caller degrade.
-        let Ok(mut slot) = cell.try_borrow_mut() else {
-            return Err(JsError {
-                message: "JS runtime re-entered while already in use (nested script round)".into(),
-            });
-        };
-        if slot.is_none() {
-            let t_rt = std::time::Instant::now();
-            let mut rt = Runtime::new(handle);
-            // The host hooks are per-JSContext, and this is a DIFFERENT context from the one
-            // `SpiderMonkeyRuntime::new` builds. Without this line `new FinalizationRegistry(...)`
-            // still aborts the process on the PAGE path — the only path a real tab uses.
-            spidermonkey::install_host_hooks_on(&mut rt);
-            *slot = Some(std::mem::ManuallyDrop::new(rt));
-            phase_log("prewarm.runtime_new", t_rt);
-        }
-        let rt: &mut Runtime = slot.as_mut().expect("runtime just initialized");
-        let out = f(rt);
-
-        // Arm the automatic teardown HERE — after script has actually run, not merely after
-        // `Runtime::new`. Thread-local destructors run in REVERSE registration order, and mozjs
-        // registers thread-locals of its own *lazily*: `trace_traceables` (which `Runtime::drop`
-        // walks, via `finishRoots`) does not exist until the first `rooted!`, which happens inside the
-        // first eval. Arm before that and mozjs registers after us, is destroyed before us, and our
-        // teardown dies reaching for a thread-local that is already gone.
-        //
-        // **To run first at teardown, register last.** So we register after the JS has run.
-        if arm {
-            spidermonkey::arm_teardown();
-        }
-        out
-    })
-}
 
 /// Tear the thread's JS runtime down **before the process exits**.
 ///
@@ -367,29 +320,7 @@ pub fn prewarm() {
         }
         // Evaluate a trivial script in a throwaway global, the way the first real page would, so
         // mozjs registers its own lazily-created thread-locals now.
-        let _ = with_runtime_arming(false, |rt| {
-            use mozjs::jsapi::OnNewGlobalHookOption;
-            use mozjs::rooted;
-            use mozjs::rust::wrappers2::JS_NewGlobalObject;
-            use mozjs::rust::{
-                evaluate_script, CompileOptionsWrapper, RealmOptions, SIMPLE_GLOBAL_CLASS,
-            };
-            let t_g = std::time::Instant::now();
-            let options = RealmOptions::default();
-            rooted!(&in(rt.cx()) let global = unsafe {
-                JS_NewGlobalObject(rt.cx(), &SIMPLE_GLOBAL_CLASS, std::ptr::null_mut(),
-                    OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
-            });
-            rooted!(&in(rt.cx()) let mut rval = mozjs::jsval::UndefinedValue());
-            let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
-            let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);
-            phase_log("prewarm.global_eval", t_g);
-            // PERF.1.4.a: compile the document-independent preludes now, off the critical path.
-            let t_p = std::time::Instant::now();
-            event_loop::precompile(rt);
-            phase_log("prewarm.precompile", t_p);
-            Ok(())
-        });
+        sm::runtime::prewarm_global_eval();
     }
 }
 
@@ -2125,21 +2056,8 @@ pub mod import_scan;
 
 #[cfg(feature = "_sm")]
 pub mod determinism;
-
 #[cfg(feature = "_sm")]
-pub mod hardening;
-
-pub mod spidermonkey;
-
-/// D3 Step-0 prototype: an `Element.textContent`-style binding over the arena DOM.
-#[cfg(feature = "_sm")]
-pub mod bindings_prototype;
-
-/// D3 hand-written DOM binding subset (jQuery-core methods) over the arena DOM.
-/// N9 — a custom promise job queue, so native `Promise` reactions run through our
-/// event loop (the embedder `JS::JobQueue` hook; no SpiderMonkey internals).
-#[cfg(feature = "_sm")]
-pub mod job_queue;
+mod sm;
 
 // NOTE the cfg on EACH. Inserting `pub mod canvas;` on the line above `pub mod dom_bindings;` silently
 // STOLE its `#[cfg(feature = "_sm")]` — an attribute applies to the item that follows it, and the item
@@ -2155,8 +2073,6 @@ pub mod canvas;
 pub mod collections_js;
 #[cfg(feature = "_sm")]
 pub mod document_url_js;
-#[cfg(feature = "_sm")]
-pub mod dom_bindings;
 pub mod iframe_js;
 #[cfg(feature = "_sm")]
 pub mod inline_handlers_js;
@@ -2176,27 +2092,12 @@ pub mod xpath_js;
 
 /// N2 (host half) — History API state model; no JS engine dependency, always built.
 pub mod history_host;
-
-/// N2 — the History API JS bindings (pushState/replaceState/popstate/hashchange).
 #[cfg(feature = "_sm")]
-pub mod history_bindings;
-
-/// D3 events tranche: the HTML event loop (microtasks + macrotasks/`setTimeout`).
+#[allow(unused_imports)]
+use sm::runtime::{with_runtime, with_runtime_arming};
 #[cfg(feature = "_sm")]
-pub mod event_loop;
-
-/// W4.E3.a — on-disk stencil cache for page scripts.
-#[cfg(feature = "_sm")]
-pub mod stencil_cache;
-
-/// The watchdog thread that lets the drain budget PREEMPT a single long-running task, rather than
-/// only bound a chain of short ones. See the module docs — registration alone is inert (t1197).
-#[cfg(feature = "_sm")]
-pub mod watchdog;
-
-/// R3.4 — embedder-owned SpiderMonkey helper pool that can be quiesced for a post-load `fork()`.
-#[cfg(feature = "_sm")]
-pub mod forkpool;
+#[allow(unused_imports)]
+pub use sm::*;
 
 #[cfg(test)]
 mod tests {

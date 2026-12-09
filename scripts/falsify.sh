@@ -224,7 +224,7 @@ fi
 # G_DEFER — make every script block paint again, which is what it did before tick 32.
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G_DEFER; then
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "            blocks_paint =\n                !is_module && el.attr(\"defer\").is_none() && el.attr(\"async\").is_none();",
     "            blocks_paint = true;   // MANUK_FALSIFY_MUTATION: every script blocks paint again",
@@ -363,7 +363,7 @@ if want G_CONTAIN_NATIVE; then
   # Call the native directly, with no catch_unwind — as it was. The panic then cannot unwind out of the
   # `extern "C"` frame and ABORTS THE PROCESS. The gate does not merely fail: the test binary DIES, which
   # is precisely the Bar 0 failure this boundary exists to prevent.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {\n        Ok(ok) => ok,",
     "    match Ok::<bool, ()>(f()) {   // MANUK_FALSIFY_MUTATION: no containment — a panic here aborts the browser\n        Ok(ok) => ok,",
@@ -391,7 +391,7 @@ if want G_CHARDATA; then
   # Count the offsets in Rust `char`s instead of UTF-16 code units — which silently corrupts every
   # emoji, every CJK surrogate and every combining sequence on the web, and ONLY for the users who
   # write in those scripts. The gate must catch it via `a😀b`.length === 4.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "    (*dom).character_data(node).map(|t| t.encode_utf16().collect())",
     "    (*dom).character_data(node).map(|t| t.chars().map(|c| c as u16).collect())   // MANUK_FALSIFY_MUTATION: chars, not UTF-16",
@@ -402,7 +402,7 @@ fi
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G_LIFECYCLE; then
-  mutate engine/js/src/event_loop.rs '
+  mutate engine/js/src/sm/event_loop.rs '
 s = s.replace(
     "__tasks.push({ f: fn, w: __now + ms, s: ++__seq });",
     "__tasks.push({ f: fn, w: __now, s: ++__seq });   // MANUK_FALSIFY_MUTATION: throw the DELAY away",
@@ -459,7 +459,7 @@ fi
 # nowhere, which is exactly how "React mounts, throws nothing, renders nothing" happened.
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G_SILENT_FAIL; then
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "        mozjs::jsapi::SetPromiseRejectionTrackerCallback(\n            raw_cx,\n            Some(promise_rejection_tracker),\n            std::ptr::null_mut(),\n        );",
     "        // MANUK_FALSIFY_MUTATION: nothing listens for unhandled rejections\n        let _ = promise_rejection_tracker as *const ();",
@@ -595,7 +595,7 @@ fi
 # a 141-element skeleton, because the constructor threw inside React's render.
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G_GLOBALS; then
-  mutate engine/js/src/event_loop.rs '
+  mutate engine/js/src/sm/event_loop.rs '
 s = s.replace(
     "      if (typeof globalThis.WebSocket === \x27undefined\x27) {",
     "      if (false) {   // MANUK_FALSIFY_MUTATION: WebSocket does not exist",
@@ -608,7 +608,7 @@ fi
 # G_RUNAWAY — remove the task-drain ceiling. A self-rescheduling timer must then hang the engine.
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G_RUNAWAY; then
-  mutate engine/js/src/event_loop.rs '
+  mutate engine/js/src/sm/event_loop.rs '
 s = s.replace("MAX_TASKS_PER_DRAIN: u32 = 20_000", "MAX_TASKS_PER_DRAIN: u32 = u32::MAX;   // MANUK_FALSIFY_MUTATION\nconst _UNUSED_MUT: u32 = 0")
 '
   expect_red G_RUNAWAY cargo test -q -p manuk-page --features stylo,spidermonkey --test g_runaway
@@ -621,7 +621,7 @@ fi
 # actually reaching the bug it was written for.
 # ─────────────────────────────────────────────────────────────────────────────────────────────────
 if want G2; then
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace("""    rooted!(in(cx) let global = CurrentGlobalOrNull(&wrap_cx(cx)));
     if !global.get().is_null() {
         rooted!(in(cx) let mut doc = UndefinedValue());
@@ -687,7 +687,7 @@ if want G_NAMES; then
   # Stop validating class tokens. `classList.add("btn primary")` then silently writes the SINGLE class
   # "btn primary" — an element that matches NEITHER selector, with no error anywhere. The author meant two
   # tokens; the browser agreed with the typo.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 old = "            if (/[ \\t\\r\\n\\f]/.test(c)) {"
 assert old in s, "MUTATION DID NOT APPLY - a falsifier that changes nothing certifies nothing (PROCESS #15)"
 s = s.replace(old, "            if (false) {", 1)
@@ -700,7 +700,7 @@ if want G_EVENT_SURFACE; then
   # Drop `once` again — read the options object as a bare boolean, which is what the native did. Nothing
   # throws; the listener simply keeps firing, forever. `{once:true}` is one of the most common options in
   # modern code and its failure is completely invisible.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 old = "            once: !!o.once,"
 assert old in s, "MUTATION DID NOT APPLY - a falsifier that changes nothing certifies nothing (PROCESS #15)"
 s = s.replace(old, "            once: false,", 1)
@@ -728,7 +728,7 @@ if want G_DOC_COLLECTIONS; then
   # (a bare `<a name>` anchor is NOT a link; `links` is a/area WITH href). The mutated engine still
   # returns a healthy-looking Array, nothing throws, and every naive implementation would ship it —
   # but the gate's fixture contains an href-less anchor precisely so this lie changes the count.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 old = "doc_collection(cx, vp, \"a[href], area[href]\");"
 assert old in s, "MUTATION DID NOT APPLY - a falsifier that changes nothing certifies nothing (PROCESS #15)"
 s = s.replace(old, "doc_collection(cx, vp, \"a, area\");", 1)
@@ -765,7 +765,7 @@ if want G_RANGE; then
   # Stop installing the real Range. The INERT STUB from the interface list is still there, so
   # `typeof Range === 'function'` stays true and nothing throws — which is exactly why nobody noticed the
   # stub for sixty ticks. A gate that only asked whether the name existed would still be green.
-  mutate engine/js/src/event_loop.rs '
+  mutate engine/js/src/sm/event_loop.rs '
 s = s.replace(
     "    eval(rt, global, crate::range_js::RANGE_JS, \"range.js\").map(|_| ())",
     "    Ok(()) // MANUK_FALSIFY_MUTATION: the inert stub Range survives",
@@ -795,7 +795,7 @@ if want G_TRANSFORM; then
   # Stop resolving the transform: `getComputedStyle(el).transform` goes back to "none" for a box that is
   # demonstrably moved. Every animation library then computes `"none scale(2)"` — not a parse error, not
   # an exception, just an element that quietly stops moving.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "    if fns.is_empty() {\n        return \"none\".into();\n    }",
     "    if true { return \"none\".into(); }",
@@ -841,7 +841,7 @@ if want G_CAPABILITY; then
   # Take away ONE capability the ledger claims. The ledger is the file that decides what this project
   # builds next, and it has been wrong six times — always a ❌ nobody measured. G_CAPABILITY makes its
   # claims executable, so a ✅ that stops being true stops the tick. Prove that it does.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "        def_guarded!(def, c\"append\", el_append, 1);",
     "        // MANUK_FALSIFY_MUTATION: the ledger still claims append works",
@@ -856,7 +856,7 @@ if want G_PROTOTYPE; then
   # property then shadows the prototype, so `Element.prototype.setAttribute = wrapper` still "succeeds",
   # still throws nothing, and is still never called. That silent no-op is how an error tracker, an
   # ad-blocker or a polyfill believes it is installed when it is not.
-  mutate engine/js/src/dom_bindings.rs '
+  mutate engine/js/src/sm/dom_bindings.rs '
 s = s.replace(
     "    // NO `define_members` here. The members live on `Node.prototype`, defined once per global.",
     "    define_members(cx, &obj, Tier::Node); // MANUK_FALSIFY_MUTATION: shadow the prototype",

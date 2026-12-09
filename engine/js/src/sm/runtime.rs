@@ -1,0 +1,91 @@
+//! The thread's one SpiderMonkey `Runtime` accessor and prewarm — the mozjs-touching half of what used to
+//! live in lib.rs (W7.T0.a: mozjs is confined to `sm/`).
+use super::spidermonkey;
+use crate::{event_loop, phase_log, JsError};
+
+pub(crate) fn with_runtime<R>(
+    f: impl FnOnce(&mut mozjs::rust::Runtime) -> Result<R, JsError>,
+) -> Result<R, JsError> {
+    with_runtime_arming(true, f)
+}
+
+/// [`with_runtime`], optionally leaving the teardown guard unarmed (see [`prewarm`]).
+pub(crate) fn with_runtime_arming<R>(
+    arm: bool,
+    f: impl FnOnce(&mut mozjs::rust::Runtime) -> Result<R, JsError>,
+) -> Result<R, JsError> {
+    use mozjs::rust::Runtime;
+
+    // The runtime lives in the SAME thread-local as the engine (`spidermonkey::JS_THREAD`), and that
+    // is the entire fix for the exit segfault: two separate thread-locals have an *unspecified* drop
+    // order relative to one another, so the only way to guarantee "context first, then JS_ShutDown()"
+    // is to put them in one struct and let its `Drop` say so. See `spidermonkey::JsThread`.
+    let t_eng = std::time::Instant::now();
+    let handle = spidermonkey::engine_handle()?;
+    phase_log("prewarm.engine_init", t_eng);
+    spidermonkey::RUNTIME.with(|cell| {
+        // ⚠ **W7.I1.b: a RE-ENTRANT call is an error, never a panic.** Every caller of this function
+        // can be reached from a native the page's script invoked (a getter, a host hook), and a
+        // panic there unwinds into an `extern "C"` frame, which Rust turns into `abort()` — the
+        // whole browser dies (bbs.ruliweb.com, neutypechic.com: `iframe.contentDocument` on a
+        // `srcdoc` frame with a `<script>` built a child `Page`, whose load asked for this same
+        // runtime while the parent's script still held it). An `Err` lets the caller degrade.
+        let Ok(mut slot) = cell.try_borrow_mut() else {
+            return Err(JsError {
+                message: "JS runtime re-entered while already in use (nested script round)".into(),
+            });
+        };
+        if slot.is_none() {
+            let t_rt = std::time::Instant::now();
+            let mut rt = Runtime::new(handle);
+            // The host hooks are per-JSContext, and this is a DIFFERENT context from the one
+            // `SpiderMonkeyRuntime::new` builds. Without this line `new FinalizationRegistry(...)`
+            // still aborts the process on the PAGE path — the only path a real tab uses.
+            spidermonkey::install_host_hooks_on(&mut rt);
+            *slot = Some(std::mem::ManuallyDrop::new(rt));
+            phase_log("prewarm.runtime_new", t_rt);
+        }
+        let rt: &mut Runtime = slot.as_mut().expect("runtime just initialized");
+        let out = f(rt);
+
+        // Arm the automatic teardown HERE — after script has actually run, not merely after
+        // `Runtime::new`. Thread-local destructors run in REVERSE registration order, and mozjs
+        // registers thread-locals of its own *lazily*: `trace_traceables` (which `Runtime::drop`
+        // walks, via `finishRoots`) does not exist until the first `rooted!`, which happens inside the
+        // first eval. Arm before that and mozjs registers after us, is destroyed before us, and our
+        // teardown dies reaching for a thread-local that is already gone.
+        //
+        // **To run first at teardown, register last.** So we register after the JS has run.
+        if arm {
+            spidermonkey::arm_teardown();
+        }
+        out
+    })
+}
+
+/// The body of `prewarm`: evaluate a trivial script in a throwaway global.
+pub(crate) fn prewarm_global_eval() {
+    let _ = with_runtime_arming(false, |rt| {
+        use mozjs::jsapi::OnNewGlobalHookOption;
+        use mozjs::rooted;
+        use mozjs::rust::wrappers2::JS_NewGlobalObject;
+        use mozjs::rust::{
+            evaluate_script, CompileOptionsWrapper, RealmOptions, SIMPLE_GLOBAL_CLASS,
+        };
+        let t_g = std::time::Instant::now();
+        let options = RealmOptions::default();
+        rooted!(&in(rt.cx()) let global = unsafe {
+            JS_NewGlobalObject(rt.cx(), &SIMPLE_GLOBAL_CLASS, std::ptr::null_mut(),
+                OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
+        });
+        rooted!(&in(rt.cx()) let mut rval = mozjs::jsval::UndefinedValue());
+        let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
+        let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);
+        phase_log("prewarm.global_eval", t_g);
+        // PERF.1.4.a: compile the document-independent preludes now, off the critical path.
+        let t_p = std::time::Instant::now();
+        event_loop::precompile(rt);
+        phase_log("prewarm.precompile", t_p);
+        Ok(())
+    });
+}
