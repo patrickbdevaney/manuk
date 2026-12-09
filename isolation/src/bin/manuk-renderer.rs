@@ -110,6 +110,24 @@ fn main() {
                 let _ = proto::write(&mut w, &Up::Pong);
             }
             Down::Abort => std::process::abort(),
+            Down::ProbeSyscall { nr } => {
+                unsafe { libc::syscall(nr, 0usize, 0usize, 0usize) };
+                let _ = proto::write(&mut w, &Up::Pong);
+            }
+            Down::FetchProbe { url } => {
+                let _ = proto::write(
+                    &mut w,
+                    &Up::Fetch {
+                        url,
+                        initiator: format!("https://{site}/"),
+                    },
+                );
+                let bytes = match proto::read::<_, Down>(&mut r) {
+                    Ok(Some(Down::FetchOk { body, .. })) => Some(body.len()),
+                    _ => None,
+                };
+                let _ = proto::write(&mut w, &Up::FetchResult { bytes });
+            }
             Down::Probe { file, host } => {
                 let rep = probe(&file, &host, true);
                 let _ = proto::write(&mut w, &Up::Probed(rep));

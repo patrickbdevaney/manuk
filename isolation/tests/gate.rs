@@ -214,3 +214,100 @@ fn mb_per_renderer_with_band() {
         std::fs::write(p, rows.join("\n") + "\n").unwrap();
     }
 }
+
+// ---- W7.S6.b: syscall ALLOWLIST + broker-side ORB ----
+
+/// Six differently shaped sites: heavy DOM+JS, CSS layout (grid/flex/tables), text+fonts, forms, JSON/Date/Intl/regex/
+/// typed arrays/timers in script, and an image/script/style-referencing page. The allowlist must carry all six with 0 deaths.
+struct Corpus;
+impl Fetcher for Corpus {
+    fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String> {
+        let host = url.split('/').nth(2).unwrap_or("");
+        let body = match host {
+            "dom.example" => "<body><div id=o></div><script>var o=document.getElementById('o');for(var i=0;i<4000;i++){var d=document.createElement('p');d.textContent='n'+i;o.appendChild(d);}document.title='dom '+o.children.length;</script>".to_string(),
+            "css.example" => "<style>.g{display:grid;grid-template-columns:1fr 2fr;gap:4px}.f{display:flex;flex-wrap:wrap}td{border:1px solid red}</style><body><div class=g><div>a</div><div>b</div></div><div class=f><span>x</span><span>y</span></div><table><tr><td>1<td>2</table><title>css</title>".to_string(),
+            "text.example" => format!("<title>text</title><body style='font-family:serif'>{}", "<p>The quick brown fox jumps over the lazy dog. Ünïcödé — 日本語 العربية</p>".repeat(300)),
+            "form.example" => "<title>form</title><form><input name=a value=1><select><option>1<option>2</select><textarea>t</textarea><button>go</button></form>".to_string(),
+            "js.example" => "<title>js</title><script>var r=JSON.parse(JSON.stringify({a:[1,2,3],b:'x'}));var re=/(\\d+)-(\\w+)/g;var m='12-ab 34-cd'.match(re);var t=new Uint8Array(1024);t.fill(7);var s=new Date(0).toISOString();var n=(1234.5).toLocaleString();setTimeout(function(){document.title='js '+m.length+s+n+r.a.length;},0);Promise.resolve(1).then(function(){});</script>".to_string(),
+            _ => "<title>embed</title><link rel=stylesheet href=/a.css><img src=/i.png><script src=/a.js></script><p>embed</p>".to_string(),
+        };
+        Ok((200, body.into_bytes()))
+    }
+    fn fetch_meta(&mut self, url: &str) -> Result<manuk_isolation::FetchMeta, String> {
+        // Subresource corpus for ORB: the type + body of what a cross-site request returns.
+        let (ct, body, nosniff): (Option<&str>, &[u8], bool) = match url {
+            u if u.ends_with("/secret.json") => (Some("application/json"), b"{\"token\":\"s3cr3t\"}", false),
+            u if u.ends_with("/page.html") => (Some("text/html"), b"<html>private</html>", false),
+            u if u.ends_with("/unlabeled-json") => (None, b"{\"token\":\"s3cr3t\"}", false),
+            u if u.ends_with("/pic.png") => (Some("image/png"), b"\x89PNG\r\n\x1a\nxxxx", false),
+            u if u.ends_with("/lib.js") => (Some("text/javascript"), b"var a=1;", false),
+            u if u.ends_with("/style.css") => (Some("text/css"), b"a{color:red}", false),
+            _ => {
+                return self.fetch(url).map(|(status, body)| manuk_isolation::FetchMeta {
+                    status,
+                    body,
+                    content_type: Some("text/html".into()),
+                    nosniff: false,
+                })
+            }
+        };
+        Ok(manuk_isolation::FetchMeta {
+            status: 200,
+            body: body.to_vec(),
+            content_type: ct.map(str::to_string),
+            nosniff,
+        })
+    }
+}
+
+#[test]
+fn the_allowlist_carries_a_six_site_corpus_with_zero_deaths() {
+    let mut b = Broker::new(exe());
+    let mut f = Corpus;
+    for h in ["dom", "css", "text", "form", "js", "embed"] {
+        let (t, sb) = loaded(b.navigate(&format!("https://{h}.example/"), &mut f));
+        assert!(sb, "{h}: renderer must report sandboxed");
+        assert!(!t.is_empty() || h == "text", "{h}: empty title");
+    }
+    assert_eq!(b.renderers.len(), 6);
+    for (s, r) in b.renderers.iter_mut() {
+        assert_eq!(r.call(&Down::Ping, &mut f), Ok(Up::Pong), "{s} died after load");
+    }
+    println!("ALLOWLIST_CORPUS\tsites=6\tdeaths=0\tallowed_syscalls={}", manuk_isolation::sandbox::allowed().len());
+}
+
+#[test]
+fn an_unlisted_syscall_kills_the_sandboxed_renderer_and_the_control_survives() {
+    let nr = manuk_isolation::sandbox::PROBE_UNLISTED;
+    assert!(!manuk_isolation::sandbox::allowed().contains(&nr));
+    // Control: unsandboxed, the same call is harmless (so the kill below is the filter's doing).
+    let mut c = Renderer::spawn_with(&exe(), "ctl.example", &["--no-sandbox"]).unwrap();
+    assert_eq!(c.call(&Down::ProbeSyscall { nr }, &mut Corpus), Ok(Up::Pong));
+    // Sandboxed: SIGSYS.
+    let mut r = Renderer::spawn(&exe(), "kill.example").unwrap();
+    assert_eq!(r.call(&Down::Ping, &mut Corpus), Ok(Up::Pong));
+    match r.call(&Down::ProbeSyscall { nr }, &mut Corpus) {
+        Err(RendererError::Dead { signal: Some(31), .. }) => {}
+        o => panic!("expected death by SIGSYS(31), got {o:?}"),
+    }
+}
+
+#[test]
+fn orb_withholds_cross_site_readable_responses_and_passes_embeddables() {
+    let mut r = Renderer::spawn(&exe(), "a.example").unwrap();
+    let mut f = Corpus;
+    let mut got = |u: &str| match r.call(&Down::FetchProbe { url: u.into() }, &mut f).unwrap() {
+        Up::FetchResult { bytes } => bytes,
+        o => panic!("{o:?}"),
+    };
+    // Cross-site: readable types withheld, embeddable ones delivered.
+    assert_eq!(got("https://evil.example/secret.json"), None);
+    assert_eq!(got("https://evil.example/page.html"), None);
+    assert_eq!(got("https://evil.example/unlabeled-json"), None);
+    assert!(got("https://evil.example/pic.png").is_some());
+    assert!(got("https://evil.example/lib.js").is_some());
+    assert!(got("https://evil.example/style.css").is_some());
+    // Same-site JSON is the page's own data: delivered.
+    assert_eq!(got("https://a.example/secret.json"), Some(18));
+    assert_eq!(r.orb_blocked.len(), 3, "{:?}", r.orb_blocked);
+}

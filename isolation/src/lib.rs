@@ -5,6 +5,7 @@
 //! [`sandbox::enter`]: Landlock (no file outside the system library roots) + seccomp (no `socket`/`connect`/`bind`/`execve`/…).
 //! Everything a renderer wants from the outside world is a [`proto::Up::Fetch`] the broker re-validates (I6).
 
+pub mod orb;
 pub mod proto;
 pub mod sandbox;
 
@@ -27,6 +28,18 @@ pub fn site_of(url: &str) -> Option<String> {
 /// How the broker satisfies a renderer's fetch. Production wires `manuk_net`; tests wire fixtures.
 pub trait Fetcher {
     fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String>;
+    /// Like `fetch`, plus the `Content-Type` and whether `X-Content-Type-Options: nosniff` was set (ORB inputs).
+    fn fetch_meta(&mut self, url: &str) -> Result<FetchMeta, String> {
+        self.fetch(url).map(|(status, body)| FetchMeta { status, body, content_type: None, nosniff: false })
+    }
+}
+
+/// A fetched response with the headers ORB needs.
+pub struct FetchMeta {
+    pub status: u16,
+    pub body: Vec<u8>,
+    pub content_type: Option<String>,
+    pub nosniff: bool,
 }
 impl<F: FnMut(&str) -> Result<(u16, Vec<u8>), String>> Fetcher for F {
     fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String> {
@@ -42,6 +55,19 @@ impl Fetcher for NetFetcher {
             .block_on(manuk_net::fetch_document(url))
             .map(|r| (r.status, r.body.to_vec()))
             .map_err(|e| format!("{e:#}"))
+    }
+    fn fetch_meta(&mut self, url: &str) -> Result<FetchMeta, String> {
+        let r = manuk_net::runtime()
+            .block_on(manuk_net::fetch_document(url))
+            .map_err(|e| format!("{e:#}"))?;
+        Ok(FetchMeta {
+            status: r.status,
+            content_type: r.header("content-type").map(str::to_string),
+            nosniff: r
+                .header("x-content-type-options")
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff")),
+            body: r.body.to_vec(),
+        })
     }
 }
 
@@ -63,6 +89,8 @@ pub struct Renderer {
     w: BufWriter<UnixStream>,
     /// Fetches the broker refused (initiator site mismatch) — visible to tests and the audit log.
     pub denied: Vec<String>,
+    /// Cross-site responses the broker withheld under ORB (readable types: HTML/XML/JSON).
+    pub orb_blocked: Vec<String>,
 }
 
 impl Renderer {
@@ -99,6 +127,7 @@ impl Renderer {
             r: BufReader::new(broker_end),
             w,
             denied: vec![],
+            orb_blocked: vec![],
         })
     }
 
@@ -137,8 +166,16 @@ impl Renderer {
                         self.denied.push(url);
                         Down::FetchDenied
                     } else {
-                        match fetcher.fetch(&url) {
-                            Ok((status, body)) => Down::FetchOk { status, body },
+                        let cross_site = site_of(&url).as_deref() != Some(self.site.as_str());
+                        match fetcher.fetch_meta(&url) {
+                            Ok(m) if cross_site
+                                && orb::decide(m.content_type.as_deref(), m.nosniff, m.status, &m.body)
+                                    == orb::Orb::Block =>
+                            {
+                                self.orb_blocked.push(url);
+                                Down::FetchDenied
+                            }
+                            Ok(m) => Down::FetchOk { status: m.status, body: m.body },
                             Err(e) => Down::FetchErr { error: e },
                         }
                     };

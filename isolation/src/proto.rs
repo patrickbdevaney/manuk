@@ -24,6 +24,14 @@ pub enum Down {
         file: String,
         host: String,
     },
+    /// Test hook: the renderer makes one raw syscall (by number) and then answers `Pong` if it survived.
+    ProbeSyscall {
+        nr: i64,
+    },
+    /// Test hook: the renderer asks the broker for `url` as a subresource of its own site; answers `FetchResult`.
+    FetchProbe {
+        url: String,
+    },
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -46,6 +54,10 @@ pub enum Up {
         error: String,
     },
     Probed(ProbeReport),
+    /// What the renderer got back for a `FetchProbe`: `Some(len)` if bytes arrived, `None` if the broker withheld them.
+    FetchResult {
+        bytes: Option<usize>,
+    },
     Pong,
 }
 
