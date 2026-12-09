@@ -1,0 +1,12 @@
+[package]
+name = "own-engine-nova"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[workspace]
+[dependencies]
+nova_vm = "=1.0.0"
+libc = "0.2"
+# temporal_rs 0.1.2 (pulled by nova_vm 1.0.0 default features) does not compile against icu_calendar >= 2.2; pin only (no source patch).
+icu_calendar = "=2.1.1"
+icu_locale = "=2.1.1"

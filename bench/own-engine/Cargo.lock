@@ -773,6 +773,7 @@ name = "own-engine-bench"
 version = "0.0.0"
 dependencies = [
  "boa_engine",
+ "libc",
 ]
 
 [[package]]

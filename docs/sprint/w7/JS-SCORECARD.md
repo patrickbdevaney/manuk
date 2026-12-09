@@ -74,3 +74,24 @@ Raw rows: engine `boa-0.22` in `JS-SCORECARD.tsv` (3 runs, `bench/own-engine/run
 
 **Verdict.** The expectation that an interpreter-only Boa would win cold start/MB per realm is REFUTED at 0.22.0: it loses every pre-registered performance row to SpiderMonkey, usually by more than an order of magnitude, and does not meet the memory-safety bar. What survives: it clears the reader-context test262 bar (95.09%), so correctness is not the blocker; speed and per-realm cost are. Per TRACK-R §4 the next cheapest evidence is option B (Nova, data-oriented, claims fast startup) measured by this same harness, and a Boa-vs-bytecode-interpreter design question for C.
 Honest caveats: Boa runs with default features (ICU/Intl data compiled in, `Context::default()` builds all intrinsics eagerly); the harness's test262 negative-test match requires the error string to contain the expected type name; three of 2077 failures are timeouts at 10 s.
+
+## W7.T2.b result: Nova 1.0.0 (own-engine arm B), and fork cost of both arms, measured 2026-12-09
+Raw rows: engine `nova-1.0.0` and the `fork_*` rows of `boa-0.22` in `JS-SCORECARD.tsv` (3 runs, `bench/own-engine-nova/run.sh`). test262 per-file results: `docs/sprint/w7/t262-nova-1.0.0.txt` (same 43102-file list, skip rules, `$262`, strict/sloppy rule and 10 s cap as the Boa run). Win bars are the pre-registered ones above, unchanged.
+| row | Nova 1.0.0 (3 runs) | Boa 0.22 | SM baseline | V8 baseline | verdict vs pre-registered bar |
+|---|---|---|---|---|---|
+| 50 realms wall | 9.0-9.7 ms (~0.18 ms/realm) | 26.3-27.0 | 4 | 29.3-37.1 | **LOSS to SM** (bar <=0.5x SM); faster than V8 and Boa |
+| 50 realms RSS delta | 6.2-6.4 MB (~0.13 MB/realm) | 14.8-15.1 | +10.8 | +8.9 | **bar not met** (needs <=0.09 MB/realm); below all three, but Nova's realm has no DOM and SM's is a manuk page realm |
+| first-call fib27 / strs20k / objs10k | 570-584 / 30-31 / 266-267 ms | 135-144 / 575-616 / 152-168 | 9-10 / 4-5 / 10-11 | 3.1 / 7-7.5 / 16-17 | **LOSS on 3 of 3** (about 6x to 60x slower than SM) |
+| warm fib34 | 16.7-17.2 s | 4.0-4.1 s | 285-338 ms | 56 ms | LOSS (~50x SM) |
+| strings 1M | 3.9 s x3 | >90 s x3 | 293-399 ms | 351-409 ms | LOSS (~10x SM), but finishes where Boa does not |
+| bare empty process wall / RSS | 3.6-4.0 ms / 7.6-7.8 MB | 4.8-4.9 (context only) / 10.8-11.3 | 66 ms / 34 MB (whole manuk session) | 82 ms / 49 MB | NOT a claim: bare embedding vs hosts |
+| process fork, per child | 364-474 us, ~0.4 MB private dirty | 1068-1096 us, ~1.8 MB | 823-1024 us, ~4.1 MB (whole loaded manuk page) | n/a | **bar not met**: Nova's slowest run is 0.54x the SM median, outside the 0.5x bar; Boa is slower than SM. Not like for like: the own-engine process holds only JS state (15 / 50 MB RSS parent), no DOM or layout |
+| test262 | **37761 pass / 4511 fail / 830 skip = 89.33%** (3 runs, identical file by file) | 95.09% | not measured | not measured | **reader bar (>=95.0%) NOT met**, by 5.67 pts |
+| panics on test262 | 118 files | 14 files | | | a Nova panic is a page-reachable crash |
+| `unsafe` lines in the engine crate (grep, `//` lines excluded) | nova_vm 1117 | boa_engine 277 (this grep; W7.T2 counted 391 with a looser one) | C++ | C++ | memory-safety bar (0 outside one module) NOT met by either |
+
+**Where Nova loses to Boa on test262:** 2542 files pass on Boa and fail on Nova; 108 the other way. 611 are RegExp property escapes and 179 more are regexp literals (Nova's RegExp is the linear-time `regex` crate: no lookaround or backreferences); Iterator helpers 175, Set methods 151, `with` 107.
+
+**Verdict: Nova (B) is out as the reader engine.** It misses the test262 bar and loses the cold-kernel rows, so its cheap realms do not buy a win. **Track R stays on A (Boa) for correctness only**: it clears the reader bar but has no speed row to show. Neither A nor B beats SpiderMonkey and V8 on any pre-registered row, so no measured row justifies a switch today. C (agent-built interpreter) is still unmeasured; what A and B leave open for it is the memory-safety row and the fork row, not throughput.
+
+Caveats: (1) nova_vm 1.0.0 does not build from a fresh resolve (temporal_rs 0.1.2 vs icu_calendar >= 2.2), so the bench crate pins icu_calendar/icu_locale 2.1.1, with no source patch. (2) Nova's default `load_imported_module` host hook panics; the harness rejects every `import()` instead, and a 60-file sample fails identically on both arms; 72 dynamic-import files still pass only on Boa. (3) Boa's harness sets a loop limit and a recursion limit and the Nova harness sets neither; the 10 Nova timeouts were re-run alone and still time out. (4) `fork` runs on a single-threaded process with a warmed context, 3 children per run; it is not a snapshot API, and neither engine has one.
