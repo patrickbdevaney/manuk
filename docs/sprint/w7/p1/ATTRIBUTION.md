@@ -125,3 +125,28 @@ The rest is page bookkeeping, about 2.6 ms, plus ~1.7 ms of settle/fetch/finish.
 realm has to come off the critical path: build the next document's realm during the agent's idle time between calls, before the DOM exists. Today
 that is blocked by `install_inner` / the window prelude taking the DOM and URL at install time. Not filed, per the stop rule: the one follow-up goes
 to the leak in 4.3, which costs more.
+
+## 5. W7.P1.b: the fixed per-call cost outside the engine (no-op calls)
+
+chrome_ver = 145.0.7632.116 (`MANUK_CHROME_PIN`) on every row. Host: shared dev box, load1 1.16 during the run, no cage (a 200-call no-op session holds no page memory).
+Harness: `bench/conc/w7_p1b_noop.py`; raw rows in `noop-raw.tsv`. Each cell is one live stdio MCP session: 20 untimed warm-up calls, then 200 timed calls, client-side wall time.
+Interleaved per run: manuk-mcp (`--backend engine --agent-profile=full`) and Lightpanda (`lightpanda mcp`), 3 runs. Two no-ops:
+
+* `ping`: the JSON-RPC `ping` request. It is answered by the MCP layer alone: no tool, no backend, no page. This is the pure stdio + JSON + dispatch floor.
+* `unknown`: `tools/call` on a tool name that does not exist. It still goes through each server's tool dispatch (manuk: the backend channel, which replies with `unknown tool` without loading a page).
+
+| server | no-op | run 1 p50 / p95 ms | run 2 p50 / p95 ms | run 3 p50 / p95 ms | success |
+|---|---|---|---|---|---|
+| manuk-mcp (engine) | ping | 0.039 / 0.049 | 0.040 / 0.048 | 0.040 / 0.046 | 600 / 600 |
+| manuk-mcp (engine) | unknown tool | 0.096 / 0.119 | 0.080 / 0.094 | 0.082 / 0.097 | 600 / 600 |
+| Lightpanda mcp | ping | 0.024 / 0.028 | 0.023 / 0.029 | 0.025 / 0.029 | 600 / 600 |
+| Lightpanda mcp | unknown tool | 0.024 / 0.029 | 0.024 / 0.028 | 0.024 / 0.029 | 600 / 600 |
+
+**Reading.** The stdio round trip is not what costs 4–8 ms. The bare MCP round trip is 0.04 ms on manuk and 0.024 ms on Lightpanda, and a
+no-op tool call through the backend is 0.08–0.10 ms. The "IPC 4–8 ms" residual in section 1 is therefore not the MCP transport. It is time inside the
+navigate call that no stage timer covers. Where exactly is unmeasured: the candidates are server work between the timed stages and the reply's
+build, and the per-call stage table cannot split them. This node does not attribute it; the follow-up does (W7.P1.b.a). Against the ≤8.2 ms bar, the transport is about 0.1 ms, so the
+remaining gap sits in the engine path, not in the IPC.
+
+**Gate red case.** `MANUK_MCP_BIN=/nonexistent/manuk-mcp python3 -I bench/conc/w7_p1b_noop.py --servers manuk` writes `success 0` rows and exits 1 (run as the
+red case, 2026-12-09). The script also refuses to run without `MANUK_CHROME_PIN`, so no row lands without a pin.
