@@ -1948,3 +1948,31 @@ backgrounds first for exactly that reason; with the exclusion removed, the `<img
 background never changes layout, so no relayout runs for it. `render --gui-path` runs the same calls
 (`MANUK_NO_BG_IMAGES=1` turns them off for an A/B). Priced on HUMAN-SCORECARD: 2 corpus sites move up
 (usa.gov and bankofamerica, broken -> degraded), 0 down.
+
+## W7.H8.e — the OS decoder rung runs in a confined child (2026-12-09)
+
+`FrameTimeline::decode` has one more rung under feature `osdec` (on in the shell lane): when no
+in-process decoder takes the track (`VideoError::Unsupported`: H.264 High/Main, VP8, VP9, HEVC), the
+whole container goes to the system `ffmpeg` (`engine/media/src/osdec.rs`) and raw RGBA comes back on a
+pipe. Things that are easy to get wrong here, and cost a lot to find again:
+
+- **Page bytes are being parsed by a large C program, so confine it before `execve`.** `pre_exec` installs, in
+  this order: rlimits (CPU 60 s, AS 4 GiB, FSIZE 0, NOFILE 64), `NO_NEW_PRIVS`, Landlock (read the system
+  libs and the private tmp dir; **execute only the ffmpeg binary and its PT_INTERP loader**, so a re-exec
+  can only be ffmpeg again, still confined; write nothing; TCP bind/connect denied on ABI >= 4), then a
+  seccomp EPERM denylist (socket/connect/bind/io_uring/ptrace/bpf/mount/...). All of it is inherited
+  across exec. The parent builds the BPF program and the ruleset fd **before fork**: the hook may only
+  make raw syscalls (it runs after fork in a possibly multi-threaded parent, so no allocation and no locks).
+- **A denylist, not an allowlist, on purpose.** ffmpeg's syscall set depends on the distro build. A
+  default-KILL filter that is wrong for one build turns into video silently never playing.
+  The renderer (W7.S6) can default-KILL because we own its code. Here the network and kernel-attack families are what
+  matter, and Landlock covers files whatever syscall asks.
+- **The page must not choose the demuxer.** `-f mov` / `-f matroska` comes from *our* `sniff`, and
+  `-protocol_whitelist file` is set, so bytes that look like an HLS playlist or ffconcat file are not
+  fetched. That is defence in depth. The gate (`tests/osdec_confine.rs`) deliberately passes a *permissive*
+  argv (`-f hls`, http whitelisted) so that it tests the confinement and not ffmpeg's options. Each layer
+  alone blocks the connection, and an unconfined control run must reach the listener or the test fails as vacuous.
+- `MANUK_NO_OS_DECODER=1` turns the rung off (the bench uses it for the in-process-only column), and
+  `MANUK_FFMPEG` names the binary. No ffmpeg means `Unsupported`, the same refusal as before.
+- `canPlayType`/`isTypeSupported` were **not** flipped: MSE players would then pick a codec that MSE
+  cannot append yet. That join is W7.H8.d.

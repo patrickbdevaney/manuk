@@ -12,10 +12,9 @@
 //! - seek: seek to 0, 25, 50, 75, 99 %; the presented frame must be the last one due at the target
 //!   and within one frame interval of it.
 //!
-//! usage: media_bench <file>...    (needs --features "audio av1"; MEDIA_BENCH_OS=1 adds the bench-only OS decoder)
-use manuk_media::{demux, AudioClock, FrameTimeline, TrackKind, VideoPlayer};
-#[path = "osdec_bench.rs"]
-mod osdec;
+//! usage: media_bench <file>...    (needs --features "audio av1 osdec": the shipped ladder, including the
+//! confined OS decoder of W7.H8.e; MANUK_NO_OS_DECODER=1 turns that rung off)
+use manuk_media::{demux, AudioClock, TrackKind, VideoPlayer};
 use std::time::Instant;
 
 fn main() {
@@ -53,22 +52,7 @@ fn bench(bytes: &[u8], seed: u64) -> Result<String, String> {
     let at = movie.tracks.iter().find(|t| t.kind == TrackKind::Audio);
 
     let t0 = Instant::now();
-    // PRODUCT path first. With MEDIA_BENCH_OS=1 an Unsupported codec falls to the BENCH-ONLY
-    // system-ffmpeg decoder (never shipped; see osdec_bench.rs) so the table shows the ceiling.
-    let os = std::env::var("MEDIA_BENCH_OS").is_ok();
-    let mut player = match VideoPlayer::decode(vt, bytes) {
-        Ok(p) => p,
-        Err(manuk_media::video::VideoError::Unsupported(_)) if os => {
-            let o = osdec::decode(vt, bytes).map_err(|e| format!("os decode: {e}"))?;
-            let last = o.frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
-            let declared = vt.duration as f64 / vt.timescale.max(1) as f64;
-            let dur = if o.truncated { last } else { declared };
-            VideoPlayer::from_timeline(
-                FrameTimeline::from_frames(o.frames, dur).map_err(|e| e.to_string())?,
-            )
-        }
-        Err(e) => return Err(format!("video decode: {e}")),
-    };
+    let mut player = VideoPlayer::decode(vt, bytes).map_err(|e| format!("video decode: {e}"))?;
     let decode_ms = t0.elapsed().as_secs_f64() * 1e3;
     let pcm = at.and_then(|a| manuk_media::decode_track(a, bytes).ok());
     let acodec = match (at, &pcm) {

@@ -94,7 +94,19 @@ impl FrameTimeline {
     /// parameter sets or reference frames), not an error — the `None` case is skipped, exactly as
     /// `decode_first_frame` does.
     pub fn decode(track: &Track, buffer: &[u8]) -> Result<Self, VideoError> {
-        let mut decoder = decoder_for(track)?;
+        let mut decoder = match decoder_for(track) {
+            Ok(d) => d,
+            // No in-process decoder for this codec: ask the OS (confined child, see `osdec`).
+            #[cfg(all(feature = "osdec", unix))]
+            Err(VideoError::Unsupported(_)) if crate::osdec::available() => {
+                let (frames, truncated) = crate::osdec::decode(track, buffer)?;
+                let declared = track.duration as f64 / track.timescale.max(1) as f64;
+                let last = frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
+                // A clip cut at the RGBA budget ends at its last kept frame, not the header's duration.
+                return Self::from_frames(frames, if truncated { last } else { declared });
+            }
+            Err(e) => return Err(e),
+        };
         let mut frames: Vec<Frame> = Vec::new();
 
         for s in &track.samples {

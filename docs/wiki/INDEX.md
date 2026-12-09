@@ -2834,6 +2834,7 @@
   - L1913 · The mutation that came back green
   - L1921 · The honest headline: the tests that aimed the tick cannot see the fix
   - L1933 · W7.H5 — the human view never fetched a CSS url() background (2026-12-07)
+  - L1952 · W7.H8.e — the OS decoder rung runs in a confined child (2026-12-09)
 
 ## `line-height` in the MinimalCascade — the property a `font-size` declaration threw away
 `docs/wiki/minimal-cascade-line-height.md`
@@ -3894,4 +3895,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3141 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3142 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

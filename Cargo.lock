@@ -3594,6 +3594,7 @@ name = "manuk-media"
 version = "1.0.0"
 dependencies = [
  "avif-parse",
+ "libc",
  "matroska-demuxer",
  "openh264",
  "re_mp4",

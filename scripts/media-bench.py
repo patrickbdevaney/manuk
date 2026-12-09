@@ -4,8 +4,8 @@
   python3 scripts/media-bench.py            # run, write docs/sprint/MEDIA-H8.tsv, gate
   python3 scripts/media-bench.py --selftest # prove the gate goes red (corrupt file + wrong clock)
 
-Columns: `verdict` = the shipped decode path; `with_os_decoder` = bench-only system-ffmpeg ceiling (never shipped:
-exec tripwire SEC.DID.7). Gate (pre-registered in the W7.H8 node, on the SHIPPED path): >= 5 real-site files PLAY (A/V sync + seek ok) AND every
+Columns: `verdict` = the shipped decode path (W7.H8.e: includes the confined OS decoder, feature `osdec`);
+`without_os_decoder` = the same path with MANUK_NO_OS_DECODER=1 (in-process decoders only). Gate (pre-registered in the W7.H8 node, on the SHIPPED path): >= 5 real-site files PLAY (A/V sync + seek ok) AND every
 fixture plays. Dropped frames are reported as a band over 3 jitter seeds. Every number carries
 chrome_ver=$MANUK_CHROME_PIN (this bench does not run Chrome; the pin is recorded so rows are never
 diffed across pins).
@@ -55,46 +55,46 @@ def fixtures():
     return out
 def run(files, seed, os_dec=False):
     env = dict(os.environ, MEDIA_BENCH_SEED=str(seed))
-    if os_dec: env["MEDIA_BENCH_OS"] = "1"
-    else: env.pop("MEDIA_BENCH_OS", None)
+    if os_dec: env.pop("MANUK_NO_OS_DECODER", None)
+    else: env["MANUK_NO_OS_DECODER"] = "1"
     r = subprocess.run([str(BIN), *map(str, files)], capture_output=True, text=True, env=env)
     lines = [l.split("\t") for l in r.stdout.strip().splitlines()]
     return lines[0], lines[1:]
 def main():
-    subprocess.run(["cargo","build","--release","-p","manuk-media","--example","media_bench","--features","audio av1"], cwd=ROOT, check=True, capture_output=True)
+    subprocess.run(["cargo","build","--release","-p","manuk-media","--example","media_bench","--features","audio av1 osdec"], cwd=ROOT, check=True, capture_output=True)
     if "--selftest" in sys.argv: return selftest()
     real = {n: fetch(n, u) for n, u in REAL.items()}
     fx = fixtures()
     rows = []
     for kind, files in (("fixture", fx), ("real", [p for p in real.values() if p])):
-        runs = [run(files, s) for s in (1, 2, 3)]          # PRODUCT path (what ships)
-        oruns = [run(files, s, True) for s in (1, 2, 3)]   # + bench-only OS decoder (ceiling)
+        runs = [run(files, s, True) for s in (1, 2, 3)]    # PRODUCT path (what ships, OS rung on)
+        oruns = [run(files, s) for s in (1, 2, 3)]         # in-process decoders only (OS rung off)
         hdr = runs[0][0]
         for i, f in enumerate(files):
             rs = [r[1][i] for r in runs]; row = dict(zip(hdr, rs[0]))
             os_rs = [r[1][i] for r in oruns]
-            drops = [int(r[hdr.index("dropped")]) for r in os_rs if r[-1] in ("PLAYS", "BAD")] or [0]
+            drops = [int(r[hdr.index("dropped")]) for r in rs if r[-1] in ("PLAYS", "BAD")] or [0]
             row.update(kind=kind, dropped_band=f"{min(drops)}-{max(drops)}", chrome_ver=PIN,
                        verdict="PLAYS" if all(r[-1] == "PLAYS" for r in rs) else "NO: " + rs[0][-1][:50],
-                       with_os_decoder="PLAYS" if all(r[-1] == "PLAYS" for r in os_rs) else "NO: " + os_rs[0][-1][:50])
+                       without_os_decoder="PLAYS" if all(r[-1] == "PLAYS" for r in os_rs) else "NO: " + os_rs[0][-1][:50])
             rows.append(row)
     for n, p in real.items():
         if not p: rows.append(dict(kind="real", name=n, verdict="UNREACHABLE", chrome_ver=PIN))
-    cols = ["kind","name","container","vcodec","acodec","wxh","fps","dur_s","decode_ms","frames","dropped_band","max_lag_ms","max_drift_ms","seek_max_err_ms","sync","seek","verdict","with_os_decoder","chrome_ver"]
+    cols = ["kind","name","container","vcodec","acodec","wxh","fps","dur_s","decode_ms","frames","dropped_band","max_lag_ms","max_drift_ms","seek_max_err_ms","sync","seek","verdict","without_os_decoder","chrome_ver"]
     out = ROOT/"docs/sprint/MEDIA-H8.tsv"
     out.write_text("\t".join(cols)+"\n"+"\n".join("\t".join(str(r.get(c,"-")) for c in cols) for r in rows)+"\n")
     rp = sum(1 for r in rows if r["kind"]=="real" and r["verdict"]=="PLAYS")
     fb = [r["name"] for r in rows if r["kind"]=="fixture" and r["verdict"]!="PLAYS"]
     print(open(out).read())
-    ro = sum(1 for r in rows if r["kind"]=="real" and r.get("with_os_decoder")=="PLAYS")
-    print(f"(bench-only OS-decoder ceiling: {ro} real files)")
+    ro = sum(1 for r in rows if r["kind"]=="real" and r.get("without_os_decoder")=="PLAYS")
+    print(f"(in-process decoders only, MANUK_NO_OS_DECODER=1: {ro} real files)")
     print(f"GATE product-path real-site PLAYS {rp}/{sum(1 for r in rows if r['kind']=='real')} (need >=5); fixture failures: {fb or 'none'}")
     sys.exit(0 if rp >= 5 and not fb else 1)
 def selftest():
     d = CACHE/"selftest"; d.mkdir(parents=True, exist_ok=True)
     good = fixtures()[0]; bad = d/"corrupt.mp4"
     bad.write_bytes(good.read_bytes()[:3000] + b"\xff"*5000)
-    _, rows = run([bad], 1)
+    _, rows = run([bad], 1, True)
     ok1 = rows[0][-1] != "PLAYS"
     print("corrupt file verdict:", rows[0][-1][:70], "-> red" if ok1 else "-> STILL GREEN (gate is blind)")
     sys.exit(0 if ok1 else 1)

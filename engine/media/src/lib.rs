@@ -91,6 +91,10 @@ pub use vtt::{Cue, VttError, VttTrack};
 /// The presentation clock (M6). Gated behind `video` because [`playback::FrameTimeline`] decodes
 /// through [`video::H264Decoder`] — the same isolation reason `video` itself is opt-in: openh264
 /// compiles C, and it must stay out of the ~25 gate binaries reached through `manuk-js`.
+/// OS video decode in a confined child (W7.H8.e): the rung for H.264 High/Main, VP8, VP9, HEVC.
+#[cfg(all(feature = "osdec", unix))]
+pub mod osdec;
+
 #[cfg(feature = "video")]
 pub mod playback;
 #[cfg(feature = "video")]
