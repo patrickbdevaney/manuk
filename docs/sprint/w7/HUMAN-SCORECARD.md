@@ -205,3 +205,17 @@ ON-vs-OFF flips are not attributable to blocking (amazon: bot interstitial serve
 MB/tab: ON 157.9-169.3 vs OFF 153.5-155.8 (+4 to +14 MB median); the gate wants blocker RAM +<=5 MB median, the upper end exceeds it, but
 the lever (compile lists lazily / drop the 3.5 MB source text after compile) is a separate item with its own measurement: follow-up W7.H3.a.a.
 The frozen rubric is untouched. No new measurement was taken; this is a pricing verdict from existing banded data.
+
+## W7.H5.4 (2026-12-09): 3-run base band at HEAD 44620fec, ink-deficit triage (no single lever >=3 sites; BLOCKED)
+Base band, 3 runs, GUI path, chrome_ver=145.0.7632.116 (HUMAN-SCORECARD-H54-base.txt; 46-47 scored, 5-6 noref): usable 27.7-28.3%,
+degraded 36.2-37.0%, broken 34.8-36.2%. Per-site class is stable across the 3 runs for nearly every site. Versus the H5-base band
+(broken 41.3-43.5, degraded 23.9-26.1) broken fell and degraded rose: sites moved broken -> degraded from the H5.x landings, not new usables.
+Triage of what is left (run 1): broken 16 (engine-blank 9: stackoverflow, npmjs, reuters, twitch, dailymotion, amazon, etsy, login.live,
+login.yahoo; timeout apnews; large-D theguardian, ebay, target, crates.io, europa.eu), degraded 17 of which 7 are ink-deficit
+(engine ink < 0.5x Chrome: bing, google, startpage, youtube, accounts.google, bankofamerica, reddit).
+Looked at: wikipedia Main_Page is "broken" (D 72.8) only because Chrome's reference carries a full-width donation banner the engine does
+not get (the engine shows the real page): a rubric artifact, not an engine defect. reddit's reference is a "blocked by network security"
+page (artifact). google/bing/accounts.google: the engine paints the no-JS skeleton (google: search buttons overlap logos; accounts.google:
+sign-in heading and card absent, only the SSR "Email or phone" field; bing: hero image + search box not hydrated), i.e. JS-hydrated UI
+absent, with different roots per site; no single shared defect surfaced that moves >=3 scored sites, and no lever was built.
+**0 priced levers >= the 3-site floor: BLOCKED with this base band and triage; H5.5 appended with the narrowed hint.**
