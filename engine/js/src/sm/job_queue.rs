@@ -150,6 +150,12 @@ unsafe fn install_with(
         return Err("CreateJobQueue returned null".to_string());
     }
     mozjs::rust::wrappers2::SetJobQueue(&wrap_cx(cx), jq as *mut mozjs::jsapi::JS::JobQueue);
+    // W7.J1.a: SpiderMonkey captures a SavedFrame stack at every Promise allocation while async-stack
+    // capture is on for all realms (its default). Measured on the 3M-promise chain: 330 ns per
+    // `Promise.resolve()`, 2.9 s total vs 1.09 s with capture limited to debuggees (Firefox content's
+    // own setting). We attach no Debugger, so the only loss is async frames in `Error.stack` across
+    // awaits; the agent surface does not read them.
+    (*mozjs::jsapi::JS::ContextOptionsRef(cx)).set_asyncStackCaptureDebuggeeOnly_(true);
     Ok(queue)
 }
 

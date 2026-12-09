@@ -131,11 +131,19 @@ def main():
     # GATE: the engine arm reads the 1.4 s fixture, the font swap, the microtask storm (under 3 s) and the Date.now skew fixture in every run
     def got(fx): return sum(int(r.split("\t")[6]) for r in rows[1:] if r.split("\t")[1] == "manuk" and r.split("\t")[2] == fx)
     def slow(fx): return [float(r.split("\t")[5]) for r in rows[1:] if r.split("\t")[1] == "manuk" and r.split("\t")[2] == fx]
-    res = {fx: got(fx) for fx in ("late-fetch-1400", "font-swap", "microtask-storm", "date-skew")}
+    only = os.environ.get("MANUK_C1_ONLY")
+    res = {fx: got(fx) for fx in ("late-fetch-1400", "font-swap", "microtask-storm", "date-skew") if not only or fx == only}
     fast = all(t < 3000 for t in slow("microtask-storm"))
+    # W7.J1.a: the storm must also sit within 2.0x of the cdp-layer row measured in this same run (when that arm ran)
+    cdp = [float(r.split("\t")[5]) for r in rows[1:] if r.split("\t")[1] == "cdp-layer" and r.split("\t")[2] == "microtask-storm"]
+    if cdp:
+        lim = 2.0 * statistics.median(cdp); worst = max(slow("microtask-storm"))
+        ratio_ok = worst <= lim
+        print(f"GATE microtask-storm worst {worst:.0f} ms <= 2.0x cdp-layer median {statistics.median(cdp):.0f} ms ({lim:.0f}): {ratio_ok}")
+        fast = fast and ratio_ok
     for fx, n in res.items(): print(f"GATE {fx} manuk content {n}/{a.runs}")
     print(f"GATE microtask-storm under 3 s: {fast}")
-    ok = sum(res.values()); ok_all = (ok == 4 * a.runs and fast)
+    ok = sum(res.values()); ok_all = (ok == len(res) * a.runs and fast)
     print(f"GATE: {'PASS' if ok_all else 'FAIL'}")
     ok = a.runs if ok_all else -1
     sys.exit(0 if ok == a.runs else 1)

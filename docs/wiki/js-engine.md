@@ -3958,3 +3958,7 @@ scans `engine/*/tests` and `tests/*/tests` and names the offending file and its 
 - **Anti-vacuity arms first**: the scan asserts it saw ≥300 files, that ≥300 name `Page`, and that at
   least one file in the tree has more than one test attribute — otherwise a scanner that matches
   nothing passes perfectly while asserting nothing.
+
+## W7.J1.a — Promise allocation was capturing a stack every time (async-stack capture)
+
+SpiderMonkey records a SavedFrame allocation stack on every `Promise` creation while async-stack capture is on for all realms (the default). On the 3M-promise microtask chain (`bench/agent-tasks/c1_settle.py`, fixture `microtask-storm`) that was ~330 ns per `Promise.resolve()`: 2.72–2.99 s act wall vs the cdp-layer's 1.18 s. GC (3108 minor collections, none major) and `run_jobs` overhead (7% of the drain) were measured and are NOT the cost; JIT tier made no difference. `job_queue::install_with` now calls `ContextOptionsRef(cx).set_asyncStackCaptureDebuggeeOnly_(true)` (Firefox content's own setting): 930–940 ms, 0.79x the cdp-layer row in the same run. We attach no Debugger; the only loss is async frames in `Error.stack` across awaits. Gate: c1_settle asserts the storm's worst run ≤ 2.0x the cdp-layer median measured in the same run; flipping the option back to `false` gives 2976 ms and the gate goes red.
