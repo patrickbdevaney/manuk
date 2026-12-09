@@ -16,3 +16,9 @@ profile); raster -> the container header; decode pixels only if neither says. `M
 
 Do not defer layout to save time in the agent path: `navigate` returns the accessibility tree, which is built from layout (boxless nodes and hidden text are excluded). Numbers: `docs/sprint/w7/p3/ATTRIBUTION.md`;
 gate `bench/conc/w7_p3_check.py` (FAILs with `--mutate`).
+
+## The probes must go through the origin gate (W7.P3.a)
+
+The ranged probe (`fetch_prefix_until`) skipped the per-origin permit and `origin_probe`, so an image page's 11 size probes each opened their own TCP+TLS connection at once and all finished together at ~850 ms.
+Now the first goes alone and the rest ride its h2 connection (and an h2 response widens the origin's stream cap). w3c lean navigate 1.05 s -> 0.31-0.36 s, at or below full (0.39-0.51 s); `MANUK_PREFIX_GATE=0`
+is the old path (1.05-1.13 s). Raw: `docs/sprint/w7/p3/w3c-ab-p3a.txt`.

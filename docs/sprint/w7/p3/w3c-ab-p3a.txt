@@ -1,0 +1,4 @@
+# W7.P3.a w3c navigate ms, interleaved; chrome_ver=145.0.7632.116; live w3.org
+full 514  lean 358  lean-ungated(MANUK_PREFIX_GATE=0) 1050
+full 399  lean 311  lean-ungated 1057
+full 386  lean 346  lean-ungated 1132

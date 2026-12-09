@@ -194,6 +194,7 @@
   - L5 · The gap
   - L10 · The rule
   - L15 · What not to do
+  - L20 · The probes must go through the origin gate (W7.P3.a)
 
 ## A linked sheet is in the CSSOM
 `docs/wiki/a-linked-sheet-is-in-the-cssom.md`
@@ -3896,4 +3897,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3143 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3144 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

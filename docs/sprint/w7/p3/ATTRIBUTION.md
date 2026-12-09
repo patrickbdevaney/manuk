@@ -36,3 +36,10 @@ Gate: `python3 -I bench/conc/w7_p3_check.py` — padded SVG page under lean: 0 r
 
 The gate asked for scorecard p50 and MB bands to fall outside; **they do not** (section 2): lean = full on the 8 traces, and the harness traces carry one image page. What landed is the lean
 image-size path made cheaper (-30%), not the scorecard. Making lean the default is NOT done here: it also changes tracker blocking, and needs the 40-task suite pass (W7.P3.b).
+
+## 5. W7.P3.a — why every probe finished together at ~850 ms, and the cut
+
+`fetch_prefix_until` (the ranged size probe) bypassed the per-origin gate every other subresource passes (`host_permit_for` + `origin_probe`), so 11 probes to w3.org each opened their own TCP+TLS connection at once;
+the full profile sends one request first and the rest ride its h2 connection. The probe now takes the permit, waits for the origin probe, and reports an h2 response so the origin's stream cap widens. `MANUK_PREFIX_GATE=0` is the old path.
+
+w3c navigate (3 interleaved, chrome_ver=145.0.7632.116, raw `w3c-ab-p3a.txt`): full 514/399/386, lean 358/311/346, lean ungated (mutant) 1050/1057/1132. Lean is now at or below full; `w7_p3_check.py` PASS, `--mutate` FAIL.

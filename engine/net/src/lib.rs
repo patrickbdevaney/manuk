@@ -2291,20 +2291,54 @@ pub async fn fetch_prefix_until(
     }
     let mut current = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let range = format!("bytes=0-{}", max.saturating_sub(1));
+    // W7.P3.a: the ranged probe takes the same per-origin gate every other subresource does. Without it an
+    // image page's N size probes each opened their own TCP+TLS connection at once (w3c: 11 probes all done at
+    // ~850 ms vs ~150 ms alone); the first now goes alone and the rest ride its h2 connection.
+    // `MANUK_PREFIX_GATE=0` is the old ungated path (A/B arm).
+    let gated = std::env::var("MANUK_PREFIX_GATE").as_deref() != Ok("0");
+    let _conn = if gated {
+        match host_permit_for(url) {
+            Some(sem) => sem.acquire_owned().await.ok(),
+            None => None,
+        }
+    } else {
+        None
+    };
+    if gated {
+        origin_probe(url).await;
+    }
+    let r = fetch_prefix_loop(url, max, &done, &mut current, &range, &pm).await;
+    if gated {
+        mark_origin_known(url);
+    }
+    r
+}
+
+async fn fetch_prefix_loop(
+    url: &str,
+    max: usize,
+    done: &impl Fn(&[u8]) -> bool,
+    current: &mut Url,
+    range: &str,
+    pm: &str,
+) -> Result<(u16, Vec<u8>)> {
     for _ in 0..=MAX_REDIRECTS {
         let cookie = cookie_jar()
             .lock()
             .ok()
-            .and_then(|j| j.cookie_header(&current));
-        let mut hdrs: Vec<(&str, &str)> = vec![("range", range.as_str())];
+            .and_then(|j| j.cookie_header(current));
+        let mut hdrs: Vec<(&str, &str)> = vec![("range", range)];
         if let Some(c) = &cookie {
             hdrs.push(("cookie", c.as_str()));
         }
-        let resp = send_raw("GET", &current, &hdrs, Bytes::new()).await?;
+        let resp = send_raw("GET", current, &hdrs, Bytes::new()).await?;
         let status = resp.status().as_u16();
+        if resp.version() == hyper::Version::HTTP_2 {
+            note_http_version(url, HttpVersion::Http2);
+        }
         if (300..400).contains(&status) {
             if let Some(loc) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) {
-                current = current
+                *current = current
                     .join(loc)
                     .with_context(|| format!("bad redirect target: {loc}"))?;
                 continue;
@@ -2326,14 +2360,14 @@ pub async fn fetch_prefix_until(
         }
         out.truncate(max);
         replay::record(
-            &pm,
+            pm,
             url,
             &[],
             &Response {
                 status,
                 headers: Vec::new(),
                 body: Bytes::from(out.clone()),
-                final_url: current.clone(),
+                final_url: (*current).clone(),
                 http_version: HttpVersion::Http11,
             },
         );
