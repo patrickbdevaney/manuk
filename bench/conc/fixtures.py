@@ -26,6 +26,17 @@ PAGES = {
 }
 FROZEN_TRACES = {"/f/rfc": "rfc-editor.html", "/f/w3c": "w3c.html", "/f/mdn": "mdn-css.html"}
 
+def _png(n, w=320, h=240):
+    """W7.P3.b: deterministic incompressible-ish PNG (seeded noise), ~230 KB each, so decode cost is real."""
+    import zlib, struct, random
+    rnd = random.Random(n); raw = b"".join(b"\0" + bytes(rnd.getrandbits(8) for _ in range(w * 3)) for _ in range(h))
+    ck = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + ck(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + ck(b"IDAT", zlib.compress(raw, 1)) + ck(b"IEND", b"")
+IMG_N = 24
+_PNGS = {}
+def imgpage():
+    return _page("Gallery", "".join(f'<figure><img src="/img/{i}.png" width=320 height=240 alt="Photo {i}"></figure>' for i in range(IMG_N)))
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
@@ -33,6 +44,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/d":
             m = re.search(r"ms=(\d+)", self.path); time.sleep(int(m.group(1)) / 1000 if m else 0)
             body, ct = b"ok", "text/plain"
+        elif path == "/imgs": body, ct = imgpage().encode(), "text/html"
+        elif path.startswith("/img/"):
+            i = int(re.search(r"(\d+)", path).group(1)); body, ct = _PNGS.setdefault(i, _png(i)), "image/png"
         elif path == "/heavy": body, ct = heavy().encode(), "text/html"
         elif path in PAGES: body, ct = PAGES[path].encode(), "text/html"
         elif path in FROZEN_TRACES:
@@ -57,6 +71,8 @@ TRACES = {
     "w3c":    [("nav", "/f/w3c", "W3C")],
     "mdn":    [("nav", "/f/mdn", "display")],
 }
+# W7.P3.b: image-heavy row set (24 PNGs on one page). A NEW set; TRACES above is untouched. Select with CONC_TRACESET=img.
+IMGTRACES = {"gallery": [("nav", "/imgs", "Gallery")]}
 # Self-test only: expects a token the page never shows. Must be reported failed on every arm.
 BROKEN = {"broken": [("nav", "/broken", "TOKEN-THAT-IS-NEVER-THERE")]}
 ISO = {"iso": [("nav", "/iso?id={id}", "WHO="), ("barrier", None, None), ("nav", "/iso?id={id}", "WHO=agent-{id};")]}

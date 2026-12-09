@@ -3793,3 +3793,884 @@ chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens
 145.0.7632.116	manuk	X08	3	1	mcp__browser__navigate	1606	292	623
 145.0.7632.116	manuk	X08	3	2	mcp__browser__observe	1123	77	164
 145.0.7632.116	manuk	X08	3	3		0	802	0
+145.0.7632.116	manuk-lean	L01	101	1	mcp__browser__navigate	7859	59	127
+145.0.7632.116	manuk-lean	L01	101	2		0	210	0
+145.0.7632.116	manuk-lean	L02	101	1	mcp__browser__navigate	2350	138	88
+145.0.7632.116	manuk-lean	L02	101	2		0	348	222
+145.0.7632.116	manuk-lean	L03	101	1	mcp__browser__navigate	1545	134	106
+145.0.7632.116	manuk-lean	L03	101	2	mcp__browser__act	8267	78	0
+145.0.7632.116	manuk-lean	L03	101	3	mcp__browser__extract	2231	87	68
+145.0.7632.116	manuk-lean	L03	101	4	mcp__browser__act+mcp__browser__extract	7659	174	137
+145.0.7632.116	manuk-lean	L03	101	5		0	263	0
+145.0.7632.116	manuk-lean	L04	101	1	mcp__browser__navigate	2346	97	52
+145.0.7632.116	manuk-lean	L04	101	2	mcp__browser__navigate	541	128	0
+145.0.7632.116	manuk-lean	L04	101	3		0	309	164
+145.0.7632.116	manuk-lean	L05	101	1	mcp__browser__navigate	2346	80	69
+145.0.7632.116	manuk-lean	L05	101	2	mcp__browser__act	1196	45	0
+145.0.7632.116	manuk-lean	L05	101	3		0	182	0
+145.0.7632.116	manuk-lean	L06	101	1	mcp__browser__navigate	8046	76	0
+145.0.7632.116	manuk-lean	L06	101	2		0	215	131
+145.0.7632.116	manuk-lean	L07	101	1	mcp__browser__navigate	7859	108	68
+145.0.7632.116	manuk-lean	L07	101	2		0	162	102
+145.0.7632.116	manuk-lean	L08	101	1	mcp__browser__navigate	3118	30	0
+145.0.7632.116	manuk-lean	L08	101	2		0	109	0
+145.0.7632.116	manuk-lean	L09	101	1	mcp__browser__navigate	3118	66	134
+145.0.7632.116	manuk-lean	L09	101	2	mcp__browser__act	3643	58	0
+145.0.7632.116	manuk-lean	L09	101	3	mcp__browser__evaluate	96	89	180
+145.0.7632.116	manuk-lean	L09	101	4		0	468	0
+145.0.7632.116	manuk-lean	L10	101	1	mcp__browser__navigate	1163	149	0
+145.0.7632.116	manuk-lean	L10	101	2	mcp__browser__observe	1623	67	168
+145.0.7632.116	manuk-lean	L10	101	3	mcp__browser__act	790	81	204
+145.0.7632.116	manuk-lean	L10	101	4		0	407	0
+145.0.7632.116	manuk-lean	L11	101	1	mcp__browser__navigate	259	75	87
+145.0.7632.116	manuk-lean	L11	101	2	mcp__browser__extract	1617	48	0
+145.0.7632.116	manuk-lean	L11	101	3		0	233	0
+145.0.7632.116	manuk-lean	L12	101	1	mcp__browser__navigate	2538	111	64
+145.0.7632.116	manuk-lean	L12	101	2	mcp__browser__scroll	556	36	21
+145.0.7632.116	manuk-lean	L12	101	3	mcp__browser__scroll	1266	88	0
+145.0.7632.116	manuk-lean	L12	101	4	mcp__browser__scroll+mcp__browser__scroll	1138	173	100
+145.0.7632.116	manuk-lean	L12	101	5	mcp__browser__evaluate	96	414	240
+145.0.7632.116	manuk-lean	L12	101	6	mcp__browser__extract	5029	100	0
+145.0.7632.116	manuk-lean	L12	101	7		0	562	326
+145.0.7632.116	manuk-lean	L13	101	1	mcp__browser__navigate	3586	42	0
+145.0.7632.116	manuk-lean	L13	101	2		0	188	49
+145.0.7632.116	manuk-lean	L14	101	1	mcp__browser__navigate	877	54	0
+145.0.7632.116	manuk-lean	L14	101	2	mcp__browser__evaluate	96	138	71
+145.0.7632.116	manuk-lean	L14	101	3	mcp__browser__extract	1426	62	0
+145.0.7632.116	manuk-lean	L14	101	4		0	443	229
+145.0.7632.116	manuk-lean	L15	101	1	mcp__browser__navigate	288	58	0
+145.0.7632.116	manuk-lean	L15	101	2		0	112	65
+145.0.7632.116	manuk-lean	L16	101	1	mcp__browser__navigate	2856	131	0
+145.0.7632.116	manuk-lean	L16	101	2		0	202	144
+145.0.7632.116	manuk-lean	L17	101	1	mcp__browser__navigate	3163	109	0
+145.0.7632.116	manuk-lean	L17	101	2	mcp__browser__extract	63	80	23
+145.0.7632.116	manuk-lean	L17	101	3	mcp__browser__extract	3002	57	0
+145.0.7632.116	manuk-lean	L17	101	4	mcp__browser__evaluate	96	252	74
+145.0.7632.116	manuk-lean	L17	101	5	mcp__browser__observe	32201	56	0
+145.0.7632.116	manuk-lean	L17	101	6		0	223	65
+145.0.7632.116	manuk-lean	L18	101	1	mcp__browser__navigate	3171	106	0
+145.0.7632.116	manuk-lean	L18	101	2	mcp__browser__extract	2030	163	69
+145.0.7632.116	manuk-lean	L18	101	3		0	234	98
+145.0.7632.116	manuk-lean	L19	101	1	mcp__browser__navigate	2458	160	0
+145.0.7632.116	manuk-lean	L19	101	2		0	151	146
+145.0.7632.116	manuk-lean	L20	101	1	mcp__browser__navigate	2613	90	0
+145.0.7632.116	manuk-lean	L20	101	2	mcp__browser__extract	3539	77	181
+145.0.7632.116	manuk-lean	L20	101	3		0	364	0
+145.0.7632.116	manuk-lean	L21	101	1	mcp__browser__navigate	18229	67	0
+145.0.7632.116	manuk-lean	L21	101	2	mcp__browser__type	16300	67	0
+145.0.7632.116	manuk-lean	L21	101	3	mcp__browser__find	944	74	52
+145.0.7632.116	manuk-lean	L21	101	4		0	217	0
+145.0.7632.116	manuk-lean	L22	101	1	mcp__browser__navigate	32092	72	0
+145.0.7632.116	manuk-lean	L22	101	2		0	69	40
+145.0.7632.116	manuk-lean	L23	101	1	mcp__browser__navigate	7859	72	0
+145.0.7632.116	manuk-lean	L23	101	2	mcp__browser__act	5626	63	0
+145.0.7632.116	manuk-lean	L23	101	3	mcp__browser__evaluate	96	310	208
+145.0.7632.116	manuk-lean	L23	101	4	mcp__browser__extract	1462	107	0
+145.0.7632.116	manuk-lean	L23	101	5		0	190	127
+145.0.7632.116	manuk-lean	L24	101	1	mcp__browser__navigate	32092	90	0
+145.0.7632.116	manuk-lean	L24	101	2		0	187	146
+145.0.7632.116	manuk-lean	L25	101	1	mcp__browser__navigate	8046	83	0
+145.0.7632.116	manuk-lean	L25	101	2		0	104	74
+145.0.7632.116	manuk-lean	F01	101	1	mcp__browser__navigate	235	39	0
+145.0.7632.116	manuk-lean	F01	101	2	mcp__browser__fill_form	580	83	0
+145.0.7632.116	manuk-lean	F01	101	3		0	155	0
+145.0.7632.116	manuk-lean	F02	101	1	mcp__browser__navigate	235	64	113
+145.0.7632.116	manuk-lean	F02	101	2	mcp__browser__fill_form	580	134	0
+145.0.7632.116	manuk-lean	F02	101	3	mcp__browser__act	429	55	0
+145.0.7632.116	manuk-lean	F02	101	4	mcp__browser__fill_form	571	130	0
+145.0.7632.116	manuk-lean	F02	101	5		0	183	0
+145.0.7632.116	manuk-lean	F03	101	1	mcp__browser__navigate	256	45	21
+145.0.7632.116	manuk-lean	F03	101	2	mcp__browser__fill_form	627	102	0
+145.0.7632.116	manuk-lean	F03	101	3	mcp__browser__fill_form	564	76	0
+145.0.7632.116	manuk-lean	F03	101	4	mcp__browser__act	407	110	0
+145.0.7632.116	manuk-lean	F03	101	5		0	201	0
+145.0.7632.116	manuk-lean	F04	101	1	mcp__browser__navigate	608	69	97
+145.0.7632.116	manuk-lean	F04	101	2	mcp__browser__type+mcp__browser__act	497	113	0
+145.0.7632.116	manuk-lean	F04	101	3	mcp__browser__extract	112	45	63
+145.0.7632.116	manuk-lean	F04	101	4	mcp__browser__navigate	615	149	0
+145.0.7632.116	manuk-lean	F04	101	5	mcp__browser__act	418	61	0
+145.0.7632.116	manuk-lean	F04	101	6	mcp__browser__extract	126	45	0
+145.0.7632.116	manuk-lean	F04	101	7	mcp__browser__act	425	135	0
+145.0.7632.116	manuk-lean	F04	101	8		0	241	0
+145.0.7632.116	manuk-lean	F05	101	1	mcp__browser__navigate	717	50	0
+145.0.7632.116	manuk-lean	F05	101	2	mcp__browser__act	419	97	58
+145.0.7632.116	manuk-lean	F05	101	3	mcp__browser__act	425	98	59
+145.0.7632.116	manuk-lean	F05	101	4		0	248	0
+145.0.7632.116	manuk-lean	F06	101	1	mcp__browser__navigate	189	51	0
+145.0.7632.116	manuk-lean	F06	101	2	mcp__browser__act	159	44	0
+145.0.7632.116	manuk-lean	F06	101	3	mcp__browser__type	82	54	0
+145.0.7632.116	manuk-lean	F06	101	4	mcp__browser__act	143	43	0
+145.0.7632.116	manuk-lean	F06	101	5		0	191	0
+145.0.7632.116	manuk-lean	F07	101	1	mcp__browser__navigate	276	55	0
+145.0.7632.116	manuk-lean	F07	101	2	mcp__browser__act	84	46	0
+145.0.7632.116	manuk-lean	F07	101	3	mcp__browser__observe	163	36	0
+145.0.7632.116	manuk-lean	F07	101	4		0	109	0
+145.0.7632.116	manuk-lean	F08	101	1	mcp__browser__navigate	148	64	0
+145.0.7632.116	manuk-lean	F08	101	2	mcp__browser__observe	117	42	0
+145.0.7632.116	manuk-lean	F08	101	3	mcp__browser__evaluate	96	496	120
+145.0.7632.116	manuk-lean	F08	101	4	ToolSearch	0	73	18
+145.0.7632.116	manuk-lean	F08	101	5	mcp__browser__scroll+mcp__browser__observe	459	117	28
+145.0.7632.116	manuk-lean	F08	101	6	mcp__browser__scroll+mcp__browser__scroll	379	106	26
+145.0.7632.116	manuk-lean	F08	101	7	mcp__browser__scroll+mcp__browser__observe	393	116	0
+145.0.7632.116	manuk-lean	F08	101	8	mcp__browser__extract	1626	62	15
+145.0.7632.116	manuk-lean	F08	101	9		0	240	58
+145.0.7632.116	manuk-lean	F09	101	1	mcp__browser__navigate	378	88	0
+145.0.7632.116	manuk-lean	F09	101	2	mcp__browser__act+mcp__browser__act	595	229	83
+145.0.7632.116	manuk-lean	F09	101	3	mcp__browser__navigate	226	145	52
+145.0.7632.116	manuk-lean	F09	101	4	mcp__browser__extract	225	42	0
+145.0.7632.116	manuk-lean	F09	101	5		0	125	0
+145.0.7632.116	manuk-lean	F10	101	1	mcp__browser__navigate	279	60	0
+145.0.7632.116	manuk-lean	F10	101	2	mcp__browser__act	135	50	0
+145.0.7632.116	manuk-lean	F10	101	3	mcp__browser__observe	178	38	53
+145.0.7632.116	manuk-lean	F10	101	4		0	171	0
+145.0.7632.116	manuk-lean	F11	101	1	mcp__browser__navigate	321	69	0
+145.0.7632.116	manuk-lean	F11	101	2	mcp__browser__act	207	123	119
+145.0.7632.116	manuk-lean	F11	101	3	mcp__browser__act+mcp__browser__act	683	130	0
+145.0.7632.116	manuk-lean	F11	101	4	mcp__browser__extract	167	41	39
+145.0.7632.116	manuk-lean	F11	101	5		0	282	0
+145.0.7632.116	manuk-lean	F12	101	1	mcp__browser__navigate	288	138	0
+145.0.7632.116	manuk-lean	F12	101	2		0	102	103
+145.0.7632.116	manuk-lean	F13	101	1	mcp__browser__navigate	404	125	0
+145.0.7632.116	manuk-lean	F13	101	2		0	328	252
+145.0.7632.116	manuk-lean	F14	101	1	mcp__browser__navigate	425	89	0
+145.0.7632.116	manuk-lean	F14	101	2		0	232	116
+145.0.7632.116	manuk-lean	F15	101	1	mcp__browser__navigate	345	92	0
+145.0.7632.116	manuk-lean	F15	101	2		0	101	93
+145.0.7632.116	manuk	L01	101	1	mcp__browser__navigate	7859	59	0
+145.0.7632.116	manuk	L01	101	2		0	194	121
+145.0.7632.116	manuk	L02	101	1	mcp__browser__navigate	2350	100	0
+145.0.7632.116	manuk	L02	101	2		0	280	193
+145.0.7632.116	manuk	L03	101	1	mcp__browser__navigate	7859	64	0
+145.0.7632.116	manuk	L03	101	2	mcp__browser__act	8359	56	0
+145.0.7632.116	manuk	L03	101	3	mcp__browser__evaluate	96	307	196
+145.0.7632.116	manuk	L03	101	4	mcp__browser__extract	2257	80	51
+145.0.7632.116	manuk	L03	101	5	mcp__browser__navigate	2007	168	107
+145.0.7632.116	manuk	L03	101	6		0	222	0
+145.0.7632.116	manuk	L04	101	1	mcp__browser__navigate	2346	62	0
+145.0.7632.116	manuk	L04	101	2	mcp__browser__act	1196	34	0
+145.0.7632.116	manuk	L04	101	3		0	162	0
+145.0.7632.116	manuk	L05	101	1	mcp__browser__navigate	2346	68	0
+145.0.7632.116	manuk	L05	101	2	mcp__browser__act	1196	38	0
+145.0.7632.116	manuk	L05	101	3		0	116	0
+145.0.7632.116	manuk	L06	101	1	mcp__browser__navigate	8046	74	0
+145.0.7632.116	manuk	L06	101	2		0	193	111
+145.0.7632.116	manuk	L07	101	1	mcp__browser__navigate	7859	92	53
+145.0.7632.116	manuk	L07	101	2		0	137	78
+145.0.7632.116	manuk	L08	101	1	mcp__browser__navigate	3118	31	0
+145.0.7632.116	manuk	L08	101	2		0	92	0
+145.0.7632.116	manuk	L09	101	1	mcp__browser__navigate	3118	70	35
+145.0.7632.116	manuk	L09	101	2	mcp__browser__act	3643	61	0
+145.0.7632.116	manuk	L09	101	3	mcp__browser__evaluate	96	94	48
+145.0.7632.116	manuk	L09	101	4		0	408	206
+145.0.7632.116	manuk	L10	101	1	mcp__browser__navigate	1163	123	0
+145.0.7632.116	manuk	L10	101	2	mcp__browser__observe	1623	56	109
+145.0.7632.116	manuk	L10	101	3	mcp__browser__act	790	67	131
+145.0.7632.116	manuk	L10	101	4		0	322	0
+145.0.7632.116	manuk	L11	101	1	mcp__browser__navigate	259	73	66
+145.0.7632.116	manuk	L11	101	2	mcp__browser__extract	1617	30	0
+145.0.7632.116	manuk	L11	101	3		0	190	0
+145.0.7632.116	manuk	L12	101	1	mcp__browser__navigate	2538	243	209
+145.0.7632.116	manuk	L12	101	2	mcp__browser__scroll	556	80	69
+145.0.7632.116	manuk	L12	101	3	mcp__browser__scroll	1266	192	0
+145.0.7632.116	manuk	L12	101	4	mcp__browser__scroll+mcp__browser__extract	5228	405	349
+145.0.7632.116	manuk	L12	101	5		0	1415	1218
+145.0.7632.116	manuk	L13	101	1	mcp__browser__navigate	3118	35	0
+145.0.7632.116	manuk	L13	101	2	mcp__browser__act	3854	30	0
+145.0.7632.116	manuk	L13	101	3		0	194	0
+145.0.7632.116	manuk	L14	101	1	mcp__browser__navigate	877	53	0
+145.0.7632.116	manuk	L14	101	2	mcp__browser__evaluate	96	270	131
+145.0.7632.116	manuk	L14	101	3	mcp__browser__extract	357	95	0
+145.0.7632.116	manuk	L14	101	4	mcp__browser__observe	887	61	29
+145.0.7632.116	manuk	L14	101	5		0	484	234
+145.0.7632.116	manuk	L15	101	1	mcp__browser__navigate	288	56	0
+145.0.7632.116	manuk	L15	101	2		0	135	74
+145.0.7632.116	manuk	L16	101	1	mcp__browser__navigate	3434	108	0
+145.0.7632.116	manuk	L16	101	2		0	243	135
+145.0.7632.116	manuk	L17	101	1	mcp__browser__navigate	3163	171	0
+145.0.7632.116	manuk	L17	101	2	mcp__browser__extract	3002	89	48
+145.0.7632.116	manuk	L17	101	3	mcp__browser__extract	2371	156	84
+145.0.7632.116	manuk	L17	101	4	mcp__browser__evaluate	96	345	185
+145.0.7632.116	manuk	L17	101	5	mcp__browser__find	1124	88	0
+145.0.7632.116	manuk	L17	101	6	mcp__browser__find	1380	138	74
+145.0.7632.116	manuk	L17	101	7	mcp__browser__extract	223	74	40
+145.0.7632.116	manuk	L17	101	8	mcp__browser__observe	1249	55	0
+145.0.7632.116	manuk	L17	101	9	mcp__browser__observe	16198	85	46
+145.0.7632.116	manuk	L17	101	10		0	295	158
+145.0.7632.116	manuk	L18	101	1	mcp__browser__navigate	2505	139	0
+145.0.7632.116	manuk	L18	101	2	mcp__browser__extract	1498	91	56
+145.0.7632.116	manuk	L18	101	3	mcp__browser__observe	32174	39	24
+145.0.7632.116	manuk	L18	101	4	mcp__browser__extract	57	146	91
+145.0.7632.116	manuk	L18	101	5	mcp__browser__extract	3223	126	0
+145.0.7632.116	manuk	L18	101	6		0	180	0
+145.0.7632.116	manuk	L19	101	1	mcp__browser__navigate	2458	75	0
+145.0.7632.116	manuk	L19	101	2		0	105	0
+145.0.7632.116	manuk	L20	101	1	mcp__browser__navigate	2613	126	0
+145.0.7632.116	manuk	L20	101	2	mcp__browser__extract	3580	252	165
+145.0.7632.116	manuk	L20	101	3		0	604	395
+145.0.7632.116	manuk	L21	101	1	mcp__browser__navigate	18229	57	0
+145.0.7632.116	manuk	L21	101	2	mcp__browser__type	16300	99	0
+145.0.7632.116	manuk	L21	101	3	mcp__browser__extract	3574	183	89
+145.0.7632.116	manuk	L21	101	4		0	166	0
+145.0.7632.116	manuk	L22	101	1	mcp__browser__navigate	32139	55	0
+145.0.7632.116	manuk	L22	101	2		0	111	37
+145.0.7632.116	manuk	L23	101	1	mcp__browser__navigate	7859	85	0
+145.0.7632.116	manuk	L23	101	2	mcp__browser__act	5626	74	0
+145.0.7632.116	manuk	L23	101	3	mcp__browser__extract	1472	264	195
+145.0.7632.116	manuk	L23	101	4		0	197	146
+145.0.7632.116	manuk	L24	101	1	mcp__browser__navigate	32139	82	0
+145.0.7632.116	manuk	L24	101	2		0	134	98
+145.0.7632.116	manuk	L25	101	1	ToolSearch	0	75	55
+145.0.7632.116	manuk	L25	101	2	mcp__browser__navigate	8046	117	0
+145.0.7632.116	manuk	L25	101	3		0	145	107
+145.0.7632.116	manuk	F01	101	1	mcp__browser__navigate	235	40	0
+145.0.7632.116	manuk	F01	101	2	mcp__browser__fill_form	580	84	0
+145.0.7632.116	manuk	F01	101	3		0	156	0
+145.0.7632.116	manuk	F02	101	1	mcp__browser__navigate	235	49	0
+145.0.7632.116	manuk	F02	101	2	mcp__browser__fill_form	580	104	0
+145.0.7632.116	manuk	F02	101	3	mcp__browser__act	429	42	0
+145.0.7632.116	manuk	F02	101	4	mcp__browser__fill_form	571	101	0
+145.0.7632.116	manuk	F02	101	5		0	174	0
+145.0.7632.116	manuk	F03	101	1	mcp__browser__navigate	256	45	0
+145.0.7632.116	manuk	F03	101	2	mcp__browser__fill_form	627	101	0
+145.0.7632.116	manuk	F03	101	3	mcp__browser__act	205	71	0
+145.0.7632.116	manuk	F03	101	4	mcp__browser__act	564	95	0
+145.0.7632.116	manuk	F03	101	5	mcp__browser__act	407	108	0
+145.0.7632.116	manuk	F03	101	6		0	145	0
+145.0.7632.116	manuk	F04	101	1	mcp__browser__navigate	608	70	47
+145.0.7632.116	manuk	F04	101	2	mcp__browser__type	81	55	0
+145.0.7632.116	manuk	F04	101	3	mcp__browser__act+mcp__browser__observe	575	112	0
+145.0.7632.116	manuk	F04	101	4	mcp__browser__extract	112	45	30
+145.0.7632.116	manuk	F04	101	5	mcp__browser__navigate	615	134	90
+145.0.7632.116	manuk	F04	101	6	mcp__browser__act	418	62	0
+145.0.7632.116	manuk	F04	101	7	mcp__browser__extract	126	45	0
+145.0.7632.116	manuk	F04	101	8	mcp__browser__act	425	147	0
+145.0.7632.116	manuk	F04	101	9		0	245	0
+145.0.7632.116	manuk	F05	101	1	mcp__browser__navigate	717	68	45
+145.0.7632.116	manuk	F05	101	2	mcp__browser__act	419	128	85
+145.0.7632.116	manuk	F05	101	3	mcp__browser__extract	113	43	28
+145.0.7632.116	manuk	F05	101	4	mcp__browser__act	425	127	0
+145.0.7632.116	manuk	F05	101	5		0	187	0
+145.0.7632.116	manuk	F06	101	1	mcp__browser__navigate	189	63	64
+145.0.7632.116	manuk	F06	101	2	mcp__browser__act	159	54	0
+145.0.7632.116	manuk	F06	101	3	mcp__browser__type	82	66	0
+145.0.7632.116	manuk	F06	101	4	mcp__browser__act	143	53	0
+145.0.7632.116	manuk	F06	101	5		0	200	0
+145.0.7632.116	manuk	F07	101	1	mcp__browser__navigate	276	54	0
+145.0.7632.116	manuk	F07	101	2	mcp__browser__act	84	46	0
+145.0.7632.116	manuk	F07	101	3	mcp__browser__observe	163	35	0
+145.0.7632.116	manuk	F07	101	4		0	116	0
+145.0.7632.116	manuk	F08	101	1	mcp__browser__navigate	148	64	0
+145.0.7632.116	manuk	F08	101	2	mcp__browser__observe	117	43	0
+145.0.7632.116	manuk	F08	101	3	mcp__browser__scroll	556	109	34
+145.0.7632.116	manuk	F08	101	4	mcp__browser__scroll	289	56	0
+145.0.7632.116	manuk	F08	101	5	mcp__browser__extract	1268	64	0
+145.0.7632.116	manuk	F08	101	6		0	251	79
+145.0.7632.116	manuk	F09	101	1	mcp__browser__navigate	378	81	0
+145.0.7632.116	manuk	F09	101	2	mcp__browser__act+mcp__browser__observe	662	182	77
+145.0.7632.116	manuk	F09	101	3	mcp__browser__extract	230	39	16
+145.0.7632.116	manuk	F09	101	4	mcp__browser__navigate+mcp__browser__extract	451	193	82
+145.0.7632.116	manuk	F09	101	5		0	267	0
+145.0.7632.116	manuk	F10	101	1	mcp__browser__navigate	279	62	0
+145.0.7632.116	manuk	F10	101	2	mcp__browser__act	135	51	0
+145.0.7632.116	manuk	F10	101	3	mcp__browser__observe	178	40	53
+145.0.7632.116	manuk	F10	101	4		0	162	0
+145.0.7632.116	manuk	F11	101	1	mcp__browser__navigate	321	67	0
+145.0.7632.116	manuk	F11	101	2	mcp__browser__act	207	120	40
+145.0.7632.116	manuk	F11	101	3	mcp__browser__act+mcp__browser__act	683	126	0
+145.0.7632.116	manuk	F11	101	4		0	200	66
+145.0.7632.116	manuk	F12	101	1	mcp__browser__navigate	288	114	0
+145.0.7632.116	manuk	F12	101	2		0	85	62
+145.0.7632.116	manuk	F13	101	1	mcp__browser__navigate	404	134	0
+145.0.7632.116	manuk	F13	101	2		0	312	261
+145.0.7632.116	manuk	F14	101	1	mcp__browser__navigate	425	108	0
+145.0.7632.116	manuk	F14	101	2		0	201	132
+145.0.7632.116	manuk	F15	101	1	mcp__browser__navigate	345	52	0
+145.0.7632.116	manuk	F15	101	2		0	165	72
+145.0.7632.116	manuk-lean	L01	102	1	mcp__browser__navigate	7859	65	0
+145.0.7632.116	manuk-lean	L01	102	2		0	112	70
+145.0.7632.116	manuk-lean	L02	102	1	mcp__browser__navigate	2350	106	0
+145.0.7632.116	manuk-lean	L02	102	2		0	184	135
+145.0.7632.116	manuk-lean	L03	102	1	mcp__browser__navigate	1545	108	55
+145.0.7632.116	manuk-lean	L03	102	2	mcp__browser__act	8267	63	0
+145.0.7632.116	manuk-lean	L03	102	3	mcp__browser__evaluate	96	443	225
+145.0.7632.116	manuk-lean	L03	102	4	mcp__browser__navigate	2000	182	92
+145.0.7632.116	manuk-lean	L03	102	5		0	314	160
+145.0.7632.116	manuk-lean	L04	102	1	mcp__browser__navigate	2346	91	116
+145.0.7632.116	manuk-lean	L04	102	2	mcp__browser__act	1196	51	0
+145.0.7632.116	manuk-lean	L04	102	3		0	234	0
+145.0.7632.116	manuk-lean	L05	102	1	mcp__browser__navigate	2346	88	89
+145.0.7632.116	manuk-lean	L05	102	2	mcp__browser__act	1196	50	0
+145.0.7632.116	manuk-lean	L05	102	3		0	200	0
+145.0.7632.116	manuk-lean	L06	102	1	mcp__browser__navigate	8046	59	0
+145.0.7632.116	manuk-lean	L06	102	2		0	167	63
+145.0.7632.116	manuk-lean	L07	102	1	mcp__browser__navigate	7859	96	56
+145.0.7632.116	manuk-lean	L07	102	2		0	134	78
+145.0.7632.116	manuk-lean	L08	102	1	mcp__browser__navigate	3118	28	0
+145.0.7632.116	manuk-lean	L08	102	2		0	108	0
+145.0.7632.116	manuk-lean	L09	102	1	mcp__browser__navigate	3118	78	47
+145.0.7632.116	manuk-lean	L09	102	2	mcp__browser__act	3643	68	0
+145.0.7632.116	manuk-lean	L09	102	3		0	352	210
+145.0.7632.116	manuk-lean	L10	102	1	mcp__browser__navigate	1163	128	0
+145.0.7632.116	manuk-lean	L10	102	2	mcp__browser__observe	1623	58	159
+145.0.7632.116	manuk-lean	L10	102	3	mcp__browser__act	790	70	191
+145.0.7632.116	manuk-lean	L10	102	4		0	453	0
+145.0.7632.116	manuk-lean	L11	102	1	mcp__browser__navigate	259	70	76
+145.0.7632.116	manuk-lean	L11	102	2	mcp__browser__extract	1617	28	0
+145.0.7632.116	manuk-lean	L11	102	3		0	232	0
+145.0.7632.116	manuk-lean	L12	102	1	mcp__browser__navigate	2538	165	119
+145.0.7632.116	manuk-lean	L12	102	2	mcp__browser__scroll	556	101	73
+145.0.7632.116	manuk-lean	L12	102	3	mcp__browser__scroll	1266	131	0
+145.0.7632.116	manuk-lean	L12	102	4	mcp__browser__evaluate	96	564	407
+145.0.7632.116	manuk-lean	L12	102	5	mcp__browser__extract	1679	207	149
+145.0.7632.116	manuk-lean	L12	102	6	mcp__browser__scroll+mcp__browser__scroll	1138	256	185
+145.0.7632.116	manuk-lean	L12	102	7	mcp__browser__extract	2429	310	224
+145.0.7632.116	manuk-lean	L12	102	8		0	1380	997
+145.0.7632.116	manuk-lean	L13	102	1	mcp__browser__navigate	3118	36	0
+145.0.7632.116	manuk-lean	L13	102	2	mcp__browser__act	3854	32	0
+145.0.7632.116	manuk-lean	L13	102	3		0	194	0
+145.0.7632.116	manuk-lean	L14	102	1	mcp__browser__navigate	877	60	34
+145.0.7632.116	manuk-lean	L14	102	2	mcp__browser__evaluate	96	129	73
+145.0.7632.116	manuk-lean	L14	102	3	mcp__browser__extract	287	93	0
+145.0.7632.116	manuk-lean	L14	102	4	mcp__browser__extract	1411	49	28
+145.0.7632.116	manuk-lean	L14	102	5	mcp__browser__screenshot	35	30	17
+145.0.7632.116	manuk-lean	L14	102	6		0	697	397
+145.0.7632.116	manuk-lean	L15	102	1	mcp__browser__navigate	288	63	0
+145.0.7632.116	manuk-lean	L15	102	2		0	114	74
+145.0.7632.116	manuk-lean	L16	102	1	mcp__browser__navigate	3434	104	0
+145.0.7632.116	manuk-lean	L16	102	2		0	129	64
+145.0.7632.116	manuk-lean	L17	102	1	mcp__browser__navigate	3163	113	0
+145.0.7632.116	manuk-lean	L17	102	2	mcp__browser__find+mcp__browser__extract	4611	235	94
+145.0.7632.116	manuk-lean	L17	102	3	mcp__browser__evaluate	96	338	135
+145.0.7632.116	manuk-lean	L17	102	4	mcp__browser__observe	1249	37	0
+145.0.7632.116	manuk-lean	L17	102	5	mcp__browser__extract	223	49	20
+145.0.7632.116	manuk-lean	L17	102	6	mcp__browser__find	1245	71	0
+145.0.7632.116	manuk-lean	L17	102	7		0	148	0
+145.0.7632.116	manuk-lean	L18	102	1	mcp__browser__navigate	1553	119	0
+145.0.7632.116	manuk-lean	L18	102	2	mcp__browser__extract	2019	142	67
+145.0.7632.116	manuk-lean	L18	102	3		0	255	120
+145.0.7632.116	manuk-lean	L19	102	1	mcp__browser__navigate	2458	111	0
+145.0.7632.116	manuk-lean	L19	102	2		0	120	57
+145.0.7632.116	manuk-lean	L20	102	1	mcp__browser__navigate	2613	137	0
+145.0.7632.116	manuk-lean	L20	102	2	mcp__browser__extract	3539	213	145
+145.0.7632.116	manuk-lean	L20	102	3		0	450	307
+145.0.7632.116	manuk-lean	L21	102	1	mcp__browser__navigate	18229	52	0
+145.0.7632.116	manuk-lean	L21	102	2	mcp__browser__type	16300	105	0
+145.0.7632.116	manuk-lean	L21	102	3	mcp__browser__find	944	145	91
+145.0.7632.116	manuk-lean	L21	102	4		0	220	0
+145.0.7632.116	manuk-lean	L22	102	1	mcp__browser__navigate	3435	122	0
+145.0.7632.116	manuk-lean	L22	102	2		0	76	71
+145.0.7632.116	manuk-lean	L23	102	1	mcp__browser__navigate	7859	101	69
+145.0.7632.116	manuk-lean	L23	102	2	mcp__browser__act	5626	87	0
+145.0.7632.116	manuk-lean	L23	102	3	mcp__browser__extract	1462	119	81
+145.0.7632.116	manuk-lean	L23	102	4		0	328	224
+145.0.7632.116	manuk-lean	L24	102	1	mcp__browser__navigate	32092	80	0
+145.0.7632.116	manuk-lean	L24	102	2		0	223	151
+145.0.7632.116	manuk-lean	L25	102	1	mcp__browser__navigate	8046	111	61
+145.0.7632.116	manuk-lean	L25	102	2		0	137	75
+145.0.7632.116	manuk-lean	F01	102	1	mcp__browser__navigate	235	39	0
+145.0.7632.116	manuk-lean	F01	102	2	mcp__browser__fill_form	580	83	0
+145.0.7632.116	manuk-lean	F01	102	3		0	155	0
+145.0.7632.116	manuk-lean	F02	102	1	mcp__browser__navigate	235	51	21
+145.0.7632.116	manuk-lean	F02	102	2	mcp__browser__fill_form	580	106	0
+145.0.7632.116	manuk-lean	F02	102	3	mcp__browser__act	429	43	0
+145.0.7632.116	manuk-lean	F02	102	4	mcp__browser__fill_form	571	103	0
+145.0.7632.116	manuk-lean	F02	102	5		0	194	0
+145.0.7632.116	manuk-lean	F03	102	1	mcp__browser__navigate	256	58	92
+145.0.7632.116	manuk-lean	F03	102	2	mcp__browser__fill_form	627	130	0
+145.0.7632.116	manuk-lean	F03	102	3	mcp__browser__fill_form	564	98	0
+145.0.7632.116	manuk-lean	F03	102	4	mcp__browser__act	407	48	0
+145.0.7632.116	manuk-lean	F03	102	5		0	218	0
+145.0.7632.116	manuk-lean	F04	102	1	mcp__browser__navigate	608	73	51
+145.0.7632.116	manuk-lean	F04	102	2	mcp__browser__fill_form+mcp__browser__act	564	145	0
+145.0.7632.116	manuk-lean	F04	102	3	mcp__browser__observe	182	45	31
+145.0.7632.116	manuk-lean	F04	102	4	mcp__browser__extract	112	48	34
+145.0.7632.116	manuk-lean	F04	102	5	mcp__browser__navigate	615	141	99
+145.0.7632.116	manuk-lean	F04	102	6	mcp__browser__act	418	65	0
+145.0.7632.116	manuk-lean	F04	102	7	mcp__browser__extract	126	47	0
+145.0.7632.116	manuk-lean	F04	102	8	mcp__browser__act	425	146	0
+145.0.7632.116	manuk-lean	F04	102	9		0	248	0
+145.0.7632.116	manuk-lean	F05	102	1	mcp__browser__navigate	717	66	48
+145.0.7632.116	manuk-lean	F05	102	2	mcp__browser__act	419	128	94
+145.0.7632.116	manuk-lean	F05	102	3	mcp__browser__extract	113	42	31
+145.0.7632.116	manuk-lean	F05	102	4	mcp__browser__act	425	123	0
+145.0.7632.116	manuk-lean	F05	102	5		0	226	0
+145.0.7632.116	manuk-lean	F06	102	1	mcp__browser__navigate	189	51	0
+145.0.7632.116	manuk-lean	F06	102	2	mcp__browser__act	159	44	0
+145.0.7632.116	manuk-lean	F06	102	3	mcp__browser__type	82	54	0
+145.0.7632.116	manuk-lean	F06	102	4	mcp__browser__act	143	44	0
+145.0.7632.116	manuk-lean	F06	102	5		0	190	0
+145.0.7632.116	manuk-lean	F07	102	1	mcp__browser__navigate	276	57	0
+145.0.7632.116	manuk-lean	F07	102	2	mcp__browser__act	84	48	0
+145.0.7632.116	manuk-lean	F07	102	3	mcp__browser__observe	163	37	0
+145.0.7632.116	manuk-lean	F07	102	4		0	103	0
+145.0.7632.116	manuk-lean	F08	102	1	mcp__browser__navigate	148	65	0
+145.0.7632.116	manuk-lean	F08	102	2	mcp__browser__observe	117	43	0
+145.0.7632.116	manuk-lean	F08	102	3	mcp__browser__scroll	556	44	0
+145.0.7632.116	manuk-lean	F08	102	4	mcp__browser__scroll	289	57	0
+145.0.7632.116	manuk-lean	F08	102	5	mcp__browser__evaluate	96	351	137
+145.0.7632.116	manuk-lean	F08	102	6	mcp__browser__scroll+mcp__browser__extract	1838	121	0
+145.0.7632.116	manuk-lean	F08	102	7		0	284	110
+145.0.7632.116	manuk-lean	F09	102	1	mcp__browser__navigate	378	80	0
+145.0.7632.116	manuk-lean	F09	102	2	mcp__browser__act+mcp__browser__observe	662	180	108
+145.0.7632.116	manuk-lean	F09	102	3	mcp__browser__navigate	391	194	116
+145.0.7632.116	manuk-lean	F09	102	4		0	313	0
+145.0.7632.116	manuk-lean	F10	102	1	mcp__browser__navigate	279	55	0
+145.0.7632.116	manuk-lean	F10	102	2	mcp__browser__act	135	46	0
+145.0.7632.116	manuk-lean	F10	102	3	mcp__browser__observe	178	54	41
+145.0.7632.116	manuk-lean	F10	102	4		0	189	0
+145.0.7632.116	manuk-lean	F11	102	1	mcp__browser__navigate	321	59	0
+145.0.7632.116	manuk-lean	F11	102	2	mcp__browser__act	207	106	0
+145.0.7632.116	manuk-lean	F11	102	3	mcp__browser__act+mcp__browser__act	683	111	0
+145.0.7632.116	manuk-lean	F11	102	4	mcp__browser__extract	167	35	47
+145.0.7632.116	manuk-lean	F11	102	5		0	202	0
+145.0.7632.116	manuk-lean	F12	102	1	mcp__browser__navigate	288	118	0
+145.0.7632.116	manuk-lean	F12	102	2		0	87	68
+145.0.7632.116	manuk-lean	F13	102	1	mcp__browser__navigate	404	107	0
+145.0.7632.116	manuk-lean	F13	102	2		0	275	192
+145.0.7632.116	manuk-lean	F14	102	1	mcp__browser__navigate	425	118	0
+145.0.7632.116	manuk-lean	F14	102	2		0	244	179
+145.0.7632.116	manuk-lean	F15	102	1	mcp__browser__navigate	345	69	0
+145.0.7632.116	manuk-lean	F15	102	2		0	209	142
+145.0.7632.116	manuk	L01	102	1	mcp__browser__navigate	7859	59	0
+145.0.7632.116	manuk	L01	102	2		0	112	60
+145.0.7632.116	manuk	L02	102	1	mcp__browser__navigate	2350	97	0
+145.0.7632.116	manuk	L02	102	2		0	195	131
+145.0.7632.116	manuk	L03	102	1	mcp__browser__navigate	7859	65	0
+145.0.7632.116	manuk	L03	102	2	mcp__browser__act	8359	56	0
+145.0.7632.116	manuk	L03	102	3	mcp__browser__evaluate	96	477	250
+145.0.7632.116	manuk	L03	102	4	mcp__browser__extract	1611	99	0
+145.0.7632.116	manuk	L03	102	5	mcp__browser__act	6060	164	86
+145.0.7632.116	manuk	L03	102	6		0	182	95
+145.0.7632.116	manuk	L04	102	1	mcp__browser__navigate	7859	51	77
+145.0.7632.116	manuk	L04	102	2	mcp__browser__act	1199	45	0
+145.0.7632.116	manuk	L04	102	3		0	221	0
+145.0.7632.116	manuk	L05	102	1	ToolSearch	0	97	83
+145.0.7632.116	manuk	L05	102	2	mcp__browser__navigate	2346	113	0
+145.0.7632.116	manuk	L05	102	3	mcp__browser__act	1196	77	0
+145.0.7632.116	manuk	L05	102	4		0	140	0
+145.0.7632.116	manuk	L06	102	1	mcp__browser__navigate	8046	88	0
+145.0.7632.116	manuk	L06	102	2		0	140	96
+145.0.7632.116	manuk	L07	102	1	mcp__browser__navigate	7859	80	0
+145.0.7632.116	manuk	L07	102	2		0	239	188
+145.0.7632.116	manuk	L08	102	1	mcp__browser__navigate	3118	26	0
+145.0.7632.116	manuk	L08	102	2		0	138	0
+145.0.7632.116	manuk	L09	102	1	mcp__browser__navigate	3118	77	42
+145.0.7632.116	manuk	L09	102	2	mcp__browser__act	3643	66	0
+145.0.7632.116	manuk	L09	102	3	mcp__browser__evaluate	96	103	57
+145.0.7632.116	manuk	L09	102	4		0	392	216
+145.0.7632.116	manuk	L10	102	1	mcp__browser__navigate	1163	124	0
+145.0.7632.116	manuk	L10	102	2	mcp__browser__observe	1623	56	66
+145.0.7632.116	manuk	L10	102	3	mcp__browser__act	870	67	79
+145.0.7632.116	manuk	L10	102	4	mcp__browser__navigate+mcp__browser__observe	4789	296	349
+145.0.7632.116	manuk	L10	102	5	mcp__browser__act	794	156	0
+145.0.7632.116	manuk	L10	102	6		0	421	0
+145.0.7632.116	manuk	L11	102	1	mcp__browser__navigate	259	81	73
+145.0.7632.116	manuk	L11	102	2	mcp__browser__extract	1617	33	0
+145.0.7632.116	manuk	L11	102	3		0	174	0
+145.0.7632.116	manuk	L12	102	1	mcp__browser__navigate	2538	244	205
+145.0.7632.116	manuk	L12	102	2	mcp__browser__scroll+mcp__browser__observe	2933	295	247
+145.0.7632.116	manuk	L12	102	3	mcp__browser__scroll	1266	193	0
+145.0.7632.116	manuk	L12	102	4	mcp__browser__scroll	294	193	162
+145.0.7632.116	manuk	L12	102	5	mcp__browser__scroll	861	189	158
+145.0.7632.116	manuk	L12	102	6		0	1501	1259
+145.0.7632.116	manuk	L13	102	1	mcp__browser__navigate	3118	40	0
+145.0.7632.116	manuk	L13	102	2	mcp__browser__act	3854	34	0
+145.0.7632.116	manuk	L13	102	3		0	146	0
+145.0.7632.116	manuk	L14	102	1	mcp__browser__navigate	877	67	35
+145.0.7632.116	manuk	L14	102	2	mcp__browser__evaluate	96	171	90
+145.0.7632.116	manuk	L14	102	3	mcp__browser__extract	234	111	59
+145.0.7632.116	manuk	L14	102	4	mcp__browser__extract	1348	76	0
+145.0.7632.116	manuk	L14	102	5		0	645	341
+145.0.7632.116	manuk	L15	102	1	mcp__browser__navigate	288	52	0
+145.0.7632.116	manuk	L15	102	2		0	102	49
+145.0.7632.116	manuk	L16	102	1	mcp__browser__navigate	2857	118	0
+145.0.7632.116	manuk	L16	102	2		0	225	141
+145.0.7632.116	manuk	L17	102	1	mcp__browser__navigate	3163	110	0
+145.0.7632.116	manuk	L17	102	2	mcp__browser__extract	55	149	65
+145.0.7632.116	manuk	L17	102	3	mcp__browser__find	1367	76	0
+145.0.7632.116	manuk	L17	102	4	mcp__browser__evaluate	174	263	0
+145.0.7632.116	manuk	L17	102	5	mcp__browser__extract	3056	104	0
+145.0.7632.116	manuk	L17	102	6	mcp__browser__extract	2196	111	49
+145.0.7632.116	manuk	L17	102	7		0	333	145
+145.0.7632.116	manuk	L18	102	1	mcp__browser__navigate	2505	158	0
+145.0.7632.116	manuk	L18	102	2	mcp__browser__extract	2745	124	72
+145.0.7632.116	manuk	L18	102	3	mcp__browser__observe	32174	44	26
+145.0.7632.116	manuk	L18	102	4		0	321	186
+145.0.7632.116	manuk	L19	102	1	mcp__browser__navigate	2458	114	0
+145.0.7632.116	manuk	L19	102	2		0	107	56
+145.0.7632.116	manuk	L20	102	1	mcp__browser__navigate	2613	94	0
+145.0.7632.116	manuk	L20	102	2	mcp__browser__extract	2273	166	68
+145.0.7632.116	manuk	L20	102	3	mcp__browser__evaluate	96	310	127
+145.0.7632.116	manuk	L20	102	4	mcp__browser__observe	32100	54	0
+145.0.7632.116	manuk	L20	102	5		0	369	151
+145.0.7632.116	manuk	L21	102	1	mcp__browser__navigate	18229	52	0
+145.0.7632.116	manuk	L21	102	2	mcp__browser__type	16300	97	0
+145.0.7632.116	manuk	L21	102	3	mcp__browser__extract	3327	158	73
+145.0.7632.116	manuk	L21	102	4		0	207	0
+145.0.7632.116	manuk	L22	102	1	mcp__browser__navigate	3482	101	0
+145.0.7632.116	manuk	L22	102	2		0	63	37
+145.0.7632.116	manuk	L23	102	1	mcp__browser__navigate	7859	80	52
+145.0.7632.116	manuk	L23	102	2	mcp__browser__act	5626	69	0
+145.0.7632.116	manuk	L23	102	3		0	618	400
+145.0.7632.116	manuk	L24	102	1	mcp__browser__navigate	32139	80	0
+145.0.7632.116	manuk	L24	102	2		0	164	113
+145.0.7632.116	manuk	L25	102	1	mcp__browser__navigate	8046	91	0
+145.0.7632.116	manuk	L25	102	2		0	113	91
+145.0.7632.116	manuk	F01	102	1	mcp__browser__navigate	235	40	0
+145.0.7632.116	manuk	F01	102	2	mcp__browser__fill_form	580	85	0
+145.0.7632.116	manuk	F01	102	3		0	141	0
+145.0.7632.116	manuk	F02	102	1	mcp__browser__navigate	235	53	21
+145.0.7632.116	manuk	F02	102	2	mcp__browser__fill_form	580	111	0
+145.0.7632.116	manuk	F02	102	3	mcp__browser__act	429	45	0
+145.0.7632.116	manuk	F02	102	4	mcp__browser__fill_form	571	107	0
+145.0.7632.116	manuk	F02	102	5		0	165	0
+145.0.7632.116	manuk	F03	102	1	mcp__browser__navigate	256	55	15
+145.0.7632.116	manuk	F03	102	2	mcp__browser__fill_form	627	125	0
+145.0.7632.116	manuk	F03	102	3	mcp__browser__act+mcp__browser__act	525	93	0
+145.0.7632.116	manuk	F03	102	4	mcp__browser__act	407	114	32
+145.0.7632.116	manuk	F03	102	5		0	184	0
+145.0.7632.116	manuk	F04	102	1	mcp__browser__navigate	608	77	36
+145.0.7632.116	manuk	F04	102	2	mcp__browser__type+mcp__browser__act+mcp__browser__act	599	194	0
+145.0.7632.116	manuk	F04	102	3	mcp__browser__observe	182	47	22
+145.0.7632.116	manuk	F04	102	4	mcp__browser__extract	112	50	23
+145.0.7632.116	manuk	F04	102	5	mcp__browser__navigate	615	193	90
+145.0.7632.116	manuk	F04	102	6	mcp__browser__act	418	68	0
+145.0.7632.116	manuk	F04	102	7	mcp__browser__extract	126	50	0
+145.0.7632.116	manuk	F04	102	8	mcp__browser__act	426	152	0
+145.0.7632.116	manuk	F04	102	9		0	326	152
+145.0.7632.116	manuk	F05	102	1	mcp__browser__navigate	717	50	0
+145.0.7632.116	manuk	F05	102	2	mcp__browser__act	419	97	66
+145.0.7632.116	manuk	F05	102	3	mcp__browser__act	425	115	79
+145.0.7632.116	manuk	F05	102	4		0	278	0
+145.0.7632.116	manuk	F06	102	1	mcp__browser__navigate	189	70	66
+145.0.7632.116	manuk	F06	102	2	mcp__browser__act	159	59	0
+145.0.7632.116	manuk	F06	102	3	mcp__browser__type	82	73	0
+145.0.7632.116	manuk	F06	102	4	mcp__browser__act	143	59	0
+145.0.7632.116	manuk	F06	102	5		0	162	0
+145.0.7632.116	manuk	F07	102	1	mcp__browser__navigate	276	57	0
+145.0.7632.116	manuk	F07	102	2	mcp__browser__act	84	47	0
+145.0.7632.116	manuk	F07	102	3	mcp__browser__observe	163	36	0
+145.0.7632.116	manuk	F07	102	4		0	106	0
+145.0.7632.116	manuk	F08	102	1	mcp__browser__navigate	148	64	0
+145.0.7632.116	manuk	F08	102	2	mcp__browser__observe	117	43	0
+145.0.7632.116	manuk	F08	102	3	mcp__browser__evaluate	96	283	86
+145.0.7632.116	manuk	F08	102	4	mcp__browser__scroll	615	42	0
+145.0.7632.116	manuk	F08	102	5	mcp__browser__scroll	270	54	0
+145.0.7632.116	manuk	F08	102	6	mcp__browser__scroll+mcp__browser__observe	364	116	0
+145.0.7632.116	manuk	F08	102	7	mcp__browser__extract	1625	62	19
+145.0.7632.116	manuk	F08	102	8		0	308	94
+145.0.7632.116	manuk	F09	102	1	mcp__browser__navigate	378	105	0
+145.0.7632.116	manuk	F09	102	2	mcp__browser__act	493	194	86
+145.0.7632.116	manuk	F09	102	3	mcp__browser__navigate	385	115	51
+145.0.7632.116	manuk	F09	102	4		0	211	93
+145.0.7632.116	manuk	F10	102	1	mcp__browser__navigate	346	77	0
+145.0.7632.116	manuk	F10	102	2	mcp__browser__act	135	39	20
+145.0.7632.116	manuk	F10	102	3	mcp__browser__extract	139	30	0
+145.0.7632.116	manuk	F10	102	4		0	188	0
+145.0.7632.116	manuk	F11	102	1	mcp__browser__navigate	321	68	0
+145.0.7632.116	manuk	F11	102	2	mcp__browser__act	207	122	0
+145.0.7632.116	manuk	F11	102	3	mcp__browser__act+mcp__browser__act	683	128	44
+145.0.7632.116	manuk	F11	102	4		0	172	59
+145.0.7632.116	manuk	F12	102	1	mcp__browser__navigate	283	106	0
+145.0.7632.116	manuk	F12	102	2		0	82	53
+145.0.7632.116	manuk	F13	102	1	mcp__browser__navigate	404	121	0
+145.0.7632.116	manuk	F13	102	2		0	427	320
+145.0.7632.116	manuk	F14	102	1	mcp__browser__navigate	417	92	0
+145.0.7632.116	manuk	F14	102	2		0	209	120
+145.0.7632.116	manuk	F15	102	1	mcp__browser__navigate	345	62	0
+145.0.7632.116	manuk	F15	102	2		0	213	132
+145.0.7632.116	manuk-lean	L01	103	1	mcp__browser__navigate	7859	67	0
+145.0.7632.116	manuk-lean	L01	103	2		0	129	85
+145.0.7632.116	manuk-lean	L02	103	1	mcp__browser__navigate	2350	117	0
+145.0.7632.116	manuk-lean	L02	103	2		0	214	174
+145.0.7632.116	manuk-lean	L03	103	1	mcp__browser__navigate	7859	59	0
+145.0.7632.116	manuk-lean	L03	103	2	mcp__browser__act	8359	51	0
+145.0.7632.116	manuk-lean	L03	103	3	mcp__browser__evaluate	96	583	251
+145.0.7632.116	manuk-lean	L03	103	4	mcp__browser__extract	2303	63	27
+145.0.7632.116	manuk-lean	L03	103	5	mcp__browser__act	6138	212	91
+145.0.7632.116	manuk-lean	L03	103	6		0	277	119
+145.0.7632.116	manuk-lean	L04	103	1	mcp__browser__navigate	2346	78	76
+145.0.7632.116	manuk-lean	L04	103	2	mcp__browser__act	1196	43	0
+145.0.7632.116	manuk-lean	L04	103	3		0	222	0
+145.0.7632.116	manuk-lean	L05	103	1	mcp__browser__navigate	2346	99	117
+145.0.7632.116	manuk-lean	L05	103	2	mcp__browser__act	1196	55	0
+145.0.7632.116	manuk-lean	L05	103	3		0	201	0
+145.0.7632.116	manuk-lean	L06	103	1	mcp__browser__navigate	8046	118	69
+145.0.7632.116	manuk-lean	L06	103	2		0	214	124
+145.0.7632.116	manuk-lean	L07	103	1	mcp__browser__navigate	7859	69	40
+145.0.7632.116	manuk-lean	L07	103	2		0	333	194
+145.0.7632.116	manuk-lean	L08	103	1	mcp__browser__navigate	3118	30	0
+145.0.7632.116	manuk-lean	L08	103	2		0	107	0
+145.0.7632.116	manuk-lean	L09	103	1	mcp__browser__navigate	1646	88	33
+145.0.7632.116	manuk-lean	L09	103	2	mcp__browser__observe	1623	48	18
+145.0.7632.116	manuk-lean	L09	103	3	mcp__browser__act+mcp__browser__extract	7459	99	0
+145.0.7632.116	manuk-lean	L09	103	4		0	300	112
+145.0.7632.116	manuk-lean	L10	103	1	mcp__browser__navigate	1163	98	0
+145.0.7632.116	manuk-lean	L10	103	2	mcp__browser__evaluate	96	234	111
+145.0.7632.116	manuk-lean	L10	103	3	mcp__browser__find	313	70	0
+145.0.7632.116	manuk-lean	L10	103	4	mcp__browser__act	870	52	24
+145.0.7632.116	manuk-lean	L10	103	5	mcp__browser__navigate	650	178	84
+145.0.7632.116	manuk-lean	L10	103	6		0	429	203
+145.0.7632.116	manuk-lean	L11	103	1	mcp__browser__navigate	259	83	74
+145.0.7632.116	manuk-lean	L11	103	2	mcp__browser__extract	1617	34	0
+145.0.7632.116	manuk-lean	L11	103	3		0	170	0
+145.0.7632.116	manuk-lean	L12	103	1	mcp__browser__navigate	2538	259	222
+145.0.7632.116	manuk-lean	L12	103	2	ToolSearch	0	194	167
+145.0.7632.116	manuk-lean	L12	103	3	mcp__browser__scroll	1266	205	0
+145.0.7632.116	manuk-lean	L12	103	4	mcp__browser__scroll+mcp__browser__scroll	1138	402	345
+145.0.7632.116	manuk-lean	L12	103	5		0	1156	993
+145.0.7632.116	manuk-lean	L13	103	1	mcp__browser__navigate	3118	37	0
+145.0.7632.116	manuk-lean	L13	103	2	mcp__browser__act	3854	32	0
+145.0.7632.116	manuk-lean	L13	103	3		0	183	0
+145.0.7632.116	manuk-lean	L14	103	1	mcp__browser__navigate	877	62	33
+145.0.7632.116	manuk-lean	L14	103	2	mcp__browser__evaluate	96	132	69
+145.0.7632.116	manuk-lean	L14	103	3	mcp__browser__extract	279	86	45
+145.0.7632.116	manuk-lean	L14	103	4		0	464	244
+145.0.7632.116	manuk-lean	L15	103	1	mcp__browser__navigate	288	56	0
+145.0.7632.116	manuk-lean	L15	103	2		0	140	78
+145.0.7632.116	manuk-lean	L16	103	1	mcp__browser__navigate	3434	83	0
+145.0.7632.116	manuk-lean	L16	103	2		0	168	51
+145.0.7632.116	manuk-lean	L17	103	1	mcp__browser__navigate	3163	130	0
+145.0.7632.116	manuk-lean	L17	103	2	mcp__browser__extract	3014	81	38
+145.0.7632.116	manuk-lean	L17	103	3	mcp__browser__evaluate	96	232	108
+145.0.7632.116	manuk-lean	L17	103	4	mcp__browser__observe	32201	41	0
+145.0.7632.116	manuk-lean	L17	103	5		0	200	94
+145.0.7632.116	manuk-lean	L18	103	1	mcp__browser__navigate	3171	121	0
+145.0.7632.116	manuk-lean	L18	103	2	mcp__browser__extract	2030	90	49
+145.0.7632.116	manuk-lean	L18	103	3		0	232	128
+145.0.7632.116	manuk-lean	L19	103	1	mcp__browser__navigate	2502	117	0
+145.0.7632.116	manuk-lean	L19	103	2		0	111	63
+145.0.7632.116	manuk-lean	L20	103	1	mcp__browser__navigate	2613	95	0
+145.0.7632.116	manuk-lean	L20	103	2	mcp__browser__extract	2273	164	62
+145.0.7632.116	manuk-lean	L20	103	3	mcp__browser__evaluate	96	319	121
+145.0.7632.116	manuk-lean	L20	103	4	mcp__browser__observe	12241	54	0
+145.0.7632.116	manuk-lean	L20	103	5		0	271	102
+145.0.7632.116	manuk-lean	L21	103	1	mcp__browser__navigate	18229	67	0
+145.0.7632.116	manuk-lean	L21	103	2	mcp__browser__type	16300	68	47
+145.0.7632.116	manuk-lean	L21	103	3	mcp__browser__find	1803	67	46
+145.0.7632.116	manuk-lean	L21	103	4	mcp__browser__extract	3276	74	0
+145.0.7632.116	manuk-lean	L21	103	5		0	263	0
+145.0.7632.116	manuk-lean	L22	103	1	mcp__browser__navigate	3435	115	0
+145.0.7632.116	manuk-lean	L22	103	2		0	72	60
+145.0.7632.116	manuk-lean	L23	103	1	mcp__browser__navigate	7859	65	33
+145.0.7632.116	manuk-lean	L23	103	2	mcp__browser__act	5626	56	0
+145.0.7632.116	manuk-lean	L23	103	3	mcp__browser__evaluate	96	199	101
+145.0.7632.116	manuk-lean	L23	103	4		0	445	227
+145.0.7632.116	manuk-lean	L24	103	1	mcp__browser__navigate	32092	84	0
+145.0.7632.116	manuk-lean	L24	103	2		0	189	134
+145.0.7632.116	manuk-lean	L25	103	1	mcp__browser__navigate	8046	91	0
+145.0.7632.116	manuk-lean	L25	103	2		0	125	101
+145.0.7632.116	manuk-lean	F01	103	1	mcp__browser__navigate	235	54	91
+145.0.7632.116	manuk-lean	F01	103	2	mcp__browser__fill_form	580	114	0
+145.0.7632.116	manuk-lean	F01	103	3		0	191	0
+145.0.7632.116	manuk-lean	F02	103	1	mcp__browser__navigate	235	59	86
+145.0.7632.116	manuk-lean	F02	103	2	mcp__browser__fill_form	580	124	0
+145.0.7632.116	manuk-lean	F02	103	3	mcp__browser__act	429	51	0
+145.0.7632.116	manuk-lean	F02	103	4	mcp__browser__fill_form	571	121	0
+145.0.7632.116	manuk-lean	F02	103	5		0	191	0
+145.0.7632.116	manuk-lean	F03	103	1	mcp__browser__navigate	256	48	56
+145.0.7632.116	manuk-lean	F03	103	2	mcp__browser__fill_form	627	109	0
+145.0.7632.116	manuk-lean	F03	103	3	mcp__browser__fill_form	564	82	0
+145.0.7632.116	manuk-lean	F03	103	4	mcp__browser__fill_form	488	116	0
+145.0.7632.116	manuk-lean	F03	103	5		0	212	0
+145.0.7632.116	manuk-lean	F04	103	1	mcp__browser__navigate	608	84	48
+145.0.7632.116	manuk-lean	F04	103	2	mcp__browser__type+mcp__browser__act+mcp__browser__act	599	211	0
+145.0.7632.116	manuk-lean	F04	103	3	mcp__browser__observe	182	52	30
+145.0.7632.116	manuk-lean	F04	103	4	mcp__browser__extract	112	54	31
+145.0.7632.116	manuk-lean	F04	103	5	mcp__browser__navigate	615	212	121
+145.0.7632.116	manuk-lean	F04	103	6	mcp__browser__act	418	74	0
+145.0.7632.116	manuk-lean	F04	103	7	mcp__browser__extract	126	54	0
+145.0.7632.116	manuk-lean	F04	103	8	mcp__browser__act	426	172	0
+145.0.7632.116	manuk-lean	F04	103	9		0	348	199
+145.0.7632.116	manuk-lean	F05	103	1	mcp__browser__navigate	717	62	0
+145.0.7632.116	manuk-lean	F05	103	2	mcp__browser__act	419	117	86
+145.0.7632.116	manuk-lean	F05	103	3	mcp__browser__extract	113	40	29
+145.0.7632.116	manuk-lean	F05	103	4	mcp__browser__act	425	117	0
+145.0.7632.116	manuk-lean	F05	103	5		0	169	0
+145.0.7632.116	manuk-lean	F06	103	1	mcp__browser__navigate	189	52	0
+145.0.7632.116	manuk-lean	F06	103	2	mcp__browser__act	159	45	0
+145.0.7632.116	manuk-lean	F06	103	3	mcp__browser__type	82	55	0
+145.0.7632.116	manuk-lean	F06	103	4	mcp__browser__act	143	45	0
+145.0.7632.116	manuk-lean	F06	103	5		0	180	0
+145.0.7632.116	manuk-lean	F07	103	1	mcp__browser__navigate	276	57	0
+145.0.7632.116	manuk-lean	F07	103	2	mcp__browser__act	84	48	0
+145.0.7632.116	manuk-lean	F07	103	3	mcp__browser__observe	163	56	0
+145.0.7632.116	manuk-lean	F07	103	4		0	112	0
+145.0.7632.116	manuk-lean	F08	103	1	mcp__browser__navigate	148	70	0
+145.0.7632.116	manuk-lean	F08	103	2	mcp__browser__observe	117	71	0
+145.0.7632.116	manuk-lean	F08	103	3	mcp__browser__wait_for+mcp__browser__evaluate	856	342	98
+145.0.7632.116	manuk-lean	F08	103	4	mcp__browser__observe	117	68	0
+145.0.7632.116	manuk-lean	F08	103	5	mcp__browser__scroll	556	48	14
+145.0.7632.116	manuk-lean	F08	103	6	mcp__browser__scroll	211	62	0
+145.0.7632.116	manuk-lean	F08	103	7	mcp__browser__extract	1268	70	20
+145.0.7632.116	manuk-lean	F08	103	8		0	212	60
+145.0.7632.116	manuk-lean	F09	103	1	mcp__browser__navigate	378	88	0
+145.0.7632.116	manuk-lean	F09	103	2	mcp__browser__act	493	177	95
+145.0.7632.116	manuk-lean	F09	103	3	mcp__browser__extract	230	43	23
+145.0.7632.116	manuk-lean	F09	103	4	mcp__browser__navigate+mcp__browser__extract	451	230	124
+145.0.7632.116	manuk-lean	F09	103	5		0	232	0
+145.0.7632.116	manuk-lean	F10	103	1	mcp__browser__navigate	279	58	0
+145.0.7632.116	manuk-lean	F10	103	2	mcp__browser__act	135	47	0
+145.0.7632.116	manuk-lean	F10	103	3	mcp__browser__observe	178	56	52
+145.0.7632.116	manuk-lean	F10	103	4		0	193	0
+145.0.7632.116	manuk-lean	F11	103	1	mcp__browser__navigate	321	61	0
+145.0.7632.116	manuk-lean	F11	103	2	mcp__browser__act	207	110	0
+145.0.7632.116	manuk-lean	F11	103	3	mcp__browser__act	91	66	20
+145.0.7632.116	manuk-lean	F11	103	4	mcp__browser__act	592	49	0
+145.0.7632.116	manuk-lean	F11	103	5		0	219	65
+145.0.7632.116	manuk-lean	F12	103	1	mcp__browser__navigate	288	115	0
+145.0.7632.116	manuk-lean	F12	103	2		0	86	64
+145.0.7632.116	manuk-lean	F13	103	1	mcp__browser__navigate	404	132	0
+145.0.7632.116	manuk-lean	F13	103	2		0	327	267
+145.0.7632.116	manuk-lean	F14	103	1	mcp__browser__navigate	425	118	0
+145.0.7632.116	manuk-lean	F14	103	2		0	232	169
+145.0.7632.116	manuk-lean	F15	103	1	mcp__browser__navigate	345	50	0
+145.0.7632.116	manuk-lean	F15	103	2		0	193	85
+145.0.7632.116	manuk	L01	103	1	mcp__browser__navigate	7859	61	0
+145.0.7632.116	manuk	L01	103	2		0	106	60
+145.0.7632.116	manuk	L02	103	1	mcp__browser__navigate	2350	123	0
+145.0.7632.116	manuk	L02	103	2		0	201	166
+145.0.7632.116	manuk	L03	103	1	mcp__browser__navigate	7859	96	50
+145.0.7632.116	manuk	L03	103	2	mcp__browser__act	8359	83	0
+145.0.7632.116	manuk	L03	103	3	mcp__browser__evaluate	96	282	149
+145.0.7632.116	manuk	L03	103	4	mcp__browser__extract	2336	155	82
+145.0.7632.116	manuk	L03	103	5	mcp__browser__act	6060	119	63
+145.0.7632.116	manuk	L03	103	6		0	319	168
+145.0.7632.116	manuk	L04	103	1	ToolSearch	0	82	53
+145.0.7632.116	manuk	L04	103	2	mcp__browser__navigate	7859	67	0
+145.0.7632.116	manuk	L04	103	3	mcp__browser__act	1199	66	0
+145.0.7632.116	manuk	L04	103	4		0	178	0
+145.0.7632.116	manuk	L05	103	1	mcp__browser__navigate	2346	115	125
+145.0.7632.116	manuk	L05	103	2	mcp__browser__act	1196	64	0
+145.0.7632.116	manuk	L05	103	3		0	161	0
+145.0.7632.116	manuk	L06	103	1	mcp__browser__navigate	8046	81	0
+145.0.7632.116	manuk	L06	103	2		0	200	129
+145.0.7632.116	manuk	L07	103	1	mcp__browser__navigate	7859	77	42
+145.0.7632.116	manuk	L07	103	2		0	205	110
+145.0.7632.116	manuk	L08	103	1	mcp__browser__navigate	3118	30	0
+145.0.7632.116	manuk	L08	103	2		0	109	0
+145.0.7632.116	manuk	L09	103	1	mcp__browser__navigate	3118	81	52
+145.0.7632.116	manuk	L09	103	2	mcp__browser__act	3643	71	0
+145.0.7632.116	manuk	L09	103	3		0	495	315
+145.0.7632.116	manuk	L10	103	1	mcp__browser__navigate	1163	79	0
+145.0.7632.116	manuk	L10	103	2	mcp__browser__observe	1623	124	84
+145.0.7632.116	manuk	L10	103	3	mcp__browser__act	790	131	89
+145.0.7632.116	manuk	L10	103	4		0	276	0
+145.0.7632.116	manuk	L11	103	1	mcp__browser__navigate	259	89	98
+145.0.7632.116	manuk	L11	103	2	mcp__browser__extract	1617	56	0
+145.0.7632.116	manuk	L11	103	3		0	195	0
+145.0.7632.116	manuk	L12	103	1	mcp__browser__navigate	2538	228	183
+145.0.7632.116	manuk	L12	103	2	mcp__browser__scroll	556	140	112
+145.0.7632.116	manuk	L12	103	3	mcp__browser__scroll	1266	181	0
+145.0.7632.116	manuk	L12	103	4	mcp__browser__extract	1718	204	163
+145.0.7632.116	manuk	L12	103	5	mcp__browser__scroll+mcp__browser__observe	5336	385	309
+145.0.7632.116	manuk	L12	103	6		0	985	789
+145.0.7632.116	manuk	L13	103	1	mcp__browser__navigate	3118	37	0
+145.0.7632.116	manuk	L13	103	2	mcp__browser__act	3854	32	0
+145.0.7632.116	manuk	L13	103	3		0	169	0
+145.0.7632.116	manuk	L14	103	1	mcp__browser__navigate	877	75	47
+145.0.7632.116	manuk	L14	103	2	mcp__browser__evaluate	96	161	102
+145.0.7632.116	manuk	L14	103	3	mcp__browser__extract	287	116	0
+145.0.7632.116	manuk	L14	103	4	mcp__browser__observe	832	52	33
+145.0.7632.116	manuk	L14	103	5	mcp__browser__extract	82	82	52
+145.0.7632.116	manuk	L14	103	6		0	815	516
+145.0.7632.116	manuk	L15	103	1	mcp__browser__navigate	288	54	0
+145.0.7632.116	manuk	L15	103	2		0	99	50
+145.0.7632.116	manuk	L16	103	1	mcp__browser__navigate	3434	89	0
+145.0.7632.116	manuk	L16	103	2		0	187	67
+145.0.7632.116	manuk	L17	103	1	mcp__browser__navigate	3163	123	0
+145.0.7632.116	manuk	L17	103	2	mcp__browser__extract	3002	65	28
+145.0.7632.116	manuk	L17	103	3	mcp__browser__evaluate	96	302	130
+145.0.7632.116	manuk	L17	103	4	mcp__browser__observe	16198	61	0
+145.0.7632.116	manuk	L17	103	5		0	219	94
+145.0.7632.116	manuk	L18	103	1	mcp__browser__navigate	2514	116	0
+145.0.7632.116	manuk	L18	103	2	mcp__browser__extract	2030	92	77
+145.0.7632.116	manuk	L18	103	3		0	144	0
+145.0.7632.116	manuk	L19	103	1	mcp__browser__navigate	2458	102	0
+145.0.7632.116	manuk	L19	103	2		0	194	94
+145.0.7632.116	manuk	L20	103	1	mcp__browser__navigate	3108	129	64
+145.0.7632.116	manuk	L20	103	2		0	343	171
+145.0.7632.116	manuk	L21	103	1	mcp__browser__navigate	18229	68	0
+145.0.7632.116	manuk	L21	103	2	mcp__browser__type	16300	68	0
+145.0.7632.116	manuk	L21	103	3	mcp__browser__find	944	55	82
+145.0.7632.116	manuk	L21	103	4		0	239	0
+145.0.7632.116	manuk	L22	103	1	mcp__browser__navigate	3482	127	0
+145.0.7632.116	manuk	L22	103	2		0	79	79
+145.0.7632.116	manuk	L23	103	1	mcp__browser__navigate	7859	73	0
+145.0.7632.116	manuk	L23	103	2	mcp__browser__act	5626	63	0
+145.0.7632.116	manuk	L23	103	3	mcp__browser__find	990	131	110
+145.0.7632.116	manuk	L23	103	4	mcp__browser__extract	1539	110	92
+145.0.7632.116	manuk	L23	103	5		0	206	0
+145.0.7632.116	manuk	L24	103	1	mcp__browser__navigate	32139	85	0
+145.0.7632.116	manuk	L24	103	2		0	160	119
+145.0.7632.116	manuk	L25	103	1	mcp__browser__navigate	8046	115	61
+145.0.7632.116	manuk	L25	103	2		0	103	54
+145.0.7632.116	manuk	F01	103	1	mcp__browser__navigate	235	39	0
+145.0.7632.116	manuk	F01	103	2	mcp__browser__fill_form	580	82	0
+145.0.7632.116	manuk	F01	103	3		0	156	0
+145.0.7632.116	manuk	F02	103	1	mcp__browser__navigate	235	53	24
+145.0.7632.116	manuk	F02	103	2	mcp__browser__fill_form	580	110	0
+145.0.7632.116	manuk	F02	103	3	mcp__browser__act	429	45	0
+145.0.7632.116	manuk	F02	103	4	mcp__browser__fill_form	571	107	0
+145.0.7632.116	manuk	F02	103	5		0	179	0
+145.0.7632.116	manuk	F03	103	1	mcp__browser__navigate	256	46	0
+145.0.7632.116	manuk	F03	103	2	mcp__browser__fill_form	627	104	0
+145.0.7632.116	manuk	F03	103	3	mcp__browser__act	205	72	0
+145.0.7632.116	manuk	F03	103	4	mcp__browser__act	564	98	0
+145.0.7632.116	manuk	F03	103	5	mcp__browser__act	407	38	0
+145.0.7632.116	manuk	F03	103	6		0	187	0
+145.0.7632.116	manuk	F04	103	1	mcp__browser__navigate	608	77	54
+145.0.7632.116	manuk	F04	103	2	mcp__browser__type+mcp__browser__act	497	127	0
+145.0.7632.116	manuk	F04	103	3	mcp__browser__observe	182	47	33
+145.0.7632.116	manuk	F04	103	4	mcp__browser__extract	112	81	57
+145.0.7632.116	manuk	F04	103	5	mcp__browser__navigate	615	149	105
+145.0.7632.116	manuk	F04	103	6	mcp__browser__act	418	68	0
+145.0.7632.116	manuk	F04	103	7	mcp__browser__extract	126	81	0
+145.0.7632.116	manuk	F04	103	8	mcp__browser__act	425	151	0
+145.0.7632.116	manuk	F04	103	9		0	269	0
+145.0.7632.116	manuk	F05	103	1	mcp__browser__navigate	717	53	0
+145.0.7632.116	manuk	F05	103	2	mcp__browser__act	419	131	51
+145.0.7632.116	manuk	F05	103	3	mcp__browser__extract	113	132	51
+145.0.7632.116	manuk	F05	103	4	mcp__browser__act	425	100	0
+145.0.7632.116	manuk	F05	103	5		0	116	0
+145.0.7632.116	manuk	F06	103	1	mcp__browser__navigate	189	49	0
+145.0.7632.116	manuk	F06	103	2	mcp__browser__act	159	42	0
+145.0.7632.116	manuk	F06	103	3	mcp__browser__type	82	51	0
+145.0.7632.116	manuk	F06	103	4	mcp__browser__act	143	42	0
+145.0.7632.116	manuk	F06	103	5		0	214	0
+145.0.7632.116	manuk	F07	103	1	mcp__browser__navigate	276	56	0
+145.0.7632.116	manuk	F07	103	2	mcp__browser__act	84	47	0
+145.0.7632.116	manuk	F07	103	3	mcp__browser__observe	163	36	0
+145.0.7632.116	manuk	F07	103	4		0	109	0
+145.0.7632.116	manuk	F08	103	1	mcp__browser__navigate	148	61	0
+145.0.7632.116	manuk	F08	103	2	mcp__browser__observe	117	41	0
+145.0.7632.116	manuk	F08	103	3	mcp__browser__evaluate	96	364	95
+145.0.7632.116	manuk	F08	103	4	mcp__browser__scroll	556	22	0
+145.0.7632.116	manuk	F08	103	5	mcp__browser__scroll	211	32	0
+145.0.7632.116	manuk	F08	103	6	mcp__browser__scroll+mcp__browser__scroll	261	63	17
+145.0.7632.116	manuk	F08	103	7	mcp__browser__observe	130	40	0
+145.0.7632.116	manuk	F08	103	8	mcp__browser__observe	130	37	10
+145.0.7632.116	manuk	F08	103	9	mcp__browser__extract	1567	39	0
+145.0.7632.116	manuk	F08	103	10		0	246	64
+145.0.7632.116	manuk	F09	103	1	mcp__browser__navigate	384	92	0
+145.0.7632.116	manuk	F09	103	2	mcp__browser__act+mcp__browser__navigate	778	247	85
+145.0.7632.116	manuk	F09	103	3	mcp__browser__extract	225	63	0
+145.0.7632.116	manuk	F09	103	4		0	281	97
+145.0.7632.116	manuk	F10	103	1	mcp__browser__navigate	346	86	0
+145.0.7632.116	manuk	F10	103	2	mcp__browser__act	135	44	17
+145.0.7632.116	manuk	F10	103	3	mcp__browser__extract	256	68	0
+145.0.7632.116	manuk	F10	103	4		0	131	0
+145.0.7632.116	manuk	F11	103	1	mcp__browser__navigate	321	63	0
+145.0.7632.116	manuk	F11	103	2	mcp__browser__act	207	114	0
+145.0.7632.116	manuk	F11	103	3	mcp__browser__act	91	89	54
+145.0.7632.116	manuk	F11	103	4	mcp__browser__act	592	71	0
+145.0.7632.116	manuk	F11	103	5	mcp__browser__extract	167	58	36
+145.0.7632.116	manuk	F11	103	6		0	280	0
+145.0.7632.116	manuk	F12	103	1	mcp__browser__navigate	288	113	0
+145.0.7632.116	manuk	F12	103	2		0	83	59
+145.0.7632.116	manuk	F13	103	1	mcp__browser__navigate	404	106	0
+145.0.7632.116	manuk	F13	103	2		0	268	183
+145.0.7632.116	manuk	F14	103	1	mcp__browser__navigate	425	83	0
+145.0.7632.116	manuk	F14	103	2		0	250	117
+145.0.7632.116	manuk	F15	103	1	mcp__browser__navigate	345	70	0
+145.0.7632.116	manuk	F15	103	2		0	231	158

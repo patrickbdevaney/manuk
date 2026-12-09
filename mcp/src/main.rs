@@ -60,6 +60,11 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
     if args.first().map(String::as_str) == Some("--confine-selftest") {
         return manuk_mcp::confine::selftest(&args[1..]);
     }
+    // W7.P3.b: the agent server defaults to the lean profile (40-task suite 119/120 pass either way, injection followed 0,
+    // see docs/sprint/w7/p3b/). `MANUK_AGENT_PROFILE=full` or `--agent-profile=full` (parsed next, so it wins) restores full.
+    if std::env::var_os("MANUK_AGENT_PROFILE").is_none() {
+        manuk_net::lean::set(true);
+    }
     // W4.E2.d: `--agent-profile=lean|full` selects the agent profile without the env var. Absent,
     // the env var (MANUK_AGENT_PROFILE) decides as before. Parsed before the zygote fork so children inherit it.
     if let Some(i) = args.iter().position(|a| a.starts_with("--agent-profile")) {

@@ -315,7 +315,9 @@ def run_cell(armname, n, run, traces=None, with_iso=True):
     """One cell in the current process (which `run` put inside the cage). -> dict row."""
     srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
+    if traces is None and os.environ.get("CONC_TRACESET") == "img": with_iso = False
     allt = dict(fixtures.ISO) if with_iso else {}  # iso first: its barrier is early, so a late failure elsewhere cannot hang it
+    if traces is None and os.environ.get("CONC_TRACESET") == "img": traces = fixtures.IMGTRACES; allt = {}  # W7.P3.b image-heavy row set
     allt.update(fixtures.TRACES if traces is None else traces)
     cg = cgroup_dir(); cpu0 = cg_read(cg, "cpu.stat", "usage_usec") if cg else None; oom0 = cg_read(cg, "memory.events", "oom_kill") if cg else None
     arm = Arm(armname, n); samp = Sampler(0.5 if n < 25 else 1.0); samp.start()
