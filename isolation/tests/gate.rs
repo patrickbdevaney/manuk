@@ -236,19 +236,23 @@ impl Fetcher for Corpus {
     fn fetch_meta(&mut self, url: &str) -> Result<manuk_isolation::FetchMeta, String> {
         // Subresource corpus for ORB: the type + body of what a cross-site request returns.
         let (ct, body, nosniff): (Option<&str>, &[u8], bool) = match url {
-            u if u.ends_with("/secret.json") => (Some("application/json"), b"{\"token\":\"s3cr3t\"}", false),
+            u if u.ends_with("/secret.json") => {
+                (Some("application/json"), b"{\"token\":\"s3cr3t\"}", false)
+            }
             u if u.ends_with("/page.html") => (Some("text/html"), b"<html>private</html>", false),
             u if u.ends_with("/unlabeled-json") => (None, b"{\"token\":\"s3cr3t\"}", false),
             u if u.ends_with("/pic.png") => (Some("image/png"), b"\x89PNG\r\n\x1a\nxxxx", false),
             u if u.ends_with("/lib.js") => (Some("text/javascript"), b"var a=1;", false),
             u if u.ends_with("/style.css") => (Some("text/css"), b"a{color:red}", false),
             _ => {
-                return self.fetch(url).map(|(status, body)| manuk_isolation::FetchMeta {
-                    status,
-                    body,
-                    content_type: Some("text/html".into()),
-                    nosniff: false,
-                })
+                return self
+                    .fetch(url)
+                    .map(|(status, body)| manuk_isolation::FetchMeta {
+                        status,
+                        body,
+                        content_type: Some("text/html".into()),
+                        nosniff: false,
+                    })
             }
         };
         Ok(manuk_isolation::FetchMeta {
@@ -271,9 +275,16 @@ fn the_allowlist_carries_a_six_site_corpus_with_zero_deaths() {
     }
     assert_eq!(b.renderers.len(), 6);
     for (s, r) in b.renderers.iter_mut() {
-        assert_eq!(r.call(&Down::Ping, &mut f), Ok(Up::Pong), "{s} died after load");
+        assert_eq!(
+            r.call(&Down::Ping, &mut f),
+            Ok(Up::Pong),
+            "{s} died after load"
+        );
     }
-    println!("ALLOWLIST_CORPUS\tsites=6\tdeaths=0\tallowed_syscalls={}", manuk_isolation::sandbox::allowed().len());
+    println!(
+        "ALLOWLIST_CORPUS\tsites=6\tdeaths=0\tallowed_syscalls={}",
+        manuk_isolation::sandbox::allowed().len()
+    );
 }
 
 #[test]
@@ -282,12 +293,17 @@ fn an_unlisted_syscall_kills_the_sandboxed_renderer_and_the_control_survives() {
     assert!(!manuk_isolation::sandbox::allowed().contains(&nr));
     // Control: unsandboxed, the same call is harmless (so the kill below is the filter's doing).
     let mut c = Renderer::spawn_with(&exe(), "ctl.example", &["--no-sandbox"]).unwrap();
-    assert_eq!(c.call(&Down::ProbeSyscall { nr }, &mut Corpus), Ok(Up::Pong));
+    assert_eq!(
+        c.call(&Down::ProbeSyscall { nr }, &mut Corpus),
+        Ok(Up::Pong)
+    );
     // Sandboxed: SIGSYS.
     let mut r = Renderer::spawn(&exe(), "kill.example").unwrap();
     assert_eq!(r.call(&Down::Ping, &mut Corpus), Ok(Up::Pong));
     match r.call(&Down::ProbeSyscall { nr }, &mut Corpus) {
-        Err(RendererError::Dead { signal: Some(31), .. }) => {}
+        Err(RendererError::Dead {
+            signal: Some(31), ..
+        }) => {}
         o => panic!("expected death by SIGSYS(31), got {o:?}"),
     }
 }

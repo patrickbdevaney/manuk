@@ -1896,6 +1896,13 @@
   - L39 · The history this closes
   - L51 · Gate
 
+## Every font context in a process shares one system-font table
+`docs/wiki/every-font-context-in-a-process-shares-one-system-font-table.md`
+
+  - L5 · The gap
+  - L9 · The rule
+  - L13 · Measured
+
 ## `fetch(Request)`: a Request is a real `Request`, and its headers iterate
 `docs/wiki/fetch-of-a-request-must-use-its-url-and-a-request-is-a-request.md`
 
@@ -3880,4 +3887,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3135 sections across 185 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3138 sections across 186 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -1,0 +1,11 @@
+tag	arm	N	reps	mean	min	max	chrome_ver
+base	engine-proc-full	5	3	14.17	14.14	14.19	145.0.7632.116
+base	engine-fork	5	3	12.79	12.78	12.80	145.0.7632.116
+before	engine-proc-full	5	2	14.15	14.12	14.18	145.0.7632.116
+before	engine-fork	5	2	12.81	12.81	12.81	145.0.7632.116
+after	engine-proc-full	5	2	13.77	13.77	13.77	145.0.7632.116
+after	engine-fork	5	2	12.58	12.57	12.59	145.0.7632.116
+before	engine-proc-full	5	2	14.14	14.09	14.19	145.0.7632.116
+before	engine-fork	5	2	12.77	12.77	12.78	145.0.7632.116
+after	engine-proc-full	5	2	13.73	13.69	13.76	145.0.7632.116
+after	engine-fork	5	2	12.60	12.59	12.60	145.0.7632.116

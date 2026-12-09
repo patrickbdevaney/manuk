@@ -60,3 +60,46 @@ chrome_ver = 145.0.7632.116. Lever: `set_decode_cap_px(921_600)` (1280x720) in m
 The cap DID bite (`MANUK_IMG_LOG`, rfc>w3c>mdn): w3c's three photos 8.29+8.29+6.0 MB -> 3.68+3.68+3.68 MB decoded (22.6 -> 11.0 MB).
 AGENT-SCORECARD engine-proc-full N=5, 3 runs each, harness peak PSS (5 agents): cap 921,600 = 417.4/416.0/416.2 MB = 83.2 [83.2-83.5] per agent; cap 1080p = 416.0/416.3/416.0 MB = 83.2 [83.2-83.3]. Bands overlap completely, so the cut is outside no band.
 Reading: the N=5 peak is not set by decoded image bitmaps at these fixtures (the w3c bitmaps are live only while w3c is the current page and are freed by W7.P2's drop-first). Reverted (no fidelity risk for no measured gain). Bar (<=25.4 MB) still open; next: W7.P2.a.a finds which trace/phase sets the 416 MB peak.
+
+## 6. W7.P2.b — the per-realm floor of a tiny page (/form), attributed by holder, and one cut
+
+chrome_ver = 145.0.7632.116 on every row. Host quiet (load ~1.5). Tool: `bench/conc/w7_p2b_form.py` (N=5 agents, one navigate to the 15-node form fixture each, PSS of every agent process;
+zygote arm adds the zygote parent's PSS; per agent = sum/N). Summaries per invocation: `grid-p2b.tsv`. Baseline before any change, 3 reps: **proc 14.17 [14.14-14.19] MB/agent, zygote 12.79 [12.78-12.80]**.
+(The "~33 MB single-process" figure in the node row is one process alone; at N=5 the 54 MB binary's file-backed text is shared, which is most of the difference.)
+
+**Zygote vs proc.** They DO differ outside their bands here (12.79 vs 14.17, -1.4 MB, 3 reps each, disjoint): what a zygote parent shares across forks is the binary mapping that is already file-shared between N exec'd processes, plus the
+pre-scanned font table (`warm_system_fonts`). A plain zygote cannot hold a SpiderMonkey realm (thread-affine, helper threads; only the `--after-load` zygote can), so the realm, preludes and stencils are built per child in both arms; W7.A0's "no sharing"
+reading came from a workload where those per-child costs dominated.
+
+Per mapping (one agent after /form, N=5, proc arm; `smaps_by_mapping.py`): anonymous rw 5.8 MB, binary r-x 3.7 MB PSS (shared /N), binary r-- 2.2, js-gc-heap 1.8, [heap] 0.2, js exec memory 0.1; total 14.3. Fork child: anon 5.5, text 3.4, gc heap 1.9, total 12.4.
+
+Live large allocations (>=2 KB; `livealloc.so`, non-stripped build, same page) by holder — idle process 0.1 MB, after /form:
+
+```
+    2064 KB    93 allocs  SpiderMonkey parser/bytecode (preludes)
+    1752 KB     8 allocs  fonts: FontContext::new (fontdb scan)
+    1088 KB    17 allocs  SpiderMonkey source strings cache
+     492 KB    28 allocs  SpiderMonkey other (realm/atoms/shapes)
+     247 KB    20 allocs  SpiderMonkey JIT/IC
+      88 KB    12 allocs  other manuk
+      78 KB     8 allocs  tokio
+      55 KB     4 allocs  SpiderMonkey self-hosted
+      12 KB     1 allocs  DOM
+       7 KB     2 allocs  layout
+       3 KB     1 allocs  swash/shaping
+    5887 KB  total live allocations >=2 KB
+```
+
+So of the ~5.9 MB the tracker sees: SpiderMonkey prelude stencils (parse arenas + bytecode retained by the per-thread `STENCILS` cache, 14 preludes) 2.1 MB; **FontContext x3 (session, page, thread-local scratch) 1.75 MB — each a private clone of the system fontdb**;
+SpiderMonkey source-string cache 1.1 MB; realm/atoms/shapes 0.5; JIT/IC 0.25; everything else <0.2 (swash feature stores are not live at this size).
+
+**The cut (one attempt):** `FontContext` holds `Arc<fontdb::Database>`, filled from one process-wide lazily-scanned table (`WARM_FONTS.get_or_init`), copy-on-write (`Arc::make_mut`) on the two webfont-registering paths. Before: the 2nd and 3rd contexts in a non-zygote process
+each re-scanned the font directories and kept their own copy.
+
+| arm (N=5, /form) | before MB/agent | after MB/agent | chrome_ver |
+|---|---|---|---|
+| proc | 14.15 [14.09-14.19] (4 reps over 2 invocations) | **13.75 [13.69-13.77]** (4 reps over 2 invocations) | 145.0.7632.116 |
+| zygote | 12.79 [12.77-12.81] (4 reps over 2 invocations) | **12.59 [12.57-12.60]** (4 reps over 2 invocations) | 145.0.7632.116 |
+
+Bands disjoint on both arms: -0.40 MB (-2.8%) proc, -0.20 MB zygote. Smaller than the 1.75 MB the tracker implied (the scan's allocations were partly freed / not all resident). The bar (<=2x Lightpanda) is nowhere near: the largest remaining holder is the
+prelude stencil cache (2.1 MB parse arenas + 1.1 MB source strings), filed as W7.P2.b.a. Gate: `python3 -I bench/conc/w7_p2b_check.py <baseline-binary>` (PASS: candidate band below baseline band; `--mutate` FAILs).

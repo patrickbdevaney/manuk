@@ -11,7 +11,11 @@ pub enum Orb {
 }
 
 fn mime_essence(ct: &str) -> String {
-    ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+    ct.split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
 }
 
 fn is_json_mime(m: &str) -> bool {
@@ -40,8 +44,23 @@ fn sniff_html_xml(body: &[u8]) -> bool {
     }
     let lower: Vec<u8> = b.iter().take(32).map(|c| c.to_ascii_lowercase()).collect();
     for tag in [
-        &b"<!doctype html"[..], b"<html", b"<head", b"<body", b"<script", b"<iframe", b"<h1",
-        b"<div", b"<p", b"<table", b"<a", b"<style", b"<title", b"<b", b"<br", b"<font", b"<img",
+        &b"<!doctype html"[..],
+        b"<html",
+        b"<head",
+        b"<body",
+        b"<script",
+        b"<iframe",
+        b"<h1",
+        b"<div",
+        b"<p",
+        b"<table",
+        b"<a",
+        b"<style",
+        b"<title",
+        b"<b",
+        b"<br",
+        b"<font",
+        b"<img",
         b"<!--",
     ] {
         if lower.starts_with(tag) {
@@ -54,7 +73,12 @@ fn sniff_html_xml(body: &[u8]) -> bool {
 /// JSON that a script would not parse as JS: `{"`, `[` after the parser-breaker prefix `)]}'` is also JSON-ish.
 fn sniff_json(body: &[u8]) -> bool {
     let b = trim_ws(&body[..body.len().min(1024)]);
-    b.starts_with(b"{\"") || b.starts_with(b"{ \"") || b.starts_with(b")]}'") || b.starts_with(b"[{") || b.starts_with(b"[\"") || b.starts_with(b"{}")
+    b.starts_with(b"{\"")
+        || b.starts_with(b"{ \"")
+        || b.starts_with(b")]}'")
+        || b.starts_with(b"[{")
+        || b.starts_with(b"[\"")
+        || b.starts_with(b"{}")
 }
 
 /// Decide whether a cross-site subresource response may reach the renderer.
@@ -62,7 +86,11 @@ fn sniff_json(body: &[u8]) -> bool {
 pub fn decide(content_type: Option<&str>, nosniff: bool, status: u16, body: &[u8]) -> Orb {
     let m = content_type.map(mime_essence).unwrap_or_default();
     if m.is_empty() && !nosniff {
-        return if sniff_html_xml(body) || sniff_json(body) { Orb::Block } else { Orb::Allow };
+        return if sniff_html_xml(body) || sniff_json(body) {
+            Orb::Block
+        } else {
+            Orb::Allow
+        };
     }
     if m == "text/html" || is_xml_mime(&m) || is_json_mime(&m) {
         return Orb::Block;
@@ -102,18 +130,42 @@ mod tests {
     use super::*;
     #[test]
     fn blocks_readable_types_allows_embeddable() {
-        assert_eq!(decide(Some("text/html; charset=utf-8"), false, 200, b"<p>x"), Orb::Block);
-        assert_eq!(decide(Some("application/json"), false, 200, b"{}"), Orb::Block);
-        assert_eq!(decide(Some("application/ld+json"), false, 200, b"x"), Orb::Block);
+        assert_eq!(
+            decide(Some("text/html; charset=utf-8"), false, 200, b"<p>x"),
+            Orb::Block
+        );
+        assert_eq!(
+            decide(Some("application/json"), false, 200, b"{}"),
+            Orb::Block
+        );
+        assert_eq!(
+            decide(Some("application/ld+json"), false, 200, b"x"),
+            Orb::Block
+        );
         assert_eq!(decide(Some("text/xml"), false, 200, b"x"), Orb::Block);
-        assert_eq!(decide(Some("image/svg+xml"), false, 200, b"<svg/>"), Orb::Allow);
-        assert_eq!(decide(Some("image/png"), false, 200, b"\x89PNG"), Orb::Allow);
-        assert_eq!(decide(Some("text/javascript"), false, 200, b"var a"), Orb::Allow);
+        assert_eq!(
+            decide(Some("image/svg+xml"), false, 200, b"<svg/>"),
+            Orb::Allow
+        );
+        assert_eq!(
+            decide(Some("image/png"), false, 200, b"\x89PNG"),
+            Orb::Allow
+        );
+        assert_eq!(
+            decide(Some("text/javascript"), false, 200, b"var a"),
+            Orb::Allow
+        );
         assert_eq!(decide(Some("text/css"), false, 200, b"a{}"), Orb::Allow);
-        assert_eq!(decide(Some("text/plain"), false, 200, b"  <!DOCTYPE html><p>"), Orb::Block);
+        assert_eq!(
+            decide(Some("text/plain"), false, 200, b"  <!DOCTYPE html><p>"),
+            Orb::Block
+        );
         assert_eq!(decide(Some("text/plain"), false, 200, b"hello"), Orb::Allow);
         assert_eq!(decide(None, false, 200, b"{\"secret\":1}"), Orb::Block);
         assert_eq!(decide(None, false, 200, b"var x=1"), Orb::Allow);
-        assert_eq!(decide(Some("application/octet-stream"), true, 200, b"x"), Orb::Block);
+        assert_eq!(
+            decide(Some("application/octet-stream"), true, 200, b"x"),
+            Orb::Block
+        );
     }
 }

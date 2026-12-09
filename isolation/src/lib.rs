@@ -30,7 +30,12 @@ pub trait Fetcher {
     fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String>;
     /// Like `fetch`, plus the `Content-Type` and whether `X-Content-Type-Options: nosniff` was set (ORB inputs).
     fn fetch_meta(&mut self, url: &str) -> Result<FetchMeta, String> {
-        self.fetch(url).map(|(status, body)| FetchMeta { status, body, content_type: None, nosniff: false })
+        self.fetch(url).map(|(status, body)| FetchMeta {
+            status,
+            body,
+            content_type: None,
+            nosniff: false,
+        })
     }
 }
 
@@ -168,14 +173,22 @@ impl Renderer {
                     } else {
                         let cross_site = site_of(&url).as_deref() != Some(self.site.as_str());
                         match fetcher.fetch_meta(&url) {
-                            Ok(m) if cross_site
-                                && orb::decide(m.content_type.as_deref(), m.nosniff, m.status, &m.body)
-                                    == orb::Orb::Block =>
+                            Ok(m)
+                                if cross_site
+                                    && orb::decide(
+                                        m.content_type.as_deref(),
+                                        m.nosniff,
+                                        m.status,
+                                        &m.body,
+                                    ) == orb::Orb::Block =>
                             {
                                 self.orb_blocked.push(url);
                                 Down::FetchDenied
                             }
-                            Ok(m) => Down::FetchOk { status: m.status, body: m.body },
+                            Ok(m) => Down::FetchOk {
+                                status: m.status,
+                                body: m.body,
+                            },
                             Err(e) => Down::FetchErr { error: e },
                         }
                     };

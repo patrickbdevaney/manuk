@@ -396,7 +396,9 @@ const FALLBACK_FAMILIES: &[&str] = &[
 const SUBPIXEL_BUCKETS: u8 = 4;
 
 pub struct FontContext {
-    db: RefCell<fontdb::Database>,
+    /// W7.P2.b: shared copy-on-write with every other context in the process (`Arc::make_mut` on the two
+    /// webfont-registering paths), so the system-font table exists once, not once per context.
+    db: RefCell<std::sync::Arc<fontdb::Database>>,
     cache: RefCell<HashMap<FontKey, Option<Rc<FaceMetrics>>>>,
     /// The face registry: interned faces indexed by [`FaceId`], deduped by fontdb id.
     faces: RefCell<Vec<Rc<FaceData>>>,
@@ -635,7 +637,7 @@ fn resolve_system_ui_family(db: &fontdb::Database) -> Option<String> {
     .map(str::to_string)
 }
 
-static WARM_FONTS: std::sync::OnceLock<(fontdb::Database, Option<String>)> =
+static WARM_FONTS: std::sync::OnceLock<(std::sync::Arc<fontdb::Database>, Option<String>)> =
     std::sync::OnceLock::new();
 
 impl FontContext {
@@ -643,11 +645,10 @@ impl FontContext {
     pub fn new() -> Self {
         // W4.E4.a: a pre-forked parent scans the system fonts once (`warm_system_fonts`); every child
         // starts from that database instead of re-walking the font directories.
-        if let Some((db, system_ui_family)) = WARM_FONTS.get() {
-            return Self::from_db(db.clone(), system_ui_family.clone());
-        }
-        let (db, system_ui_family) = Self::scan_system_fonts();
-        Self::from_db(db, system_ui_family)
+        // W7.P2.b: the scan is process-wide and lazy; every context (session, page, scratch thread-local)
+        // shares the one table instead of re-scanning and holding its own ~0.8 MB copy.
+        let (db, system_ui_family) = WARM_FONTS.get_or_init(Self::scan_system_fonts);
+        Self::from_db(db.clone(), system_ui_family.clone())
     }
 
     /// Scan the system fonts once and keep the result for every later [`FontContext::new`] in this
@@ -657,7 +658,7 @@ impl FontContext {
         WARM_FONTS.get_or_init(Self::scan_system_fonts);
     }
 
-    fn scan_system_fonts() -> (fontdb::Database, Option<String>) {
+    fn scan_system_fonts() -> (std::sync::Arc<fontdb::Database>, Option<String>) {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
         // **Resolve the generic families the way the SYSTEM does.**
@@ -695,10 +696,10 @@ impl FontContext {
         if std::env::var("MANUK_FONT_DEBUG").is_ok() {
             eprintln!("[fonts] system-ui={system_ui_family:?}");
         }
-        (db, system_ui_family)
+        (std::sync::Arc::new(db), system_ui_family)
     }
 
-    fn from_db(db: fontdb::Database, system_ui_family: Option<String>) -> Self {
+    fn from_db(db: std::sync::Arc<fontdb::Database>, system_ui_family: Option<String>) -> Self {
         FontContext {
             system_ui_family,
             db: RefCell::new(db),
@@ -775,7 +776,7 @@ impl FontContext {
 
     /// Register a downloaded font (no CSS family alias — matched by its internal name).
     pub fn register_font(&self, data: Vec<u8>) {
-        self.db.borrow_mut().load_font_data(data);
+        std::sync::Arc::make_mut(&mut self.db.borrow_mut()).load_font_data(data);
     }
 
     /// Register a downloaded `@font-face` font under its CSS-declared `family` name, so
@@ -826,7 +827,7 @@ impl FontContext {
     pub fn register_named_font(&self, family: &str, data: Vec<u8>, weight: Option<(u16, u16)>) {
         let before: std::collections::HashSet<fontdb::ID> =
             self.db.borrow().faces().map(|f| f.id).collect();
-        self.db.borrow_mut().load_font_data(data);
+        std::sync::Arc::make_mut(&mut self.db.borrow_mut()).load_font_data(data);
         let new_ids: Vec<fontdb::ID> = self
             .db
             .borrow()
