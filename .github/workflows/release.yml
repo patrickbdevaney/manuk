@@ -125,7 +125,7 @@ jobs:
       - name: install cargo-auditable + cargo-cyclonedx
         uses: taiki-e/install-action@v2
         with:
-          tool: cargo-auditable,cargo-cyclonedx
+          tool: cargo-auditable,cargo-cyclonedx,cargo-audit
       # Headless: the release binary is the RENDERER (`manuk render <url>`), which needs no display,
       # no GPU and no JS engine — so it is the one artifact that genuinely runs anywhere.
       - name: build
@@ -138,6 +138,16 @@ jobs:
       - name: SBOM (CycloneDX)
         shell: bash
         run: (cd shell && cargo cyclonedx --format json --override-filename "${{ matrix.name }}-sbom")
+      # W7.S2.b.a: gate the binary BEFORE it is staged/uploaded: embedded .dep-v0 tree, a complete `cargo audit
+      # bin` scan, and SBOM coverage of every embedded crate. The .dep-v0 reader is objcopy (ELF), so this runs
+      # on the linux target only; PE (windows) / Mach-O (macos) have no reader yet (follow-up W7.S2.b.a.a).
+      - name: release-path check (embedded tree, complete audit, SBOM coverage)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          bash scripts/release-path-check.sh \
+            --bin "target/${{ matrix.target }}/release/manuk" \
+            --sbom "shell/${{ matrix.name }}-sbom.json"
       - name: stage the artifact
         shell: bash
         run: |
