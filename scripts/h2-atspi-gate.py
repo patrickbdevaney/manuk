@@ -200,7 +200,99 @@ def enable_at():
         "--method","org.freedesktop.DBus.Properties.Set","org.a11y.Status","IsEnabled","<true>"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+CORPUS = "docs/sprint/w7/human-corpus.tsv"
+# real HUMAN-SCORECARD corpus pages, picked once by category spread (not by result); live fetch
+CORPUS_IDS = ["h06", "h11", "h25", "h26", "h27", "h28", "h44", "h47", "h49", "h01", "h36", "h34"]
+
+def stable_dump(path, timeout=60):
+    """a real page streams in: wait until the dump stops changing for 4s (and has content)."""
+    last, since, t0 = None, time.time(), time.time()
+    while time.time() - t0 < timeout:
+        if os.path.exists(path):
+            cur = open(path, encoding="utf-8").read()
+            if cur != last:
+                last, since = cur, time.time()
+            elif time.time() - since >= 4 and cur.count("\n") > 20:
+                return True
+        time.sleep(0.5)
+    return last is not None and last.count("\n") > 20
+
+def score_url(url):
+    dump = tempfile.mktemp(suffix=".tsv")
+    p = launch(url, dump)
+    try:
+        app = find_app()
+        if app is None:
+            return None, "no AT-SPI application", 0, 0
+        walk(app)
+        if not stable_dump(dump):
+            return None, "page never produced a tree (load failed?)", 0, 0
+        eng = read_dump(dump)
+        at = walk(app)
+        pool = [(r, ((n if MUTATE != "drop-names" else "")).strip()) for r, n, _ in at]
+        counted = [e for e in eng if not (e[0] in ("GenericContainer", "Unknown") and not e[1])]
+        hit = 0
+        for role, name, _ in counted:
+            okroles = ROLEMAP.get(role)
+            for i, (r, n) in enumerate(pool):
+                if n == name.strip() and (okroles is None or r in okroles):
+                    pool.pop(i); hit += 1; break
+        return hit / max(1, len(counted)), "", hit, len(counted)
+    finally:
+        p.kill(); p.wait()
+
+def chrome_check():
+    """the browser's own UI is reachable by AT: tab strip, toolbar buttons, omnibox (focus + value)."""
+    dump = tempfile.mktemp(suffix=".tsv")
+    p = launch("file://" + os.path.join(FIX, "p2_task.html"), dump)
+    log = []
+    try:
+        app = find_app()
+        if app is None:
+            return False, ["no app"]
+        walk(app)
+        if not settle(dump):
+            return False, ["no dump"]
+        time.sleep(1.5)
+        nodes = walk(app)
+        omni = next((a for r, n, a in nodes if n == "Address and search bar"), None)
+        names = {n for r, n, _ in nodes}
+        have = all(x in names for x in ("Back", "Forward", "Reload", "New tab", "Tabs"))
+        tab = any(r == "page tab" for r, n, _ in nodes)
+        log.append(f"omnibox node: {omni is not None}; Back/Forward/Reload/New tab/Tabs: {have}; tab node: {tab}")
+        focused = False
+        if omni is not None:
+            log.append(f"omnibox role={next(r for r, n, a in nodes if n == 'Address and search bar')}")
+        if omni is not None and MUTATE != "no-omnibox":
+            omni.get_component_iface().grab_focus()
+            time.sleep(1.5)
+            vals = [r for r in read_dump(dump) if r[1] == "Address and search bar"]
+            focused = bool(vals) and vals[0][2].startswith("file://")
+            log.append(f"omnibox after AT focus holds URL: {focused} ({vals[:1]})")
+        return omni is not None and have and tab and focused, log
+    finally:
+        p.kill(); p.wait()
+
+def corpus_main():
+    enable_at()
+    ids = {l.split("\t")[0]: l.rstrip("\n").split("\t") for l in open(os.path.join(ROOT, CORPUS))}
+    res = []
+    for i in CORPUS_IDS:
+        _, cat, url = ids[i]
+        r, why, h, c = score_url(url)
+        res.append((i, r, why, h, c))
+        print(f"{i} {cat} {url}: " + (f"{h}/{c} = {100*r:.1f}%" if r is not None else f"UNSCORED {why}"), flush=True)
+    valid = [r for _, r, *_ in res if r is not None]
+    mean = sum(valid) / len(valid) if valid else 0.0
+    print(f"CORPUS scored {len(valid)}/{len(res)} pages, mean match {100*mean:.1f}% (gate: >=10 pages, mean >= 95%)")
+    cok, log = chrome_check()
+    for l in log: print("  " + l)
+    print(f"CHROME-UI {'PASS' if cok else 'FAIL'}")
+    sys.exit(0 if (len(valid) >= 10 and mean >= 0.95 and cok) else 1)
+
 def main():
+    if "--corpus" in sys.argv:
+        return corpus_main()
     enable_at()
     res = []
     for pg in PAGES:

@@ -1,0 +1,19 @@
+chrome_ver=145.0.7632.116
+h06 news https://news.ycombinator.com/: 457/517 = 88.4%
+h11 news https://lite.cnn.com/: 223/223 = 100.0%
+h25 docs-wiki https://en.wikipedia.org/wiki/Web_browser: 780/847 = 92.1%
+h26 docs-wiki https://developer.mozilla.org/en-US/docs/Web/HTML: UNSCORED page never produced a tree (load failed?)
+h27 docs-wiki https://docs.python.org/3/: 201/202 = 99.5%
+h28 docs-wiki https://doc.rust-lang.org/book/: 39/40 = 97.5%
+h44 gov https://www.usa.gov/: 176/176 = 100.0%
+h47 gov https://www.gov.uk/: 237/237 = 100.0%
+h49 docs-wiki https://en.wikipedia.org/wiki/Main_Page: 519/590 = 88.0%
+h01 search https://duckduckgo.com/: 94/96 = 97.9%
+h36 dev https://stackoverflow.com/: UNSCORED page never produced a tree (load failed?)
+h34 social https://mastodon.social/: 62/62 = 100.0%
+CORPUS scored 10/12 pages, mean match 96.3% (gate: >=10 pages, mean >= 95%)
+  omnibox node: True; Back/Forward/Reload/New tab/Tabs: True; tab node: True
+  omnibox role=entry
+  omnibox after AT focus holds URL: True ([('UrlInput', 'Address and search bar', 'file:///home/patrickd/manuk/tests/fixtures/h2/p2_task.html')])
+CHROME-UI PASS
+MACOS-CHECK PASS (aarch64-apple-darwin: shell/src/a11y_bridge.rs + accesskit_macos)

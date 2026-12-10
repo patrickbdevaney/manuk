@@ -1,0 +1,17 @@
+# W7.H2.a — compile-only crate: proves the shell's AccessKit bridge (shell/src/a11y_bridge.rs) and the
+# macOS adapter (accesskit_winit -> accesskit_macos) build for aarch64-apple-darwin. The full shell
+# cannot be cross-checked on Linux (ring/boring need Apple SDK headers), so this isolates exactly the
+# a11y path. Run: scripts/macos-a11y-check.sh
+[package]
+name = "macos-a11y-check"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+accesskit = "0.24"
+accesskit_winit = { version = "0.33", default-features = false, features = ["rwh_06"] }
+manuk-a11y = { path = "../../engine/a11y" }
+manuk-dom = { path = "../../engine/dom" }
+
+[workspace]

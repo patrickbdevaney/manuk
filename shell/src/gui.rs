@@ -423,6 +423,7 @@ struct App {
     focused_input: Option<manuk_dom::NodeId>,
     /// W7.H2 — the AccessKit adapter (AT-SPI on Linux). `None` until the window exists.
     a11y: Option<accesskit_winit::Adapter>,
+    a11y_chrome_sig: u64,
     /// What the AT last saw: (tab, nav gen, DOM mutation seq, focused field, scroll, viewport w). A push
     /// happens only when this moves, so an idle page costs nothing and a mouse-move costs a compare.
     a11y_key: Option<(u64, u64, u64, Option<manuk_dom::NodeId>, i64, i64)>,
@@ -614,6 +615,7 @@ impl App {
             cursor: (0.0, 0.0),
             focused_input: None,
             a11y: None,
+            a11y_chrome_sig: 0,
             a11y_key: None,
             focus_value: None,
             over_link: false,
@@ -5102,25 +5104,107 @@ impl App {
             self.scroll_y as i64,
             self.viewport.width as i64,
         );
-        if self.a11y_key == Some(key) {
+        let chrome_sig = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            for t in self.browser.tabs() {
+                (&t.title, &t.url).hash(&mut h);
+            }
+            (self.tab_id.0, self.omnibox_open, &self.omnibox_input, &self.url).hash(&mut h);
+            h.finish()
+        };
+        if self.a11y_key == Some(key) && self.a11y_chrome_sig == chrome_sig {
             return;
         }
         let (focus, scroll) = (self.focused_input, self.scroll_y);
         let chrome_top = self.chrome_top();
+        let chrome = crate::a11y_bridge::ChromeInfo {
+            tabs: self
+                .browser
+                .tabs()
+                .iter()
+                .map(|t| {
+                    let name = if t.title.is_empty() { &t.url } else { &t.title };
+                    (name.clone(), t.id == self.tab_id)
+                })
+                .collect(),
+            omnibox_open: self.omnibox_open,
+            omnibox_text: if self.omnibox_open {
+                self.omnibox_input.clone()
+            } else if self.url == "about:blank" {
+                String::new()
+            } else {
+                self.url.clone()
+            },
+            omnibox_focused: self.omnibox_open,
+            win_w: self.viewport.width as f64,
+            dpr: self.dpr as f64,
+            tab_x: self
+                .tab_layout(self.viewport.width / self.dpr)
+                .iter()
+                .map(|(_, x, w)| (*x as f64, *w as f64))
+                .collect(),
+            newtab_x: self.new_tab_button_x(self.viewport.width / self.dpr) as f64,
+            field_w: Self::toolbar_geom(self.viewport.width, self.dpr).5 as f64,
+        };
         let Some(ad) = self.a11y.as_mut() else {
             return;
         };
         let mut sent = false;
         ad.update_if_active(|| {
             sent = true;
-            let up =
-                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), chrome_top, scroll);
+            let up = crate::a11y_bridge::wrap_with_chrome(
+                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), chrome_top, scroll),
+                &chrome,
+            );
             crate::a11y_bridge::dump_if_requested(&up);
             up
         });
         if sent {
+            self.a11y_chrome_sig = chrome_sig;
             self.a11y_key = Some(key);
         }
+    }
+
+    /// W7.H2.a — an AT action aimed at the browser's own chrome (tabs, back/forward/reload, omnibox).
+    /// Routed through the same handlers a pointer click takes. Returns whether `req` named chrome.
+    fn handle_chrome_access(&mut self, req: &accesskit::ActionRequest) -> bool {
+        use crate::a11y_bridge as b;
+        use accesskit::{Action, ActionData};
+        let id = req.target_node.0;
+        let d = self.dpr;
+        if let Some(i) = b::tab_index(id) {
+            if req.action == Action::Click {
+                let tid = self.browser.tabs().get(i).map(|t| t.id);
+                if let Some(tid) = tid {
+                    if tid != self.tab_id {
+                        self.focus_tab(tid);
+                    }
+                }
+            }
+            return true;
+        }
+        match (id, req.action) {
+            (b::BACK_ID, Action::Click) => self.handle_chrome_click(10.0 * d),
+            (b::FORWARD_ID, Action::Click) => self.handle_chrome_click(40.0 * d),
+            (b::RELOAD_ID, Action::Click) => self.handle_chrome_click(60.0 * d),
+            (b::NEWTAB_ID, Action::Click | Action::Focus) => self.new_tab(),
+            (b::OMNIBOX_ID, Action::Focus) => {
+                if !self.omnibox_open {
+                    self.handle_chrome_click(200.0 * d);
+                }
+            }
+            (b::OMNIBOX_ID, Action::SetValue) => {
+                if let Some(ActionData::Value(v)) = &req.data {
+                    self.omnibox_open = true;
+                    self.omnibox_input = v.to_string();
+                    self.rerender();
+                }
+            }
+            (b::WINDOW_ID | b::TOOLBAR_ID | b::TABLIST_ID, _) => {}
+            _ => return false,
+        }
+        true
     }
 
     /// W7.H2 — an AT request. Initial tree: forget the key so the next push sends it. Actions are
@@ -5132,6 +5216,10 @@ impl App {
             accesskit_winit::WindowEvent::InitialTreeRequested
             | accesskit_winit::WindowEvent::AccessibilityDeactivated => self.a11y_key = None,
             accesskit_winit::WindowEvent::ActionRequested(req) => {
+                if self.handle_chrome_access(&req) {
+                    self.a11y_key = None;
+                    return;
+                }
                 let id = manuk_dom::NodeId(req.target_node.0);
                 let tree = self
                     .page
