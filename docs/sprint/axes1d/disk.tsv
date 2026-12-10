@@ -1,0 +1,13 @@
+axis	arm	run	bytes	path	chrome_ver	browser_version	measured_utc	note
+disk	manuk-binary	1	54073344	target/release/manuk-mcp	145.0.7632.116	-	2026-12-10T13:04:02Z	file mtime 2026-12-10T12:42:18Z
+disk	manuk-data	1	9870481	/home/patrickd/.local/state/manuk,/home/patrickd/.cache/manuk	145.0.7632.116	-	2026-12-10T13:04:02Z	state+cache dirs
+disk	chrome-pin-install	1	380529409	/home/patrickd/.local/chrome-cft/145.0.7632.116	145.0.7632.116	145.0.7632.116	2026-12-10T13:04:02Z	pinned CfT install dir
+disk	playwright-fresh	1	703868724	/tmp/axes1d-pw-mlPuLS	155.0.8059.12	155.0.8059.12	2026-12-10T13:04:14Z	fresh PLAYWRIGHT_BROWSERS_PATH, playwright-core 1.64.0-alpha-1790635538000
+disk	manuk-binary	2	54073344	target/release/manuk-mcp	145.0.7632.116	-	2026-12-10T13:04:14Z	file mtime 2026-12-10T12:42:18Z
+disk	manuk-data	2	9870481	/home/patrickd/.local/state/manuk,/home/patrickd/.cache/manuk	145.0.7632.116	-	2026-12-10T13:04:14Z	state+cache dirs
+disk	chrome-pin-install	2	380529409	/home/patrickd/.local/chrome-cft/145.0.7632.116	145.0.7632.116	145.0.7632.116	2026-12-10T13:04:14Z	pinned CfT install dir
+disk	playwright-fresh	2	703868724	/tmp/axes1d-pw-FB4gEb	155.0.8059.12	155.0.8059.12	2026-12-10T13:04:26Z	fresh PLAYWRIGHT_BROWSERS_PATH, playwright-core 1.64.0-alpha-1790635538000
+disk	manuk-binary	3	54073344	target/release/manuk-mcp	145.0.7632.116	-	2026-12-10T13:04:26Z	file mtime 2026-12-10T12:42:18Z
+disk	manuk-data	3	9870481	/home/patrickd/.local/state/manuk,/home/patrickd/.cache/manuk	145.0.7632.116	-	2026-12-10T13:04:26Z	state+cache dirs
+disk	chrome-pin-install	3	380529409	/home/patrickd/.local/chrome-cft/145.0.7632.116	145.0.7632.116	145.0.7632.116	2026-12-10T13:04:26Z	pinned CfT install dir
+disk	playwright-fresh	3	703868724	/tmp/axes1d-pw-kImdjm	155.0.8059.12	155.0.8059.12	2026-12-10T13:04:37Z	fresh PLAYWRIGHT_BROWSERS_PATH, playwright-core 1.64.0-alpha-1790635538000

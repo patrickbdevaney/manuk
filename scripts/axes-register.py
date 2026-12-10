@@ -3,7 +3,7 @@
 
   axes-register.py gen     write docs/sprint/AXES.md
   axes-register.py check   AXES.md is current AND every losing/unmeasured axis has a live node id or a written reason
-Env: AXES_GRID / AXES_NODES / AXES_GRAPH / AXES_OUT / AXES_PW / AXES_MK override paths (used by the mutation test).
+Env: AXES_GRID / AXES_NODES / AXES_GRAPH / AXES_OUT / AXES_PW / AXES_MK / AXES_DISK override paths (used by the mutation test).
 """
 import csv, json, os, re, sys, statistics as st
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,6 +14,7 @@ GRAPH = P('AXES_GRAPH', 'docs/sprint/GRAPH.tsv')
 OUT = P('AXES_OUT', 'docs/sprint/AXES.md')
 PW = P('AXES_PW', 'bench-queue/out/w6f1aa-playwright.tsv')
 MK = P('AXES_MK', 'bench-queue/out/w6f1ab-manuk.tsv')
+DISK = P('AXES_DISK', 'docs/sprint/axes1d/disk.tsv')  # AXES.1.d: scripts/axes1d-disk.sh
 TOL = 0.05  # manuk is "behind" only when worse than the best Chrome arm by more than 5%
 MANUK = ['engine-proc-full', 'engine-proc-lean', 'engine-fork']
 CHROME = ['chrome-mcp', 'pw-proc', 'pw-shared']
@@ -143,9 +144,37 @@ def evaluate():
                     verdict='LOSS' if mm < pm - 1e-9 and (pm - mm) / tot > 0.0 else ('win' if mm > pm else 'tie'),
                     mtxt=f'manuk: {"/".join(map(str, mp.values()))} of {tot}, mean {mm:.1f}', ctxt=f'playwright+Chrome: {"/".join(map(str, pp.values()))} of {tot}, mean {pm:.1f} (delta {mm-pm:+.1f}; the two files were run at different times)',
                     src=f'{rel(MK)} (one build, no CPU.1) | {rel(PW)}'))
-    out.append(dict(id='disk', label='disk: install footprint (binary + data) manuk vs Chrome', m=None, c=None, verdict='unmeasured',
-                    mtxt='-', ctxt='-', src='no published TSV row exists for disk'))
+    out.append(disk_row())
     return out
+
+def disk_row():
+    # AXES.1.d: installed bytes, lower is better. Only rows stamped with the pinned chrome_ver enter the verdict;
+    # the fresh-Playwright row is a different browser build and is reported as a reference only.
+    label = 'disk: install footprint (binary + data) manuk vs Chrome, bytes (mean of 3 runs; lower is better)'
+    if not os.path.exists(DISK):
+        return dict(id='disk', label=label, m=None, c=None, verdict='unmeasured', mtxt='-', ctxt='-',
+                    src='no published TSV row exists for disk')
+    pin = os.environ.get('MANUK_CHROME_PIN') or open(os.path.join(R, 'docs/sprint/CHROME_PIN')).read().split()[0]
+    rows = [r for r in csv.DictReader(open(DISK), delimiter='\t') if r['axis'] == 'disk']
+    def per_run(arms, pinned=True):
+        tot = {}
+        for r in rows:
+            if r['arm'] in arms and (not pinned or r['chrome_ver'] == pin):
+                tot[r['run']] = tot.get(r['run'], 0) + int(r['bytes'])
+        return list(tot.values())
+    mv, cv = per_run(['manuk-binary', 'manuk-data']), per_run(['chrome-pin-install'])
+    pw = per_run(['playwright-fresh'], pinned=False)
+    if len(mv) < 3 or len(cv) < 3:
+        return dict(id='disk', label=label, m=None, c=None, verdict='unmeasured', mtxt='-', ctxt='-',
+                    src=f'{rel(DISK)} has fewer than 3 pinned runs for manuk or Chrome')
+    mib = lambda x: f'{x / 2**20:.1f} MiB'
+    a, b = st.mean(mv), st.mean(cv)
+    verdict = 'LOSS' if a > b * (1 + TOL) else ('win' if a < b * (1 - TOL) else 'tie (within 5%)')
+    pwtxt = f'; reference only, not in verdict: playwright-fresh {mib(st.mean(pw))} [{mib(min(pw))}-{mib(max(pw))}] n={len(pw)}, browser {next((r["browser_version"] for r in rows if r["arm"] == "playwright-fresh"), "?")}' if pw else ''
+    return dict(id='disk', label=label, m=None, c=None, verdict=verdict,
+                mtxt=f'manuk-binary + manuk-data: {mib(a)} [{mib(min(mv))}-{mib(max(mv))}] n={len(mv)}',
+                ctxt=f'chrome-pin-install: {mib(b)} [{mib(min(cv))}-{mib(max(cv))}] n={len(cv)}',
+                src=f'{rel(DISK)} (rows manuk-binary, manuk-data, chrome-pin-install; chrome_ver={pin}){pwtxt}')
 
 def render(ev):
     L = ['# Axis register', '',
