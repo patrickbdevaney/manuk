@@ -35,7 +35,7 @@ CODE = [
  ("extensions", "long-tail", [("shell/src/*.rs", r"(?i)extension_host|webextension|chrome\.runtime")]),
  ("sync", "long-tail", [("shell/src/*.rs", r"(?i)account.sync|sync_service")]),
 ]
-UNMEAS = [("input-latency", "matchable"), ("warm-start", "beatable")]
+UNMEAS = [("input-latency", "matchable"), ("warm-start", "beatable")]  # kept for the no-probe fallback
 
 def code_score(pats):
     for g, rx in pats:
@@ -71,6 +71,31 @@ def measure(a):
     res = dict(chrome_cold=statistics.median(cw), chrome_mb=statistics.median(cm), manuk_cold=statistics.median(ew), manuk_mb=statistics.median(em), n=len(cw), sites=[s[0] for s in sites])
     json.dump(res, open("target/human-ux/measure.json", "w")); return res
 
+def probe(a):
+    """W7.H6.4: input-latency (key -> next frame, p95) and warm-start (second tab) on manuk and the Chrome pin.
+    manuk runs one page per process (a second JS page on one thread does not run its handlers), so each run is its own
+    process. Output lines are parsed by key=value; the paint crate's own stdout debug lines are ignored."""
+    def kv(text):
+        return {k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+)", text)}
+    inp, warm = [], []
+    for _ in range(a.runs):
+        r = subprocess.run([a.manuk, "input-bench", "--presses", str(a.presses)], capture_output=True, text=True)
+        if r.returncode != 0: return {"error": "input-bench exit %d: %s" % (r.returncode, r.stderr[-300:])}
+        inp.append(kv(r.stdout)["input_p95_ms"])
+        heavy = "file://" + os.path.abspath("tests/fixtures/scroll/heavy.html")
+        r = subprocess.run([a.manuk, "warm-bench", heavy, heavy], capture_output=True, text=True)
+        if r.returncode != 0: return {"error": "warm-bench exit %d: %s" % (r.returncode, r.stderr[-300:])}
+        warm.append(kv(r.stdout))
+    c = subprocess.run(["node", "scripts/ux-probe-chrome.mjs", str(a.runs), str(a.presses)], capture_output=True, text=True)
+    if c.returncode != 0: return {"error": "chrome arm exit %d: %s" % (c.returncode, c.stderr[-300:])}
+    import json as _j
+    ch = _j.loads(c.stdout.strip().splitlines()[-1])
+    os.makedirs("target/human-ux", exist_ok=True)
+    res = dict(manuk_input_p95=inp, manuk_first_tab=[w["first_tab_ms"] for w in warm], manuk_second_tab=[w["second_tab_ms"] for w in warm], chrome=ch)
+    assert len(ch["first_tab_ms"]) == a.runs and len(res["manuk_second_tab"]) == a.runs
+    json.dump(res, open("target/human-ux/probe.json", "w"))
+    return res
+
 def cmp_row(mine, ref, lower_better=True):
     r = mine / ref
     if lower_better:
@@ -81,12 +106,34 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--runs", type=int, default=3); ap.add_argument("--sites", type=int, default=6)
     ap.add_argument("--no-measure", action="store_true"); ap.add_argument("--manuk", default="target/release/manuk")
     ap.add_argument("--h1", default="docs/sprint/w7/HUMAN-SCORECARD-H1.txt")
+    ap.add_argument("--presses", type=int, default=60)
     a = ap.parse_args()
     pin = os.environ.get("MANUK_CHROME_PIN") or open("docs/sprint/CHROME_PIN").read().strip()
     rows = []
     for rid, reach, pats in CODE:
         s, why = code_score(pats); rows.append((rid, "code", reach, s, why))
-    for rid, reach in UNMEAS: rows.append((rid, "probe", reach, "unmeasured", "no scripted probe yet"))
+    pr = None
+    if not a.no_measure: pr = probe(a)
+    elif os.path.exists("target/human-ux/probe.json"): pr = json.load(open("target/human-ux/probe.json"))
+    def med(v): return statistics.median(v)
+    def spread(v): return f"{min(v):.1f}-{max(v):.1f}"
+    if pr and "error" not in pr:
+        ev = f"runs={len(pr['manuk_input_p95'])} chrome_ver={pin}"
+        mi, ci = pr["manuk_input_p95"], pr["chrome"]["input_p95_ms"]
+        ok = med(mi) <= 50
+        # Units differ (manuk: keydown dispatch + CPU raster, no presentation; chrome: rAF stamp after the keydown, which
+        # includes the vsync wait). A numeric match/beat across different units is not a parity claim, so this row
+        # tops out at 'works' and the numbers stand as evidence only.
+        rows.append(("input-latency", "probe", "matchable", "works",
+                     f"key->frame p95 manuk {spread(mi)} ms vs chrome-rAF {spread(ci)} ms, UNITS DIFFER (no parity claim); {ev} (target p95<=50 ms: {'MET' if ok else 'UNMET'})"))
+        mw, mf = pr["manuk_second_tab"], pr["manuk_first_tab"]
+        cw, cf = pr["chrome"]["second_tab_ms"], pr["chrome"]["first_tab_ms"]
+        ok2 = med(mw) <= 0.5 * med(mf)
+        rows.append(("warm-start", "probe", "beatable", "works" if not ok2 else cmp_row(med(mw), med(cw)),
+                     f"same page (heavy.html) second tab: manuk {spread(mw)} ms warm vs {spread(mf)} ms cold; chrome {spread(cw)} ms warm vs {spread(cf)} ms cold; {ev} (target warm <=0.5x cold: {'MET' if ok2 else 'UNMET'})"))
+    else:
+        why = pr["error"] if pr else "run without --no-measure"
+        for rid, reach in UNMEAS: rows.append((rid, "probe", reach, "missing" if pr else "unmeasured", why))
     rows.append(("drm", "none", "not-reachable", "missing", "no Widevine (constitution I7)"))
     h1 = open(a.h1).read()
     def band(rx):

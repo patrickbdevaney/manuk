@@ -1,0 +1,19 @@
+probe	arm	run	value_ms	chrome_ver	note
+input-latency-p95	manuk	1	10.97	145.0.7632.116	dispatch+CPU raster 1280x720; 60 keydowns
+input-latency-p95	manuk	2	10.94	145.0.7632.116	dispatch+CPU raster 1280x720; 60 keydowns
+input-latency-p95	manuk	3	11.06	145.0.7632.116	dispatch+CPU raster 1280x720; 60 keydowns
+input-latency-p95	chrome	1	16.30	145.0.7632.116	keydown timeStamp -> first rAF stamp (proxy; units differ)
+input-latency-p95	chrome	2	16.70	145.0.7632.116	keydown timeStamp -> first rAF stamp (proxy; units differ)
+input-latency-p95	chrome	3	16.30	145.0.7632.116	keydown timeStamp -> first rAF stamp (proxy; units differ)
+warm-start-cold	manuk	1	143.5	145.0.7632.116	heavy.html first tab, fresh process
+warm-start-cold	manuk	2	143.6	145.0.7632.116	heavy.html first tab, fresh process
+warm-start-cold	manuk	3	141.0	145.0.7632.116	heavy.html first tab, fresh process
+warm-start-warm	manuk	1	95.8	145.0.7632.116	heavy.html second tab, same process
+warm-start-warm	manuk	2	96.4	145.0.7632.116	heavy.html second tab, same process
+warm-start-warm	manuk	3	95.6	145.0.7632.116	heavy.html second tab, same process
+warm-start-cold	chrome	1	26.0	145.0.7632.116	heavy.html tab 1 goto load
+warm-start-cold	chrome	2	26.0	145.0.7632.116	heavy.html tab 1 goto load
+warm-start-cold	chrome	3	29.0	145.0.7632.116	heavy.html tab 1 goto load
+warm-start-warm	chrome	1	23.0	145.0.7632.116	heavy.html tab 2 goto load
+warm-start-warm	chrome	2	26.0	145.0.7632.116	heavy.html tab 2 goto load
+warm-start-warm	chrome	3	24.0	145.0.7632.116	heavy.html tab 2 goto load
