@@ -913,6 +913,45 @@ impl<'m> TaffyDom<'m> {
         // origin, so zero them on the root and pin it in flow.
         let r: usize = root.into();
         tree.root_padding = tree.nodes[r].style.padding;
+        // ⚠ **A BORDER-BOX root's `min-`/`max-` LENGTHS INCLUDE THE FRAME THIS BLOCK IS ABOUT TO ZERO.**
+        // Taffy 0.15 reads a border-box `min_size` as the root's whole outer box; with the padding
+        // and border gone the solve floors the CONTENT height at `min-height` and Manuk then adds the
+        // frame back — `min-height:480px; padding:48px 0; box-sizing:border-box` came out 576, not
+        // 480 (merchant.upi9.pro's login card, W7.R1.a: shape 80.9 -> 74.5, every child +48px). Hand
+        // taffy the content-box length instead. Percentages are left alone: they have no containing
+        // block here and the block path resolves them.
+        if tree.nodes[r].style.box_sizing == TaffyBoxSizing::BorderBox {
+            let st = &tree.nodes[r].style;
+            let len = |l: LengthPercentage| -> f32 {
+                let raw = l.into_raw();
+                if raw.tag() == taffy::style::CompactLength::LENGTH_TAG {
+                    raw.value()
+                } else {
+                    0.0
+                }
+            };
+            let frame_w = len(st.padding.left)
+                + len(st.padding.right)
+                + len(st.border.left)
+                + len(st.border.right);
+            let frame_h = len(st.padding.top)
+                + len(st.padding.bottom)
+                + len(st.border.top)
+                + len(st.border.bottom);
+            let shrink = |d: LengthPercentageAuto, by: f32| -> LengthPercentageAuto {
+                let raw = d.into_raw();
+                if raw.tag() == taffy::style::CompactLength::LENGTH_TAG {
+                    length((raw.value() - by).max(0.0))
+                } else {
+                    d
+                }
+            };
+            let st = &mut tree.nodes[r].style;
+            st.min_size.width = shrink(st.min_size.width, frame_w);
+            st.min_size.height = shrink(st.min_size.height, frame_h);
+            st.max_size.width = shrink(st.max_size.width, frame_w);
+            st.max_size.height = shrink(st.max_size.height, frame_h);
+        }
         tree.nodes[r].style.margin = Rect::zero();
         tree.nodes[r].style.padding = Rect::zero();
         tree.nodes[r].style.border = Rect::zero();
@@ -2614,6 +2653,58 @@ mod tests {
         assert!(
             (s0.width - 600.0).abs() < 1.0 && (s1.width - 600.0).abs() < 1.0,
             "one line means both items get the full cross size: {s0:?} {s1:?}"
+        );
+    }
+
+    /// **W7.R1.a — a border-box flex root's `min-height` is the OUTER box, and the root's frame is
+    /// zeroed before the solve.** `min-height:480px; padding:48px 0; box-sizing:border-box` laid out
+    /// at 576 (taffy floored the CONTENT at 480, Manuk added 96 back) — every child of
+    /// merchant.upi9.pro's login card sat 48px low (shape 80.9 -> 74.5). Chrome: content box 384.
+    ///
+    /// **To watch it go RED:** delete the `BorderBox` block in `TaffyDom::build` — `solved_h` is 480.
+    #[test]
+    fn border_box_flex_root_min_height_excludes_its_own_frame() {
+        use manuk_dom::Dom;
+        use std::collections::HashMap;
+
+        let mut dom = Dom::new();
+        let container = dom.create_element("div");
+        dom.append_child(dom.root(), container);
+        let a = dom.create_element("div");
+        dom.append_child(container, a);
+
+        let mut styles: HashMap<_, _> = HashMap::new();
+        let mut cc = ComputedStyle::initial();
+        cc.display = CssDisplay::Flex;
+        cc.flex_direction = CssDir::Column;
+        cc.box_sizing = BoxSizing::BorderBox;
+        cc.width = Dim::Px(600.0);
+        cc.min_height = Dim::Px(480.0);
+        cc.padding = manuk_css::Sides {
+            top: Dim::Px(48.0),
+            bottom: Dim::Px(48.0),
+            left: Dim::Px(0.0),
+            right: Dim::Px(0.0),
+        };
+        styles.insert(container, std::sync::Arc::new(cc));
+        let mut cs = ComputedStyle::initial();
+        cs.display = CssDisplay::Block;
+        cs.height = Dim::Px(100.0);
+        styles.insert(a, std::sync::Arc::new(cs));
+
+        let (_placed, solved_h, _tracks) =
+            solve_subtree(&dom, &styles, container, 600.0, None, |_n, _p, _k, _a| {
+                (
+                    Size {
+                        width: 0.0,
+                        height: 0.0,
+                    },
+                    None,
+                )
+            });
+        assert!(
+            (solved_h - 384.0).abs() < 0.5,
+            "content height is min-height minus the 96px frame (outer box 480): {solved_h}"
         );
     }
 }

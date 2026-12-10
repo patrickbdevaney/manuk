@@ -1,0 +1,10 @@
+W7.R1.a: a border-box flex/grid container with min-height + padding no longer lays out taller than Chrome (merchant.upi9.pro shape 74.5 -> 83.0, was 80.9 before the Taffy bump)
+
+TaffyDom::build zeroed the root's frame but kept the border-box min/max lengths, so taffy floored the content at min-height and Manuk added the frame back (480 -> 576). Gate: taffy_tree::border_box_flex_root_min_height_excludes_its_own_frame (red with the fix disabled: 480 vs 384); upi9 2 runs 83.0/83.0. chrome_ver=145.0.7632.116
+
+Wall: parity 72/72, manuk-layout 199, perf floors green; NOT landed through a green wall: G_INTERACT/manuk-agent red from a pre-existing manuk-shell libtest SIGSEGV (reproduced with this change reverted; green with --test-threads=1), G_H5_FORK red only on 2631 fuzz-corpus files added 2026-12-10 (set aside for the run, restored after) — filed as W7.R1.a.a / W7.R1.a.b.
+
+WIKI: none [forced] — mechanism documented in docs/sprint/w7/TAFFY-BUMP.md and the test's doc comment
+[no-pattern]
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
