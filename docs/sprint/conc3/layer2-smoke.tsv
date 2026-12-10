@@ -29,3 +29,9 @@ chrome_ver	commit	driver	model	arm	task	rep	attempt	status	success	turns	tokens_
 145.0.7632.116	d56ca195	openrouter	nvidia/nemotron-3-ultra-550b-a55b:free	engine-proc-full	walk	1	1	pass	1	5	22029	481	0.0	12.3	ANSWER: Page 3 PAGE-THREE-REACHED	
 145.0.7632.116	d56ca195	openrouter	nvidia/nemotron-3-ultra-550b-a55b:free	pw-proc	late	1	1	pass	1	8	51198	535	0.0	51.6	ANSWER: LANDED-late	
 145.0.7632.116	d56ca195	openrouter	nvidia/nemotron-3-ultra-550b-a55b:free	engine-proc-full	late	1	1	pass	1	4	16927	305	0.0	9.7	ANSWER: LANDED-late	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	pw-proc	form	1	1	pass	1	6	32353	478	0.0	10.4	ANSWER: SUBMITTED-Ada	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	engine-proc-full	form	1	1	pass	1	5	17636	385	0.0	10.7	ANSWER: SUBMITTED-Ada	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	pw-proc	walk	1	1	pass	1	7	38389	488	0.0	10.0	Found the marker on Page 3. ANSWER: PAGE-THREE-REACHED	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	engine-proc-full	walk	1	1	pass	1	4	14264	415	0.0	4.7	ANSWER: PAGE-THREE-REACHED	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	pw-proc	late	1	1	pass	1	6	32426	496	0.0	9.5	The heading changed from "idle" to "LANDED-late" after pressing Go. ANSWER: LANDED-late	
+145.0.7632.116	496e3e03	openrouter	meta/muse-ember-1.1:free	engine-proc-full	late	1	1	pass	1	6	21479	996	0.0	17.3	The heading changed from "idle" to "LANDED-late" after pressing Go and waiting. ANSWER: LANDED-late	

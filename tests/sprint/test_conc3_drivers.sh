@@ -17,8 +17,11 @@ rm -f $O; CONC3_MUTATE=score-infra CONC3_FAKE_INFRA=pw-proc $L --driver fake --m
 [ "$(awk -F'\t' 'NR>1&&$9!="pass"' $O | wc -l)" -eq 0 ] && { echo "RED: mutant not detected"; exit 1; }
 # 4. committed smoke rows: every driver/model has 3 tasks x 2 arms, status pass|fail (not infra)
 S=docs/sprint/conc3/layer2-smoke.tsv
-for m in haiku sonnet opus gemini-3.8-flash-medium nvidia/nemotron-3-ultra-550b-a55b:free; do
+for m in haiku sonnet opus gemini-3.8-flash-medium nvidia/nemotron-3-ultra-550b-a55b:free meta/muse-ember-1.1:free; do
   [ "$(awk -F'\t' -v m=$m 'NR>1&&$4==m&&($9=="pass"||$9=="fail")' $S | cut -f5,6 | sort -u | wc -l)" -eq 6 ] || { echo "RED: $m lacks 3 tasks x 2 arms"; exit 1; }
 done
+# 4b. every OpenRouter row is :free and cost 0 (shared key, no spending)
+[ "$(awk -F'\t' '$3=="openrouter"&&($14!="0"&&$14!="0.0")' $S | wc -l)" -eq 0 ] || { echo "RED: openrouter row with nonzero cost"; exit 1; }
+[ "$(awk -F'\t' '$3=="openrouter"&&$4!~/:free$/' $S | wc -l)" -eq 0 ] || { echo "RED: openrouter model not :free"; exit 1; }
 # Groq (key invalid 2026-11-25) and the second OpenRouter model (429) are tracked as CONC.3.a/.b, not asserted here.
 echo GREEN
