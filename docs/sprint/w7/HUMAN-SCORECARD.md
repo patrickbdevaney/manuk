@@ -245,3 +245,92 @@ bbc down. (2) Several sites can never reach usable whatever the engine does, bec
 ## W7.H5.3.a (2026-12-09): crates.io main section (module registry lifetime)
 Root cause: the shared Svelte chunk was evaluated twice (INST 1 / INST 2 trace through a patching proxy) because the module registry was emptied per script pass, so a late `import("entry/app")` recompiled the closure; the page component then ran against a null `active_effect`. Fix: the registry is emptied per document (`PageContext::load`) and on `Page::drop` (engine/js dom_bindings.rs, engine/page lib.rs). Gate `engine/page/tests/w7h53a_module_single_instance.rs` (red with the per-pass clear: `late-saw=2 evals=2`).
 Measurement (`HUMAN-SCORECARD-H53a-crates.json`, frozen classify, 3 runs, chrome_ver=145.0.7632.116): crates.io (h39) D=52.4, ink_ratio=0.79 on all 3 runs, class degraded (before, H5 corpus: broken D=82.2 ink_ratio=0.35); no `missing_context`/`n is null` in stderr. Install Cargo / Getting Started buttons, the stats block and news card paint. Remaining on this page: header/search/stat icons paint as flat boxes (CSS mask-image), and `Failed to parse blog feed` (XML DOMParser). Follow-ups W7.H5.3.a.a / .b.
+
+## W7.H5.4.d (2026-12-10): size of the 633 px reference effect (measurement only; rubric unchanged)
+Question: the frozen Chrome reference (`--window-size=1280,720`) paints only 633 of its 720 rows. How much does that move the per-site class?
+**Geometry.** Probe page with a 1280x720 red block: `--window-size=1280,720` paints rows 0-632 (633 px; bottom 87 px white); `--window-size=1280,807` paints rows 0-719. Chrome's browser chrome takes 87 px. Harness gained `--ref-mode frozen|720` (default `frozen` = the rubric as written; `720` = window 1280,807 cropped to 1280x720). Gate proof: the probe gives last painted row 632 under `frozen` and 719 under `720`, so the mode is observable.
+**Paired control (the measurement).** `scripts/human-scorecard-paired.py` captures both reference variants back-to-back per site, then classifies the engine PNGs already rendered by each pass (3 runs each) against each pair with the frozen `classify()`. Engine output is fixed per column, so only the reference varies. `chrome_ver=145.0.7632.116`. Raw rows: `docs/sprint/w7/HUMAN-SCORECARD-H54d-paired-rows.json`; table: `scripts/human-scorecard-paired-table.py`.
+
+| engine PNGs (pass) | reference | usable | degraded | broken | noref |
+|---|---|---|---|---|---|
+| A (frozen pass) | frozen 1280x720 (633 px painted) | 32.1% | 26.3% | 30.1% | 11.5% |
+| A (frozen pass) | 720 px painted | 35.3% | 25.0% | 28.2% | 11.5% |
+| B (720 pass) | frozen 1280x720 (633 px painted) | 32.7% | 26.9% | 28.8% | 11.5% |
+| B (720 pass) | 720 px painted | 34.6% | 26.9% | 26.9% | 11.5% |
+
+(156 site-runs per cell; 52 sites x 3 runs.) **Effect size:** the 87 px band is 12.1% of the reference height. On the same engine PNGs the 720 reference moves usable by +1.9 to +3.2 points and broken by -1.9 points in both sets. Mechanism: the frozen reference is 12% white at the bottom, so any engine content painted there adds D even when the page is right.
+**Sites whose class changes between references (both engine sets, 9 of 52):** h19 (degraded 36.9 -> usable 11.1), h37 (degraded 38.3 -> usable 12.7), h49 (broken 72.4 -> usable 7.1) and h04 (usable 10.1 -> degraded 10.5, borderline) are viewport-driven. h32 flips within engine variance (mixed classes across engine runs). h07, h13, h24, h34 flip only because one reference variant produced no PNG (see below), not because of the viewport.
+**Capture failures (instrument limit).** Chrome wrote no PNG for 14 of 104 paired captures (7 per variant), and retries of those sites succeed in 13-16 s. They are scored `noref` under the rubric, which is correct, but they add noise: the unpaired passes disagree with each other on h07/h34 for this reason. Unfixed; see the follow-up row.
+**Why the unpaired passes are not a valid diff.** The two scorecard passes captured references at different times. Shared-region drift (top 633 rows, same pair of captures) reaches D=38 on h14, D=32 on h19 and D=21 on h02, so live content moves between captures. Use the paired table for the viewport effect; use the 3-run summaries only as the band for each pass: frozen `docs/sprint/w7/HUMAN-SCORECARD-H54d-frozen-summary.txt` (usable 39.1-42.2%, broken 31.1-32.6%, 45-46 scored), 720 `docs/sprint/w7/HUMAN-SCORECARD-H54d-720-summary.txt` (usable 35.4%, broken 29.2%, 48 scored). Those bands are not comparable across columns on this corpus.
+**Limits.** One reference capture per site per variant, so the paired control has no run-to-run band on the reference side. Engine PNGs come from the earlier passes, so engine-side live drift is in both columns. The rubric is unchanged, so the frozen column remains the published rubric's number; the 720 column is the measured alternative for the record.
+
+Per-site table (class and D per run; engine A = frozen pass, engine B = 720 pass):
+
+
+engine PNGs from the frozen pass (156 site-runs per reference):
+  frozen 1280x720 ref: usable 50 (32.1%), degraded 41 (26.3%), broken 47 (30.1%), noref 18 (11.5%)
+  720 px ref:          usable 55 (35.3%), degraded 39 (25.0%), broken 44 (28.2%), noref 18 (11.5%)
+  sites whose class sequence differs between the two references: 9 of 52: h04 h07 h13 h19 h24 h32 h34 h37 h49
+
+engine PNGs from the 720 pass (156 site-runs per reference):
+  frozen 1280x720 ref: usable 51 (32.7%), degraded 42 (26.9%), broken 45 (28.8%), noref 18 (11.5%)
+  720 px ref:          usable 54 (34.6%), degraded 42 (26.9%), broken 42 (26.9%), noref 18 (11.5%)
+  sites whose class sequence differs between the two references: 9 of 52: h04 h07 h13 h19 h24 h32 h34 h37 h49
+
+(site, reference variant) pairs with no usable reference (Chrome wrote no PNG, or blank), over both engine sets: 12: h07/720 h13/720 h23/720 h23/frozen h24/frozen h34/frozen h40/720 h40/frozen h50/720 h50/frozen h52/720 h52/frozen
+
+| site | cat | frozen ref: engine A (frozen pass) r1/r2/r3 | 720 ref: engine A | frozen ref: engine B (720 pass) | 720 ref: engine B |
+|---|---|---|---|---|---|
+| h01 | search | usab 4.8 / usab 4.8 / usab 4.8 | usab 4.1 / usab 4.1 / usab 4.1 | usab 4.8 / usab 4.8 / usab 4.8 | usab 4.1 / usab 4.1 / usab 4.1 |
+| h02 | search | degr 37.0 / degr 37.0 / degr 37.0 | degr 42.2 / degr 42.3 / degr 42.3 | degr 37.0 / degr 37.0 / degr 37.0 | degr 42.3 / degr 42.3 / degr 42.3 |
+| h03 | search | usab 3.9 / usab 3.9 / usab 3.9 | usab 4.1 / usab 4.1 / usab 4.1 | usab 3.9 / usab 3.9 / usab 3.9 | usab 4.1 / usab 4.1 / usab 4.1 |
+| h04 | search | usab 10.1 / usab 10.1 / usab 10.1 | degr 10.5 / degr 10.5 / degr 10.5 | usab 10.1 / usab 10.1 / usab 10.1 | degr 10.5 / degr 10.5 / degr 10.5 |
+| h05 | search | degr 9.7 / degr 9.7 / degr 9.7 | degr 10.9 / degr 10.9 / degr 10.9 | degr 9.7 / degr 9.7 / degr 9.7 | degr 10.9 / degr 10.9 / degr 10.9 |
+| h06 | news | usab 3.4 / usab 3.4 / usab 3.4 | usab 1.8 / usab 1.8 / usab 1.8 | usab 3.2 / usab 3.2 / usab 3.2 | usab 1.6 / usab 1.6 / usab 1.6 |
+| h07 | news | brok 72.0 / brok 72.0 / brok 72.0 | nore / nore / nore | brok 72.0 / brok 72.0 / brok 72.0 | nore / nore / nore |
+| h08 | news | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h09 | news | brok 100.5 / brok 100.6 / brok 100.5 | brok 117.0 / brok 117.1 / brok 117.0 | brok 100.5 / brok 100.5 / brok 100.5 | brok 117.0 / brok 117.0 / brok 117.0 |
+| h10 | news | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h11 | news | usab 6.6 / usab 6.6 / usab 6.6 | usab 5.3 / usab 5.3 / usab 5.3 | usab 6.6 / usab 6.6 / usab 6.6 | usab 5.3 / usab 5.3 / usab 5.3 |
+| h12 | video | degr 6.6 / degr 6.6 / degr 6.6 | degr 6.6 / degr 6.6 / degr 6.6 | degr 6.6 / degr 6.6 / degr 6.6 | degr 6.6 / degr 6.6 / degr 6.6 |
+| h13 | video | degr 46.7 / degr 46.7 / degr 46.7 | nore / nore / nore | degr 46.7 / degr 46.7 / degr 46.7 | nore / nore / nore |
+| h14 | video | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h15 | video | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h16 | mail-login | usab 1.3 / usab 1.3 / usab 1.3 | usab 2.6 / usab 2.6 / usab 2.6 | usab 1.3 / usab 1.3 / usab 1.3 | usab 2.6 / usab 2.6 / usab 2.6 |
+| h17 | mail-login | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h18 | mail-login | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h19 | mail-login | degr 36.9 / degr 36.9 / degr 36.9 | usab 11.1 / usab 11.1 / usab 11.1 | degr 36.9 / degr 36.9 / degr 36.9 | usab 11.1 / usab 11.1 / usab 11.1 |
+| h20 | shopping | brok / brok 114.8 / brok 114.8 | brok / brok 121.9 / brok 121.9 | brok / brok 114.8 / brok 114.8 | brok / brok 121.9 / brok 121.9 |
+| h21 | shopping | brok 117.9 / brok 117.9 / brok 117.9 | brok 117.7 / brok 117.7 / brok 117.7 | degr 51.2 / degr 51.2 / degr 51.2 | degr 51.3 / degr 51.3 / degr 51.3 |
+| h22 | shopping | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h23 | shopping | nore / nore / nore | nore / nore / nore | nore / nore / nore | nore / nore / nore |
+| h24 | shopping | nore / nore / nore | brok 103.2 / brok 103.2 / brok 103.2 | nore / nore / nore | brok 103.2 / brok 103.2 / brok 103.2 |
+| h25 | docs-wiki | usab 9.2 / usab 9.2 / usab 9.2 | usab 9.2 / usab 9.2 / usab 9.2 | usab 9.2 / usab 9.2 / usab 9.2 | usab 9.2 / usab 9.2 / usab 9.2 |
+| h26 | docs-wiki | usab 17.2 / usab 17.6 / usab 17.4 | usab 21.1 / usab 20.8 / usab 21.0 | usab 17.5 / usab 17.7 / usab 17.7 | usab 21.0 / usab 20.7 / usab 20.7 |
+| h27 | docs-wiki | usab 3.9 / usab 3.9 / usab 3.9 | usab 3.5 / usab 3.5 / usab 3.5 | usab 3.9 / usab 3.9 / usab 3.9 | usab 3.5 / usab 3.5 / usab 3.5 |
+| h28 | docs-wiki | usab 1.0 / usab 1.0 / usab 1.0 | usab 0.9 / usab 0.9 / usab 0.9 | usab 1.0 / usab 1.0 / usab 1.0 | usab 0.9 / usab 0.9 / usab 0.9 |
+| h29 | docs-wiki | degr 8.3 / degr 8.3 / degr 8.3 | degr 8.3 / degr 8.3 / degr 8.3 | degr 8.3 / degr 8.3 / degr 8.3 | degr 8.3 / degr 8.3 / degr 8.3 |
+| h30 | social | usab 7.7 / usab 7.7 / usab 7.7 | usab 7.7 / usab 7.7 / usab 7.7 | usab 7.7 / usab 7.7 / usab 7.7 | usab 7.7 / usab 7.7 / usab 7.7 |
+| h31 | social | degr 15.8 / degr 15.8 / degr 15.8 | degr 15.7 / degr 15.7 / degr 15.7 | degr 15.8 / degr 15.8 / degr 15.8 | degr 15.7 / degr 15.7 / degr 15.7 |
+| h32 | social | degr 28.5 / usab 5.3 / usab 5.3 | usab 4.7 / degr 30.0 / degr 30.0 | usab 5.3 / usab 5.3 / usab 5.3 | degr 30.0 / degr 30.0 / degr 30.0 |
+| h33 | social | usab 22.6 / usab 22.6 / usab 22.6 | usab 15.6 / usab 15.6 / usab 15.6 | usab 22.6 / usab 22.6 / usab 22.6 | usab 15.6 / usab 15.6 / usab 15.6 |
+| h34 | social | nore / nore / nore | degr 14.8 / degr 14.8 / degr 14.8 | nore / nore / nore | degr 14.8 / degr 14.8 / degr 14.8 |
+| h35 | dev | usab 7.8 / usab 7.8 / usab 7.8 | usab 5.2 / usab 5.2 / usab 5.2 | usab 7.8 / usab 7.8 / usab 7.8 | usab 5.2 / usab 5.2 / usab 5.2 |
+| h36 | dev | brok / brok / brok | brok / brok / brok | brok / brok / brok | brok / brok / brok |
+| h37 | dev | degr 38.3 / degr 38.3 / degr 38.3 | usab 12.7 / usab 12.7 / usab 12.7 | degr 38.3 / degr 38.3 / degr 38.3 | usab 12.7 / usab 12.7 / usab 12.7 |
+| h38 | dev | brok / brok / brok | brok / brok / brok | brok / brok 103.3 / brok 103.3 | brok / brok 103.3 / brok 103.3 |
+| h39 | dev | degr 52.5 / degr 52.5 / degr 52.5 | degr 29.6 / degr 29.6 / degr 29.6 | degr 52.5 / degr 52.5 / degr 52.5 | degr 29.6 / degr 29.6 / degr 29.6 |
+| h40 | banking-login | nore / nore / nore | nore / nore / nore | nore / nore / nore | nore / nore / nore |
+| h41 | banking-login | degr 1.4 / degr 1.4 / degr 1.4 | degr 1.4 / degr 1.4 / degr 1.4 | degr 1.4 / degr 1.4 / degr 1.4 | degr 1.4 / degr 1.4 / degr 1.4 |
+| h42 | banking-login | usab 6.8 / usab 6.8 / usab 6.8 | usab 5.5 / usab 5.5 / usab 5.5 | usab 6.8 / usab 6.8 / usab 6.8 | usab 5.5 / usab 5.5 / usab 5.5 |
+| h43 | banking-login | degr 6.7 / brok / brok | degr 6.7 / brok / brok | brok / brok / brok | brok / brok / brok |
+| h44 | gov | degr 51.1 / degr 51.1 / degr 51.1 | degr 38.5 / degr 38.5 / degr 38.5 | degr 51.1 / degr 51.1 / degr 51.1 | degr 38.5 / degr 38.5 / degr 38.5 |
+| h45 | gov | degr 29.3 / degr 29.3 / degr 29.3 | degr 26.1 / degr 26.1 / degr 26.1 | degr 29.3 / degr 29.3 / degr 29.3 | degr 26.1 / degr 26.1 / degr 26.1 |
+| h46 | gov | degr 56.7 / degr 56.7 / degr 56.7 | degr 48.8 / degr 48.8 / degr 48.8 | degr 56.7 / degr 56.7 / degr 56.7 | degr 48.8 / degr 48.8 / degr 48.8 |
+| h47 | gov | usab 15.1 / usab 15.1 / usab 15.1 | usab 1.7 / usab 1.7 / usab 1.7 | usab 15.1 / usab 15.1 / usab 15.1 | usab 1.7 / usab 1.7 / usab 1.7 |
+| h48 | gov | brok 93.2 / brok 93.2 / brok 93.2 | brok 88.0 / brok 88.0 / brok 88.0 | brok 93.2 / brok 93.2 / brok 93.2 | brok 88.0 / brok 88.0 / brok 88.0 |
+| h49 | docs-wiki | brok 72.4 / brok 72.4 / brok 72.4 | usab 7.1 / usab 7.1 / usab 7.1 | brok 72.4 / brok 72.4 / brok 72.4 | usab 7.1 / usab 7.1 / usab 7.1 |
+| h50 | news | nore / nore / nore | nore / nore / nore | nore / nore / nore | nore / nore / nore |
+| h51 | dev | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 |
+| h52 | shopping | nore / nore / nore | nore / nore / nore | nore / nore / nore | nore / nore / nore |
+

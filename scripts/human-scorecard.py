@@ -15,6 +15,10 @@ DEGRADED_D = 60.0
 INK_LO, INK_HI = 0.5, 2.0   # engine ink fraction / ref ink fraction for 'usable'
 BLANK_FRAC = 0.995   # >= this share of one colour = blank
 TIMEOUT = 60
+# Measurement-only (W7.H5.4.d): headless Chrome paints only 633 of its 720 window rows at --window-size=1280,720
+# (the browser chrome eats 87 px). --ref-mode 720 asks for --window-size=1280,807 and crops the screenshot to 1280x720,
+# so the reference has a fully painted 720 px viewport. The default ('frozen') is the rubric as written.
+CHROME_UI_PX = 87
 # ------------------------------------------------
 
 def gray(im): return im.convert("L").resize(GRID, Image.BILINEAR)
@@ -55,6 +59,7 @@ def main():
     ap.add_argument("--runs", type=int, default=3); ap.add_argument("--limit", type=int)
     ap.add_argument("--out", default="target/human-scorecard"); ap.add_argument("--corpus", default="docs/sprint/w7/human-corpus.tsv")
     ap.add_argument("--manuk", default="target/release/manuk"); ap.add_argument("--engine-arg", default=None, help="test hook: replace the engine binary to prove the gate can go red")
+    ap.add_argument("--ref-mode", choices=("frozen", "720"), default="frozen", help="frozen = --window-size=1280,720 (rubric as written); 720 = fully painted 720 px reference (measurement only)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     pin = os.environ.get("MANUK_CHROME_PIN") or open("docs/sprint/CHROME_PIN").read().strip()
@@ -65,7 +70,10 @@ def main():
     for sid, cat, url in sites:
         ref = f"{a.out}/{sid}.ref.png"
         if not os.path.exists(ref):
-            sh([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{H}", f"--screenshot={ref}", "--hide-scrollbars", "--virtual-time-budget=8000", url], 45)
+            win_h = H if a.ref_mode == "frozen" else H + CHROME_UI_PX
+            sh([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{win_h}", f"--screenshot={ref}", "--hide-scrollbars", "--virtual-time-budget=8000", url], 45)
+            if a.ref_mode == "720" and os.path.exists(ref):
+                Image.open(ref).convert("RGB").crop((0, 0, W, H)).save(ref)
         for run in range(1, a.runs + 1):
             png = f"{a.out}/{sid}.r{run}.png"
             if os.path.exists(png): os.remove(png)
@@ -82,6 +90,7 @@ def main():
                              rss_mb=float(rss) if rss else None, p95_ms=fp95, chrome_ver=pin))
             print(f"{sid} r{run} {cat:14s} {cls:8s} {why} cold={wall:.1f}s rss={rss} p95={fp95}", flush=True)
     json.dump(rows, open(f"{a.out}/rows.json", "w"), indent=1)
+    json.dump({"ref_mode": a.ref_mode}, open(f"{a.out}/ref_mode.json", "w"))
     summarize(rows, a.runs, pin, a.out)
 
 def band(v): v = [x for x in v if x is not None]; return (min(v), max(v)) if v else (None, None)
