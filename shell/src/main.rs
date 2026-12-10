@@ -26,6 +26,7 @@ mod prerender;
 mod session;
 mod spell;
 mod tab;
+mod text_probe;
 mod ux_probe;
 mod vault;
 mod visited;
@@ -83,6 +84,7 @@ fn main() -> Result<()> {
         Some("frame-bench") => cmd_frame_bench(&args[1..]),
         Some("input-bench") => ux_probe::cmd_input_bench(&args[1..]),
         Some("warm-bench") => ux_probe::cmd_warm_bench(&args[1..]),
+        Some("textedit-probe") => text_probe::cmd(&args[1..]),
         Some("agent-task") => headless::cmd(&args[1..]),
         Some("vault") => vault::cmd(&args[1..]),
         #[cfg(feature = "_sm")]

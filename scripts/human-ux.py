@@ -18,8 +18,6 @@ CODE = [
  ("zoom", "matchable", [("shell/src/*.rs", r"(?i)zoom")]),
  ("hidpi", "matchable", [("shell/src/gui.rs", r"scale_factor|ScaleFactorChanged")]),
  ("dark-mode", "matchable", [("engine/paint/src/lib.rs", r"(?i)dark|prefers-color-scheme"), ("engine/page/tests/g_media_conditional.rs", r"(?i)color-scheme")]),
- ("text-edit", "matchable", [("engine/page/tests/g_key_*.rs", r"(?i)contenteditable|selection|input")]),
- ("clipboard", "matchable", [("shell/src/gui.rs", r"(?i)arboard|clipboard"), ("shell/tests/w317_clipboard_gate.rs", r"#\[test\]")]),
  ("ime", "long-tail", [("shell/src/gui.rs", r"WindowEvent::Ime|Ime::Commit")]),
  ("spellcheck", "long-tail", [("shell/src/*.rs", r"(?i)spellcheck|hunspell")]),
  ("autofill", "long-tail", [("shell/src/*.rs", r"(?i)autofill")]),
@@ -34,6 +32,15 @@ CODE = [
  ("agent-consent", "beatable", [("shell/src/*.rs", r"(?i)grant|consent")]),
  ("extensions", "long-tail", [("shell/src/*.rs", r"(?i)extension_host|webextension|chrome\.runtime")]),
  ("sync", "long-tail", [("shell/src/*.rs", r"(?i)account.sync|sync_service")]),
+]
+# W7.H9.d: text-edit and clipboard are behaviour probes now (were presence rows capped at 'works').
+# Each runs the same keystroke script on manuk (`manuk textedit-probe`, shell/src/text_probe.rs) and on the Chrome pin
+# (scripts/ux-probe-textedit-chrome.mjs). The expectation is fixed here, before results; a row is matches-Chrome only
+# when manuk AND Chrome both meet it and agree, works when only Chrome-independent manuk meets it, else missing.
+TEXTEDIT_EXPECT = {"edit_value": "hello world ag", "edit_sel": [14, 14], "paste_value": "XPASTEDY", "copy_writes": ["Hello"]}
+TEXTEDIT_ROWS = [
+ ("text-edit", ["edit_value", "edit_sel"], "matchable", "select-all + type 'hello world again' in <input>, Backspace x3; value and caret"),
+ ("clipboard", ["paste_value", "copy_writes"], "matchable", "Ctrl+V into <input> at caret with clipboard 'PASTED'; Ctrl+C copies selection 'Hello'"),
 ]
 UNMEAS = [("input-latency", "matchable"), ("warm-start", "beatable")]  # kept for the no-probe fallback
 
@@ -96,6 +103,37 @@ def probe(a):
     json.dump(res, open("target/human-ux/probe.json", "w"))
     return res
 
+def textedit_probe(a):
+    """Runs the manuk and Chrome arms a.runs times each; returns {"manuk": [...], "chrome": [...]} or {"error": ...}."""
+    mans, chs = [], []
+    for _ in range(a.runs):
+        r = subprocess.run([a.manuk, "textedit-probe"], capture_output=True, text=True)
+        if r.returncode != 0: return {"error": "textedit-probe exit %d: %s" % (r.returncode, r.stderr[-300:])}
+        mans.append(json.loads(r.stdout.strip().splitlines()[-1]))
+        c = subprocess.run(["node", "scripts/ux-probe-textedit-chrome.mjs"], capture_output=True, text=True)
+        if c.returncode != 0: return {"error": "textedit chrome arm exit %d: %s" % (c.returncode, c.stderr[-300:])}
+        chs.append(json.loads(c.stdout.strip().splitlines()[-1]))
+    res = {"manuk": mans, "chrome": chs}
+    os.makedirs("target/human-ux", exist_ok=True); json.dump(res, open("target/human-ux/textedit.json", "w"))
+    return res
+
+def textedit_rows(tp, pin):
+    out = []
+    n = len(tp["manuk"])
+    for rid, keys, reach, desc in TEXTEDIT_ROWS:
+        exp = {k: TEXTEDIT_EXPECT[k] for k in keys}
+        m_ok = [all(r[k] == exp[k] for k in keys) for r in tp["manuk"]]
+        c_ok = [all(r[k] == exp[k] for k in keys) for r in tp["chrome"]]
+        parity = all(all(mr[k] == cr[k] for k in keys) for mr, cr in zip(tp["manuk"], tp["chrome"]))
+        if all(m_ok) and all(c_ok) and parity: score = "matches-Chrome"
+        elif all(m_ok): score = "works"
+        else: score = "missing"
+        seen = {k: tp["manuk"][0][k] for k in keys}
+        out.append((rid, "probe", reach, score,
+                    f"{desc}; manuk pass {sum(m_ok)}/{n} saw {json.dumps(seen)}; chrome pass {sum(c_ok)}/{n}; "
+                    f"expected {json.dumps(exp)}; runs={n} chrome_ver={pin}"))
+    return out
+
 def cmp_row(mine, ref, lower_better=True):
     r = mine / ref
     if lower_better:
@@ -134,6 +172,13 @@ def main():
     else:
         why = pr["error"] if pr else "run without --no-measure"
         for rid, reach in UNMEAS: rows.append((rid, "probe", reach, "missing" if pr else "unmeasured", why))
+    tp = None
+    if not a.no_measure: tp = textedit_probe(a)
+    elif os.path.exists("target/human-ux/textedit.json"): tp = json.load(open("target/human-ux/textedit.json"))
+    if tp and "error" not in tp: rows.extend(textedit_rows(tp, pin))
+    else:
+        why = tp["error"] if tp else "run without --no-measure"
+        for rid, _, reach, _ in TEXTEDIT_ROWS: rows.append((rid, "probe", reach, "missing" if tp else "unmeasured", why))
     rows.append(("drm", "none", "not-reachable", "missing", "no Widevine (constitution I7)"))
     h1 = open(a.h1).read()
     def band(rx):

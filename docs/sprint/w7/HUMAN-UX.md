@@ -36,8 +36,8 @@ Reachability: **beatable** (architecture gives us an edge), **matchable** (effor
 | zoom | zoom | zoom in chrome/gui (code) | matchable | works |
 | hidpi | HiDPI / scale factor | winit scale_factor handled in gui.rs (code) | matchable | works |
 | dark-mode | dark mode (prefers-color-scheme) | paint/css support (code) | matchable | works |
-| text-edit | text editing + selection | contenteditable/input editing + key tests (code) | matchable | works |
-| clipboard | clipboard | arboard copy/paste in gui.rs + shell/tests/w317_clipboard_gate.rs (code) | matchable | works |
+| text-edit | text editing + selection | scripted keystroke probe on <input>: select-all+type, Backspace x3, value + caret vs frozen expectation and Chrome pin (probe, W7.H9.d) | matchable | probe |
+| clipboard | clipboard | scripted probe: Ctrl+V into <input> at caret, Ctrl+C copies selection, vs expectation and Chrome pin (probe, W7.H9.d) | matchable | probe |
 | ime | IME composition | winit Ime events handled in gui.rs (code) | long-tail | works |
 | spellcheck | spellcheck | spellcheck engine integrated (code) | long-tail | works |
 | autofill | autofill | address/card autofill (code) | long-tail | works |
@@ -67,3 +67,14 @@ Scores: works 19, missing 11, unmeasured 2, beats-Chrome 1. Full table: `target/
 - **missing**: hidpi, ime, spellcheck, autofill, pdf, print, crash-isolation (check finds no renderer-process code — may be a pattern miss), extensions, sync; drm not-reachable by design.
 - **Caveats**: `code` rows are presence evidence only (`works` means "implemented in source", not "feels like Chrome"); password-mgr/agent-consent patterns are loose. Gate-can-go-red: hidpi/ime rows are red today, and a bogus pattern against audio.rs flips works->missing (checked).
 - Follow-ups opened in GRAPH.tsv: W7.H6.1 cold start, .2 hidpi, .3 scroll worst site, .4 input-latency/warm-start probes, .5 crash isolation, .6 IME. (visual-fidelity is owned by W7.H5.)
+
+## Amendment 2026-12-10 (W7.H9.d)
+
+`text-edit` and `clipboard` moved from presence checks (`code`, capped at `works`) to behaviour probes (`probe`), as the
+rubric's own rule for presence rows allows. The expectation (`TEXTEDIT_EXPECT` in `scripts/human-ux.py`) was fixed before
+the first probe run and is not tuned to results. Scoring: `matches-Chrome` = manuk and the Chrome pin both meet it and agree;
+`works` = manuk meets it, Chrome does not or they disagree; `missing` = manuk fails it. Arms: `manuk textedit-probe`
+(shell/src/text_probe.rs, engine key path `Page::press_key`/`dispatch_key_mods`, not the GUI's own key handler) and
+`scripts/ux-probe-textedit-chrome.mjs`. Recorded on the pin `chrome_ver` (145.0.7632.116).
+First measurement (3 runs each, identical every run): text-edit missing (manuk value "hello world again", caret 17, Backspace
+ignored in `<input>`); clipboard missing (Ctrl+V into `<input>` leaves "XY"; Ctrl+C copy matches Chrome). Follow-ups W7.H9.d.a-c.
