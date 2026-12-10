@@ -30,6 +30,24 @@ pub fn set_device_pixel_ratio(r: f32) {
         1.0
     };
     DPR.store(r.to_bits(), Ordering::Relaxed);
+    // Until a page lays out at a zoom of its own, the surface is `dpr` physical px per CSS px.
+    set_view_scale(r);
+}
+
+/// Physical layout px per CSS px of the current surface (`user_zoom * dpr`). The width a cascade or
+/// layout is handed is physical; the viewport the PAGE sees (`innerWidth`, `vw`, `@media (width)`)
+/// is that divided by this. W7.H6.2.b.
+static VIEW_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+
+/// Set the physical-px-per-CSS-px scale (non-finite or <= 0 -> 1).
+pub fn set_view_scale(s: f32) {
+    let s = if s.is_finite() && s > 0.0 { s } else { 1.0 };
+    VIEW_SCALE.store(s.to_bits(), Ordering::Relaxed);
+}
+
+/// The scale last set by [`set_view_scale`] / [`set_device_pixel_ratio`] / a zoomed relayout.
+pub fn view_scale() -> f32 {
+    f32::from_bits(VIEW_SCALE.load(Ordering::Relaxed))
 }
 
 /// The device pixel ratio the host last reported (see [`set_device_pixel_ratio`]).

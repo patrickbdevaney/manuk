@@ -388,8 +388,8 @@ impl IsolatedAgent {
             .unwrap_or(false);
         if !alive {
             let exe = self.broker.exe.clone();
-            let r = Renderer::spawn(&exe, &site)
-                .map_err(|e| RendererError::Protocol(e.to_string()))?;
+            let r =
+                Renderer::spawn(&exe, &site).map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.broker.renderers.insert(site.clone(), r);
         }
         self.site = Some(site);
@@ -412,7 +412,11 @@ impl IsolatedAgent {
             name: name.into(),
         })
     }
-    pub fn type_into(&mut self, field: &str, text: &str) -> Result<proto::AgentReply, RendererError> {
+    pub fn type_into(
+        &mut self,
+        field: &str,
+        text: &str,
+    ) -> Result<proto::AgentReply, RendererError> {
         self.ask(proto::AgentReq::Type {
             field: field.into(),
             text: text.into(),
@@ -555,7 +559,10 @@ impl AgentBackend {
 }
 
 impl IsolatedAgent {
-    fn ask_or_navigate(&mut self, req: proto::AgentReq) -> Result<proto::AgentReply, RendererError> {
+    fn ask_or_navigate(
+        &mut self,
+        req: proto::AgentReq,
+    ) -> Result<proto::AgentReply, RendererError> {
         match req {
             proto::AgentReq::Navigate { url } => self.navigate(&url),
             proto::AgentReq::Click { role, name } => self.click(&role, &name),

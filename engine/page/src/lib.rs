@@ -106,7 +106,8 @@ fn cascade_styles_inner(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -
         None => sheets,
     };
     CASCADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    manuk_css::values::set_viewport_width(viewport_width);
+    // `viewport_width` is the physical layout width; the page's viewport is in CSS px (W7.H6.2.b).
+    manuk_css::values::set_viewport_width(viewport_width / manuk_css::values::view_scale());
     #[cfg(feature = "stylo")]
     {
         // Stylo's `Device` is what resolves `vw`/`vh` and `@media` on that path, so it must be
@@ -12319,6 +12320,7 @@ impl Page {
         let t_cascade = std::time::Instant::now();
         let mut us_cascade = 0u64;
         self.zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        manuk_css::values::set_view_scale(self.zoom);
         // **Never lay out a tree the cascade has not seen all of.**
         //
         // Layout indexes the style map. A node the cascade has never seen is a node layout cannot

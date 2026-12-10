@@ -49,12 +49,23 @@ fn task(url: &str) -> Vec<AgentReq> {
         AgentReq::Navigate { url: url.into() },
         AgentReq::Observe,
         AgentReq::ObserveDiff,
-        AgentReq::Click { role: "button".into(), name: "Add".into() },
+        AgentReq::Click {
+            role: "button".into(),
+            name: "Add".into(),
+        },
         AgentReq::ObserveDiff,
-        AgentReq::Type { field: "Name".into(), text: "ada".into() },
-        AgentReq::Eval { js: "document.title".into() },
+        AgentReq::Type {
+            field: "Name".into(),
+            text: "ada".into(),
+        },
+        AgentReq::Eval {
+            js: "document.title".into(),
+        },
         AgentReq::Scroll { dy: 300.0 },
-        AgentReq::Click { role: "link".into(), name: "Next page".into() },
+        AgentReq::Click {
+            role: "link".into(),
+            name: "Next page".into(),
+        },
         AgentReq::Settle,
         AgentReq::Observe,
         AgentReq::ObserveDiff,
@@ -111,9 +122,21 @@ fn scripted_agent_task_is_identical_in_process_and_isolated_and_dropping_an_act_
         }
         o => panic!("{o:?}"),
     }
-    for (i, r) in a.iter().enumerate() { println!("{i}: {r:?}"); }
-    assert_eq!(a[6], AgentReply::Value { value: "clicked".into() }, "click ran the page handler");
-    assert!(matches!(&a[11], AgentReply::Diff { added, .. } if !added.is_empty()), "{:?}", a[11]);
+    for (i, r) in a.iter().enumerate() {
+        println!("{i}: {r:?}");
+    }
+    assert_eq!(
+        a[6],
+        AgentReply::Value {
+            value: "clicked".into()
+        },
+        "click ran the page handler"
+    );
+    assert!(
+        matches!(&a[11], AgentReply::Diff { added, .. } if !added.is_empty()),
+        "{:?}",
+        a[11]
+    );
     for (i, (x, y)) in a.iter().zip(&b).enumerate() {
         assert_eq!(x, y, "step {i} differs in-process vs isolated");
     }

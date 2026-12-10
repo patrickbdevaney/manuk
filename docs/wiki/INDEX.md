@@ -3823,7 +3823,8 @@
 
   - L5 · The rule
   - L9 · Pinned by
-  - L13 · Not done (follow-ups)
+  - L13 · The viewport is in CSS px (W7.H6.2.b)
+  - L17 · Not done (follow-ups)
 
 ## A guard that fires on a clock cannot name a cause — and will name whoever the author had in mind
 `docs/wiki/timeout-names-whose-clock.md`
@@ -3918,4 +3919,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3153 sections across 190 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3154 sections across 190 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -77,27 +77,51 @@ pub enum Up {
 /// What an agent can ask its renderer to do. Roles travel as their ARIA token (`Role::as_str`).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum AgentReq {
-    Navigate { url: String },
+    Navigate {
+        url: String,
+    },
     /// The whole accessibility tree, rendered.
     Observe,
     /// Semantic delta against the previous `ObserveDiff`.
     ObserveDiff,
-    Click { role: String, name: String },
-    Type { field: String, text: String },
+    Click {
+        role: String,
+        name: String,
+    },
+    Type {
+        field: String,
+        text: String,
+    },
     Submit,
-    Scroll { dy: f32 },
-    Eval { js: String },
+    Scroll {
+        dy: f32,
+    },
+    Eval {
+        js: String,
+    },
     Settle,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub enum AgentReply {
     /// An action's outcome (`Activation` debug form) or a navigation's final URL.
-    Done { outcome: String },
-    Snapshot { text: String, nodes: usize },
-    Diff { added: Vec<String>, removed: Vec<String> },
-    Value { value: String },
-    Err { error: String },
+    Done {
+        outcome: String,
+    },
+    Snapshot {
+        text: String,
+        nodes: usize,
+    },
+    Diff {
+        added: Vec<String>,
+        removed: Vec<String>,
+    },
+    Value {
+        value: String,
+    },
+    Err {
+        error: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

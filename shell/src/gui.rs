@@ -1945,7 +1945,11 @@ impl App {
     /// and `min-height: 100vh` by **36.3%**.
     fn publish_viewport(&self, w: u32) {
         let (vw, vh) = content_viewport(w as f32, self.viewport.height + self.chrome_top());
-        manuk_css::values::set_viewport(vw, vh);
+        // The surface is physical px; the page's viewport (innerWidth, vw/vh, @media) is CSS px.
+        // W7.H6.2.b.
+        let scale = self.eff_zoom();
+        manuk_css::values::set_view_scale(scale);
+        manuk_css::values::set_viewport(vw / scale, vh / scale);
     }
 
     fn build_page_contained(&self, html: &str, final_url: &str, w: u32) -> Option<Page> {

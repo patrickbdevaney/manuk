@@ -142,7 +142,9 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
         AgentReq::Scroll { dy } => act(b, BrowserAction::ScrollBy(dy)),
         AgentReq::Settle => {
             rt.block_on(b.settle());
-            AgentReply::Done { outcome: "settled".into() }
+            AgentReply::Done {
+                outcome: "settled".into(),
+            }
         }
         AgentReq::Eval { js } => match rt.block_on(b.eval_value(&js)) {
             Ok(value) => AgentReply::Value { value },

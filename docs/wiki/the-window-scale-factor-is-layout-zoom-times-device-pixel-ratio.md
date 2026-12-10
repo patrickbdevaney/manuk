@@ -10,6 +10,10 @@ The shell lays out at `effective_zoom(user_zoom, dpr)` (clamped to the engine's 
 
 `engine/page/tests/g_hidpi.rs` (a single test, since the ratio is a process global): the red box measures 50 px at 1x and 100 px at 2x, the surface is 800x600 for a 400x300 CSS viewport, JS reads `dpr=2`. Breaking either the zoom or the getter turns it red.
 
+## The viewport is in CSS px (W7.H6.2.b)
+
+The layout width handed to `cascade_styles`/`relayout_zoomed` is physical; the viewport the page sees is that divided by `manuk_css::values::view_scale()` (= `user_zoom * dpr`, set by `set_device_pixel_ratio` and by every `relayout_zoomed`). `cascade_styles_inner` publishes `viewport_width / view_scale()`, so `innerWidth`, `vw` and `@media (width)` are CSS px (400 on an 800 physical surface at dpr 2) and user zoom shrinks them too, as in Chrome. The shell's `publish_viewport` divides likewise. `g_hidpi` pins innerWidth==400, a 100vw bar of 800 physical px, and a `min-width:600px` media rule not matching.
+
 ## Not done (follow-ups)
 
-The viewport published to CSS (`vw`, `innerWidth`, `@media (width)`) is still the physical width, same as under user zoom today. The browser chrome (toolbar, omnibox) is drawn in physical px and is not scaled.
+None known for the viewport; the chrome was handled in W7.H6.2.a.
