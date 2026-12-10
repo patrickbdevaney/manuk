@@ -2121,6 +2121,11 @@ pub mod reflect_table;
 pub mod traversal_js;
 pub mod xpath_js;
 
+/// W7.T0.b — engine-agnostic binding layer (`ClassSpec`/`CallCx`) and its two pilot users. No engine crate named here.
+pub mod binding;
+pub mod bindings_prototype;
+pub mod history_bindings;
+
 /// N2 (host half) — History API state model; no JS engine dependency, always built.
 pub mod history_host;
 #[cfg(feature = "_sm")]

@@ -9,9 +9,9 @@ pub mod hardening;
 pub mod runtime;
 pub mod spidermonkey;
 
-/// D3 Step-0 prototype: an `Element.textContent`-style binding over the arena DOM.
+/// W7.T0.b — SpiderMonkey's implementation of the engine-agnostic binding layer (`crate::binding`).
 #[cfg(feature = "_sm")]
-pub mod bindings_prototype;
+pub mod binding_glue;
 
 #[cfg(feature = "_sm")]
 pub mod dom_bindings;
@@ -20,10 +20,6 @@ pub mod dom_bindings;
 /// event loop (the embedder `JS::JobQueue` hook; no SpiderMonkey internals).
 #[cfg(feature = "_sm")]
 pub mod job_queue;
-
-/// N2 — the History API JS bindings (pushState/replaceState/popstate/hashchange).
-#[cfg(feature = "_sm")]
-pub mod history_bindings;
 
 /// D3 events tranche: the HTML event loop (microtasks + macrotasks/`setTimeout`).
 #[cfg(feature = "_sm")]
