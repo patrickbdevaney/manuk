@@ -6,6 +6,7 @@
 //! output — the shell presents to a window, the agent screenshots + reads it.
 
 /// Inline-`<svg>` interior geometry — the tick-393 spec's other half. See the module docs.
+mod stacking;
 mod svg_geometry;
 
 /// N1 — the one session-history model, shared by the shell, the agent, and BiDi.
@@ -3464,6 +3465,11 @@ pub struct Page {
     /// remembered failure, which is what stops a blocked tracker being re-fetched on every round.
     /// Nine elements naming one sprite share one entry, one fetch and one decode.
     image_by_url: std::collections::HashMap<String, Option<std::rc::Rc<manuk_paint::DecodedImage>>>,
+    /// Decoded `mask-image` bitmaps by raw CSS url, for generated boxes (which have no node to file
+    /// one under). See [`Page::paint_images`].
+    mask_by_url: std::collections::HashMap<String, std::rc::Rc<manuk_paint::DecodedImage>>,
+    /// CSS url -> absolute, for [`Page::generated_bitmap_urls`].
+    resolved_urls: std::cell::RefCell<std::collections::HashMap<String, String>>,
     /// Fingerprint of the inputs to the last full cascade — the style sources and the shape of the
     /// tree. If neither has changed, re-cascading produces byte-identical output, and on a large
     /// document that is not a small waste: see `apply_stylesheets`.
@@ -7810,7 +7816,39 @@ impl Page {
                 }
             }
         }
+        for (_, url, is_mask) in self.generated_bitmap_urls() {
+            if !is_mask && !self.image_by_url.contains_key(&url) {
+                out.insert(url);
+            }
+        }
+        // `mask-image` icons too: the window never fetched one.
+        for raw in self.mask_urls() {
+            if !self.mask_by_url.contains_key(&raw) && !self.fetched_urls.contains(&raw) {
+                out.insert(self.mask_abs(&raw));
+            }
+        }
         out.into_iter().collect()
+    }
+
+    /// Every distinct `mask-image` url on the page, raw as the CSS wrote it, sorted.
+    fn mask_urls(&self) -> std::collections::BTreeSet<String> {
+        self.styles
+            .values()
+            .filter_map(|s| s.mask_image.clone())
+            .chain(
+                self.generated_bitmap_urls()
+                    .into_iter()
+                    .filter_map(|(_, url, is_mask)| is_mask.then_some(url)),
+            )
+            .collect()
+    }
+
+    fn mask_abs(&self, raw: &str) -> String {
+        if raw.starts_with("data:") {
+            raw.to_string()
+        } else {
+            resolve_url(&self.final_url, raw)
+        }
     }
 
     /// Bind already-fetched (`image_by_url`) bitmaps to every element whose first `url()` background
@@ -7868,7 +7906,16 @@ impl Page {
         }
         // W7.H5: bind CSS `url()` backgrounds AFTER the `<img>` pass, so a replaced element's own
         // bitmap always wins the one per-node slot. A background never changes layout — no relayout.
-        let backgrounds = self.bind_background_images();
+        let masks: HashMap<String, std::rc::Rc<manuk_paint::DecodedImage>> = self
+            .mask_urls()
+            .into_iter()
+            .filter(|raw| !self.mask_by_url.contains_key(raw))
+            .filter_map(|raw| {
+                let img = self.image_by_url.get(&self.mask_abs(&raw))?.clone()?;
+                Some((raw, img))
+            })
+            .collect();
+        let backgrounds = self.apply_masks(&masks) + self.bind_background_images();
         if rc.is_empty() {
             return backgrounds;
         }
@@ -9945,6 +9992,8 @@ impl Page {
         for (n, img) in bound {
             self.images.insert(n, img);
         }
+        self.mask_by_url
+            .extend(masks.iter().map(|(u, i)| (u.clone(), i.clone())));
         count
     }
 
@@ -9958,6 +10007,11 @@ impl Page {
             .styles
             .values()
             .filter_map(|s| s.mask_image.clone())
+            .chain(
+                self.generated_bitmap_urls()
+                    .into_iter()
+                    .filter_map(|(_, url, is_mask)| is_mask.then_some(url)),
+            )
             .filter(|raw| seen.insert(raw.clone()))
             .filter(|raw| !self.fetched_urls.contains(raw))
             .map(|raw| {
@@ -10053,7 +10107,13 @@ impl Page {
                 Some((n, abs))
             })
             .collect();
-        if targets.is_empty() {
+        let generated: Vec<String> = self
+            .generated_bitmap_urls()
+            .into_iter()
+            .filter(|(_, url, is_mask)| !is_mask && !self.image_by_url.contains_key(url))
+            .map(|(_, url, _)| url)
+            .collect();
+        if targets.is_empty() && generated.is_empty() {
             return 0;
         }
         // **One fetch and one decode per DISTINCT url, not per node** (PERF.1.2). A sprite or icon
@@ -10062,7 +10122,7 @@ impl Page {
         let mut distinct: Vec<String> = Vec::new();
         {
             let mut seen = std::collections::HashSet::new();
-            for (_, url) in &targets {
+            for url in targets.iter().map(|(_, url)| url).chain(&generated) {
                 if seen.insert(url.clone()) {
                     distinct.push(url.clone());
                 }
@@ -10089,6 +10149,11 @@ impl Page {
                 self.images.insert(node, img.clone());
                 count += 1;
             }
+        }
+        for url in generated {
+            let img = decoded.get(&url).cloned();
+            count += usize::from(img.is_some());
+            self.image_by_url.insert(url, img);
         }
         count
     }
@@ -10610,6 +10675,8 @@ impl Page {
             image_attempts: std::collections::HashSet::new(),
             lean_dims: std::collections::HashMap::new(),
             image_by_url: std::collections::HashMap::new(),
+            mask_by_url: Default::default(),
+            resolved_urls: Default::default(),
             iframes: frame_urls,
             child_pages: frame_pages,
             last_cascade: None,
@@ -13885,6 +13952,14 @@ impl Page {
                 }
                 _ => clip,
             };
+            // Its generated boxes are its children, so they take the same clip (W7.H5.4).
+            if let (Some(c), Some(s)) = (child_clip, self.styles.get(&node)) {
+                for (p, after) in [(&s.before, false), (&s.after, true)] {
+                    if p.is_some() && !for_hit {
+                        map.insert(manuk_layout::pseudo_key(node, after), c);
+                    }
+                }
+            }
             for c in self.dom.children(node) {
                 stack.push((c, child_clip));
             }
@@ -13892,11 +13967,86 @@ impl Page {
         map
     }
 
+    /// The generated boxes whose `url()` background or mask is a bitmap: `(paint key, url, is mask)`.
+    /// A background url is absolute (as `image_by_url` keys it); a mask's is raw, as `apply_masks`
+    /// receives it. In key order, so nothing downstream depends on the style map's hash order.
+    fn generated_bitmap_urls(&self) -> Vec<(manuk_dom::NodeId, String, bool)> {
+        let mut out = Vec::new();
+        for (&n, s) in &self.styles {
+            for (p, after) in [(&s.before, false), (&s.after, true)] {
+                let Some(p) = p.as_deref().filter(|p| p.content.is_some()) else {
+                    continue;
+                };
+                let key = manuk_layout::pseudo_key(n, after);
+                if let Some(m) = &p.mask_image {
+                    out.push((key, m.clone(), true));
+                } else if let Some(u) = p.background_images.iter().find_map(|i| match i {
+                    manuk_css::BackgroundImage::Url(u) => Some(u),
+                    _ => None,
+                }) {
+                    let url = if u.starts_with("data:") {
+                        u.clone()
+                    } else {
+                        // Asked for every frame, and parsing a URL costs more than the rest.
+                        self.resolved_urls
+                            .borrow_mut()
+                            .entry(u.clone())
+                            .or_insert_with(|| resolve_url(&self.final_url, u))
+                            .clone()
+                    };
+                    out.push((key, url, false));
+                }
+            }
+        }
+        out.sort_unstable_by_key(|(k, ..)| k.0);
+        out
+    }
+
+    /// The bitmaps the painter draws from: the per-node map, plus the generated boxes' own. Those
+    /// are kept out of `self.images` because its keys index the DOM.
+    fn paint_images(
+        &self,
+    ) -> std::borrow::Cow<
+        '_,
+        std::collections::HashMap<manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>>,
+    > {
+        let extra: Vec<_> = self
+            .generated_bitmap_urls()
+            .into_iter()
+            .filter_map(|(key, url, is_mask)| {
+                let img = if is_mask {
+                    self.mask_by_url.get(&url)
+                } else {
+                    self.image_by_url.get(&url).and_then(|i| i.as_ref())
+                }?;
+                Some((key, img.clone()))
+            })
+            .collect();
+        if extra.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.images);
+        }
+        let mut all = self.images.clone();
+        all.extend(extra);
+        std::borrow::Cow::Owned(all)
+    }
+
+    /// The layers the PAINTER sorts by: real CSS stacking contexts (see [`stacking`]).
+    /// `MANUK_FLAT_Z=1` restores the flat layer map hit-testing uses (the same-binary A/B).
+    fn paint_layers(&self) -> stacking::PaintLayers {
+        if std::env::var_os("MANUK_FLAT_Z").is_some() {
+            return stacking::PaintLayers {
+                z: self.z_index_map(),
+                backdrop_z: HashMap::new(),
+            };
+        }
+        stacking::paint_layers(&self.dom, &self.styles)
+    }
+
     /// The page's paint display list (stacking-ordered, with images). A compositor caches
     /// this and calls [`manuk_paint::DisplayList::changed_since`] / `damage_since` to skip
     /// re-rasterizing / re-uploading an idle frame, or to repaint only the damaged region.
     pub fn display_list(&self) -> manuk_paint::DisplayList {
-        let z = self.z_index_map();
+        let z = self.paint_layers().z;
         manuk_paint::DisplayList::build_captioned(
             &self.root_box,
             &self.images,
@@ -13990,10 +14140,12 @@ impl Page {
     }
 
     pub fn paint(&self, fonts: &FontContext, width: u32, height: u32) -> Canvas {
-        let z = self.z_index_map();
+        let layers = self.paint_layers();
+        let images = self.paint_images();
         let clip = self.clip_map();
         let caps = self.caption_map();
-        CpuPainter::with_layers(fonts, &self.images, &z, &clip)
+        CpuPainter::with_layers(fonts, &images, &layers.z, &clip)
+            .with_backdrop_layers(&layers.backdrop_z)
             .with_captions(&caps)
             .render(&self.root_box, width, height, self.canvas_background())
     }
@@ -14006,7 +14158,8 @@ impl Page {
         height: u32,
         scroll_y: f32,
     ) -> Canvas {
-        let z = self.z_index_map();
+        let layers = self.paint_layers();
+        let images = self.paint_images();
         let clip = self.clip_map();
         // ⭐ **THE TREE ALREADY CARRIES THE SHIFT** (tick 1282) — `restick` bakes it in for
         // `sticky_scroll_y`, so the common case (the host paints the scroll it just reported) is a
@@ -14033,7 +14186,8 @@ impl Page {
             &self.root_box
         };
         let caps = self.caption_map();
-        CpuPainter::with_layers(fonts, &self.images, &z, &clip)
+        CpuPainter::with_layers(fonts, &images, &layers.z, &clip)
+            .with_backdrop_layers(&layers.backdrop_z)
             .with_captions(&caps)
             .render_scrolled(boxes, width, height, self.canvas_background(), scroll_y)
     }

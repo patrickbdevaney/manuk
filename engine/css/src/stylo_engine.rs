@@ -1726,6 +1726,19 @@ fn finish_passes(
                 cs.text_decoration = m.text_decoration;
                 cs.list_style_type = m.list_style_type;
                 cs.list_style_inside = m.list_style_inside;
+                // A generated box's decoration needs the same recovery (W7.H5.4): a gradient scrim
+                // or a masked icon on a `::before` was computed and then dropped.
+                for (p, mp) in [(&mut cs.before, &m.before), (&mut cs.after, &m.after)] {
+                    if let (Some(p), Some(mp)) = (p, mp) {
+                        p.visibility = mp.visibility;
+                        p.mask_image = mp.mask_image.clone();
+                        p.background_images = mp.background_images.clone();
+                        p.background_size = mp.background_size;
+                        p.background_position = mp.background_position;
+                        p.background_repeat = mp.background_repeat;
+                        p.border_style = mp.border_style;
+                    }
+                }
             }
             // Resolve logical `text-align: start`/`end` to physical now that `direction` is final — layout
             // only understands left/center/right/justify. Done here, per node, because direction was just

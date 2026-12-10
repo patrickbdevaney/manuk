@@ -219,3 +219,25 @@ page (artifact). google/bing/accounts.google: the engine paints the no-JS skelet
 sign-in heading and card absent, only the SSR "Email or phone" field; bing: hero image + search box not hydrated), i.e. JS-hydrated UI
 absent, with different roots per site; no single shared defect surfaced that moves >=3 scored sites, and no lever was built.
 **0 priced levers >= the 3-site floor: BLOCKED with this base band and triage; H5.5 appended with the narrowed hint.**
+
+## W7.H5.4, opus retry (2026-12-09): corrected base band; stacking contexts, pseudo boxes, rounded borders (priced: 1 real site, BLOCKED, landed)
+**Correction.** The band in the section above was taken with a stale binary (target/release/manuk built 16:38, before the engine commits of
+17:24 and 17:54), so ignore it. Re-taken on a rebuilt HEAD binary, 3 runs, n=46 scored, 6 noref, chrome_ver=145.0.7632.116
+(`HUMAN-SCORECARD-H54b-base.txt`): **usable 32.6-34.8%, degraded 30.4-32.6%, broken 34.8%**; scroll p95 2.16-2.23 ms, cold start
+5.46-6.05 s, 200.9-201.6 MB/tab (median site).
+**Lever.** On the ink-deficit sites the boxes were laid out but buried or never painted: one flat page-wide z layer instead of stacking
+contexts, and an out-of-flow `::before`/`::after` was never laid out. Both fixed, plus rounded borders, `%` radius, hard inset rings, centred
+grey placeholders and the `mask` shorthand. Mechanism: `docs/wiki/paint-order-is-a-tree-of-stacking-contexts.md`.
+**Price** (`HUMAN-SCORECARD-H54-price.txt`): 2 class flips up, 0 down, both 3/3 on repeat. accounts.google degraded->usable (ink 0.13->0.66)
+is real: the sign-in card, heading and Next button are visible. reddit degraded->usable is an artifact: its Chrome reference is a block page
+and the engine paints a near-blank shell. **1 real site < the 3-site floor: BLOCKED, landed as a user-visible fix.** No 3-run after-band was
+taken. Seen on the renders without a class change: vimeo's hero copy, nasa's hero text and button, irs.gov's banner, youtube's page skeleton.
+On those D rose slightly (irs 26.5->29.3, nasa 53.8->55.2, vimeo 44.2->46.7, youtube 2.0->6.6): a low-resolution gray difference charges a
+misplaced block more than a missing one.
+**Gates.** `w7h54_stacking_and_pseudo_paint` (4 of 6 red under MANUK_FLAT_Z=1, 2 of 6 under MANUK_NO_ABS_PSEUDO=1),
+`w7h54_rounded_corner_paint` (red under each of 5 mutations).
+**Frame cost.** frame-bench wikipedia/Web_browser, 3 runs per arm: p50 5.70-5.85 -> 5.63-6.04 ms, p95 9.98-10.32 -> 9.52-9.97 ms.
+**Two limits of the instrument, recorded and not changed** (frozen rubric). (1) The Chrome reference is laid out in a 633 px viewport, not 720
+(`--headless=new --window-size=1280,720`), and its bottom 87 px are unpainted; cropping both to 632 px on run 1 moves google and gitlab up and
+bbc down. (2) Several sites can never reach usable whatever the engine does, because one side of the comparison is a bot wall
+(W7.H5..H5.3 name them), so broken <=10% may be out of reach on this corpus.

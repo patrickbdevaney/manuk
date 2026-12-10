@@ -79,7 +79,8 @@ fn item_bounds(it: &DisplayItem) -> Rect {
         | DisplayItem::MaskedRect { rect, .. }
         | DisplayItem::Gradient { rect, .. }
         | DisplayItem::BackgroundImage { rect, .. }
-        | DisplayItem::RoundRect { rect, .. } => *rect,
+        | DisplayItem::RoundRect { rect, .. }
+        | DisplayItem::RoundBorder { rect, .. } => *rect,
         DisplayItem::TextLine {
             x,
             y,
@@ -290,6 +291,15 @@ pub enum DisplayItem {
         color: Rgba,
         radius: f32,
     },
+    /// A rounded FRAME: the area between a rounded rect and the same rect inset by `widths`
+    /// (top, right, bottom, left). A solid border on a box with a `border-radius`, or a hard
+    /// `inset` shadow ring.
+    RoundBorder {
+        rect: Rect,
+        widths: [f32; 4],
+        color: Rgba,
+        radius: f32,
+    },
     /// An outer `box-shadow`: a (rounded) rect offset by the shadow, softened over `blur` px.
     /// Painted *beneath* the box's own background.
     Shadow {
@@ -314,6 +324,9 @@ pub enum DisplayItem {
         image: std::rc::Rc<DecodedImage>,
         /// `object-fit` crop box (the used content box). `None` = fill/contain, which never overflow.
         content_clip: Option<Rect>,
+        /// The box and corner radius the bitmap is cut to (`border-radius` on an `<img>`: an
+        /// avatar's circle). `None` = square corners.
+        round: Option<(Rect, f32)>,
     },
     /// A `background-image: url(...)` layer. **Not** an `<img>`: a background is painted at its
     /// natural size and TILED by default — it is not stretched to fill its box. Treating it like a
@@ -402,6 +415,7 @@ impl DisplayList {
             z_index,
             &std::collections::HashMap::new(),
             captions,
+            &std::collections::HashMap::new(),
         );
         DisplayList {
             items: groups.into_iter().flat_map(|g| g.items).collect(),
@@ -419,6 +433,7 @@ impl DisplayList {
         z_index: &std::collections::HashMap<manuk_dom::NodeId, i32>,
         clip_map: &std::collections::HashMap<manuk_dom::NodeId, Rect>,
         captions: &CaptionMap,
+        backdrop_z: &std::collections::HashMap<manuk_dom::NodeId, i32>,
     ) -> Vec<PaintGroup> {
         // One group of paint items per box, tagged with its layer (effective z).
         //
@@ -455,12 +470,12 @@ impl DisplayList {
             ),
         ) {
             let z = b
-                .node
+                .paint_key()
                 .and_then(|n| z_index.get(&n))
                 .copied()
                 .unwrap_or(inherited_z);
             let clip = b
-                .node
+                .paint_key()
                 .and_then(|n| clip_map.get(&n))
                 .copied()
                 .or(inherited_clip);
@@ -520,11 +535,7 @@ impl DisplayList {
                 return;
             }
             // A radius can never exceed half the shorter side (CSS clamps overlapping corners).
-            let radius = b
-                .radius
-                .min(b.rect.width / 2.0)
-                .min(b.rect.height / 2.0)
-                .max(0.0);
+            let radius = b.radius.used(b.rect.width, b.rect.height);
             // Partial opacity: scale every colour's alpha. (A true CSS opacity group would composite
             // the subtree off-screen; per-item alpha is a close, cheap approximation and is exact
             // for the overwhelmingly common non-overlapping case.)
@@ -565,7 +576,7 @@ impl DisplayList {
             // An element with `mask-image` whose mask decoded: paint its background through the
             // mask instead of as a rectangle. (Fetched into the same per-node bitmap map — a
             // masked element is empty by construction, so it is never also a replaced `<img>`.)
-            let mask = match (&b.mask_image, b.node) {
+            let mask = match (&b.mask_image, b.paint_key()) {
                 (Some(_), Some(n)) => images.get(&n).cloned(),
                 _ => None,
             };
@@ -573,7 +584,8 @@ impl DisplayList {
             // colour first, then each image layer). A gradient paints directly; a `url()` is
             // resolved to a decoded bitmap by the page layer and blitted into the box.
             if let Some(bg) = b.background.map(fade) {
-                if bg.a > 0 {
+                // A mask that has not decoded (or 404s) is transparent black: nothing shows through.
+                if bg.a > 0 && (mask.is_some() || b.mask_image.is_none()) {
                     if let Some(m) = &mask {
                         items.push(DisplayItem::MaskedRect {
                             rect: b.rect,
@@ -633,7 +645,7 @@ impl DisplayList {
                     // (natural size, tiled, honouring `background-size`/`-repeat`), not blitted to
                     // fill the box like a replaced image.
                     manuk_css::BackgroundImage::Url(_) => {
-                        if let Some(node) = b.node {
+                        if let Some(node) = b.paint_key() {
                             if let Some(bmp) = images.get(&node) {
                                 items.push(DisplayItem::BackgroundImage {
                                     rect: b.rect,
@@ -648,7 +660,54 @@ impl DisplayList {
                     }
                 }
             }
-            if let Some(border) = &b.border {
+            // A hard `inset` shadow with a spread and no blur is a ring inside the padding box —
+            // the design-system idiom for an outlined button (`inset 0 0 0 1px currentColor`). It
+            // paints over the background and under the border. Blurred or offset inner shadows are
+            // still not painted.
+            for sh in b.shadows.iter().rev() {
+                let color = fade(sh.color);
+                if !sh.inset || color.a == 0 || sh.spread <= 0.0 {
+                    continue;
+                }
+                if sh.blur > 0.0 || sh.dx != 0.0 || sh.dy != 0.0 {
+                    continue;
+                }
+                let [t, rr, bb, l] = b.border.as_ref().map_or([0.0; 4], |x| x.widths);
+                items.push(DisplayItem::RoundBorder {
+                    rect: Rect {
+                        x: b.rect.x + l,
+                        y: b.rect.y + t,
+                        width: (b.rect.width - l - rr).max(0.0),
+                        height: (b.rect.height - t - bb).max(0.0),
+                    },
+                    widths: [sh.spread; 4],
+                    color,
+                    radius: (radius - t.max(l)).max(0.0),
+                });
+            }
+            // A solid, one-colour border on a rounded box follows its corners. Mixed colours or
+            // styles keep the straight edges below (the per-corner mitre is not built).
+            let round_border = b.border.as_ref().filter(|_| radius > 0.0).and_then(|bd| {
+                let mut on = (0..4).filter(|&i| bd.widths[i] > 0.0);
+                let first = on.next()?;
+                let same = on.all(|i| {
+                    bd.colors[i] == bd.colors[first]
+                        && matches!(bd.styles[i], manuk_css::BorderStyle::Solid)
+                });
+                (same && matches!(bd.styles[first], manuk_css::BorderStyle::Solid))
+                    .then(|| (bd.widths, bd.colors[first]))
+            });
+            if let Some((widths, color)) = round_border {
+                let color = fade(color);
+                if color.a > 0 {
+                    items.push(DisplayItem::RoundBorder {
+                        rect: b.rect,
+                        widths,
+                        color,
+                        radius,
+                    });
+                }
+            } else if let Some(border) = &b.border {
                 use manuk_css::BorderStyle as BS;
                 let r = b.rect;
                 let [t, rr, bb, l] = border.widths;
@@ -718,6 +777,20 @@ impl DisplayList {
                 edge(r.x, r.y, l, r.height, false, cl, sl); // left
                 edge(r.x + r.width - rr, r.y, rr, r.height, false, cr, sr); // right
             }
+            if let Some(&own_z) = b.node.and_then(|n| backdrop_z.get(&n)) {
+                if !items.is_empty() {
+                    groups.push(PaintGroup {
+                        z: own_z,
+                        clip,
+                        filters: filters.to_vec(),
+                        shapes: shapes.to_vec(),
+                        blend,
+                        backdrop: b.backdrop.clone(),
+                        bounds: b.rect,
+                        items: std::mem::take(&mut items),
+                    });
+                }
+            }
             // **This blit is for REPLACED elements, and only for them.**
             //
             // It stretches the bitmap to fill the box, which is exactly right for an `<img>` and
@@ -747,6 +820,7 @@ impl DisplayList {
                         rect,
                         image: img.clone(),
                         content_clip,
+                        round: (radius > 0.0).then_some((b.rect, radius)),
                     });
                 }
             }
@@ -1098,6 +1172,7 @@ pub struct CpuPainter<'a> {
     z_index: Option<&'a ZIndexMap<'a>>,
     clip: Option<&'a ClipMap<'a>>,
     captions: Option<&'a CaptionMap>,
+    backdrop_z: Option<&'a ZIndexMap<'a>>,
 }
 
 impl<'a> CpuPainter<'a> {
@@ -1108,6 +1183,7 @@ impl<'a> CpuPainter<'a> {
             z_index: None,
             clip: None,
             captions: None,
+            backdrop_z: None,
         }
     }
 
@@ -1121,6 +1197,13 @@ impl<'a> CpuPainter<'a> {
         self
     }
 
+    /// The layer of a stacking-context root's OWN background/border/shadow, where it differs from
+    /// its content's: a `z-index: -1` child paints between the two (CSS 2.1 Appendix E, 1 < 2 < 3).
+    pub fn with_backdrop_layers(mut self, backdrop_z: &'a ZIndexMap<'a>) -> Self {
+        self.backdrop_z = Some(backdrop_z);
+        self
+    }
+
     /// A painter that also blits decoded images for replaced `<img>` nodes.
     pub fn with_images(fonts: &'a FontContext, images: &'a NodeImages<'a>) -> Self {
         CpuPainter {
@@ -1129,6 +1212,7 @@ impl<'a> CpuPainter<'a> {
             z_index: None,
             clip: None,
             captions: None,
+            backdrop_z: None,
         }
     }
 
@@ -1146,6 +1230,7 @@ impl<'a> CpuPainter<'a> {
             z_index: Some(z_index),
             clip: Some(clip),
             captions: None,
+            backdrop_z: None,
         }
     }
 }
@@ -1187,6 +1272,7 @@ impl CpuPainter<'_> {
             self.z_index.unwrap_or(&empty_z),
             self.clip.unwrap_or(&empty_c),
             self.captions.unwrap_or(&empty_cap),
+            self.backdrop_z.unwrap_or(&empty_z),
         );
         for g in &groups {
             // A group's clip is an `overflow` ancestor's box; shift it by the scroll.
@@ -1416,6 +1502,12 @@ impl CpuPainter<'_> {
                 color,
                 radius,
             } => fill_round_rect(pixmap, shift(rect), *color, *radius, clip),
+            DisplayItem::RoundBorder {
+                rect,
+                widths,
+                color,
+                radius,
+            } => fill_round_border(pixmap, shift(rect), *widths, *color, *radius, clip),
             DisplayItem::Shadow {
                 rect,
                 color,
@@ -1432,6 +1524,7 @@ impl CpuPainter<'_> {
                 rect,
                 image,
                 content_clip,
+                round,
             } => {
                 // `object-fit: cover`/`none` may paint the bitmap larger than its box; crop
                 // the overflow to the content box, intersected with any ancestor overflow clip.
@@ -1442,7 +1535,8 @@ impl CpuPainter<'_> {
                     }
                     None => clip,
                 };
-                blit_image(pixmap, image, shift(rect), eff_clip);
+                let round = round.as_ref().map(|(r, rad)| (shift(r), *rad));
+                blit_image(pixmap, image, shift(rect), eff_clip, round);
             }
             DisplayItem::MaskedRect { rect, color, mask } => {
                 blit_masked(pixmap, mask, *color, shift(rect), clip)
@@ -1769,6 +1863,60 @@ fn fill_round_rect(
     );
 }
 
+/// Fill the frame between a rounded rect and the rect inset by `widths` (t, r, b, l): a solid border
+/// that follows its `border-radius`. The inner corners are rounder-by-less, as CSS draws them.
+fn fill_round_border(
+    pixmap: &mut tiny_skia::Pixmap,
+    rect: Rect,
+    widths: [f32; 4],
+    color: Rgba,
+    radius: f32,
+    clip: Option<Rect>,
+) {
+    let [t, r, b, l] = widths;
+    let Some(outer) = round_rect_path(rect, radius) else {
+        return;
+    };
+    let mut pb = tiny_skia::PathBuilder::new();
+    pb.push_path(&outer);
+    let (x0, y0) = (rect.x + l, rect.y + t);
+    let (x1, y1) = (rect.x + rect.width - r, rect.y + rect.height - b);
+    if x1 > x0 && y1 > y0 {
+        // Each inner corner is an ELLIPSE: the outer radius less that side's own width, per axis. A
+        // side with no border therefore shares the outer edge there and paints nothing.
+        let rad = radius.min(rect.width / 2.0).min(rect.height / 2.0).max(0.0);
+        let left = (rad - l).max(0.0);
+        let right = (rad - r).max(0.0);
+        let top = (rad - t).max(0.0);
+        let bottom = (rad - b).max(0.0);
+        const J: f32 = 1.0 - 0.552_284_75;
+        pb.move_to(x0 + left, y0);
+        pb.line_to(x1 - right, y0);
+        pb.cubic_to(x1 - right * J, y0, x1, y0 + top * J, x1, y0 + top);
+        pb.line_to(x1, y1 - bottom);
+        pb.cubic_to(x1, y1 - bottom * J, x1 - right * J, y1, x1 - right, y1);
+        pb.line_to(x0 + left, y1);
+        pb.cubic_to(x0 + left * J, y1, x0, y1 - bottom * J, x0, y1 - bottom);
+        pb.line_to(x0, y0 + top);
+        pb.cubic_to(x0, y0 + top * J, x0 + left * J, y0, x0 + left, y0);
+        pb.close();
+    }
+    let Some(path) = pb.finish() else {
+        return;
+    };
+    let mask = clip.and_then(|cl| rect_mask(pixmap.width(), pixmap.height(), cl));
+    let mut paint = tiny_skia::Paint::default();
+    paint.set_color_rgba8(color.r, color.g, color.b, color.a);
+    paint.anti_alias = true;
+    pixmap.fill_path(
+        &path,
+        &paint,
+        tiny_skia::FillRule::EvenOdd,
+        tiny_skia::Transform::identity(),
+        mask.as_ref(),
+    );
+}
+
 /// Paint an outer `box-shadow`. tiny-skia has no Gaussian blur, so the soft edge is approximated
 /// by stacking concentric rounded rects: the shadow's rect grown by 0..blur px, each at a low
 /// alpha, so the accumulated coverage falls off toward the outside — visually a soft drop shadow.
@@ -1802,9 +1950,9 @@ fn item_may_touch_viewport(item: &DisplayItem, dy: f32, _w: f32, h: f32) -> bool
             (rect.y + dy, rect.y + rect.height + dy)
         }
         DisplayItem::TextLine { y, thickness, .. } => (y + dy - 4.0, y + thickness + dy + 4.0),
-        DisplayItem::Rect { rect, .. } | DisplayItem::RoundRect { rect, .. } => {
-            (rect.y + dy, rect.y + rect.height + dy)
-        }
+        DisplayItem::Rect { rect, .. }
+        | DisplayItem::RoundRect { rect, .. }
+        | DisplayItem::RoundBorder { rect, .. } => (rect.y + dy, rect.y + rect.height + dy),
         DisplayItem::Shadow { rect, blur, .. } => {
             let m = blur.max(0.0) + 2.0;
             (rect.y + dy - m, rect.y + rect.height + dy + m)
@@ -1923,6 +2071,7 @@ fn blit_image(
     image: &DecodedImage,
     rect: Rect,
     clip: Option<Rect>,
+    round: Option<(Rect, f32)>,
 ) {
     if rect.width <= 0.0 || rect.height <= 0.0 || image.width == 0 || image.height == 0 {
         return;
@@ -1931,8 +2080,24 @@ fn blit_image(
     if image.rgba.len() < image.width as usize * image.height as usize * 4 {
         return;
     }
-    // Build a rectangular clip mask when the image is inside an overflow-clipping box.
-    let mask = clip.and_then(|cl| rect_mask(pixmap.width(), pixmap.height(), cl));
+    // Build a clip mask when the image is inside an overflow-clipping box or has rounded corners.
+    let (pw, ph) = (pixmap.width(), pixmap.height());
+    let mut mask = clip.and_then(|cl| rect_mask(pw, ph, cl));
+    if let Some(path) = round.and_then(|(r, rad)| round_rect_path(r, rad)) {
+        let (rule, id) = (
+            tiny_skia::FillRule::Winding,
+            tiny_skia::Transform::identity(),
+        );
+        match &mut mask {
+            Some(m) => m.intersect_path(&path, rule, true, id),
+            None => {
+                mask = tiny_skia::Mask::new(pw, ph);
+                if let Some(m) = &mut mask {
+                    m.fill_path(&path, rule, true, id);
+                }
+            }
+        }
+    }
     // Build a source pixmap, premultiplying each pixel (tiny-skia stores premultiplied).
     let Some(mut src) = tiny_skia::Pixmap::new(image.width, image.height) else {
         return;
@@ -2182,6 +2347,7 @@ mod bg_tests {
             &z,
             &std::collections::HashMap::new(),
             &CaptionMap::new(),
+            &std::collections::HashMap::new(),
         );
         // Find the layer of the group that actually carries the text.
         let text_layer = groups

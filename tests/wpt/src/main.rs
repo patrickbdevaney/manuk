@@ -2551,6 +2551,10 @@ fn run_boxes_cmd(args: &[String], fonts: &manuk_text::FontContext) {
                         *rect,
                         format!("RoundRect #{:02x}{:02x}{:02x}", color.r, color.g, color.b),
                     ),
+                    manuk_paint::DisplayItem::RoundBorder { rect, color, .. } => (
+                        *rect,
+                        format!("RoundBorder #{:02x}{:02x}{:02x}", color.r, color.g, color.b),
+                    ),
                     manuk_paint::DisplayItem::MaskedRect { rect, color, .. } => (
                         *rect,
                         format!("MaskedRect #{:02x}{:02x}{:02x}", color.r, color.g, color.b),
@@ -2643,6 +2647,7 @@ fn run_boxes_cmd(args: &[String], fonts: &manuk_text::FontContext) {
                         rect,
                         image,
                         content_clip,
+                        ..
                     } => println!(
                         "IMAGE      {}x{} -> [{:.0} {:.0} {:.0}x{:.0}]  ({})",
                         image.width,

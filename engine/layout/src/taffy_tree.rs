@@ -1544,9 +1544,9 @@ fn flex_items(
 /// The same "is there a generated box at all" test `Ctx::push_pseudo` applies — a `content`
 /// declaration that is not suppressed — with one subtraction that is the whole reason this is a
 /// separate predicate: **an OUT-OF-FLOW pseudo is not an item.** `content:""; position:absolute` is
-/// the decorative-underline idiom every design system writes, and it must take no slot. Manuk's
-/// out-of-flow pass is keyed by DOM node and cannot see a pseudo, so such a box is not painted
-/// either way; what matters here is that it does not steal an item's place.
+/// the decorative-underline idiom every design system writes, and it must take no slot. Such a box
+/// is placed by `Ctx::position_abs_pseudos`; what matters here is that it does not steal an item's
+/// place.
 ///
 /// ⚠ `content: ""` with no width still counts, and Chrome agrees: an empty generated box is a
 /// zero-width flex item, and in a GRID it consumes a whole cell. Refusing it would put every

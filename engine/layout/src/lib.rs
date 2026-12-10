@@ -846,8 +846,9 @@ pub struct LayoutBox {
     pub background: Option<Rgba>,
     /// Border edge widths (top, right, bottom, left) + color, when any edge is non-zero.
     pub border: Option<Border>,
-    /// `border-radius` in px (uniform); `0.0` = square corners. Rounds the painted background.
-    pub radius: f32,
+    /// `border-radius` (uniform, px or `%` of the box); zero = square corners. Rounds the painted
+    /// background, border, shadow and replaced image.
+    pub radius: manuk_css::CornerRadius,
     /// `box-shadow` layers (source order, first on top), painted beneath the box.
     pub shadows: Vec<manuk_css::BoxShadow>,
     /// `filter` — this box's OWN function list, empty == `none`. Unlike [`Self::opacity`] it is not
@@ -911,10 +912,25 @@ pub struct LayoutBox {
     /// one bool is the larger change. The 20 construction sites are all in this file and the
     /// compiler enumerates them, so this cannot be half-applied.
     pub out_of_flow: bool,
+    /// The `::before`/`::after` this box is, as `(owner, is_after)`. Its `node` stays `None` (it is
+    /// not in the document); paint finds its layer, clip and bitmap through [`Self::paint_key`].
+    pub generated: Option<(NodeId, bool)>,
     pub content: BoxContent,
 }
 
+/// The key a generated box's paint-side facts (layer, clip, bitmap) are filed under. It is NOT a
+/// node: the high bit puts it outside the arena, so it must never be used to index a `Dom`.
+pub fn pseudo_key(owner: NodeId, is_after: bool) -> NodeId {
+    NodeId(owner.0 | 1 << 63 | u64::from(is_after) << 62)
+}
+
 impl LayoutBox {
+    /// The key paint looks this box up by: its DOM node, or its [`pseudo_key`].
+    pub fn paint_key(&self) -> Option<NodeId> {
+        self.node
+            .or_else(|| self.generated.map(|(n, after)| pseudo_key(n, after)))
+    }
+
     /// A box that is nothing but its rect — no paint, no node, no content.
     ///
     /// The honest degradation for a slot that must be filled by *something* so the geometry of its
@@ -929,7 +945,7 @@ impl LayoutBox {
             },
             background: None,
             border: None,
-            radius: 0.0,
+            radius: Default::default(),
             shadows: Vec::new(),
             filters: Vec::new(),
             clip_path: None,
@@ -948,6 +964,7 @@ impl LayoutBox {
             opacity: 1.0,
             node: None,
             out_of_flow: false,
+            generated: None,
             content: BoxContent::Block(Vec::new()),
         }
     }
@@ -1040,6 +1057,9 @@ impl LayoutBox {
             contained: bool,
             contribution: &dyn Fn(NodeId) -> OverflowContribution,
         ) {
+            if b.out_of_flow && b.generated.is_some() {
+                return;
+            }
             let c = b.node.map(contribution).unwrap_or_default();
             let (right, bottom) = (
                 b.rect.x + b.rect.width + c.end_margin.0,
@@ -1388,7 +1408,7 @@ impl LayoutBox {
             rect,
             background: None,
             border: None,
-            radius: 0.0,
+            radius: Default::default(),
             shadows: Vec::new(),
             filters: Vec::new(),
             clip_path: None,
@@ -1407,6 +1427,7 @@ impl LayoutBox {
             opacity: 1.0,
             node: Some(node),
             out_of_flow: false,
+            generated: None,
             content: BoxContent::Block(vec![]),
         }
     }
@@ -1785,6 +1806,11 @@ impl LayoutBox {
     pub fn content_bottom(&self) -> f32 {
         let mut max = self.rect.y + self.rect.height;
         self.walk(&mut |b| {
+            // An out-of-flow generated box is decoration, usually clipped by its owner; it does not
+            // make the document taller.
+            if b.out_of_flow && b.generated.is_some() {
+                return;
+            }
             max = max.max(b.rect.y + b.rect.height);
             if let BoxContent::Inline(frags) = &b.content {
                 for fr in frags {
@@ -2413,7 +2439,7 @@ pub fn layout_document(
             rect: Rect::ZERO,
             background: None,
             border: None,
-            radius: 0.0,
+            radius: Default::default(),
             shadows: Vec::new(),
             filters: Vec::new(),
             clip_path: None,
@@ -2432,6 +2458,7 @@ pub fn layout_document(
             opacity: 1.0,
             node: None,
             out_of_flow: false,
+            generated: None,
             content: BoxContent::Block(vec![]),
         },
     };
@@ -3585,6 +3612,32 @@ fn is_out_of_flow_positioned(s: &ComputedStyle) -> bool {
 /// because a block box is 1200 wide whatever is inside it; the owners had to be made shrink-to-fit
 /// before the geometry could express the subject at all. *A fixture that cannot express its subject
 /// reports the subject as WORKING.*
+/// Is this `::before`/`::after` laid out as a real out-of-flow box (W7.H5.4)?
+///
+/// A positioned one with no text (the overlay, scrim, underline, badge dot and icon idioms), or with
+/// text and a block-axis inset. Positioned TEXT with both block insets `auto` keeps the older inline
+/// path, which puts the custom-bullet marker on its line's own baseline.
+fn abs_pseudo_is_box(p: &ComputedStyle) -> bool {
+    if !is_out_of_flow_positioned(p) || generated_box_is_suppressed(p) || !abs_pseudo_enabled() {
+        return false;
+    }
+    let Some(parts) = p.content.as_ref() else {
+        return false;
+    };
+    let has_text = parts.iter().any(|c| match c {
+        ContentPart::Text(t) => !t.chars().all(is_css_white_space),
+        ContentPart::Counter(_) => true,
+        ContentPart::Attr(_) => false,
+    });
+    !has_text || !p.inset.top.is_auto() || !p.inset.bottom.is_auto()
+}
+
+/// `MANUK_NO_ABS_PSEUDO=1` restores the old behaviour (nothing painted) — the same-binary A/B.
+fn abs_pseudo_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_NO_ABS_PSEUDO").is_none())
+}
+
 fn generated_box_is_suppressed(p: &ComputedStyle) -> bool {
     matches!(
         p.display,
@@ -3657,6 +3710,51 @@ fn is_button_like(dom: &Dom, node: NodeId) -> bool {
             .unwrap_or(false),
         _ => false,
     }
+}
+
+/// Chrome's default `::placeholder` colour, `darkgray` = `#757575`.
+const PLACEHOLDER_COLOR: Rgba = Rgba {
+    r: 117,
+    g: 117,
+    b: 117,
+    a: 255,
+};
+
+/// Is `node` a single-line **text field** (`<input>` of a text-like type, or with no `type`)?
+///
+/// Blink centres the inner editor vertically in the content box, so the value and the placeholder
+/// both sit mid-height. A `<textarea>` is multi-line and starts at its top; it is not here.
+fn is_text_field(dom: &Dom, node: NodeId) -> bool {
+    dom.tag_name(node) == Some("input")
+        && dom.element(node).is_some_and(|e| {
+            !matches!(
+                e.attr("type")
+                    .unwrap_or("text")
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "submit"
+                    | "reset"
+                    | "button"
+                    | "file"
+                    | "checkbox"
+                    | "radio"
+                    | "hidden"
+                    | "image"
+                    | "range"
+                    | "color"
+            )
+        })
+}
+
+/// Is the text an `<input>` shows its **placeholder** (it has one and no value)?
+fn shows_placeholder(dom: &Dom, node: NodeId) -> bool {
+    is_text_field(dom, node)
+        && dom.element(node).is_some_and(|e| {
+            !e.attr("type")
+                .is_some_and(|t| t.eq_ignore_ascii_case("password"))
+                && e.attr("value").is_none_or(str::is_empty)
+                && e.attr("placeholder").is_some_and(|p| !p.is_empty())
+        })
 }
 
 /// Move a laid-out box's CONTENT down by `dy`, leaving the box itself where it is.
@@ -6962,7 +7060,11 @@ impl Ctx<'_> {
         //    and the button's own rect must not shift. And it is the whole content as ONE group —
         //    two block children keep their 18px separation and move 22 together, which is what makes
         //    this centring rather than per-line alignment.
-        if content_height > natural_content_h && is_button_like(self.dom, node) {
+        // A single-line text field's value or placeholder is centred the same way (W7.H5.4): a 40px
+        // search box with 17px of text had that text against its top edge.
+        if content_height > natural_content_h
+            && (is_button_like(self.dom, node) || is_text_field(self.dom, node))
+        {
             shift_content_y(&mut content, (content_height - natural_content_h) / 2.0);
         }
         let border_box_w = bl + pl + width + pr + br;
@@ -7030,10 +7132,11 @@ impl Ctx<'_> {
         let marker = self.list_marker(node, &s, content_x, content_y);
         let mut boxx = LayoutBox {
             out_of_flow: false,
+            generated: None,
             rect,
             background: s.background_color,
             border: border_of(&s),
-            radius: s.border_radius,
+            radius: s.corner_radius(),
             shadows: s.box_shadows.clone(),
             filters: s.filter.clone(),
             clip_path: s.clip_path.clone(),
@@ -7180,6 +7283,11 @@ impl Ctx<'_> {
         // child nodes; a `<button>` uses its real children so it is not handled here).
         if let Some(text) = form_control_text(self.dom, node) {
             let mut style = text_style(self.style_of(node), self.fonts);
+            // Chrome's UA colour for `::placeholder` (measured, 145.0.7632.116). An author's own
+            // `::placeholder` colour is not cascaded by this engine.
+            if shows_placeholder(self.dom, node) {
+                style.color = PLACEHOLDER_COLOR;
+            }
             // ⚠⚠⚠ **A `<select>`'s BOX IGNORES `line-height`, AND AN `<input>`'s DOES NOT — WHICH IS
             // WHAT MAKES THIS SELECT-SPECIFIC RATHER THAN A FORM-CONTROL RULE** (t1045). Chrome
             // renders a dropdown with the native widget's own metrics, so leading declared on it
@@ -7416,7 +7524,7 @@ impl Ctx<'_> {
                     },
                     background: None,
                     border: None,
-                    radius: 0.0,
+                    radius: Default::default(),
                     shadows: Vec::new(),
                     filters: Vec::new(),
                     clip_path: None,
@@ -7435,6 +7543,7 @@ impl Ctx<'_> {
                     opacity: 1.0,
                     node: None,
                     out_of_flow: false,
+                    generated: None,
                     content: BoxContent::Inline(frags),
                 });
             }
@@ -8245,6 +8354,7 @@ impl Ctx<'_> {
 
         let mut boxx = LayoutBox {
             out_of_flow: false,
+            generated: None,
             rect: Rect {
                 x: border_x,
                 y: border_y,
@@ -8253,7 +8363,7 @@ impl Ctx<'_> {
             },
             background: s.background_color,
             border: border_of(&s),
-            radius: s.border_radius,
+            radius: s.corner_radius(),
             shadows: s.box_shadows.clone(),
             filters: s.filter.clone(),
             clip_path: s.clip_path.clone(),
@@ -9576,12 +9686,9 @@ impl Ctx<'_> {
         cy: f32,
         cw: f32,
     ) -> Option<(Vec<TextFragment>, f32)> {
-        let (text, style, dx, _block_level) = self.pseudo_content(node, which, cw)?;
-        // An out-of-flow pseudo never became an item (`taffy_tree::generates_item`), so `dx` cannot
-        // be `Some` here; the pattern says so rather than silently laying an abspos box in flow.
-        if dx.is_some() {
-            return None;
-        }
+        // `dx` (the inline approximation's shift) is not for either caller: a flex/grid item is in
+        // flow, and an out-of-flow box is placed by `layout_abs_pseudo`.
+        let (text, style, _dx, _block_level) = self.pseudo_content(node, which, cw)?;
         // ⚠⚠⚠ **A FLEX/GRID ITEM IS A BLOCK CONTAINER, SO ITS TEXT IS TRIMMED AT BOTH EDGES**
         // (CSS Text §4.1.1 phase II: collapsible white space at the start or end of a line box is
         // removed, and this box's content is exactly one line box). `pseudo_content` deliberately
@@ -10419,7 +10526,7 @@ impl Ctx<'_> {
                 rect,
                 background: st.background_color,
                 border: None,
-                radius: st.border_radius,
+                radius: st.corner_radius(),
                 shadows: Vec::new(),
                 filters: Vec::new(),
                 clip_path: st.clip_path.clone(),
@@ -10438,6 +10545,7 @@ impl Ctx<'_> {
                 opacity: st.opacity,
                 node: Some(node),
                 out_of_flow: false,
+                generated: None,
                 content: BoxContent::Block(Vec::new()),
             })
         };
@@ -10564,7 +10672,7 @@ impl Ctx<'_> {
                 },
                 background: rs.and_then(|s| s.background_color),
                 border: rs.and_then(|s| border_of(s)),
-                radius: rs.map(|s| s.border_radius).unwrap_or(0.0),
+                radius: rs.map(|s| s.corner_radius()).unwrap_or_default(),
                 shadows: rs.map(|s| s.box_shadows.clone()).unwrap_or_default(),
                 filters: rs.map(|s| s.filter.clone()).unwrap_or_default(),
                 clip_path: rs.and_then(|s| s.clip_path.clone()),
@@ -10588,6 +10696,7 @@ impl Ctx<'_> {
                 opacity: rs.map(|s| s.opacity).unwrap_or(1.0),
                 node: rn,
                 out_of_flow: false,
+                generated: None,
                 content: BoxContent::Block(std::mem::take(&mut row_cells[r])),
             });
         }
@@ -10615,7 +10724,7 @@ impl Ctx<'_> {
                 widths: [bt, br, bb, bl],
                 ..b
             }),
-            radius: s.border_radius,
+            radius: s.corner_radius(),
             shadows: s.box_shadows.clone(),
             filters: s.filter.clone(),
             clip_path: s.clip_path.clone(),
@@ -10639,6 +10748,7 @@ impl Ctx<'_> {
             // The caption boxes come FIRST in the table's children — they paint above the rows
             // and, more importantly, they read first in the semantic order the agent surface walks.
             out_of_flow: false,
+            generated: None,
             content: BoxContent::Block(caption_boxes.into_iter().chain(row_boxes).collect()),
         };
         // **Auto margins centre a table.** `layout_block` does this; `layout_table` did not, so
@@ -11483,6 +11593,7 @@ impl Ctx<'_> {
         (
             LayoutBox {
                 out_of_flow: false,
+                generated: None,
                 rect: Rect {
                     x,
                     y,
@@ -11494,7 +11605,7 @@ impl Ctx<'_> {
                     widths: [bt, br, bb, bl],
                     ..b
                 }),
-                radius: s.border_radius,
+                radius: s.corner_radius(),
                 shadows: s.box_shadows.clone(),
                 filters: s.filter.clone(),
                 clip_path: s.clip_path.clone(),
@@ -11769,6 +11880,7 @@ impl Ctx<'_> {
             rects.insert(node, b.rect); // enable nested abs to use it as CB
             new_boxes.push(b);
         }
+        self.position_abs_pseudos(&rects, viewport, root, &mut new_boxes);
 
         if new_boxes.is_empty() {
             return;
@@ -11785,7 +11897,7 @@ impl Ctx<'_> {
                         rect: root.rect,
                         background: None,
                         border: None,
-                        radius: 0.0,
+                        radius: Default::default(),
                         shadows: Vec::new(),
                         filters: Vec::new(),
                         clip_path: None,
@@ -11804,6 +11916,7 @@ impl Ctx<'_> {
                         opacity: 1.0,
                         node: None,
                         out_of_flow: false,
+                        generated: None,
                         content: BoxContent::Inline(std::mem::take(frags)),
                     });
                 }
@@ -12093,6 +12206,270 @@ impl Ctx<'_> {
             width: slot.width,
             height: slot.height,
         })
+    }
+
+    /// Place every out-of-flow `::before`/`::after` that [`abs_pseudo_is_box`] (W7.H5.4).
+    fn position_abs_pseudos(
+        &self,
+        rects: &HashMap<NodeId, Rect>,
+        viewport: Rect,
+        root: &LayoutBox,
+        out: &mut Vec<LayoutBox>,
+    ) {
+        let mut todo: Vec<(NodeId, bool)> = Vec::new();
+        for (&n, s) in self.styles.iter() {
+            for (p, after) in [(&s.before, false), (&s.after, true)] {
+                // No geometry for the owner means the owner is not rendered.
+                if p.as_deref().is_some_and(abs_pseudo_is_box) && rects.contains_key(&n) {
+                    todo.push((n, after));
+                }
+            }
+        }
+        if todo.is_empty() {
+            return;
+        }
+        // The style map has no order; the box list must.
+        todo.sort_unstable_by_key(|&(n, after)| (n.0, after));
+        // Where each owner's own text ends — the static position of its `::after`.
+        let mut text_end: HashMap<NodeId, (f32, f32)> = HashMap::new();
+        {
+            let mut note = |b: &LayoutBox| {
+                if let BoxContent::Inline(frags) = &b.content {
+                    for f in frags {
+                        if let Some(n) = f.node {
+                            text_end.insert(n, (f.x + f.width, f.line_top));
+                        }
+                    }
+                }
+            };
+            root.walk(&mut note);
+            for b in out.iter() {
+                b.walk(&mut note);
+            }
+        }
+        for (owner, after) in todo {
+            let os = self.style_of(owner);
+            let pseudo = if after { &os.after } else { &os.before };
+            let Some(p) = pseudo.as_deref() else {
+                continue;
+            };
+            let own = rects[&owner];
+            // The containing block walk starts AT the owner: it is the pseudo's parent.
+            let mut cb = (viewport, None);
+            let mut cur = Some(owner);
+            while let Some(anc) = cur {
+                if self.dom.is_element(anc) {
+                    let s = self.style_of(anc);
+                    let is_cb = if p.position == Position::Fixed {
+                        Self::establishes_out_of_flow_cb(s)
+                    } else {
+                        Self::is_abs_containing_block(s)
+                    };
+                    if let (true, Some(r)) = (is_cb, rects.get(&anc)) {
+                        cb = (padding_box_of(*r, s), Some(anc));
+                        break;
+                    }
+                }
+                cur = self.dom.parent(anc);
+            }
+            let (mut cb_rect, cb_node) = cb;
+            let chain = cb_node.and_then(|n| self.transform_chain(n));
+            if let (Some(_), Some(n)) = (&chain, cb_node) {
+                if let Some(pre) = self.pre_transform_rect.borrow().get(&n) {
+                    cb_rect = padding_box_of(*pre, self.style_of(n));
+                }
+            }
+            let cw = own.width;
+            let start = (
+                own.x + os.border_width.left + os.padding.left.resolve(cw, 0.0),
+                own.y + os.border_width.top + os.padding.top.resolve(cw, 0.0),
+            );
+            let static_pos = if after {
+                text_end.get(&owner).copied().unwrap_or(start)
+            } else {
+                start
+            };
+            if let Some(mut b) = self.layout_abs_pseudo(owner, after, p, cb_rect, static_pos) {
+                if let Some(m) = chain {
+                    b.transform_affine(&m);
+                }
+                out.push(b);
+            }
+        }
+    }
+
+    /// Lay out one out-of-flow generated box against containing block `cb` — [`Self::layout_abs`]
+    /// for a box that has no DOM node and no children, only its own frame and at most one line of
+    /// text. `None` when it would paint nothing.
+    fn layout_abs_pseudo(
+        &self,
+        owner: NodeId,
+        after: bool,
+        p: &ComputedStyle,
+        cb: Rect,
+        static_pos: (f32, f32),
+    ) -> Option<LayoutBox> {
+        let which: fn(&ComputedStyle) -> &Option<Box<ComputedStyle>> =
+            if after { |s| &s.after } else { |s| &s.before };
+        let cw = cb.width;
+        let len = |d: &Dim| d.resolve(cw, 0.0);
+        let (pl, pr) = (len(&p.padding.left), len(&p.padding.right));
+        let (pt, pb) = (len(&p.padding.top), len(&p.padding.bottom));
+        let bw = &p.border_width;
+        let (fw, fh) = (pl + pr + bw.left + bw.right, pt + pb + bw.top + bw.bottom);
+        let (ml, mr) = (len(&p.margin.left), len(&p.margin.right));
+        let (mt, mb) = (len(&p.margin.top), len(&p.margin.bottom));
+        let inset = |d: &Dim, base: f32| (!d.is_auto()).then(|| d.resolve(base, 0.0));
+        let (left, right) = (inset(&p.inset.left, cw), inset(&p.inset.right, cw));
+        let (top, bottom) = (
+            inset(&p.inset.top, cb.height),
+            inset(&p.inset.bottom, cb.height),
+        );
+        let border_sized = p.box_sizing == manuk_css::BoxSizing::BorderBox;
+        // Border-box sizes throughout: `x` is a specified length, `f` the frame on its axis.
+        let outer = |x: f32, f: f32| {
+            if border_sized {
+                x.max(f)
+            } else {
+                x.max(0.0) + f
+            }
+        };
+
+        let text_width = || {
+            let probe = ComputedStyle {
+                text_align: TextAlign::Left,
+                ..p.clone()
+            };
+            self.pseudo_inline_fragments(owner, which, &probe, 0.0, 0.0, 1.0e6)
+                .map_or(0.0, |(f, _)| {
+                    f.iter().map(|f| f.x + f.width).fold(0.0, f32::max)
+                })
+        };
+        let def_h = match p.height {
+            Dim::Auto => match (top, bottom) {
+                (Some(t), Some(b)) => Some((cb.height - t - b - mt - mb).max(fh)),
+                _ => None,
+            },
+            h => Some(outer(h.resolve(cb.height, 0.0), fh)),
+        };
+        let ratio = p.aspect_ratio.filter(|r| *r > 0.0);
+        let mut w = match p.width {
+            Dim::Auto => match (left, right, def_h, ratio) {
+                (Some(l), Some(r), ..) => (cw - l - r - ml - mr).max(fw),
+                (_, _, Some(h), Some(r)) => (h * r).max(fw),
+                _ => text_width() + fw,
+            },
+            x => outer(x.resolve(cw, 0.0), fw),
+        };
+        if !p.max_width.is_auto() {
+            w = w.min(outer(p.max_width.resolve(cw, f32::INFINITY), fw));
+        }
+        if !p.min_width.is_auto() {
+            w = w.max(outer(p.min_width.resolve(cw, 0.0), fw));
+        }
+        let inner_w = (w - fw).max(0.0);
+        let text = self.pseudo_inline_fragments(owner, which, p, 0.0, 0.0, inner_w);
+        let mut h = def_h.unwrap_or_else(|| match ratio {
+            Some(r) => (w / r).max(fh),
+            None => text.as_ref().map_or(0.0, |(_, h)| *h) + fh,
+        });
+        if !p.max_height.is_auto() {
+            h = h.min(outer(p.max_height.resolve(cb.height, f32::INFINITY), fh));
+        }
+        if !p.min_height.is_auto() {
+            h = h.max(outer(p.min_height.resolve(cb.height, 0.0), fh));
+        }
+
+        // `margin: auto` between two insets centres the box (or takes the free space on one side).
+        let place = |lo: Option<f32>,
+                     hi: Option<f32>,
+                     m: (f32, f32),
+                     auto: (bool, bool),
+                     start: f32,
+                     extent: f32,
+                     size: f32,
+                     at_rest: f32| match (lo, hi) {
+            (Some(l), Some(r)) => {
+                let free = extent - l - r - size;
+                start
+                    + l
+                    + match auto {
+                        (true, true) => (free / 2.0).max(0.0),
+                        (true, false) => free - m.1,
+                        _ => m.0,
+                    }
+            }
+            (Some(l), None) => start + l + m.0,
+            (None, Some(r)) => start + extent - r - m.1 - size,
+            (None, None) => at_rest + m.0,
+        };
+        let auto = |a: &Dim, b: &Dim| (a.is_auto(), b.is_auto());
+        let x = place(
+            left,
+            right,
+            (ml, mr),
+            auto(&p.margin.left, &p.margin.right),
+            cb.x,
+            cw,
+            w,
+            static_pos.0,
+        );
+        let y = place(
+            top,
+            bottom,
+            (mt, mb),
+            auto(&p.margin.top, &p.margin.bottom),
+            cb.y,
+            cb.height,
+            h,
+            static_pos.1,
+        );
+
+        let has_ink = text.is_some()
+            || p.background_color.is_some_and(|c| c.a > 0)
+            || !p.background_images.is_empty()
+            || border_of(p).is_some()
+            || !p.box_shadows.is_empty()
+            || !p.backdrop_filter.is_empty()
+            || (p.outline_width > 0.0 && p.outline_color.a > 0);
+        if !has_ink || w <= 0.0 || h <= 0.0 {
+            return None;
+        }
+        let mut b = LayoutBox::empty_at(x, y, w, h);
+        b.out_of_flow = true;
+        b.generated = Some((owner, after));
+        b.background = p.background_color;
+        b.border = border_of(p);
+        b.radius = p.corner_radius();
+        b.shadows = p.box_shadows.clone();
+        b.filters = p.filter.clone();
+        b.clip_path = p.clip_path.clone();
+        b.blend = p.mix_blend_mode;
+        b.backdrop = p.backdrop_filter.clone();
+        b.hidden = p.visibility != manuk_css::Visibility::Visible;
+        b.mask_image = p.mask_image.clone();
+        b.background_images = p.background_images.clone();
+        b.background_size = p.background_size;
+        b.background_position = p.background_position;
+        b.background_repeat = p.background_repeat;
+        b.outline = (p.outline_width > 0.0 && p.outline_color.a > 0)
+            .then_some((p.outline_width, p.outline_color));
+        // A style's `opacity` is effective (own x ancestors'); a pseudo's is only its own.
+        b.opacity = (p.opacity * self.style_of(owner).opacity).clamp(0.0, 1.0);
+        if let Some((mut frags, _)) = text {
+            for f in frags.iter_mut() {
+                f.x += x + bw.left + pl;
+                f.line_top += y + bw.top + pt;
+                f.baseline += y + bw.top + pt;
+            }
+            b.content = BoxContent::Inline(frags);
+        }
+        let xf = p.effective_transform();
+        if !xf.is_empty() {
+            let origin = transform_origin_of(p, x, y, w, h);
+            b.transform_affine(&resolve_transform(&xf, w, h, origin));
+        }
+        Some(b)
     }
 
     /// Lay out one `absolute`/`fixed` box against containing block `cb`.
@@ -12651,6 +13028,7 @@ impl Ctx<'_> {
 
         let mut boxx = LayoutBox {
             out_of_flow: false,
+            generated: None,
             rect: Rect {
                 x: bx,
                 y: by,
@@ -12659,7 +13037,7 @@ impl Ctx<'_> {
             },
             background: s.background_color,
             border: border_of(&s),
-            radius: s.border_radius,
+            radius: s.corner_radius(),
             shadows: s.box_shadows.clone(),
             filters: s.filter.clone(),
             clip_path: s.clip_path.clone(),
@@ -12797,7 +13175,7 @@ impl Ctx<'_> {
             },
             background: None,
             border: None,
-            radius: 0.0,
+            radius: Default::default(),
             shadows: Vec::new(),
             filters: Vec::new(),
             clip_path: None,
@@ -12816,6 +13194,7 @@ impl Ctx<'_> {
             opacity: 1.0,
             node: None,
             out_of_flow: false,
+            generated: None,
             content: BoxContent::Inline(frags),
         });
         // Inline-block atomic boxes are already absolutely positioned; add them as siblings.
@@ -13354,7 +13733,7 @@ impl Ctx<'_> {
             },
             background: style.background_color,
             border: border_of(&style),
-            radius: style.border_radius,
+            radius: style.corner_radius(),
             shadows: style.box_shadows.clone(),
             filters: style.filter.clone(),
             clip_path: style.clip_path.clone(),
@@ -13374,6 +13753,7 @@ impl Ctx<'_> {
             opacity: style.opacity,
             node: None,
             out_of_flow: false,
+            generated: Some((p.dom, matches!(ps, taffy_tree::Pseudo::After))),
             content,
         };
         (boxx, p.slot.y + p.slot.height)
@@ -13597,7 +13977,7 @@ impl Ctx<'_> {
                 },
                 background: s.background_color,
                 border: border_of(s),
-                radius: s.border_radius,
+                radius: s.corner_radius(),
                 shadows: s.box_shadows.clone(),
                 filters: s.filter.clone(),
                 clip_path: s.clip_path.clone(),
@@ -13617,6 +13997,7 @@ impl Ctx<'_> {
                 opacity: s.opacity,
                 node: Some(p.dom),
                 out_of_flow: false,
+                generated: None,
                 content: BoxContent::Block(children),
             };
             // ⚠⚠⚠ **`transform` — THE THIRD PLACE THIS RULE HAD TO BE WRITTEN, AND IT WAS MISSING.**
@@ -13667,6 +14048,7 @@ impl Ctx<'_> {
             let height = p.slot.height.max(h);
             let boxx = LayoutBox {
                 out_of_flow: false,
+                generated: None,
                 rect: Rect {
                     x: abs_x,
                     y: abs_y,
@@ -13675,7 +14057,7 @@ impl Ctx<'_> {
                 },
                 background: None,
                 border: None,
-                radius: 0.0,
+                radius: Default::default(),
                 shadows: Vec::new(),
                 filters: Vec::new(),
                 clip_path: None,
@@ -14060,6 +14442,15 @@ impl Ctx<'_> {
         first: &mut bool,
         cw: f32,
     ) {
+        // W7.H5.4: an out-of-flow generated box is a real box (`layout_abs_pseudo`), not a word.
+        if self
+            .styles
+            .get(&node)
+            .and_then(|st| which(st).as_ref())
+            .is_some_and(|p| abs_pseudo_is_box(p))
+        {
+            return;
+        }
         let Some((text, style, dx, block_level)) = self.pseudo_content(node, which, cw) else {
             // ⚠ `pseudo_content` refuses an EMPTY string — and a sized generated box is still a box.
             // See `push_generated_box_advance`.

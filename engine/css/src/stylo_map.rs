@@ -910,11 +910,13 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
 
     // `border-radius` — uniform MVP: the top-left corner's horizontal radius (per-corner and
     // elliptical radii are a follow-on). A `%` radius resolves against the box, which we don't
-    // have here, so only a px radius is taken.
-    s.border_radius = match lp_to_dim(&cv.clone_border_top_left_radius().0.width.0) {
-        crate::Dim::Px(px) => px.max(0.0),
-        _ => 0.0,
-    };
+    // have here, so it is carried unresolved for layout.
+    (s.border_radius, s.border_radius_pct) =
+        match lp_to_dim(&cv.clone_border_top_left_radius().0.width.0) {
+            crate::Dim::Px(px) => (px.max(0.0), 0.0),
+            crate::Dim::Percent(p) => (0.0, p.max(0.0)),
+            _ => (0.0, 0.0),
+        };
 
     // `box-shadow` — the full layer list in source order (first on top). Spread and `inset` are
     // carried per layer; Tailwind's elevation utilities stack two layers with a negative spread.
@@ -1225,6 +1227,14 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
         use stylo::values::specified::box_::{Contain, WillChangeBits};
         let wc = cv.clone_will_change();
         let contain = cv.clone_contain();
+        s.isolates_stacking = wc
+            .bits
+            .intersects(WillChangeBits::STACKING_CONTEXT_UNCONDITIONAL | WillChangeBits::OPACITY)
+            || contain.intersects(Contain::LAYOUT | Contain::PAINT)
+            || matches!(
+                cv.clone_isolation(),
+                stylo::properties::longhands::isolation::computed_value::T::Isolate
+            );
         s.establishes_containing_block = wc.bits.intersects(
             WillChangeBits::TRANSFORM
                 | WillChangeBits::PERSPECTIVE

@@ -1058,6 +1058,34 @@ pub struct Sides<T> {
     pub left: T,
 }
 
+/// A uniform `border-radius`: a px length plus a percentage of the box, resolved at paint time
+/// because only then is the box's used size known.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CornerRadius {
+    pub px: f32,
+    pub pct: f32,
+}
+
+impl CornerRadius {
+    /// The used radius in px for a `w`×`h` box, clamped so opposite corners never overlap. A
+    /// percentage is elliptical in CSS (x of the width, y of the height); the uniform model takes
+    /// it of the shorter side, which is exact on a square box.
+    pub fn used(self, w: f32, h: f32) -> f32 {
+        let side = w.min(h);
+        (self.px + side * self.pct / 100.0).min(side / 2.0).max(0.0)
+    }
+}
+
+impl ComputedStyle {
+    /// The uniform corner radius layout carries on a box.
+    pub fn corner_radius(&self) -> CornerRadius {
+        CornerRadius {
+            px: self.border_radius,
+            pct: self.border_radius_pct,
+        }
+    }
+}
+
 /// One `box-shadow` layer: `[inset] offset-x offset-y [blur [spread]] [color]`. A `box-shadow`
 /// value is a comma-separated LIST of these — Tailwind's elevation utilities (`shadow`, `shadow-md`,
 /// `shadow-lg`) all stack two layers, the second with a negative spread, so a single-shadow model
@@ -1664,6 +1692,9 @@ pub struct ComputedStyle {
     /// `border-radius` — a single uniform corner radius in px (per-corner radii are a follow-on).
     /// `0.0` = square corners.
     pub border_radius: f32,
+    /// `border-radius` declared as a percentage (`50%` = `50.0`). It resolves against the box, which
+    /// the cascade does not have, so it travels unresolved to layout (`corner_radius`). `0.0` = none.
+    pub border_radius_pct: f32,
     /// `visibility` (inherited). `Hidden`/`Collapse` boxes still take space but are not painted.
     pub visibility: Visibility,
     /// `pointer-events` (inherited). `None` = transparent to hit-testing (`elementFromPoint`/click
@@ -2049,6 +2080,10 @@ pub struct ComputedStyle {
     /// ⚠ The cost of the boolean is that `getComputedStyle().willChange` cannot be served from it;
     /// we do not publish that property today, and the day we do it needs the list, not this flag.
     pub establishes_containing_block: bool,
+    /// `isolation: isolate`, a `will-change` naming a stacking-context property, or
+    /// `contain: layout | paint`: a stacking context with no visual effect of its own. The other
+    /// triggers (position, transform, opacity, filter, …) have fields the painter reads directly.
+    pub isolates_stacking: bool,
     /// `grid-auto-flow` (container) — which axis auto-placement advances along, and whether it
     /// back-fills holes (`dense`).
     pub grid_auto_flow: GridAutoFlow,
@@ -2159,6 +2194,7 @@ impl ComputedStyle {
             border_color: Sides::all(Rgba::BLACK),
             border_style: Sides::all(BorderStyle::default()),
             border_radius: 0.0,
+            border_radius_pct: 0.0,
             visibility: Visibility::Visible,
             pointer_events: PointerEvents::Auto,
             cursor_pointer: false,
@@ -2273,6 +2309,7 @@ impl ComputedStyle {
             grid_auto_columns: Vec::new(),
             grid_auto_flow: GridAutoFlow::Row,
             establishes_containing_block: false,
+            isolates_stacking: false,
             grid_column: (GridLine::Auto, GridLine::Auto),
             grid_row: (GridLine::Auto, GridLine::Auto),
             grid_template_areas: Vec::new(),
@@ -8225,6 +8262,7 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         // (Chrome puts the fixed child back on the viewport, -364 from the wrapper), and neither do
         // `contain: style` or `contain: size`. A predicate written as "any will-change" or "any
         // contain" would pass every positive row in the fixture and be wrong about all three.
+        "isolation" => s.isolates_stacking |= v.trim().eq_ignore_ascii_case("isolate"),
         "will-change" => {
             s.establishes_containing_block |= v.split(',').any(|f| {
                 matches!(
@@ -8429,8 +8467,16 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
             // MVP: a single uniform radius. `border-radius: 8px` / `8px 8px` → take the first
             // length (per-corner + elliptical `/` radii are a follow-on).
             if let Some(first) = v.split_whitespace().next() {
-                if let Dim::Px(px) = values::parse_dim(first, s.font_size) {
-                    s.border_radius = px.max(0.0);
+                match values::parse_dim(first, s.font_size) {
+                    Dim::Px(px) => {
+                        s.border_radius = px.max(0.0);
+                        s.border_radius_pct = 0.0;
+                    }
+                    Dim::Percent(p) => {
+                        s.border_radius = 0.0;
+                        s.border_radius_pct = p.max(0.0);
+                    }
+                    _ => {}
                 }
             }
         }
@@ -8490,18 +8536,9 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         "backdrop-filter" | "-webkit-backdrop-filter" => {
             s.backdrop_filter = parse_filters(v, s.font_size)
         }
-        "mask-image" | "-webkit-mask-image" => {
-            let v = v.trim();
-            if let Some(rest) = v.strip_prefix("url(") {
-                let inner = rest
-                    .trim_end_matches(')')
-                    .trim()
-                    .trim_matches('"')
-                    .trim_matches('\'');
-                if !inner.is_empty() {
-                    s.mask_image = Some(inner.to_string());
-                }
-            }
+        // The `mask` shorthand resets `mask-image` like any shorthand; only its image is kept.
+        "mask-image" | "-webkit-mask-image" | "mask" | "-webkit-mask" => {
+            s.mask_image = first_css_url(v);
         }
         "visibility" => {
             s.visibility = match v.trim().to_ascii_lowercase().as_str() {
@@ -9312,6 +9349,17 @@ fn tokens_keeping_parens(v: &str) -> Vec<String> {
         out.push(cur);
     }
     out
+}
+
+/// The first `url(...)` in a property value, unquoted. `None` when there is none (or it is empty).
+fn first_css_url(v: &str) -> Option<String> {
+    let rest = v[v.find("url(")? + 4..].trim_start();
+    let inner = match rest.chars().next()? {
+        // Quoted: a `)` inside (an inline SVG's `transform='rotate(45)'`) is not the end.
+        q @ ('"' | '\'') => rest[1..].split(q).next()?,
+        _ => rest.split(')').next()?.trim(),
+    };
+    (!inner.is_empty()).then(|| inner.to_string())
 }
 
 /// Parse `box-shadow` — a comma-separated LIST of `[inset] <offset-x> <offset-y> [<blur> [<spread>]]

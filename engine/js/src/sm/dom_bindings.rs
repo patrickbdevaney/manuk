@@ -2403,13 +2403,18 @@ fn extra_computed_props(
             parts.join(" ")
         }
     };
+    let border_radius = if cs.border_radius_pct > 0.0 {
+        format!("{}%", cs.border_radius_pct)
+    } else {
+        px(cs.border_radius)
+    };
     vec![
         // ── Box decoration the engine paints and scripts read constantly.
-        ("border-radius", px(cs.border_radius)),
-        ("border-top-left-radius", px(cs.border_radius)),
-        ("border-top-right-radius", px(cs.border_radius)),
-        ("border-bottom-right-radius", px(cs.border_radius)),
-        ("border-bottom-left-radius", px(cs.border_radius)),
+        ("border-radius", border_radius.clone()),
+        ("border-top-left-radius", border_radius.clone()),
+        ("border-top-right-radius", border_radius.clone()),
+        ("border-bottom-right-radius", border_radius.clone()),
+        ("border-bottom-left-radius", border_radius.clone()),
         ("border-top-width", px(cs.border_width.top)),
         ("border-right-width", px(cs.border_width.right)),
         ("border-bottom-width", px(cs.border_width.bottom)),

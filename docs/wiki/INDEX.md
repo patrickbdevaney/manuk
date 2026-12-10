@@ -3067,6 +3067,13 @@
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
 
 
+## Paint order is a tree of stacking contexts, and a pseudo-element is a box
+`docs/wiki/paint-order-is-a-tree-of-stacking-contexts.md`
+
+  - L6 · One page-wide layer number cannot express stacking
+  - L30 · An out-of-flow ::before/::after was never laid out
+  - L40 · Smaller causes on the same pages
+
 ## PERFORMANCE — what is actually slow, and why
 `docs/wiki/performance.md`
 
@@ -3898,4 +3905,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3145 sections across 187 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3148 sections across 188 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

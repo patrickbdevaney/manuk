@@ -1,0 +1,73 @@
+# W7.H5.4 opus retry price: per site, HEAD 52f9e5dc engine (base) vs the fix (new); 1 run per arm, frozen classify, chrome_ver=145.0.7632.116
+h01	usable D=4.8 ink_ratio=0.76	usable D=4.8 ink_ratio=0.76	
+h02	degraded D=36.2 ink_ratio=0.45	degraded D=37.2 ink_ratio=0.46	
+h03	usable D=3.9 ink_ratio=0.63	usable D=3.9 ink_ratio=0.63	
+h04	degraded D=8.8 ink_ratio=0.42	degraded D=8.9 ink_ratio=0.42	
+h05	degraded D=9.6 ink_ratio=0.47	degraded D=9.6 ink_ratio=0.47	
+h06	usable D=3.9 ink_ratio=1.11	usable D=3.9 ink_ratio=1.11	
+h07	degraded D=58.2 ink_ratio=0.64	degraded D=58.2 ink_ratio=0.64	
+h08	broken engine-blank	broken engine-blank	
+h09	broken D=101.5 ink_ratio=0.60	broken D=101.3 ink_ratio=0.59	
+h10	broken engine:timeout	broken engine:timeout	
+h11	usable D=6.0 ink_ratio=0.88	usable D=6.0 ink_ratio=0.88	
+h12	degraded D=2.0 ink_ratio=0.17	degraded D=6.6 ink_ratio=7.74	
+h13	degraded D=44.2 ink_ratio=1.28	degraded D=46.7 ink_ratio=1.27	
+h14	broken engine-blank	broken engine-blank	
+h15	broken engine-blank	broken engine-blank	
+h16	degraded D=1.8 ink_ratio=0.13	usable D=1.3 ink_ratio=0.66	FLIP
+h17	broken engine-blank	broken engine-blank	
+h18	broken engine-blank	broken engine-blank	
+h19	degraded D=31.6 ink_ratio=0.39	degraded D=31.6 ink_ratio=0.39	
+h20	broken engine-blank	broken D=112.1 ink_ratio=0.03	
+h21	broken D=107.0 ink_ratio=6.25	broken D=108.6 ink_ratio=6.29	
+h22	broken engine-blank	broken engine-blank	
+h23	noref no usable Chrome reference	noref no usable Chrome reference	
+h24	broken D=110.3 ink_ratio=2.53	broken D=110.3 ink_ratio=2.53	
+h25	usable D=9.1 ink_ratio=1.14	usable D=9.2 ink_ratio=1.17	
+h26	usable D=18.1 ink_ratio=0.91	usable D=18.1 ink_ratio=0.91	
+h27	usable D=3.8 ink_ratio=1.03	usable D=3.8 ink_ratio=1.03	
+h28	usable D=1.0 ink_ratio=1.01	usable D=1.0 ink_ratio=1.01	
+h29	degraded D=8.3 ink_ratio=2.74	degraded D=8.3 ink_ratio=2.74	
+h30	degraded D=6.0 ink_ratio=0.30	usable D=7.7 ink_ratio=0.59	FLIP
+h31	degraded D=15.8 ink_ratio=7.41	degraded D=15.8 ink_ratio=7.41	
+h32	usable D=5.8 ink_ratio=0.95	usable D=5.9 ink_ratio=1.01	
+h33	usable D=22.7 ink_ratio=1.02	usable D=22.6 ink_ratio=1.02	
+h34	noref no usable Chrome reference	noref no usable Chrome reference	
+h35	usable D=9.9 ink_ratio=0.63	usable D=9.9 ink_ratio=0.63	
+h36	broken engine-blank	broken engine-blank	
+h37	degraded D=38.3 ink_ratio=0.19	degraded D=38.3 ink_ratio=0.19	
+h38	broken D=103.4 ink_ratio=20.82	broken D=103.3 ink_ratio=20.81	
+h39	broken D=82.3 ink_ratio=0.35	broken D=82.3 ink_ratio=0.35	
+h40	noref no usable Chrome reference	noref no usable Chrome reference	
+h41	degraded D=1.4 ink_ratio=0.29	degraded D=1.4 ink_ratio=0.29	
+h42	usable D=6.8 ink_ratio=0.94	usable D=6.8 ink_ratio=0.94	
+h43	broken engine-blank	broken engine-blank	
+h44	degraded D=51.2 ink_ratio=1.13	degraded D=43.6 ink_ratio=1.18	
+h45	degraded D=26.5 ink_ratio=1.09	degraded D=29.3 ink_ratio=1.20	
+h46	degraded D=53.8 ink_ratio=1.37	degraded D=55.2 ink_ratio=1.37	
+h47	usable D=15.1 ink_ratio=1.07	usable D=15.1 ink_ratio=1.07	
+h48	broken D=93.1 ink_ratio=0.39	broken D=93.1 ink_ratio=0.39	
+h49	broken D=72.4 ink_ratio=0.58	broken D=72.4 ink_ratio=0.58	
+h50	noref no usable Chrome reference	noref no usable Chrome reference	
+h51	usable D=0.8 ink_ratio=0.95	usable D=0.8 ink_ratio=0.95	
+h52	noref no usable Chrome reference	noref no usable Chrome reference	
+
+# repeat of the two flips + youtube, 3 runs per arm, landed binary (site, run, arm, class, detail, D)
+h16	1	base	degraded	D=1.8 ink_ratio=0.13	1.8177083333333333
+h16	1	new3	usable	D=1.3 ink_ratio=0.66	1.2868923611111112
+h16	2	base	degraded	D=1.8 ink_ratio=0.13	1.8177083333333333
+h16	2	new3	usable	D=1.3 ink_ratio=0.66	1.2868923611111112
+h16	3	base	degraded	D=1.8 ink_ratio=0.13	1.8177083333333333
+h16	3	new3	usable	D=1.3 ink_ratio=0.66	1.2868923611111112
+h30	1	base	degraded	D=6.0 ink_ratio=0.30	6.013888888888889
+h30	1	new3	usable	D=7.7 ink_ratio=0.59	7.668836805555555
+h30	2	base	degraded	D=6.0 ink_ratio=0.30	6.013888888888889
+h30	2	new3	usable	D=7.7 ink_ratio=0.59	7.668836805555555
+h30	3	base	degraded	D=6.0 ink_ratio=0.30	6.013888888888889
+h30	3	new3	usable	D=7.7 ink_ratio=0.59	7.668836805555555
+h12	1	base	degraded	D=2.0 ink_ratio=0.17	2.029079861111111
+h12	1	new3	degraded	D=6.6 ink_ratio=7.74	6.571180555555555
+h12	2	base	degraded	D=2.0 ink_ratio=0.17	2.029079861111111
+h12	2	new3	degraded	D=6.6 ink_ratio=7.74	6.571180555555555
+h12	3	base	degraded	D=2.0 ink_ratio=0.17	2.029079861111111
+h12	3	new3	degraded	D=6.6 ink_ratio=7.74	6.571180555555555
