@@ -31,6 +31,7 @@
 /// G-b — local-first searchable history (encrypted at rest, LEANN-style recompute).
 pub mod fill;
 pub mod history_index;
+pub mod prompt;
 
 use anyhow::{anyhow, Context, Result};
 use argon2::Argon2;

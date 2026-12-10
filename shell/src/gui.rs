@@ -113,6 +113,13 @@ impl<'a> Ui<'a> {
 }
 /// Height of the agent prompt / step-log strip along the bottom edge.
 const AGENT_STRIP_H: f32 = 28.0;
+
+/// W7.H9.b: the password manager's bottom bar.
+enum PwBar {
+    Save(manuk_store::prompt::SavePrompt),
+    Pick(manuk_store::prompt::Picker),
+    List(Vec<manuk_store::prompt::EntryRow>),
+}
 /// Layout of the tab strip: per-tab width cap, the `+` new-tab button width.
 const TAB_MAX_W: f32 = 210.0;
 const TAB_MIN_W: f32 = 90.0;
@@ -416,6 +423,8 @@ struct App {
     /// Minted from the winit input event being dispatched right now; `None` otherwise.
     consent: Option<HandoffConsent>,
     activation: Option<HumanActivation>,
+    /// W7.H9.b: the password-manager bar (save prompt / related-domain picker / entries list), if open.
+    pw_bar: Option<PwBar>,
     agent_input: String,
 
     /// Last known cursor position in physical window pixels (for click hit-testing).
@@ -614,6 +623,7 @@ impl App {
             live: None,
             consent: None,
             activation: None,
+            pw_bar: None,
             agent_input: String::new(),
             cursor: (0.0, 0.0),
             focused_input: None,
@@ -901,6 +911,10 @@ impl App {
         self.pump_websockets();
         self.pump_messages();
         self.rerender();
+
+        // W7.H9.b: a login submitted by a person offers to save it. `offer_save` needs the human activation
+        // of this very click/Enter, so an agent- or script-driven submit never prompts.
+        self.offer_save_prompt();
 
         if !proceed {
             tracing::info!("submit: the page called preventDefault() — no navigation, as intended");
@@ -2174,6 +2188,7 @@ impl App {
             let mut ui = Ui::new(&mut canvas, d);
             self.draw_chrome(&mut ui, lw);
             self.draw_agent_strip(&mut ui, lw, lh);
+            self.draw_pw_bar(&mut ui, lw, lh);
             self.draw_overlays(&mut ui, lw as f32);
         }
 
@@ -3143,6 +3158,99 @@ impl App {
         self.rerender();
     }
 
+    /// W7.H9.b: open the save prompt for the login form on this page, if a human submitted it.
+    fn offer_save_prompt(&mut self) {
+        let Some(page) = self.page.as_ref() else { return };
+        let Ok(store) = crate::vault::open() else { return }; // locked keyring: fail closed, no prompt
+        if let Some(p) = manuk_store::prompt::offer_save(page.dom(), &store, self.activation.as_ref()) {
+            tracing::info!(realm = %p.realm, update = p.is_update, "password manager: offering to save");
+            self.pw_bar = Some(PwBar::Save(p));
+        }
+    }
+
+    /// W7.H9.b: keys while the password bar is open. Returns true when consumed.
+    fn pw_bar_key(&mut self, key: &Key) -> bool {
+        let Some(bar) = self.pw_bar.take() else { return false };
+        let width = self.viewport.width;
+        match (bar, key) {
+            (PwBar::Save(p), Key::Named(NamedKey::Enter)) => {
+                match p.accept(self.activation.as_ref()) {
+                    Ok(c) => match crate::vault::add(&c.signon_realm, &c.username, &c.password) {
+                        Ok(()) => tracing::info!("password manager: saved a login"),
+                        Err(e) => tracing::warn!("password manager: could not save: {e:#}"),
+                    },
+                    Err(e) => tracing::info!("password manager: {e}"),
+                }
+            }
+            (PwBar::Pick(pk), Key::Character(c)) => {
+                let idx = c.chars().next().and_then(|d| d.to_digit(10)).map(|d| d as usize);
+                match (idx, self.page.as_mut()) {
+                    (Some(i), Some(page)) if i >= 1 => {
+                        match pk.pick(i - 1, page, self.activation.as_ref(), &self.fonts, width) {
+                            Ok(_) => tracing::info!("password manager: filled from a picked login"),
+                            Err(e) => tracing::info!("password manager: {e}"),
+                        }
+                    }
+                    _ => self.pw_bar = Some(PwBar::Pick(pk)), // not a pick: keep it open
+                }
+            }
+            (_, Key::Named(NamedKey::Escape)) | (PwBar::Save(_), Key::Named(NamedKey::Enter)) => {}
+            (bar, _) => {
+                self.pw_bar = Some(bar);
+                return false;
+            }
+        }
+        self.rerender();
+        true
+    }
+
+    /// W7.H9.b: the bar text (realm + username only, never a password).
+    fn pw_bar_text(&self) -> Option<String> {
+        Some(match self.pw_bar.as_ref()? {
+            PwBar::Save(p) => format!(
+                "{} password for {} ({})?   Enter = save, Esc = not now",
+                if p.is_update { "Update" } else { "Save" },
+                p.realm,
+                p.username
+            ),
+            PwBar::Pick(pk) => {
+                let rows: Vec<String> = pk
+                    .rows()
+                    .iter()
+                    .enumerate()
+                    .take(9)
+                    .map(|(i, r)| format!("{}: {} ({})", i + 1, r.realm, r.username))
+                    .collect();
+                format!("Related sites: {}   (press a number, Esc = cancel)", rows.join("   "))
+            }
+            PwBar::List(rows) => {
+                let r: Vec<String> = rows.iter().map(|r| format!("{} ({})", r.realm, r.username)).collect();
+                format!("Saved logins: {}   (Esc = close)", if r.is_empty() { "none".into() } else { r.join("   ") })
+            }
+        })
+    }
+
+    fn draw_pw_bar(&self, canvas: &mut Ui, w: u32, h: u32) {
+        let Some(text) = self.pw_bar_text() else { return };
+        let lift = if self.agent.is_some() || self.agent_open { AGENT_STRIP_H } else { 0.0 };
+        let top = h as f32 - AGENT_STRIP_H - lift;
+        canvas.fill_rect(0.0, top, w as f32, AGENT_STRIP_H, Rgba { r: 48, g: 52, b: 64, a: 255 });
+        let style = TextStyle {
+            rtl: false,
+            sideways: false,
+            decoration: Default::default(),
+            font_key: FontKey { family: FontFamily::SansSerif, weight: 400, italic: false, pua_family: None },
+            font_size: 13.0,
+            color: Rgba { r: 235, g: 236, b: 240, a: 255 },
+            line_height: 16.0,
+            line_height_normal: false,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            shadow: None,
+        };
+        canvas.draw_text(&self.fonts, 12.0, top + AGENT_STRIP_H / 2.0 + 5.0, &clip_text(&text, w as f32 - 24.0), &style);
+    }
+
     /// W7.H9: fill the login form from the vault. The vault opens lazily (its key comes from the OS secret
     /// store); a related-domain match is only listed, never typed. Logs outcomes, never values.
     fn fill_saved_login(&mut self) {
@@ -3168,6 +3276,9 @@ impl App {
                 fields = rep.fields_filled,
                 "password vault: filled the login form"
             ),
+            Err(manuk_store::fill::FillError::NeedsPick(s)) => {
+                self.pw_bar = manuk_store::prompt::Picker::from_fill_error(manuk_store::fill::FillError::NeedsPick(s)).map(PwBar::Pick);
+            }
             Err(e) => tracing::info!("password vault: {e}"),
         }
         self.rerender();
@@ -4555,6 +4666,9 @@ impl App {
         let alt = self.modifiers.alt_key();
         let shift = self.modifiers.shift_key();
 
+        if self.pw_bar.is_some() && self.pw_bar_key(key) {
+            return true;
+        }
         // W3.17: Esc halts a live run before its next step; Ctrl+Shift+T takes over; Ctrl+Shift+R
         // resumes. All three need a real key press (`self.consent` is minted from the winit event).
         if self.agent.as_ref().is_some_and(HubRun::is_active) {
@@ -4774,6 +4888,14 @@ impl App {
             Key::Character(c) if ctrl => match c.as_str() {
                 // W7.H9: Ctrl+K fills the saved login for this page's origin, Ctrl+U fills the autofill
                 // profile. Both need the human key press `self.activation` was minted from.
+                // W7.H9.b: Ctrl+Alt+K lists the saved logins (realm + username, never a password).
+                "k" | "K" if alt => {
+                    self.pw_bar = crate::vault::open()
+                        .ok()
+                        .map(|s| PwBar::List(manuk_store::prompt::vault_entries(&s)));
+                    self.rerender();
+                    true
+                }
                 "k" | "K" => {
                     self.fill_saved_login();
                     true
