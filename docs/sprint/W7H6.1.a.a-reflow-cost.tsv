@@ -1,0 +1,10 @@
+chrome_ver=145.0.7632.116
+arm	file	passes	forced	forced_cascade_us	forced_layout_us	forced_median_us	all_cascade_us
+incr_on	on1.tsv	11	5	4821354	526087	1069348	10312856
+incr_on	on2.tsv	11	5	4991271	498978	1079616	9592543
+incr_on	on3.tsv	10	5	4898888	477016	1073409	10506580
+incr_off	off1.tsv	11	5	6532019	624206	1600289	11852238
+incr_off	off2.tsv	10	5	4842413	475493	1020581	9744919
+incr_off	off3.tsv	10	5	4729931	549536	1063299	9634181
+median forced_cascade_us: incr_on=4898888 incr_off=4842413 ratio_off/on=0.99
+incr fallback reasons (one incr_on run): {'N nodes after expansion of N': 1, '<html> changed: attrs=Some(["class=client-js vector-feature"': 2}; incremental plans: 3
