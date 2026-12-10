@@ -3083,7 +3083,7 @@
 
   - L6 · One page-wide layer number cannot express stacking
   - L30 · An out-of-flow ::before/::after was never laid out
-  - L40 · Smaller causes on the same pages
+  - L43 · Smaller causes on the same pages
 
 ## PERFORMANCE — what is actually slow, and why
 `docs/wiki/performance.md`

@@ -12298,6 +12298,41 @@ impl Ctx<'_> {
         }
     }
 
+    /// The paint-carrying box of a generated `::before`/`::after`: its rect and every decoration, no
+    /// content. Shared by the out-of-flow placement and the in-flow `Atomic` item (W7.H5.4.a).
+    fn generated_ink_box(
+        &self,
+        owner: NodeId,
+        after: bool,
+        p: &ComputedStyle,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    ) -> LayoutBox {
+        let mut b = LayoutBox::empty_at(x, y, w, h);
+        b.generated = Some((owner, after));
+        b.background = p.background_color;
+        b.border = border_of(p);
+        b.radius = p.corner_radius();
+        b.shadows = p.box_shadows.clone();
+        b.filters = p.filter.clone();
+        b.clip_path = p.clip_path.clone();
+        b.blend = p.mix_blend_mode;
+        b.backdrop = p.backdrop_filter.clone();
+        b.hidden = p.visibility != manuk_css::Visibility::Visible;
+        b.mask_image = p.mask_image.clone();
+        b.background_images = p.background_images.clone();
+        b.background_size = p.background_size;
+        b.background_position = p.background_position;
+        b.background_repeat = p.background_repeat;
+        b.outline = (p.outline_width > 0.0 && p.outline_color.a > 0)
+            .then_some((p.outline_width, p.outline_color));
+        // A style's `opacity` is effective (own x ancestors'); a pseudo's is only its own.
+        b.opacity = (p.opacity * self.style_of(owner).opacity).clamp(0.0, 1.0);
+        b
+    }
+
     /// Lay out one out-of-flow generated box against containing block `cb` — [`Self::layout_abs`]
     /// for a box that has no DOM node and no children, only its own frame and at most one line of
     /// text. `None` when it would paint nothing.
@@ -12435,27 +12470,8 @@ impl Ctx<'_> {
         if !has_ink || w <= 0.0 || h <= 0.0 {
             return None;
         }
-        let mut b = LayoutBox::empty_at(x, y, w, h);
+        let mut b = self.generated_ink_box(owner, after, p, x, y, w, h);
         b.out_of_flow = true;
-        b.generated = Some((owner, after));
-        b.background = p.background_color;
-        b.border = border_of(p);
-        b.radius = p.corner_radius();
-        b.shadows = p.box_shadows.clone();
-        b.filters = p.filter.clone();
-        b.clip_path = p.clip_path.clone();
-        b.blend = p.mix_blend_mode;
-        b.backdrop = p.backdrop_filter.clone();
-        b.hidden = p.visibility != manuk_css::Visibility::Visible;
-        b.mask_image = p.mask_image.clone();
-        b.background_images = p.background_images.clone();
-        b.background_size = p.background_size;
-        b.background_position = p.background_position;
-        b.background_repeat = p.background_repeat;
-        b.outline = (p.outline_width > 0.0 && p.outline_color.a > 0)
-            .then_some((p.outline_width, p.outline_color));
-        // A style's `opacity` is effective (own x ancestors'); a pseudo's is only its own.
-        b.opacity = (p.opacity * self.style_of(owner).opacity).clamp(0.0, 1.0);
         if let Some((mut frags, _)) = text {
             for f in frags.iter_mut() {
                 f.x += x + bw.left + pl;
@@ -14383,6 +14399,7 @@ impl Ctx<'_> {
         node: NodeId,
         which: fn(&ComputedStyle) -> &Option<Box<ComputedStyle>>,
         attr: Option<NodeId>,
+        leading: bool,
         out: &mut Vec<InlineItem>,
         gap: &mut PendingGap,
         first: &mut bool,
@@ -14394,6 +14411,9 @@ impl Ctx<'_> {
         let Some(p) = which(st).as_ref() else {
             return;
         };
+        if self.push_decorated_generated_box(node, p, attr, leading, out, gap, first, cw) {
+            return;
+        }
         // No `content` declaration means no generated box at all — and a SUPPRESSED one generates
         // nothing either, on exactly the rule `pseudo_content` and the painter already share.
         // ⚠⚠ **ATOMIC INLINE-LEVEL ONLY, AND THE `display:block` ROW IS WHY.** A BLOCK-level
@@ -14431,6 +14451,106 @@ impl Ctx<'_> {
         gap.brk = false;
     }
 
+    /// **W7.H5.4.a — an in-flow generated box that DRAWS something is an atomic inline with a box.**
+    ///
+    /// The icon (`inline-block`) and the bar (`display:block`) idioms used to take their advance as a
+    /// bare `Spacer` (or nothing, for the block) and so painted no background, border, shadow or
+    /// mask. Here they become an `InlineItem::Atomic` whose box is the same ink box the out-of-flow
+    /// pseudo gets, with `generated` set so paint files its layer, clip and bitmap under the pseudo
+    /// key. Only an EXPLICIT px/% width (or, for a block, `auto` = the line) and an explicit px
+    /// height take this path; anything else keeps the old advance-only behaviour.
+    #[allow(clippy::too_many_arguments)]
+    fn push_decorated_generated_box(
+        &self,
+        node: NodeId,
+        p: &ComputedStyle,
+        attr: Option<NodeId>,
+        leading: bool,
+        out: &mut Vec<InlineItem>,
+        gap: &mut PendingGap,
+        first: &mut bool,
+        cw: f32,
+    ) -> bool {
+        if p.content.is_none() || generated_box_is_suppressed(p) || !abs_pseudo_enabled() {
+            return false;
+        }
+        let block = generated_box_is_block_level(p);
+        if !block
+            && !matches!(
+                p.display,
+                Display::InlineBlock | Display::InlineFlex | Display::InlineGrid
+            )
+        {
+            return false;
+        }
+        let has_ink = p.background_color.is_some_and(|c| c.a > 0)
+            || !p.background_images.is_empty()
+            || border_of(p).is_some()
+            || !p.box_shadows.is_empty()
+            || p.mask_image.is_some();
+        if !has_ink {
+            return false;
+        }
+        let px = |d: Dim| match d {
+            Dim::Px(v) => Some(v),
+            Dim::Percent(v) => Some(cw * v / 100.0),
+            _ => None,
+        };
+        let bw = &p.border_width;
+        let len = |d: &Dim| d.resolve(cw, 0.0);
+        let fw = len(&p.padding.left) + len(&p.padding.right) + bw.left + bw.right;
+        let fh = len(&p.padding.top) + len(&p.padding.bottom) + bw.top + bw.bottom;
+        let (ml, mr) = (len(&p.margin.left), len(&p.margin.right));
+        let (mt, mb) = (len(&p.margin.top), len(&p.margin.bottom));
+        let border_sized = p.box_sizing == manuk_css::BoxSizing::BorderBox;
+        let outer = |x: f32, f: f32| {
+            if border_sized {
+                x.max(f)
+            } else {
+                x.max(0.0) + f
+            }
+        };
+        let Some(h) = px(p.height).map(|h| outer(h, fh)) else {
+            return false;
+        };
+        let w = match px(p.width) {
+            Some(w) => outer(w, fw),
+            None if block => (cw - ml - mr).max(fw),
+            None => return false,
+        };
+        if w <= 0.0 || h <= 0.0 {
+            return false;
+        }
+        // `leading` is the `::before`.
+        let is_after = !leading;
+        let mut b = self.generated_ink_box(node, is_after, p, ml, mt, w, h);
+        b.out_of_flow = false;
+        if block && !leading && !*first {
+            out.push(InlineItem::Break {
+                height: 0.0,
+                node: attr,
+            });
+        }
+        out.push(InlineItem::Atomic {
+            box_: Box::new(b),
+            advance: ml + w + mr,
+            height: mt + h + mb,
+            baseline: None,
+            space_before: None,
+            valign: p.vertical_align,
+            no_wrap: true,
+        });
+        if block && leading {
+            out.push(InlineItem::Break {
+                height: 0.0,
+                node: attr,
+            });
+        }
+        *first = false;
+        gap.clear();
+        true
+    }
+
     fn push_pseudo(
         &self,
         node: NodeId,
@@ -14454,7 +14574,7 @@ impl Ctx<'_> {
         let Some((text, style, dx, block_level)) = self.pseudo_content(node, which, cw) else {
             // ⚠ `pseudo_content` refuses an EMPTY string — and a sized generated box is still a box.
             // See `push_generated_box_advance`.
-            self.push_generated_box_advance(node, which, attr, out, gap, first, cw);
+            self.push_generated_box_advance(node, which, attr, leading, out, gap, first, cw);
             return;
         };
         // ⚠⚠⚠ **A BLOCK-LEVEL GENERATED BOX WHOSE CONTENT COLLAPSES TO NOTHING IS AN EMPTY BLOCK

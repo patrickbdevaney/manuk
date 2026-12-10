@@ -34,8 +34,11 @@ comment ("not painted either way") and no gate looked. `Ctx::position_abs_pseudo
 carries `LayoutBox::generated` and `paint_key()` gives it a layer, clip and bitmap without pretending to be a
 node. **`pseudo_key` must never index a `Dom`**, which is why its bitmaps live outside `Page::images`.
 
-Still missing: in-flow decorated pseudos (an `inline-block` icon, a `display:block` bar) take their space and
-paint nothing (W7.H5.4.a).
+In-flow decorated pseudos (W7.H5.4.a): an `inline-block` icon or a `display:block` bar with a background,
+border, shadow or mask and an explicit height becomes an `InlineItem::Atomic` whose box comes from
+`generated_ink_box` (the same builder the out-of-flow pseudo uses), so paint files it under the pseudo key.
+A block-level one is bracketed by zero-height `Break`s. Anything undecorated or auto-sized keeps the
+advance-only `Spacer`. Gate `w7h54a_inflow_pseudo_paint` (red under `MANUK_NO_ABS_PSEUDO=1`).
 
 ## Smaller causes on the same pages
 
