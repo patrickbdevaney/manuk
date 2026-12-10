@@ -26,24 +26,33 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.ro
 
 const out = { chrome_ver: PIN, runs: RUNS, presses: PRESSES, input_p95_ms: [], input_p50_ms: [], first_tab_ms: [], second_tab_ms: [] };
 for (let run = 0; run < RUNS; run++) {
-  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-frame-rate-limit'] });
   // input latency
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.goto(KEY, { waitUntil: 'load' });
+  // Endpoint = the first screencast frame (CDP Page.screencastFrame, emitted only on a damaged, composited frame)
+  // whose wall-clock stamp is at or after the keydown's wall-clock time. That is the first screen update for the key,
+  // pixels included, with no rAF/vsync proxy. Both arms now stop at "first changed frame for this keypress".
+  // Bias is against Chrome: the screencast path adds a JPEG encode that manuk's raster-only arm does not pay.
+  const cdp = await page.context().newCDPSession(page);
+  const frames = [];
+  cdp.on('Page.screencastFrame', (fr) => { frames.push(fr.metadata.timestamp * 1000); cdp.send('Page.screencastFrameAck', { sessionId: fr.sessionId }).catch(() => {}); });
   await page.evaluate(() => {
-    window.__k = []; window.__f = [];
-    document.getElementById('i').addEventListener('keydown', (e) => window.__k.push(e.timeStamp));
-    const l = (t) => { window.__f.push(t); requestAnimationFrame(l); };
-    requestAnimationFrame(l);
+    window.__k = [];
+    document.getElementById('i').addEventListener('keydown', (e) => window.__k.push(performance.timeOrigin + e.timeStamp));
   });
   await page.focus('#i');
-  for (let i = 0; i < PRESSES; i++) { await page.keyboard.press('a'); await page.waitForTimeout(30); }
-  await page.waitForTimeout(100);
-  const { k, f } = await page.evaluate(() => ({ k: window.__k, f: window.__f }));
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 20, everyNthFrame: 1 });
+  await page.waitForTimeout(200); frames.length = 0;
+  for (let i = 0; i < PRESSES; i++) { await page.keyboard.press('a'); await page.waitForTimeout(60); }
+  await page.waitForTimeout(150);
+  const k = await page.evaluate(() => window.__k);
+  await cdp.send('Page.stopScreencast');
+  const f = frames;
   await page.close();
   if (k.length !== PRESSES) { console.error(`chrome saw ${k.length}/${PRESSES} keydowns`); process.exit(1); }
   const lat = k.map((t) => { const fr = f.find((x) => x >= t); return fr === undefined ? NaN : fr - t; }).filter((x) => Number.isFinite(x));
-  if (lat.length !== k.length) { console.error('a keydown never reached a frame'); process.exit(1); }
+  if (lat.length !== k.length) { console.error('a keydown never reached a screen update'); process.exit(1); }
   out.input_p95_ms.push(pct(lat, 0.95)); out.input_p50_ms.push(pct(lat, 0.5));
   // warm start: second tab in an already-running browser
   const t1 = await browser.newPage();

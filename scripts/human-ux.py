@@ -121,11 +121,11 @@ def main():
         ev = f"runs={len(pr['manuk_input_p95'])} chrome_ver={pin}"
         mi, ci = pr["manuk_input_p95"], pr["chrome"]["input_p95_ms"]
         ok = med(mi) <= 50
-        # Units differ (manuk: keydown dispatch + CPU raster, no presentation; chrome: rAF stamp after the keydown, which
-        # includes the vsync wait). A numeric match/beat across different units is not a parity claim, so this row
-        # tops out at 'works' and the numbers stand as evidence only.
-        rows.append(("input-latency", "probe", "matchable", "works",
-                     f"key->frame p95 manuk {spread(mi)} ms vs chrome-rAF {spread(ci)} ms, UNITS DIFFER (no parity claim); {ev} (target p95<=50 ms: {'MET' if ok else 'UNMET'})"))
+        # W7.H6.4.c: both arms end at the first screen update for the keypress (manuk: dispatch + CPU raster of the
+        # changed frame; Chrome: first CDP screencast frame after the keydown, pixels included, no rAF/vsync proxy).
+        # Screencast adds a JPEG encode Chrome-side only, so the comparison is biased against Chrome.
+        rows.append(("input-latency", "probe", "matchable", cmp_row(med(mi), med(ci)),
+                     f"key->first screen update p95 manuk {spread(mi)} ms vs chrome-screencast {spread(ci)} ms (same endpoint; lower better, matches<=1.2x, beats<=0.8x); {ev} (target p95<=50 ms: {'MET' if ok else 'UNMET'})"))
         mw, mf = pr["manuk_second_tab"], pr["manuk_first_tab"]
         cw, cf = pr["chrome"]["second_tab_ms"], pr["chrome"]["first_tab_ms"]
         ok2 = med(mw) <= 0.5 * med(mf)
