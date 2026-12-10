@@ -235,6 +235,23 @@ pub fn effective_zoom(zoom: f32, dpr: f32) -> f32 {
     (zoom * dpr).clamp(manuk_page::MIN_ZOOM, manuk_page::MAX_ZOOM)
 }
 
+/// W7.H6.5.a: build a prefetched page inside the panic boundary. `fault` runs first inside the
+/// boundary (production passes a no-op; the gate passes a panic to prove containment).
+pub(crate) fn build_prefetched_guarded(
+    pre: manuk_page::Prefetched,
+    fonts: &manuk_text::FontContext,
+    w: u32,
+    zoom: f32,
+    fault: impl FnOnce(),
+) -> Option<Page> {
+    manuk_page::contained("navigation(prefetched)", || {
+        fault();
+        let mut page = Page::from_prefetched_blocking_only(pre, fonts, w as f32);
+        page.relayout_zoomed(fonts, w as f32, zoom);
+        page
+    })
+}
+
 pub fn run(url: String, width: u32, measure_frames: Option<usize>) -> Result<()> {
     // SEC.DID.3: the GUI saves a download only after a real user gesture (agent path unchanged).
     manuk_net::downloads::require_user_gesture(true);
@@ -1529,7 +1546,18 @@ impl App {
         // Per-origin zoom, set BEFORE the build (which lays out at `self.zoom`). See `finish_load`.
         self.zoom = self.remembered_zoom();
         self.seed_pending_identity(); // see `finish_load` — before the build, not after.
-        let page = self.build_prefetched(pre, w);
+        let final_url = pre.final_url.clone();
+        let Some(page) = self.build_prefetched(pre, w) else {
+            // Same Bar 0 contract as `finish_load`: the page's content brought its build down —
+            // this tab shows the error page, the browser and every other tab live on.
+            tracing::error!(%final_url, "prefetched navigation panicked and was CONTAINED — showing an error page");
+            self.loading = false;
+            self.show_error(
+                &final_url,
+                "This page could not be displayed (the renderer failed on it).",
+            );
+            return;
+        };
         if let Some(win) = &self.window {
             win.set_title(&format!("{} — manuk", page.title));
         }
@@ -1883,7 +1911,7 @@ impl App {
         manuk_page::set_pending_identity(win, opener);
     }
 
-    fn build_prefetched(&self, pre: manuk_page::Prefetched, w: u32) -> Page {
+    fn build_prefetched(&self, pre: manuk_page::Prefetched, w: u32) -> Option<Page> {
         // **Only the scripts that BLOCK paint.** The deferred ones — `defer`, `async`, and
         // `type="module"` (deferred by default in every real browser, and what every Vite bundle ships
         // as) — run in `spawn_deferred_scripts`, AFTER this page is on the screen.
@@ -1891,9 +1919,9 @@ impl App {
         // Measured on nytimes.com: ~1MB of JavaScript was executing while the window sat blank, with the
         // document already parsed, cascaded and laid out. That JS has no business being between the user
         // and the article, and no browser a person would use puts it there.
-        let mut page = Page::from_prefetched_blocking_only(pre, &self.fonts, w as f32);
-        page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
-        page
+        // W7.H6.5.a: inside `contained` — this is the NORMAL navigation path and a panic here used to
+        // abort the whole shell.
+        build_prefetched_guarded(pre, &self.fonts, w, self.eff_zoom(), || {})
     }
 
     /// **The supervised navigation boundary (Part 23.2).** Building a page runs the site's own
@@ -1964,11 +1992,8 @@ impl App {
     }
 
     /// Fallback for a plain (non-prefetched) document — self-contained HTML only, still no network.
-    fn build_page(&self, html: &str, final_url: &str, w: u32) -> Page {
-        self.publish_viewport(w);
-        let mut page = Page::load(html, final_url, &self.fonts, w as f32);
-        page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
-        page
+    fn build_page(&self, html: &str, final_url: &str, w: u32) -> Option<Page> {
+        self.build_page_contained(html, final_url, w)
     }
 
     /// L32 — speculatively prewarm `url` (the predicted next navigation): fetch it off-thread so
@@ -2013,7 +2038,9 @@ impl App {
                 if url == self.url || self.bfcache.iter().any(|(u, _)| u == &url) {
                     return; // navigated there already, or a duplicate — nothing to cache
                 }
-                let page = self.build_prefetched(*pre, w);
+                let Some(page) = self.build_prefetched(*pre, w) else {
+                    return; // a prerender that panics is dropped; the click will show the error page
+                };
                 self.bfcache
                     .push((url.clone(), BfEntry { page, scroll: 0.0 }));
                 while self.bfcache.len() > BFCACHE_CAP {
@@ -2032,7 +2059,9 @@ impl App {
                 // A prerendered page runs its scripts like any other, so it enforces its own CSP
                 // like any other. Seeded immediately before construction — see `set_pending_csp`.
                 manuk_page::set_pending_csp(csp);
-                let page = self.build_page(&html, &final_url, w);
+                let Some(page) = self.build_page(&html, &final_url, w) else {
+                    return;
+                };
                 self.bfcache
                     .push((url.clone(), BfEntry { page, scroll: 0.0 }));
                 while self.bfcache.len() > BFCACHE_CAP {
@@ -5547,6 +5576,53 @@ pub(crate) fn content_viewport(win_w: f32, win_h: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::{content_viewport, resolve_href, CHROME_TOP};
+
+    fn prefetched(html: &str, url: &str) -> manuk_page::Prefetched {
+        manuk_page::Prefetched {
+            dom: manuk_html::parse(html),
+            final_url: url.into(),
+            csp: manuk_net::csp::Csp::none(),
+            csp_authorized_scripts: vec![],
+            external_scripts: vec![],
+            css: Default::default(),
+            images: Default::default(),
+            masks: Default::default(),
+            module_graph_sources: Default::default(),
+            module_node_bases: Default::default(),
+            import_map: Default::default(),
+        }
+    }
+
+    /// W7.H6.5.a: a panic while building a prefetched page (the NORMAL navigation path) is
+    /// contained: that tab gets the error page, another tab's page still builds and lays out.
+    /// Red control: removing the `contained` wrap in `build_prefetched_guarded` makes the forced
+    /// panic unwind out of this test.
+    #[test]
+    fn a_panic_in_the_prefetched_build_is_contained_and_other_tabs_survive() {
+        let fonts = manuk_text::FontContext::new();
+        let bad = super::build_prefetched_guarded(
+            prefetched("<body><p>doomed</p></body>", "https://a.test/"),
+            &fonts,
+            800,
+            1.0,
+            || panic!("forced build panic"),
+        );
+        assert!(bad.is_none(), "the panic must surface as None, not unwind");
+        let err = manuk_page::contained("error page", || {
+            manuk_page::Page::load("<h1>This page could not be displayed</h1>", "https://a.test/", &fonts, 800.0)
+        })
+        .expect("error page builds");
+        assert!(!err.final_url.is_empty());
+        let ok = super::build_prefetched_guarded(
+            prefetched("<body style='margin:0'><div style='height:123px'>x</div></body>", "https://b.test/"),
+            &fonts,
+            800,
+            1.0,
+            || {},
+        )
+        .expect("the healthy tab builds");
+        assert!(ok.content_height >= 123.0, "content_height {}", ok.content_height);
+    }
 
     /// **A `100vh` BOX MUST BE AS TALL AS THE WINDOW'S CONTENT AREA, NOT 720.**
     ///
