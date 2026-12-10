@@ -5189,12 +5189,11 @@ impl App {
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             // W7.H9: IME composition. Preedit is the platform candidate window's business; the commit is
             // what reaches the field, through the same path as a typed character.
-            WindowEvent::Ime(ime) => match ime {
-                winit::event::Ime::Commit(text) => self.commit_text(&text),
-                winit::event::Ime::Preedit(..)
-                | winit::event::Ime::Enabled
-                | winit::event::Ime::Disabled => {}
-            },
+            WindowEvent::Ime(ime) => {
+                if let Some(text) = ime_commit_text(&ime) {
+                    self.commit_text(text);
+                }
+            }
             WindowEvent::KeyboardInput {
                 event,
                 is_synthetic,
@@ -5542,6 +5541,15 @@ fn unwrap_redirect(u: url::Url) -> url::Url {
 /// keys we do not surface (so no synthetic keydown fires for them). Covers the named keys a text
 /// field acts on plus arrows/navigation (which a page combobox/listbox may want) and any typed
 /// character (its own `key`).
+/// W7.H6.6: the only IME event that reaches a field is the platform's final commit; a preedit
+/// (the in-progress composition) belongs to the candidate window and must not edit the value.
+fn ime_commit_text(ime: &winit::event::Ime) -> Option<&str> {
+    match ime {
+        winit::event::Ime::Commit(t) => Some(t.as_str()),
+        _ => None,
+    }
+}
+
 fn key_name_for_dispatch(key: &Key) -> Option<String> {
     let name = match key {
         Key::Named(NamedKey::Enter) => "Enter",
@@ -5717,6 +5725,40 @@ mod tests {
         Ui::new(&mut c, 2.0).fill_rect(0.0, 0.0, 10.0, 10.0, red);
         let px = |x: usize, y: usize| c.rgba_bytes()[(y * 40 + x) * 4 + 1];
         assert_eq!((px(19, 19), px(21, 21)), (0, 255));
+    }
+
+    /// W7.H6.6: an `Ime::Commit` lands in a focused text input (CJK text, through the same
+    /// `dispatch_input` path as typed characters); a `Preedit` does not touch the value.
+    /// Red control: making `ime_commit_text` also return the preedit string fails the assert.
+    #[test]
+    fn ime_commit_lands_in_a_focused_input_and_preedit_does_not() {
+        use winit::event::Ime;
+        let fonts = manuk_text::FontContext::new();
+        let mut page = manuk_page::Page::load(
+            "<body><input id=t value=''></body>",
+            "https://ime.test/",
+            &fonts,
+            800.0,
+        );
+        let node = {
+            let dom = page.dom();
+            dom.descendants(dom.root())
+                .find(|&n| dom.element(n).and_then(|e| e.attr("id")) == Some("t"))
+                .expect("no #t")
+        };
+        assert_eq!(super::ime_commit_text(&Ime::Preedit("にほ".into(), None)), None);
+        assert_eq!(super::ime_commit_text(&Ime::Enabled), None);
+        let mut val = String::new();
+        for ev in [
+            Ime::Preedit("にほん".into(), None),
+            Ime::Commit("日本語".into()),
+        ] {
+            if let Some(t) = super::ime_commit_text(&ev) {
+                val.push_str(t);
+                page.dispatch_input(node, &val, &fonts, 800.0);
+            }
+        }
+        assert_eq!(page.dom().element(node).and_then(|e| e.attr("value")), Some("日本語"));
     }
 
     #[test]
