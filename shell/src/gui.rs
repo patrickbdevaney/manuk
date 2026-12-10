@@ -76,6 +76,40 @@ const CHROME_HEIGHT: f32 = 44.0;
 const TAB_STRIP_H: f32 = 32.0;
 /// Total top chrome height — where the page content begins (tab strip + toolbar).
 const CHROME_TOP: f32 = TAB_STRIP_H + CHROME_HEIGHT;
+
+/// W7.H6.2.a: where page content begins, in PHYSICAL px at device pixel ratio `dpr` — the chrome
+/// is laid out in CSS px and drawn `dpr`x larger, so a 2x display gets a 2x toolbar, not a sliver.
+pub fn chrome_top_for(dpr: f32) -> f32 {
+    CHROME_TOP * dpr
+}
+
+/// A drawing surface that takes CSS-px coordinates and paints them `scale`x larger (chrome only):
+/// rects, strokes and text all scale, so the chrome code keeps its logical geometry.
+pub struct Ui<'a> {
+    c: &'a mut Canvas,
+    s: f32,
+}
+
+impl<'a> Ui<'a> {
+    fn new(c: &'a mut Canvas, s: f32) -> Self {
+        Ui { c, s }
+    }
+    fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, col: Rgba) {
+        let s = self.s;
+        self.c.fill_rect(x * s, y * s, w * s, h * s, col);
+    }
+    fn stroke_rect(&mut self, x: f32, y: f32, w: f32, h: f32, col: Rgba, lw: f32) {
+        let s = self.s;
+        self.c.stroke_rect(x * s, y * s, w * s, h * s, col, lw * s);
+    }
+    fn draw_text(&mut self, fonts: &FontContext, x: f32, base: f32, text: &str, st: &TextStyle) {
+        let s = self.s;
+        let mut st = *st;
+        st.font_size *= s;
+        st.letter_spacing *= s;
+        self.c.draw_text(fonts, x * s, base * s, text, &st);
+    }
+}
 /// Height of the agent prompt / step-log strip along the bottom edge.
 const AGENT_STRIP_H: f32 = 28.0;
 /// Layout of the tab strip: per-tab width cap, the `+` new-tab button width.
@@ -575,6 +609,8 @@ impl App {
     fn handle_click(&mut self) {
         let (cx, cy) = self.cursor;
         let w = self.viewport.width;
+        // The chrome (menu, suggestions, tabs) is laid out in CSS px: hit-test it there.
+        let (lcx, lcy, lw) = (cx / self.dpr, cy / self.dpr, w / self.dpr);
 
         // Open overlays intercept the click first.
         if self.downloads_open {
@@ -583,7 +619,7 @@ impl App {
             return;
         }
         if self.menu_open {
-            if let Some(action) = self.menu_item_at(cx, cy, w) {
+            if let Some(action) = self.menu_item_at(lcx, lcy, lw) {
                 self.menu_open = false;
                 self.run_menu_action(action);
             } else {
@@ -593,7 +629,7 @@ impl App {
             return;
         }
         if self.omnibox_open {
-            if let Some(url) = self.suggestion_at(cx, cy, w) {
+            if let Some(url) = self.suggestion_at(lcx, lcy, lw) {
                 self.omnibox_open = false;
                 self.omnibox_input.clear();
                 self.goto(&url);
@@ -602,14 +638,14 @@ impl App {
         }
 
         // Scrollbar grab (right edge, below the chrome).
-        let win_h = self.viewport.height + CHROME_TOP;
+        let win_h = self.viewport.height + self.chrome_top();
         if self.scrollbar_press(cx, cy, w, win_h) {
             return;
         }
 
-        if cy < CHROME_TOP {
-            if cy < TAB_STRIP_H {
-                self.handle_tab_strip_click(cx);
+        if cy < self.chrome_top() {
+            if lcy < TAB_STRIP_H {
+                self.handle_tab_strip_click(lcx);
             } else {
                 self.handle_chrome_click(cx);
             }
@@ -617,7 +653,7 @@ impl App {
         }
         // Page mouse-down: begin a potential drag-selection. The click *action* (link/submit)
         // is deferred to mouse-up, so a drag selects text and a tap follows the link.
-        let (doc_x, doc_y) = (cx, cy - CHROME_TOP + self.scroll_y);
+        let (doc_x, doc_y) = (cx, cy - self.chrome_top() + self.scroll_y);
         self.menu_open = false;
         self.sel_start = Some((doc_x, doc_y));
         self.sel_end = None;
@@ -1057,15 +1093,24 @@ impl App {
     /// Toolbar geometry, shared by `draw_chrome` and `handle_chrome_click` so the pixels a user
     /// sees and the regions that respond can never drift apart. Right-to-left: hamburger, bookmark
     /// star, zoom [+ / % / −]. Returns `(minus_x, pct_x, plus_x, star_x, hamburger_x, field_w)`.
-    fn toolbar_geom(w: f32) -> (f32, f32, f32, f32, f32, f32) {
-        let hamburger_x = w - 30.0;
-        let star_x = w - 62.0;
-        let plus_x = w - 92.0;
-        let pct_x = w - 138.0;
-        let minus_x = w - 162.0;
+    ///
+    /// `w` is the surface width in the units the result is wanted in and `dpr` the scale of those
+    /// units over CSS px: the chrome draws at `dpr = 1` into a [`Ui`] that scales it, and
+    /// hit-testing asks in physical px (`dpr` = the display's ratio) — both read the same table.
+    pub(crate) fn toolbar_geom(w: f32, dpr: f32) -> (f32, f32, f32, f32, f32, f32) {
+        let hamburger_x = w - 30.0 * dpr;
+        let star_x = w - 62.0 * dpr;
+        let plus_x = w - 92.0 * dpr;
+        let pct_x = w - 138.0 * dpr;
+        let minus_x = w - 162.0 * dpr;
         // The address field ends where the right-hand controls begin.
-        let field_w = (minus_x - 12.0 - 100.0).max(20.0);
+        let field_w = (minus_x - 112.0 * dpr).max(20.0 * dpr);
         (minus_x, pct_x, plus_x, star_x, hamburger_x, field_w)
+    }
+
+    /// Where page content begins, in physical px at this window's scale factor.
+    fn chrome_top(&self) -> f32 {
+        chrome_top_for(self.dpr)
     }
 
     /// Whether the current page is bookmarked (drives the ★/☆ toggle).
@@ -1161,29 +1206,31 @@ impl App {
     /// A click within the chrome band: back / forward / reload, zoom, bookmark, menu, or the field.
     fn handle_chrome_click(&mut self, x: f32) {
         let w = self.viewport.width;
-        let (minus_x, _pct_x, plus_x, star_x, hamburger_x, _fw) = Self::toolbar_geom(w);
+        let d = self.dpr;
+        let (minus_x, _pct_x, plus_x, star_x, hamburger_x, _fw) = Self::toolbar_geom(w, d);
 
         // Right-hand controls first (they sit inside the old "address field" region).
-        if x >= hamburger_x - 10.0 {
+        if x >= hamburger_x - 10.0 * d {
             self.menu_open = !self.menu_open;
             self.rerender();
             return;
         }
-        if x >= star_x - 8.0 && x < star_x + 20.0 {
+        if x >= star_x - 8.0 * d && x < star_x + 20.0 * d {
             self.toggle_bookmark();
             return;
         }
         // Chromium-style zoom: − and + side by side, click either repeatedly.
-        if x >= plus_x - 6.0 && x < plus_x + 20.0 {
+        if x >= plus_x - 6.0 * d && x < plus_x + 20.0 * d {
             self.apply_zoom(chrome::zoom_in(self.zoom));
             self.rerender();
             return;
         }
-        if x >= minus_x - 6.0 && x < minus_x + 20.0 {
+        if x >= minus_x - 6.0 * d && x < minus_x + 20.0 * d {
             self.apply_zoom(chrome::zoom_out(self.zoom));
             self.rerender();
             return;
         }
+        let x = x / d; // the nav buttons sit on the left, in CSS px
         if x < 30.0 {
             if let Some(u) = self.history.back().map(str::to_string) {
                 // R2: instant restore from bfcache, else a fresh load.
@@ -1225,7 +1272,7 @@ impl App {
         if self.url.is_empty() || self.url == "about:blank" {
             self.page = None;
             self.loading = false;
-            self.viewport = Viewport::new(w as f32, (h as f32 - CHROME_TOP).max(1.0));
+            self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
             if let Some(win) = &self.window {
                 win.set_title("New Tab — manuk");
             }
@@ -1321,7 +1368,7 @@ impl App {
         if let Some(win) = &self.window {
             win.set_title(&format!("{} — manuk", page.title));
         }
-        self.viewport = Viewport::new(w as f32, (h as f32 - CHROME_TOP).max(1.0));
+        self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         self.viewport.content_height = page.content_height;
         self.browser.set_loaded(
             self.tab_id,
@@ -1486,7 +1533,7 @@ impl App {
         if let Some(win) = &self.window {
             win.set_title(&format!("{} — manuk", page.title));
         }
-        self.viewport = Viewport::new(w as f32, (h as f32 - CHROME_TOP).max(1.0));
+        self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         self.viewport.content_height = page.content_height;
         self.browser.set_loaded(
             self.tab_id,
@@ -1875,7 +1922,7 @@ impl App {
         // out against the size the window used to be. Same class as the `self.zoom` and
         // `seed_pending_identity` comments at the other build site: the state a build reads has to
         // be true before the build, not after.
-        self.viewport = Viewport::new(w as f32, (h as f32 - CHROME_TOP).max(1.0));
+        self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         if let Some(page) = self.build_page_contained(&html, url, w) {
             self.viewport.content_height = page.content_height;
             self.page = Some(page);
@@ -1897,7 +1944,7 @@ impl App {
     /// width-only signature cannot see. `vh`/`vw` is declared by **73.1%** of the burndown corpus
     /// and `min-height: 100vh` by **36.3%**.
     fn publish_viewport(&self, w: u32) {
-        let (vw, vh) = content_viewport(w as f32, self.viewport.height + CHROME_TOP);
+        let (vw, vh) = content_viewport(w as f32, self.viewport.height + self.chrome_top());
         manuk_css::values::set_viewport(vw, vh);
     }
 
@@ -2029,13 +2076,13 @@ impl App {
         }
         let mut canvas = match &self.page {
             // Route through the page's own painter so decoded <img> bitmaps are blitted.
-            Some(page) => page.paint_scrolled(&self.fonts, w, h, self.scroll_y - CHROME_TOP),
+            Some(page) => page.paint_scrolled(&self.fonts, w, h, self.scroll_y - self.chrome_top()),
             // The agent holds the page: show what it is working on, read-only, not a white window.
             None => self
                 .agent
                 .as_ref()
                 .filter(|r| r.agent_has_page())
-                .and_then(|r| r.paint_view(w, h, CHROME_TOP))
+                .and_then(|r| r.paint_view(w, h, self.chrome_top()))
                 .unwrap_or_else(|| Canvas::new(w, h, Rgba::WHITE)),
         };
 
@@ -2047,7 +2094,7 @@ impl App {
                 b: 244,
                 a: 90,
             };
-            let dy = CHROME_TOP - self.scroll_y;
+            let dy = self.chrome_top() - self.scroll_y;
             let (_, rects) = self.selection_text_and_rects();
             for (x, y, rw, rh) in rects {
                 canvas.fill_rect_blended(x, y + dy, rw, rh, SEL);
@@ -2068,7 +2115,7 @@ impl App {
                 b: 0,
                 a: 255,
             };
-            let dy = CHROME_TOP - self.scroll_y;
+            let dy = self.chrome_top() - self.scroll_y;
             for r in self.find_session.all_rects() {
                 canvas.fill_rect_blended(r.x, r.y + dy, r.width, r.height, HIGHLIGHT);
             }
@@ -2080,9 +2127,15 @@ impl App {
 
         self.draw_focus_caret(&mut canvas);
         self.draw_scrollbar(&mut canvas, w as f32, h as f32);
-        self.draw_chrome(&mut canvas, w);
-        self.draw_agent_strip(&mut canvas, w, h);
-        self.draw_overlays(&mut canvas, w as f32);
+        // The chrome is laid out in CSS px and painted `dpr`x larger (W7.H6.2.a).
+        let d = self.dpr;
+        let (lw, lh) = ((w as f32 / d).round() as u32, (h as f32 / d).round() as u32);
+        {
+            let mut ui = Ui::new(&mut canvas, d);
+            self.draw_chrome(&mut ui, lw);
+            self.draw_agent_strip(&mut ui, lw, lh);
+            self.draw_overlays(&mut ui, lw as f32);
+        }
 
         // #2: upload only the rows that changed since last frame (exact row diff), so a
         // small update touches a small band and an unchanged frame uploads nothing.
@@ -2119,7 +2172,7 @@ impl App {
             a: 255,
         };
         // Page content is drawn shifted down by the chrome band and up by the scroll.
-        let dy = CHROME_TOP - self.scroll_y;
+        let dy = self.chrome_top() - self.scroll_y;
 
         // Prefer the field's actual value run: the caret sits at the end of the glyphs,
         // spanning the text's own line box, so it tracks the text baseline instead of the
@@ -2167,7 +2220,7 @@ impl App {
 
     /// Draw the full top chrome: the tab strip, then the toolbar (nav buttons + address field
     /// + hamburger). Coordinates for the toolbar are offset below the strip by `TAB_STRIP_H`.
-    fn draw_chrome(&self, canvas: &mut Canvas, w: u32) {
+    fn draw_chrome(&self, canvas: &mut Ui, w: u32) {
         const STRIP_BG: Rgba = Rgba {
             r: 222,
             g: 223,
@@ -2336,7 +2389,7 @@ impl App {
 
         // Address/search field — width comes from the shared geometry so it never overlaps the
         // right-hand controls.
-        let (minus_x, pct_x, plus_x, star_x, _hx, field_w) = Self::toolbar_geom(w);
+        let (minus_x, pct_x, plus_x, star_x, _hx, field_w) = Self::toolbar_geom(w, 1.0);
         let field_x = 100.0;
         canvas.fill_rect(field_x, top + 7.0, field_w, CHROME_HEIGHT - 14.0, FIELD);
         canvas.stroke_rect(
@@ -2484,7 +2537,7 @@ impl App {
     }
 
     /// Draw the open overlays (omnibox suggestions dropdown, hamburger menu) above the page.
-    fn draw_overlays(&self, canvas: &mut Canvas, w: f32) {
+    fn draw_overlays(&self, canvas: &mut Ui, w: f32) {
         const WHITE: Rgba = Rgba {
             r: 255,
             g: 255,
@@ -2779,8 +2832,8 @@ impl App {
         if max <= 0.5 || content <= 0.0 {
             return None;
         }
-        let track_y = CHROME_TOP;
-        let track_h = (h - CHROME_TOP).max(1.0);
+        let track_y = self.chrome_top();
+        let track_h = (h - track_y).max(1.0);
         let thumb_h = (vp_h / content * track_h).clamp(24.0, track_h);
         let thumb_y = track_y + (self.scroll_y / max) * (track_h - thumb_h);
         Some((track_y, track_h, thumb_y, thumb_h))
@@ -2801,13 +2854,14 @@ impl App {
             a: 255,
         };
         if let Some((track_y, track_h, thumb_y, thumb_h)) = self.scrollbar_geom(h) {
-            let x = w - SCROLLBAR_W;
-            canvas.fill_rect(x, track_y, SCROLLBAR_W, track_h, TRACK);
+            let sw = SCROLLBAR_W * self.dpr;
+            let x = w - sw;
+            canvas.fill_rect(x, track_y, sw, track_h, TRACK);
             canvas.fill_rect(
-                x + 2.0,
-                thumb_y + 1.0,
-                SCROLLBAR_W - 4.0,
-                thumb_h - 2.0,
+                x + 2.0 * self.dpr,
+                thumb_y + self.dpr,
+                sw - 4.0 * self.dpr,
+                thumb_h - 2.0 * self.dpr,
                 THUMB,
             );
         }
@@ -2816,7 +2870,7 @@ impl App {
     /// If `(cx, cy)` is on the scrollbar, begin a thumb drag (or page-jump toward the click) and
     /// return true so the caller stops further click handling.
     fn scrollbar_press(&mut self, cx: f32, cy: f32, w: f32, h: f32) -> bool {
-        if cx < w - SCROLLBAR_W {
+        if cx < w - SCROLLBAR_W * self.dpr {
             return false;
         }
         let Some((track_y, track_h, thumb_y, thumb_h)) = self.scrollbar_geom(h) else {
@@ -3747,7 +3801,7 @@ impl App {
             None => (self.width, 768),
         };
         self.url = url.to_string();
-        self.viewport = Viewport::new(w as f32, (h as f32 - CHROME_TOP).max(1.0));
+        self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         self.viewport.content_height = entry.page.content_height;
         self.scroll_y = entry.scroll;
         self.clamp_scroll();
@@ -3871,7 +3925,7 @@ impl App {
     /// A click in the tab strip: the `+` button opens a tab; a tab's `×` closes it; elsewhere
     /// on a tab focuses it.
     fn handle_tab_strip_click(&mut self, cx: f32) {
-        let w = self.viewport.width;
+        let w = self.viewport.width / self.dpr;
         let ntx = self.new_tab_button_x(w);
         if cx >= ntx && cx < ntx + NEWTAB_W {
             self.new_tab();
@@ -4006,8 +4060,11 @@ impl App {
     /// A press on a strip button. Consent comes from the pressed pointer event itself.
     fn agent_strip_click(&mut self) -> bool {
         let Some(gpu) = &self.gpu else { return false };
-        let (w, h) = (gpu.config.width as f32, gpu.config.height as f32);
-        let (cx, cy) = self.cursor;
+        let (w, h) = (
+            gpu.config.width as f32 / self.dpr,
+            gpu.config.height as f32 / self.dpr,
+        );
+        let (cx, cy) = (self.cursor.0 / self.dpr, self.cursor.1 / self.dpr);
         if self.agent.is_none() || cy < h - AGENT_STRIP_H {
             return false;
         }
@@ -4040,7 +4097,7 @@ impl App {
 
     /// The agent prompt (while open) and the step-log strip (while a run is live or just ended),
     /// along the bottom edge.
-    fn draw_agent_strip(&self, canvas: &mut Canvas, w: u32, h: u32) {
+    fn draw_agent_strip(&self, canvas: &mut Ui, w: u32, h: u32) {
         let showing_run = self.agent.is_some();
         if !showing_run && !self.agent_open {
             return;
@@ -5016,6 +5073,7 @@ impl App {
             return;
         }
         let (focus, scroll) = (self.focused_input, self.scroll_y);
+        let chrome_top = self.chrome_top();
         let Some(ad) = self.a11y.as_mut() else {
             return;
         };
@@ -5023,7 +5081,7 @@ impl App {
         ad.update_if_active(|| {
             sent = true;
             let up =
-                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), CHROME_TOP, scroll);
+                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), chrome_top, scroll);
             crate::a11y_bridge::dump_if_requested(&up);
             up
         });
@@ -5134,10 +5192,11 @@ impl App {
                     gpu.resize(w, h);
                 }
                 let eff = self.eff_zoom();
+                let chrome_top = self.chrome_top();
                 if let Some(page) = &mut self.page {
                     page.relayout_zoomed(&self.fonts, w as f32, eff);
                     self.viewport.width = w as f32;
-                    self.viewport.height = (h as f32 - CHROME_TOP).max(1.0);
+                    self.viewport.height = (h as f32 - chrome_top).max(1.0);
                     self.viewport.content_height = page.content_height;
                 }
                 self.clamp_scroll();
@@ -5165,21 +5224,21 @@ impl App {
                 self.cursor = (position.x as f32, position.y as f32);
                 // A scrollbar thumb drag takes over cursor movement.
                 if self.scrollbar_drag.is_some() {
-                    let win_h = self.viewport.height + CHROME_TOP;
+                    let win_h = self.viewport.height + self.chrome_top();
                     self.scrollbar_drag_to(position.y as f32, win_h);
                     return;
                 }
                 // A drag-select in progress: extend the selection to the cursor.
                 if self.selecting {
-                    let doc_y = (position.y as f32 - CHROME_TOP + self.scroll_y).max(0.0);
+                    let doc_y = (position.y as f32 - self.chrome_top() + self.scroll_y).max(0.0);
                     self.sel_end = Some((position.x as f32, doc_y));
                     self.rerender();
                     return;
                 }
                 // Show a hand cursor over links / clickable controls, an arrow otherwise.
                 let (cx, cy) = self.cursor;
-                let action = if cy >= CHROME_TOP {
-                    self.classify_page_click(cx, cy - CHROME_TOP + self.scroll_y)
+                let action = if cy >= self.chrome_top() {
+                    self.classify_page_click(cx, cy - self.chrome_top() + self.scroll_y)
                 } else {
                     PageAction::Clear
                 };
@@ -5248,10 +5307,10 @@ impl App {
                         winit::event::MouseButton::Left => self.handle_click(),
                         // Middle-click a tab to duplicate it (a fresh tab at the same URL).
                         winit::event::MouseButton::Middle => {
-                            let (cx, cy) = self.cursor;
+                            let (cx, cy) = (self.cursor.0 / self.dpr, self.cursor.1 / self.dpr);
                             if cy < TAB_STRIP_H {
                                 if let Some((id, _, _)) = self
-                                    .tab_layout(self.viewport.width)
+                                    .tab_layout(self.viewport.width / self.dpr)
                                     .into_iter()
                                     .find(|(_, x, tw)| cx >= *x && cx < *x + *tw)
                                 {
@@ -5537,6 +5596,35 @@ mod tests {
             "`min-height: 100vh` is {h}px in a {vh}px content viewport. 720 means the cascade is \
              still on the never-updated VP_H default and no height was published."
         );
+    }
+
+    /// W7.H6.2.a: the chrome is drawn in physical px — at dpr 2 on the same logical window
+    /// every band, button position and the page origin is exactly 2x its dpr-1 value.
+    #[test]
+    fn chrome_geometry_scales_with_the_device_pixel_ratio() {
+        use super::{chrome_top_for, App, Ui};
+        assert_eq!(chrome_top_for(1.0), CHROME_TOP);
+        assert_eq!(chrome_top_for(2.0), 2.0 * chrome_top_for(1.0));
+        let g1 = App::toolbar_geom(800.0, 1.0);
+        let g2 = App::toolbar_geom(1600.0, 2.0); // the same 800 CSS-px window on a 2x display
+        let (a, b) = (
+            [g1.0, g1.1, g1.2, g1.3, g1.4, g1.5],
+            [g2.0, g2.1, g2.2, g2.3, g2.4, g2.5],
+        );
+        for (x1, x2) in a.iter().zip(b.iter()) {
+            assert!((x2 - 2.0 * x1).abs() < 1e-3, "{a:?} vs {b:?}");
+        }
+        // And the painter really paints it 2x: a 10x10 CSS rect covers 20x20 device px.
+        let mut c = manuk_paint::Canvas::new(40, 40, manuk_css::Rgba::WHITE);
+        let red = manuk_css::Rgba {
+            r: 255,
+            g: 0,
+            b: 0,
+            a: 255,
+        };
+        Ui::new(&mut c, 2.0).fill_rect(0.0, 0.0, 10.0, 10.0, red);
+        let px = |x: usize, y: usize| c.rgba_bytes()[(y * 40 + x) * 4 + 1];
+        assert_eq!((px(19, 19), px(21, 21)), (0, 255));
     }
 
     #[test]
