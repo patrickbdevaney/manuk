@@ -167,4 +167,35 @@ mod tests {
         let r = key_latencies(&mut page, t, 5, &fonts, |_, _| blank());
         assert!(r.is_err(), "a never-painting stub must not produce latency numbers");
     }
+
+    /// Two pages in one process: page A loads (and paints), then page B with a keydown handler that
+    /// mutates #out. B's painted frame must change after the press (W7.H6.4.a).
+    ///
+    /// Finding: this is GREEN on one thread. The earlier "second Page does not run its keydown" was
+    /// libtest running each `#[test]` on its own thread — SpiderMonkey is one-JS-thread-per-process
+    /// (`manuk_js::js_available`), so a Page on any later thread has dead scripts. The GUI shell
+    /// builds every tab on one thread, so it is not exposed. Hence the child process.
+    #[test]
+    fn second_page_in_process_runs_keydown_and_repaints() {
+        let exe = std::env::current_exe().expect("test binary");
+        let st = std::process::Command::new(exe)
+            .args(["--exact", "ux_probe::tests::two_pages_one_thread", "--ignored", "--nocapture", "--test-threads=1"])
+            .status()
+            .expect("spawn child test");
+        assert!(st.success(), "second page on the same thread must repaint after keydown");
+    }
+
+    #[test]
+    #[ignore]
+    fn two_pages_one_thread() {
+        let fonts = FontContext::new();
+        let (mut a, at, _) = fixture();
+        key_latencies(&mut a, at, 2, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0)).expect("page a");
+        let (mut page, t, fonts) = fixture();
+        let r = key_latencies(&mut page, t, 3, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0));
+        assert!(r.is_ok(), "second page: {:?}", r.err());
+        // can go red: the same page against a never-painting stub is rejected
+        let blank = || Canvas::new(W, H, manuk_css::Rgba { r: 255, g: 255, b: 255, a: 255 });
+        assert!(key_latencies(&mut page, t, 2, &fonts, |_, _| blank()).is_err());
+    }
 }
