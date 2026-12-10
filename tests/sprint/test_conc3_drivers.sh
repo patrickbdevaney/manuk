@@ -15,6 +15,13 @@ CONC3_FAKE_INFRA=pw-proc $L --driver fake --model f --out $O
 rm -f $O; CONC3_MUTATE=score-infra CONC3_FAKE_INFRA=pw-proc $L --driver fake --model f --out $O
 [ "$(awk -F'\t' 'NR>1&&$9=="fail"' $O | wc -l)" -gt 0 ] || { echo "RED: mutant not producing a failure"; exit 1; }
 [ "$(awk -F'\t' 'NR>1&&$9!="pass"' $O | wc -l)" -eq 0 ] && { echo "RED: mutant not detected"; exit 1; }
+# 3c. the Groq guard sees every judged-batch script by name (modelfit's run_agent.py was missed until 2026-12-10)
+mkdir -p $T/j; for s in real_run real_judge w5b1_rejudge run_agent; do
+  echo 'import time; time.sleep(30)' > $T/j/$s.py; python3 -I $T/j/$s.py --x & P=$!; sleep 0.3
+  python3 -I -c "import random, sys; sys.path.insert(0, 'bench/conc'); import layer2; sys.exit(0 if $P in layer2.judged_batch_pids() and layer2.host_busy_reason('groq') else 1)" && ok=1 || ok=0
+  kill $P; wait $P 2>/dev/null || true
+  [ $ok = 1 ] || { echo "RED: groq guard misses $s.py"; exit 1; }
+done
 # 4. committed smoke rows: every driver/model has 3 tasks x 2 arms, status pass|fail (not infra)
 S=docs/sprint/conc3/layer2-smoke.tsv
 for m in haiku sonnet opus gemini-3.8-flash-medium nvidia/nemotron-3-ultra-550b-a55b:free meta/muse-ember-1.1:free; do

@@ -56,11 +56,18 @@ def arm_cmd(arm):
     return harness.Arm(arm, 1)._cmd(), ({"MANUK_CHROME": harness.chrome_exe()} if arm == "chrome-mcp" else {})
 
 
+JUDGED = r"python[^ ]* ([^ ]+ )*[^ ]*(real_run|real_judge|w5b1_rejudge|run_agent)\.py"  # run_agent: modelfit probe, judge + driver on Groq
+
+
+def judged_batch_pids():
+    r = subprocess.run(["pgrep", "-f", JUDGED], capture_output=True, text=True)
+    return [int(x) for x in r.stdout.split()]
+
+
 def host_busy_reason(driver):
     """Shared-quota guards from the owner note: no Groq while a judged batch runs; no OpenRouter while archipelago works."""
     if driver == "groq":
-        r = subprocess.run(["pgrep", "-f", "real_run.py|real_judge.py|w5b1_rejudge.py"], capture_output=True, text=True)
-        if r.stdout.strip(): return "a judged batch is running"
+        if judged_batch_pids(): return "a judged batch is running"
     if driver == "openrouter":
         for d in os.listdir("/proc"):
             if d.isdigit():
