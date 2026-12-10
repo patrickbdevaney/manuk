@@ -31,3 +31,19 @@ Caveat (from H7): manuk arm is paint cost of one scrolled viewport with no page 
 ## Gate can go red
 `speedometer-manuk.py` exits 1 with `score=none` on the real page; the same script against a fixture publishing `#result-number`
 returns the score and exit 0 (checked), so the parser can see a score when one exists.
+
+## W7.H4.b: correction. The 58/58 engine rows were Chrome
+- The `target/release/manuk-mcp` built 07:23 printed `manuk-mcp: chrome backend: Chrome/145.0.7632.116` on navigate and
+  had a `chrome.real` child process; `profile=full`. HEAD's `mcp/src/main.rs` runs the engine by default (`run_stdio`), so
+  that binary did not match HEAD. Every manuk `58/58` row (W7.H4.a.a and this node's first run) was a Chrome number.
+- Rebuilt `manuk-mcp` from the tree (07:42, `profile=lean`, no Chrome child). Its page stays at `1 / 174`
+  (TodoMVC-JavaScript-ES5) for the whole 600 s of run1 (`0/58`, `score=none`), and it still sits there at 10 s, 30 s and 60 s
+  probes. The engine reaches no score.
+- Chrome arm, re-run today on the same box: 20.0 / 19.5 / 19.8 (chrome_ver pinned; earlier 20.2 / 20.5 / 21.0).
+- Ratio vs Chrome: **not computable** (no engine score). Lever priced first: the stall is a runner-correctness gap, not a
+  JS-speed gap, and it moves the Speedometer row only; no human-corpus site was counted as moved (not measured). Hence no
+  speed work here.
+- Harness defect: `speedometer-manuk.py` calls `wait_for ms=1000`, which is not a valid argument (`wait_for` needs `text` or
+  `handle`), so every "wait" is an error and the loop is a tight observe loop. Fixed by follow-up W7.H4.b.b.
+- Follow-ups: W7.H4.b.a (name the stall and fix it), W7.H4.b.b (harness refuses a Chrome-backed run), W7.H4.b.c (re-verify
+  the W7.H4.a and W7.H4.a.a claims on a clean build).

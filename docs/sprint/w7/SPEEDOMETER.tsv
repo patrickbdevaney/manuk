@@ -9,3 +9,11 @@ manuk	run1	steps_reached=1/58	score=none	wall_s=60	chrome_ver=145.0.7632.116	not
 manuk	run1	steps_reached=58/58	score=17.9	wall_s=10	chrome_ver=145.0.7632.116
 manuk	run2	steps_reached=58/58	score=18.4	wall_s=10	chrome_ver=145.0.7632.116
 manuk	run3	steps_reached=58/58	score=17.5	wall_s=10	chrome_ver=145.0.7632.116
+chrome	run1	iters=3	score=20.0	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run2	iters=3	score=19.5	wall_s=10	chrome_ver=145.0.7632.116
+chrome	run3	iters=3	score=19.8	wall_s=9	chrome_ver=145.0.7632.116
+manuk	run1	steps_reached=58/58	score=19.2	wall_s=9	chrome_ver=145.0.7632.116
+manuk	run2	steps_reached=58/58	score=19.7	wall_s=9	chrome_ver=145.0.7632.116
+manuk	run3	steps_reached=58/58	score=17.8	wall_s=10	chrome_ver=145.0.7632.116
+manuk	run1	steps_reached=0/58	score=none	wall_s=600	chrome_ver=145.0.7632.116
+manuk	INVALID-07:23-binary	steps_reached=58/58	score=17.5-19.7	wall_s=9-10	chrome_ver=145.0.7632.116	note=W7.H4.b CORRECTION: every manuk 58/58 row above (W7.H4.a.a 17.9/18.4/17.5 and the W7.H4.b run 19.2/19.7/17.8) came from the 07:23 target/release/manuk-mcp, which printed "chrome backend" and spawned a chrome.real child: those are Chrome numbers, not engine numbers. Not an engine score
