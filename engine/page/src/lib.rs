@@ -785,9 +785,22 @@ fn media_type_rejected(mime: &str) -> bool {
     // Baseline H.264, `symphonia` is AAC, `re_rav1d` is AV1 (tick 354 — `av01` left OFF this list
     // the same tick the shell lane gained the decoder) — anything else in a `codecs=` parameter
     // is a certain no.
+    // W7.H8.e.a: with the shell's confined OS decoder bound, the codecs ffmpeg decodes are no longer a
+    // certain no — VP8/VP9/HEVC leave the list so `<source type="video/mp4; codecs=hvc1...">` (the
+    // Guardian's loop heroes) is selected instead of skipped. The webm CONTAINER stays rejected above
+    // (no demuxer), so selection falls through to the next `<source>`. Opus/Theora have no OS path here.
+    let os = OS_VIDEO_CODECS.load(std::sync::atomic::Ordering::Relaxed);
     ["vp8", "vp9", "vp09", "theora", "opus", "hev1", "hvc1"]
         .iter()
+        .filter(|c| !(os && matches!(**c, "vp8" | "vp9" | "vp09" | "hev1" | "hvc1")))
         .any(|c| t.contains(c))
+}
+
+static OS_VIDEO_CODECS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The shell calls this once at start when a confined OS video decoder is available.
+pub fn set_os_video_codecs(on: bool) {
+    OS_VIDEO_CODECS.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// May a document at `embedder` read the frame document at `framed` (HTML's "same origin" check for

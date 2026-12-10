@@ -2089,6 +2089,13 @@ pub struct ComputedStyle {
     pub grid_auto_flow: GridAutoFlow,
     /// `grid-column` / `grid-row` (item) start/end line placement.
     pub grid_column: (GridLine, GridLine),
+    /// W7.H8.e.a: a `<custom-ident>` grid line (`grid-column: grid-start / grid-end`) — `(name, n,
+    /// is_span)`. The numeric pair above stays `Auto` for these (the name is meaningless without the
+    /// container's template); `taffy_tree` resolves them as `NamedLine`/`NamedSpan` against the
+    /// template's line names. Guardian's loop heroes sit in a `[grid-start] 0px … [grid-end]` grid and
+    /// were 0px wide without it.
+    pub grid_column_idents: (Option<(String, i16, bool)>, Option<(String, i16, bool)>),
+    pub grid_row_idents: (Option<(String, i16, bool)>, Option<(String, i16, bool)>),
     pub grid_row: (GridLine, GridLine),
     /// Container: `grid-template-areas` resolved to named line-rects.
     pub grid_template_areas: Vec<GridAreaRect>,
@@ -2311,6 +2318,8 @@ impl ComputedStyle {
             establishes_containing_block: false,
             isolates_stacking: false,
             grid_column: (GridLine::Auto, GridLine::Auto),
+            grid_column_idents: (None, None),
+            grid_row_idents: (None, None),
             grid_row: (GridLine::Auto, GridLine::Auto),
             grid_template_areas: Vec::new(),
             grid_area: None,

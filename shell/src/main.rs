@@ -48,6 +48,9 @@ fn main() -> Result<()> {
         .init();
 
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // W7.H8.e.a: a confined OS decoder (osdec) widens which <source type=codecs=...> the page selects.
+    #[cfg(unix)]
+    manuk_page::set_os_video_codecs(manuk_media::osdec::available());
     // W3.10: opt out of the private-network egress guard (public page -> loopback/LAN/link-local).
     if let Some(i) = args.iter().position(|a| a == "--allow-private-network") {
         args.remove(i);
@@ -392,6 +395,21 @@ fn cmd_render(args: &[String]) -> Result<()> {
         .and_then(|s| s.parse().ok())
         .unwrap_or_else(|| (page.content_height.ceil() as u32).clamp(1, MAX_RENDER_HEIGHT));
 
+    // W7.H8.e.a: `--media-shots 0,1.5` runs the GUI's media drive (`spawn_media_load` ->
+    // `MediaSet::load` -> `advance`) headlessly: fetch every <video>/<audio> the page names, decode
+    // (the confined OS decoder included), advance the transport to each listed second and paint a
+    // frame to `<out>.shot<i>.png`, printing one `media-shot` line per <video> box with a hash and
+    // colour census of the box pixels for scripts/w7h8ea-gui-video.py.
+    if gui_path {
+        if let Some(spec) = flag_value(args, &["--media-shots"]) {
+            let times: Vec<f64> = spec
+                .split(',')
+                .filter_map(|s| s.trim().parse().ok())
+                .collect();
+            media_shots(&rt, &mut page, &fonts, width, height, out, &times);
+        }
+    }
+
     // Time the CPU raster — the §8 frame-time metric's headless stand-in (the GPU
     // present time needs a display, via the `gui` feature).
     let mut frame = manuk_compositor::FrameTimer::new(1);
@@ -492,4 +510,69 @@ fn cmd_browse(args: &[String]) -> Result<()> {
 #[cfg(not(feature = "gui"))]
 fn cmd_browse(_args: &[String]) -> Result<()> {
     bail!("this binary was built without the `gui` feature; use `manuk render` or rebuild with --features gui")
+}
+
+/// W7.H8.e.a: the headless stand-in for the window's media drive. See the call site in `cmd_render`.
+fn media_shots(
+    rt: &tokio::runtime::Runtime,
+    page: &mut manuk_page::Page,
+    fonts: &FontContext,
+    width: u32,
+    height: u32,
+    out: &str,
+    times: &[f64],
+) {
+    let wanted = page.pending_media_urls();
+    println!("media-wanted n={}", wanted.len());
+    let mut set = media::MediaSet::new();
+    let stall = std::time::Instant::now();
+    for (node, url) in &wanted {
+        let t = std::time::Instant::now();
+        let bytes = rt
+            .block_on(manuk_page::fetch_media_bytes(url))
+            .unwrap_or_default();
+        let fetched = t.elapsed();
+        let t = std::time::Instant::now();
+        let ok = set.load(*node, &bytes);
+        println!(
+            "media-load node={} ok={ok} bytes={} fetch_ms={} decode_ms={} url={url}",
+            node.0,
+            bytes.len(),
+            fetched.as_millis(),
+            t.elapsed().as_millis()
+        );
+    }
+    println!("media-stall_ms={}", stall.elapsed().as_millis());
+    let rects = page.node_rects();
+    let mut prev = 0.0f64;
+    for (i, &t) in times.iter().enumerate() {
+        set.advance((t - prev).max(0.0), page, None);
+        prev = t;
+        let c = page.paint(fonts, width, height);
+        let png = format!("{out}.shot{i}.png");
+        let _ = c.save_png(&png);
+        let (cw, rgba) = (c.width() as usize, c.rgba_bytes());
+        for (node, _) in wanted.iter().filter(|(n, _)| set.has(*n)) {
+            let Some(r) = rects.get(node) else { continue };
+            let (x0, y0) = (r.x.max(0.0) as usize, r.y.max(0.0) as usize);
+            let (x1, y1) = (
+                ((r.x + r.width) as usize).min(cw),
+                ((r.y + r.height) as usize).min(c.height() as usize),
+            );
+            let (mut h, mut colours) = (0xcbf29ce484222325u64, std::collections::HashSet::new());
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let p = &rgba[(y * cw + x) * 4..(y * cw + x) * 4 + 4];
+                    for b in p {
+                        h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
+                    }
+                    colours.insert([p[0] >> 4, p[1] >> 4, p[2] >> 4]);
+                }
+            }
+            println!(
+                "media-shot i={i} t={t} node={} rect={:.1},{:.1},{:.1},{:.1} box={},{},{},{} hash={h:016x} colours={}",
+                node.0, r.x, r.y, r.width, r.height, x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0), colours.len()
+            );
+        }
+    }
 }

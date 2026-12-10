@@ -534,6 +534,20 @@ fn template_to_tracks(
     out
 }
 
+/// A Stylo computed `<grid-line>` that names a line (`a`, `a 2`, `span a`) → `(name, n, is_span)`.
+fn grid_line_ident(l: &stylo::values::computed::GridLine) -> Option<(String, i16, bool)> {
+    let name = l.ident.0.to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let n = if l.line_num == 0 {
+        1
+    } else {
+        l.line_num as i16
+    };
+    Some((name, n, l.is_span))
+}
+
 /// A Stylo computed `<grid-line>` → our `GridLine`.
 fn grid_line_to_ours(l: &stylo::values::computed::GridLine) -> crate::GridLine {
     if l.is_span {
@@ -1476,6 +1490,14 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
     s.grid_row = (
         grid_line_to_ours(&cv.clone_grid_row_start()),
         grid_line_to_ours(&cv.clone_grid_row_end()),
+    );
+    s.grid_column_idents = (
+        grid_line_ident(&cv.clone_grid_column_start()),
+        grid_line_ident(&cv.clone_grid_column_end()),
+    );
+    s.grid_row_idents = (
+        grid_line_ident(&cv.clone_grid_row_start()),
+        grid_line_ident(&cv.clone_grid_row_end()),
     );
 
     // grid-template-areas: Stylo pre-resolves the ASCII art to `NamedArea`s with

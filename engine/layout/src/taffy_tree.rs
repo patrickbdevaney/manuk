@@ -324,8 +324,37 @@ fn template_component<S: CheapCloneStr>(c: &CssTrackComponent) -> GridTemplateCo
     }
 }
 
-fn grid_line(pair: (CssGridLine, CssGridLine)) -> Line<GridPlacement> {
-    fn one(l: CssGridLine) -> GridPlacement {
+type Ident = Option<(String, i16, bool)>;
+
+fn line_names<S: CheapCloneStr>(
+    tracks: &[CssTrackComponent],
+    names: &[Vec<String>],
+) -> Vec<Vec<S>> {
+    if names.is_empty()
+        || tracks
+            .iter()
+            .any(|t| matches!(t, CssTrackComponent::AutoRepeat { .. }))
+    {
+        return Default::default();
+    }
+    names
+        .iter()
+        .map(|l| l.iter().map(|n| S::from(n.clone())).collect())
+        .collect()
+}
+
+fn grid_line<S: CheapCloneStr>(
+    pair: (CssGridLine, CssGridLine),
+    idents: &(Ident, Ident),
+) -> Line<GridPlacement<S>> {
+    fn one<S: CheapCloneStr>(l: CssGridLine, id: &Ident) -> GridPlacement<S> {
+        if let Some((name, n, is_span)) = id {
+            return if *is_span {
+                GridPlacement::NamedSpan(S::from(name.clone()), (*n).max(1) as u16)
+            } else {
+                GridPlacement::NamedLine(S::from(name.clone()), *n)
+            };
+        }
         match l {
             CssGridLine::Auto => GridPlacement::Auto,
             CssGridLine::Line(n) => line(n as i16),
@@ -333,8 +362,8 @@ fn grid_line(pair: (CssGridLine, CssGridLine)) -> Line<GridPlacement> {
         }
     }
     Line {
-        start: one(pair.0),
-        end: one(pair.1),
+        start: one(pair.0, &idents.0),
+        end: one(pair.1, &idents.1),
     }
 }
 
@@ -557,6 +586,17 @@ pub fn to_taffy_style(cs: &ComputedStyle, calc: &mut Vec<(f32, f32)>) -> Style {
             .iter()
             .map(template_component)
             .collect(),
+        // W7.H8.e.a: line NAMES, so `grid-column: a / b` resolves. Only when every component is a
+        // plain track — the name list is expanded per concrete track (integer `repeat`), and an
+        // auto-repeat's count is taffy's to decide, so its names would drift out of step.
+        grid_template_column_names: line_names(
+            &cs.grid_template_columns,
+            &cs.grid_template_columns_line_names,
+        ),
+        grid_template_row_names: line_names(
+            &cs.grid_template_rows,
+            &cs.grid_template_rows_line_names,
+        ),
         // The IMPLICIT tracks, and the axis auto-placement advances along. `grid_template_*` above
         // has been mapped since grid landed; these three fields exist on taffy's `Style` and nothing
         // ever wrote them, so a grid with more items than its template holds put every overflow item
@@ -571,8 +611,8 @@ pub fn to_taffy_style(cs: &ComputedStyle, calc: &mut Vec<(f32, f32)>) -> Style {
             CssGridAutoFlow::RowDense => GridAutoFlow::RowDense,
             CssGridAutoFlow::ColumnDense => GridAutoFlow::ColumnDense,
         },
-        grid_column: grid_line(cs.grid_column),
-        grid_row: grid_line(cs.grid_row),
+        grid_column: grid_line(cs.grid_column, &cs.grid_column_idents),
+        grid_row: grid_line(cs.grid_row, &cs.grid_row_idents),
         // **The intrinsic ratio has to cross into taffy, or it does not exist inside flex and grid.**
         // The block path derives an `auto` axis from the other one through `cs.aspect_ratio`, but a
         // flex or grid item's size is taffy's to decide, and taffy was never told the ratio — so an
@@ -2224,8 +2264,8 @@ pub fn grid_area_containing_block<'m>(
             top: length(0.0),
             bottom: length(0.0),
         },
-        grid_row: grid_line(cs.grid_row),
-        grid_column: grid_line(cs.grid_column),
+        grid_row: grid_line(cs.grid_row, &cs.grid_row_idents),
+        grid_column: grid_line(cs.grid_column, &cs.grid_column_idents),
         ..Style::DEFAULT
     };
     let pid = TId::from(tree.nodes.len());

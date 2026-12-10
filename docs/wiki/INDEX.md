@@ -2164,6 +2164,10 @@
   - L50 · Proven red
   - L63 · t1377 — the drift table's other two layout rows, priced and withdrawn
 
+## Grid placement by named line (`grid-column: a / b`)
+`docs/wiki/grid-named-line-placement.md`
+
+
 ## `grid-column-start` was published and `grid-row-start` was not — the fifth axis asymmetry
 `docs/wiki/grid-placement-is-readable.md`
 
@@ -3919,4 +3923,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3154 sections across 190 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3154 sections across 191 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
