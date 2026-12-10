@@ -2,9 +2,58 @@
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
 use manuk_isolation::proto::{self, Down, ProbeReport, Up};
 use manuk_isolation::sandbox;
+use manuk_net::transport::{NetReply, NetReq, Transport};
 use std::io::{BufReader, BufWriter};
 use std::os::unix::io::FromRawFd;
 use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
+
+type Chan = (BufReader<UnixStream>, BufWriter<UnixStream>);
+
+/// The renderer's only way to the network: the broker socket. One request, one reply, under one lock.
+struct Seam {
+    chan: Arc<Mutex<Chan>>,
+    site: String,
+}
+impl Transport for Seam {
+    fn call(&self, mut req: NetReq) -> NetReply {
+        if let NetReq::Streaming { initiator, .. } = &mut req {
+            if initiator.is_empty() {
+                *initiator = format!("https://{}/", self.site);
+            }
+        }
+        let mut g = self.chan.lock().unwrap();
+        if proto::write(&mut g.1, &Up::Net(req)).is_err() {
+            return NetReply::Err("broker socket closed".into());
+        }
+        match proto::read::<_, Down>(&mut g.0) {
+            Ok(Some(Down::Net(r))) => r,
+            _ => NetReply::Err("broker socket closed".into()),
+        }
+    }
+}
+
+fn seam_call(chan: &Arc<Mutex<Chan>>, req: NetReq) -> NetReply {
+    let mut g = chan.lock().unwrap();
+    if proto::write(&mut g.1, &Up::Net(req)).is_err() {
+        return NetReply::Err("broker socket closed".into());
+    }
+    match proto::read::<_, Down>(&mut g.0) {
+        Ok(Some(Down::Net(r))) => r,
+        _ => NetReply::Err("broker socket closed".into()),
+    }
+}
+
+/// Writes one frame under the channel lock.
+struct WriteHalf(Arc<Mutex<Chan>>);
+impl std::io::Write for WriteHalf {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().1.write(b)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.lock().unwrap().1.flush()
+    }
+}
 
 fn rss_kb() -> u64 {
     std::fs::read_to_string("/proc/self/status")
@@ -99,55 +148,70 @@ fn main() {
     };
     manuk_js::hardening::enable_baseline_only();
     let sock = unsafe { UnixStream::from_raw_fd(3) };
-    let mut r = BufReader::new(sock.try_clone().expect("dup"));
-    let mut w = BufWriter::new(sock);
+    let chan: Arc<Mutex<Chan>> = Arc::new(Mutex::new((
+        BufReader::new(sock.try_clone().expect("dup")),
+        BufWriter::new(sock),
+    )));
+    if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--bypass-seam=")) {
+        // Gate-only mutation: one entry point goes around the seam, to show the sandboxed load goes red.
+        manuk_net::transport::bypass_for_gate(e);
+    }
+    manuk_net::transport::install(Arc::new(Seam {
+        chan: chan.clone(),
+        site: site.clone(),
+    }));
+    // The runtime (threads, epoll) is created before any request, so the first load pays no surprise.
+    let _ = manuk_net::runtime();
     let fonts = manuk_text::FontContext::new();
     let mut page: Option<manuk_page::Page> = None;
     let _ = &mut page;
-    while let Ok(Some(msg)) = proto::read::<_, Down>(&mut r) {
+    loop {
+        let msg = match proto::read::<_, Down>(&mut chan.lock().unwrap().0) {
+            Ok(Some(m)) => m,
+            _ => break,
+        };
+        // Replies are written under a short lock; requests during a load take the same lock inside the seam.
+        let mut wr = WriteHalf(chan.clone());
+        let w = &mut wr;
         match msg {
             Down::Ping => {
-                let _ = proto::write(&mut w, &Up::Pong);
+                let _ = proto::write(w, &Up::Pong);
             }
             Down::Abort => std::process::abort(),
             Down::ProbeSyscall { nr } => {
                 unsafe { libc::syscall(nr, 0usize, 0usize, 0usize) };
-                let _ = proto::write(&mut w, &Up::Pong);
+                let _ = proto::write(w, &Up::Pong);
             }
             Down::FetchProbe { url } => {
-                let _ = proto::write(
-                    &mut w,
-                    &Up::Fetch {
+                let reply = seam_call(
+                    &chan,
+                    NetReq::FetchFrom {
                         url,
-                        initiator: format!("https://{site}/"),
+                        initiator: Some(format!("https://{site}/")),
                     },
                 );
-                let bytes = match proto::read::<_, Down>(&mut r) {
-                    Ok(Some(Down::FetchOk { body, .. })) => Some(body.len()),
+                let bytes = match reply {
+                    NetReply::Response(r) => Some(r.body.len()),
                     _ => None,
                 };
-                let _ = proto::write(&mut w, &Up::FetchResult { bytes });
+                let _ = proto::write(w, &Up::FetchResult { bytes });
+            }
+            Down::NetProbe { req } => {
+                let r = seam_call(&chan, req);
+                let _ = proto::write(w, &Up::NetResult(r));
             }
             Down::Probe { file, host } => {
                 let rep = probe(&file, &host, true);
-                let _ = proto::write(&mut w, &Up::Probed(rep));
+                let _ = proto::write(w, &Up::Probed(rep));
             }
             Down::Navigate { url } => {
-                if proto::write(
-                    &mut w,
-                    &Up::Fetch {
-                        url: url.clone(),
-                        initiator: url.clone(),
-                    },
-                )
-                .is_err()
-                {
-                    break;
-                }
-                let up = match proto::read::<_, Down>(&mut r) {
-                    Ok(Some(Down::FetchOk { status, body })) if status < 400 => {
-                        let html = String::from_utf8_lossy(&body).into_owned();
-                        let p = manuk_page::Page::load(&html, &url, &fonts, 800.0);
+                let up = match manuk_net::runtime().block_on(manuk_net::fetch_document(&url)) {
+                    Ok(resp) if resp.status < 400 => {
+                        let final_url = resp.final_url.to_string();
+                        let html = resp.decoded_text();
+                        let p = manuk_net::runtime().block_on(manuk_page::Page::load_async(
+                            &html, &final_url, &fonts, 800.0,
+                        ));
                         let title = p
                             .dom()
                             .find_first("title")
@@ -163,16 +227,14 @@ fn main() {
                             sandboxed,
                         }
                     }
-                    Ok(Some(Down::FetchOk { status, .. })) => Up::Failed {
-                        error: format!("http {status}"),
+                    Ok(resp) => Up::Failed {
+                        error: format!("http {}", resp.status),
                     },
-                    Ok(Some(Down::FetchErr { error })) => Up::Failed { error },
-                    Ok(Some(Down::FetchDenied)) => Up::Failed {
-                        error: "broker denied the fetch".into(),
+                    Err(e) => Up::Failed {
+                        error: format!("{e:#}"),
                     },
-                    _ => break,
                 };
-                if proto::write(&mut w, &up).is_err() {
+                if proto::write(w, &up).is_err() {
                     break;
                 }
             }

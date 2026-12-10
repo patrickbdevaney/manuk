@@ -3749,6 +3749,12 @@
   - L31 · What it unblocks
   - L38 · The other half of this tick: five hypotheses ruled out
 
+## The renderer reaches the network only through the broker seam
+`docs/wiki/the-renderer-reaches-the-network-only-through-the-broker-seam.md`
+
+  - L10 · Rules the broker re-checks (I6: the renderer is untrusted)
+  - L18 · How the gate can go red
+
 ## The scorability gap is not a function gap
 `docs/wiki/the-scorability-gap-is-not-a-function-gap.md`
 
@@ -3912,4 +3918,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3151 sections across 189 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3153 sections across 190 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

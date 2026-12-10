@@ -1,5 +1,6 @@
 //! Broker <-> renderer wire format: 4-byte big-endian length + serde_json. (A stream socket, not SEQPACKET: response
 //! bodies exceed a packet and the length prefix gives the same framing.)
+use manuk_net::transport::{NetReply, NetReq};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{Read, Write};
 
@@ -32,6 +33,12 @@ pub enum Down {
     FetchProbe {
         url: String,
     },
+    /// The broker's answer to an `Up::Net`.
+    Net(NetReply),
+    /// Test hook: the renderer sends this raw request through the seam (what an exploited renderer would do).
+    NetProbe {
+        req: NetReq,
+    },
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -43,6 +50,9 @@ pub enum Up {
         url: String,
         initiator: String,
     },
+    /// A network request over the seam (fetch/request/fetch_document/post_document/cors_preflight/request_streaming).
+    Net(NetReq),
+    NetResult(NetReply),
     Loaded {
         url: String,
         title: String,

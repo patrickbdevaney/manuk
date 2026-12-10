@@ -28,6 +28,29 @@ pub fn site_of(url: &str) -> Option<String> {
 /// How the broker satisfies a renderer's fetch. Production wires `manuk_net`; tests wire fixtures.
 pub trait Fetcher {
     fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String>;
+    /// Serve one request that crossed the transport seam (cookies, cache and CORS ledger live behind this).
+    /// Default: GETs are answered by `fetch_meta` (fixtures); anything else is refused. `NetFetcher` overrides this
+    /// with the real network stack.
+    fn net(&mut self, req: manuk_net::transport::NetReq) -> manuk_net::transport::NetReply {
+        use manuk_net::transport::{NetReply, NetReq, WireResponse};
+        let url = match &req {
+            NetReq::FetchFrom { url, .. } | NetReq::FetchDocument { url } => url.clone(),
+            _ => return NetReply::Err("fixture fetcher serves GET only".into()),
+        };
+        match self.fetch_meta(&url) {
+            Ok(m) => NetReply::Response(WireResponse {
+                status: m.status,
+                headers: m
+                    .content_type
+                    .map(|c| vec![("content-type".to_string(), c)])
+                    .unwrap_or_default(),
+                body: m.body,
+                final_url: url,
+                http_version: 2,
+            }),
+            Err(e) => NetReply::Err(e),
+        }
+    }
     /// Like `fetch`, plus the `Content-Type` and whether `X-Content-Type-Options: nosniff` was set (ORB inputs).
     fn fetch_meta(&mut self, url: &str) -> Result<FetchMeta, String> {
         self.fetch(url).map(|(status, body)| FetchMeta {
@@ -55,6 +78,9 @@ impl<F: FnMut(&str) -> Result<(u16, Vec<u8>), String>> Fetcher for F {
 /// `manuk_net` as the broker's network stack.
 pub struct NetFetcher;
 impl Fetcher for NetFetcher {
+    fn net(&mut self, req: manuk_net::transport::NetReq) -> manuk_net::transport::NetReply {
+        manuk_net::runtime().block_on(manuk_net::transport::dispatch(req))
+    }
     fn fetch(&mut self, url: &str) -> Result<(u16, Vec<u8>), String> {
         manuk_net::runtime()
             .block_on(manuk_net::fetch_document(url))
@@ -194,9 +220,65 @@ impl Renderer {
                     };
                     self.send(&reply)?;
                 }
+                Up::Net(req) => {
+                    let reply = self.serve_net(req, fetcher);
+                    self.send(&Down::Net(reply))?;
+                }
                 other => return Ok(other),
             }
         }
+    }
+
+    /// Re-validate and serve one seam request. The renderer is untrusted (I6): each request must be made on behalf of
+    /// its own site, and a cross-site response a CORS reader could not see is withheld (ORB).
+    pub fn serve_net(
+        &mut self,
+        req: manuk_net::transport::NetReq,
+        fetcher: &mut dyn Fetcher,
+    ) -> manuk_net::transport::NetReply {
+        use manuk_net::transport::{NetReply, NetReq};
+        let mine = |u: &str| site_of(u).as_deref() == Some(self.site.as_str());
+        let (url, allowed) = match &req {
+            NetReq::FetchFrom { url, initiator } => {
+                (url.clone(), mine(initiator.as_deref().unwrap_or(url)))
+            }
+            NetReq::FetchDocument { url } => (url.clone(), mine(url)),
+            NetReq::PostDocument { url, initiator, .. } => {
+                (url.clone(), mine(initiator.as_deref().unwrap_or(url)))
+            }
+            NetReq::Request { url, initiator, .. } => {
+                (url.clone(), initiator.as_deref().is_some_and(&mine))
+            }
+            NetReq::CorsPreflight {
+                url, page_origin, ..
+            } => (url.clone(), mine(page_origin)),
+            NetReq::Streaming { url, initiator, .. } => (url.clone(), mine(initiator)),
+        };
+        if !allowed || url::Url::parse(&url).is_err() {
+            self.denied.push(url);
+            return NetReply::Denied("initiator is not this renderer's site".into());
+        }
+        let cross_site = !mine(&url);
+        let reply = fetcher.net(req);
+        if let NetReply::Response(w) = &reply {
+            let hdr = |n: &str| {
+                w.headers
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(n))
+                    .map(|(_, v)| v.as_str())
+            };
+            let cors_ok = hdr("access-control-allow-origin").is_some();
+            let nosniff = hdr("x-content-type-options")
+                .is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff"));
+            if cross_site
+                && !cors_ok
+                && orb::decide(hdr("content-type"), nosniff, w.status, &w.body) == orb::Orb::Block
+            {
+                self.orb_blocked.push(url);
+                return NetReply::Denied("ORB".into());
+            }
+        }
+        reply
     }
 
     /// Resident memory of the renderer, proportional share (PSS, KiB) from `/proc/<pid>/smaps_rollup`.

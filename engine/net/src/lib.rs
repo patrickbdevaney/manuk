@@ -45,6 +45,7 @@ pub mod scope;
 pub mod secrets;
 pub mod storage_state;
 pub mod taint;
+pub mod transport;
 /// E7 storage layer — RFC 6265 cookie jar.
 pub mod webstorage;
 
@@ -1535,6 +1536,12 @@ pub async fn fetch(url: &str) -> Result<Response> {
 /// cross-site `fetch()` withholds `Lax`/`Strict` cookies. `initiator` that fails to parse falls
 /// back to the un-scoped [`fetch`] behaviour rather than dropping the request.
 pub async fn fetch_from(url: &str, initiator: Option<&str>) -> Result<Response> {
+    if let Some(t) = transport::active_for("fetch_from") {
+        return transport::response_of(t.call(transport::NetReq::FetchFrom {
+            url: url.to_string(),
+            initiator: initiator.map(str::to_string),
+        }));
+    }
     let init = initiator.and_then(|s| Url::parse(s).ok());
     fetch_scoped(url, init.as_ref()).await
 }
@@ -1701,6 +1708,11 @@ pub fn document_timeout() -> std::time::Duration {
 }
 
 pub async fn fetch_document(url: &str) -> Result<Response> {
+    if let Some(t) = transport::active_for("fetch_document") {
+        return transport::response_of(t.call(transport::NetReq::FetchDocument {
+            url: url.to_string(),
+        }));
+    }
     fetch_with_deadline(url, document_timeout(), None).await
 }
 
@@ -1731,6 +1743,14 @@ pub async fn post_document(
     body: Bytes,
     initiator: Option<&str>,
 ) -> Result<Response> {
+    if let Some(t) = transport::active_for("post_document") {
+        return transport::response_of(t.call(transport::NetReq::PostDocument {
+            url: url.to_string(),
+            content_type: content_type.to_string(),
+            body: body.to_vec(),
+            initiator: initiator.map(str::to_string),
+        }));
+    }
     let deadline = document_timeout();
     let u = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let init = initiator.and_then(|s| Url::parse(s).ok());
@@ -2404,6 +2424,30 @@ where
     H: FnMut(&ResponseMeta),
     F: FnMut(&[u8]),
 {
+    if let Some(t) = transport::active_for("request_streaming") {
+        // Across the seam the body arrives whole: head first, then the bytes, so callers keep their ordering.
+        let r = transport::response_of(
+            t.call(transport::NetReq::Streaming {
+                method: method.to_string(),
+                url: url.to_string(),
+                headers: headers
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                body: body.to_vec(),
+                initiator: String::new(),
+            }),
+        )?;
+        let meta = ResponseMeta {
+            status: r.status,
+            headers: r.headers.clone(),
+            final_url: r.final_url.clone(),
+            http_version: r.http_version,
+        };
+        on_head(&meta);
+        on_chunk(&r.body);
+        return Ok(meta);
+    }
     let mut current = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let mut method = if method.is_empty() {
         "GET".to_string()
@@ -2602,6 +2646,18 @@ pub async fn cors_preflight(
     if !cors::needs_preflight(method, headers) {
         return Ok(true);
     }
+    if let Some(t) = transport::active_for("cors_preflight") {
+        return match t.call(transport::NetReq::CorsPreflight {
+            page_origin: page_origin.to_string(),
+            url: url.to_string(),
+            method: method.to_string(),
+            headers: headers.to_vec(),
+        }) {
+            transport::NetReply::Preflight(b) => Ok(b),
+            transport::NetReply::Err(e) => bail!("{e}"),
+            other => bail!("broker: {other:?}"),
+        };
+    }
     let m = if method.is_empty() { "GET" } else { method };
     let announced = cors::preflight_request_headers(headers);
     let mut h: Vec<(&str, &str)> = vec![
@@ -2647,6 +2703,20 @@ pub async fn request_from(
     body: Bytes,
     initiator: Option<&str>,
 ) -> Result<Response> {
+    if let Some(t) = transport::active_for("request") {
+        return transport::response_of(
+            t.call(transport::NetReq::Request {
+                method: method.to_string(),
+                url: url.to_string(),
+                headers: headers
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                body: body.to_vec(),
+                initiator: initiator.map(str::to_string),
+            }),
+        );
+    }
     let u = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let init = initiator.and_then(|s| Url::parse(s).ok());
     if let Some(r) = replay::replay(method, url, &body) {
