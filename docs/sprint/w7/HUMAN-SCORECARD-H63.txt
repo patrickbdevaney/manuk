@@ -1,0 +1,24 @@
+chrome_ver=145.0.7632.116 runs=3 sites=52
+
+overall usable%: 39.6-41.7
+overall degraded%: 29.2-31.2
+overall broken%: 29.2-29.2
+scored sites per run: [48, 48, 48]; no-reference sites: [4, 4, 4]
+
+category usable% (min-max over runs) | n
+banking-login  33-33 | 3
+dev            33-33 | 6
+docs-wiki      83-83 | 6
+gov            20-20 | 5
+mail-login     50-50 | 4
+news           33-33 | 6
+search         60-60 | 5
+shopping       25-25 | 4
+social         40-60 | 5
+video          0-0 | 4
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 1.745-1.93
+cold start s, process->PNG (median site): 4.18-6.17
+MB per tab (median site): 200.64999999999998-214.25
+scroll frame p95 ms (worst site, all runs): 31.11
