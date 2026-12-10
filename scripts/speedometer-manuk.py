@@ -17,9 +17,11 @@ for run in range(1, a.runs + 1):
         m.call("navigate", url=a.url)
         while time.time() - t0 < a.secs and score is None:
             m.call("wait_for", ms=1000); o = m.call("observe")
-            for x in re.findall(r"(\d+) / (\d+)", o): steps = max(steps, int(x[0]))
-            s = re.search(r"result-number\S*\s+\"?([\d.]+)", o) or re.search(r'generic "(\d+\.\d+)"', o)
-            if s: score = s.group(1)
+            # W7.H4.a.a: the old "(\d+) / (\d+)" and 'generic "N.N"' regexes matched the runner's own
+            # "3.1" version label and read as a score; the score is only the number under "# Score" on #summary.
+            if "#running" in o or "#summary" in o: steps = max(steps, 1)
+            s = re.search(r'# Score\s*\n- generic "(\d+(?:\.\d+)?)"', o)
+            if s and "#summary" in o: score = s.group(1); steps = 58
     if score is None: bad += 1
     row = f"manuk\trun{run}\tsteps_reached={steps}/58\tscore={score or 'none'}\twall_s={time.time()-t0:.0f}\tchrome_ver={pin}"
     print(row); open(out, "a").write(row + "\n")
