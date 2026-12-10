@@ -232,6 +232,13 @@
   - L67 · And the instrument was naming a cause it had never checked
   - L84 · The gate
 
+## A module is evaluated once per document, so the module registry lives per document
+`docs/wiki/a-module-is-evaluated-once-per-document.md`
+
+  - L7 · Why the page component saw a null active effect
+  - L13 · Why there were two instances
+  - L21 · The rule
+
 ## An agent session starts with no cookies — isolation is a process property, not a flag per request
 `docs/wiki/an-agent-session-starts-with-no-cookies.md`
 
@@ -3905,4 +3912,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3148 sections across 188 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3151 sections across 189 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -14982,6 +14982,9 @@ impl PageContext {
         // the value it is relative TO. One line, at the one place a new global is built.
         SCROLL.with(|c| c.set((0.0, 0.0)));
 
+        // W7.H5.3.a: a new document's realm: the previous document's module instances die HERE (once
+        // per document), not at every script pass.
+        esm_registry_clear();
         let options = RealmOptions::default();
         rooted!(&in(runtime.cx()) let global = unsafe {
             JS_NewGlobalObject(runtime.cx(), &SIMPLE_GLOBAL_CLASS, ptr::null_mut(),
@@ -16557,9 +16560,10 @@ pub fn clear_module_node_bases() {
 }
 
 pub fn set_module_graph_sources(mut sources: std::collections::HashMap<String, String>) {
-    // A navigation's seed is also the point where the previous document's module instances (kept
-    // across its runtime-inserted module scripts, see `eval_module`) must die.
-    esm_registry_clear();
+    // NOTE (W7.H5.3.a): this does NOT empty the registry. Passes re-seed (and module code runs BEFORE
+    // the first deferred pass), so a clear here threw away live instances mid-document and a late
+    // `import()` re-evaluated shared chunks. The registry is emptied where a document's realm is built
+    // (`PageContext::load`) and on `Page::drop`.
     ON_DEMAND_SOURCES.with(|o| {
         for (k, v) in o.borrow().iter() {
             sources.entry(k.clone()).or_insert_with(|| v.clone());

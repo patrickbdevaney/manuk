@@ -6504,7 +6504,13 @@ impl Page {
         // dynamic `import()` settles its promise in a later microtask and needs the module to still
         // be resolvable. Here is after the deferred pass and its microtasks, and still inside the
         // navigation — which is the lifetime the GC contract actually cares about.
-        manuk_js::clear_module_registry();
+        //
+        // W7.H5.3.a: NOT cleared here any more. A page keeps importing after this pass (SvelteKit's
+        // `import("entry/app")` runs after its first await); with the registry emptied the late
+        // import re-compiled the shared runtime chunk, giving TWO instances of one module and a page
+        // component running against the wrong copy's `active_effect` (crates.io: "n is null", then
+        // `missing_context`, empty `<main>`). The registry now lives for the page: it is emptied by
+        // the next document's `PageContext::load` and by `Page::drop`.
         manuk_js::clear_import_map();
         self.drain_canvases();
         self.drain_element_scrolls(&_reflow);
@@ -18310,6 +18316,8 @@ mod tests {
 /// which is a `null`, which is a correct answer.
 impl Drop for Page {
     fn drop(&mut self) {
+        // The module registry now outlives the deferred pass (W7.H5.3.a); the page's end is its end.
+        manuk_js::clear_module_registry();
         for d in self.owned_arenas() {
             manuk_js::unregister_dom(d);
         }

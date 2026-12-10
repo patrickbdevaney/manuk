@@ -241,3 +241,7 @@ misplaced block more than a missing one.
 (`--headless=new --window-size=1280,720`), and its bottom 87 px are unpainted; cropping both to 632 px on run 1 moves google and gitlab up and
 bbc down. (2) Several sites can never reach usable whatever the engine does, because one side of the comparison is a bot wall
 (W7.H5..H5.3 name them), so broken <=10% may be out of reach on this corpus.
+
+## W7.H5.3.a (2026-12-09): crates.io main section (module registry lifetime)
+Root cause: the shared Svelte chunk was evaluated twice (INST 1 / INST 2 trace through a patching proxy) because the module registry was emptied per script pass, so a late `import("entry/app")` recompiled the closure; the page component then ran against a null `active_effect`. Fix: the registry is emptied per document (`PageContext::load`) and on `Page::drop` (engine/js dom_bindings.rs, engine/page lib.rs). Gate `engine/page/tests/w7h53a_module_single_instance.rs` (red with the per-pass clear: `late-saw=2 evals=2`).
+Measurement (`HUMAN-SCORECARD-H53a-crates.json`, frozen classify, 3 runs, chrome_ver=145.0.7632.116): crates.io (h39) D=52.4, ink_ratio=0.79 on all 3 runs, class degraded (before, H5 corpus: broken D=82.2 ink_ratio=0.35); no `missing_context`/`n is null` in stderr. Install Cargo / Getting Started buttons, the stats block and news card paint. Remaining on this page: header/search/stat icons paint as flat boxes (CSS mask-image), and `Failed to parse blog feed` (XML DOMParser). Follow-ups W7.H5.3.a.a / .b.
