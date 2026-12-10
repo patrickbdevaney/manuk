@@ -56,7 +56,7 @@ def arm_cmd(arm):
     return harness.Arm(arm, 1)._cmd(), ({"MANUK_CHROME": harness.chrome_exe()} if arm == "chrome-mcp" else {})
 
 
-JUDGED = r"python[^ ]* ([^ ]+ )*[^ ]*(real_run|real_judge|w5b1_rejudge|run_agent)\.py"  # run_agent: modelfit probe, judge + driver on Groq
+JUDGED = r"python[^ ]* ([^ ]+ )*[^ ]*(real_run|real_judge|w5b1_rejudge|run_agent|score_golden)\.py"  # last two: modelfit, on the Groq quota
 
 
 def judged_batch_pids():

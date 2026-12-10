@@ -16,7 +16,7 @@ rm -f $O; CONC3_MUTATE=score-infra CONC3_FAKE_INFRA=pw-proc $L --driver fake --m
 [ "$(awk -F'\t' 'NR>1&&$9=="fail"' $O | wc -l)" -gt 0 ] || { echo "RED: mutant not producing a failure"; exit 1; }
 [ "$(awk -F'\t' 'NR>1&&$9!="pass"' $O | wc -l)" -eq 0 ] && { echo "RED: mutant not detected"; exit 1; }
 # 3c. the Groq guard sees every judged-batch script by name (modelfit's run_agent.py was missed until 2026-12-10)
-mkdir -p $T/j; for s in real_run real_judge w5b1_rejudge run_agent; do
+mkdir -p $T/j; for s in real_run real_judge w5b1_rejudge run_agent score_golden; do
   echo 'import time; time.sleep(30)' > $T/j/$s.py; python3 -I $T/j/$s.py --x & P=$!; sleep 0.3
   python3 -I -c "import random, sys; sys.path.insert(0, 'bench/conc'); import layer2; sys.exit(0 if $P in layer2.judged_batch_pids() and layer2.host_busy_reason('groq') else 1)" && ok=1 || ok=0
   kill $P; wait $P 2>/dev/null || true
