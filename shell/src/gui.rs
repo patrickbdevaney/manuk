@@ -5609,19 +5609,31 @@ mod tests {
         );
         assert!(bad.is_none(), "the panic must surface as None, not unwind");
         let err = manuk_page::contained("error page", || {
-            manuk_page::Page::load("<h1>This page could not be displayed</h1>", "https://a.test/", &fonts, 800.0)
+            manuk_page::Page::load(
+                "<h1>This page could not be displayed</h1>",
+                "https://a.test/",
+                &fonts,
+                800.0,
+            )
         })
         .expect("error page builds");
         assert!(!err.final_url.is_empty());
         let ok = super::build_prefetched_guarded(
-            prefetched("<body style='margin:0'><div style='height:123px'>x</div></body>", "https://b.test/"),
+            prefetched(
+                "<body style='margin:0'><div style='height:123px'>x</div></body>",
+                "https://b.test/",
+            ),
             &fonts,
             800,
             1.0,
             || {},
         )
         .expect("the healthy tab builds");
-        assert!(ok.content_height >= 123.0, "content_height {}", ok.content_height);
+        assert!(
+            ok.content_height >= 123.0,
+            "content_height {}",
+            ok.content_height
+        );
     }
 
     /// **A `100vh` BOX MUST BE AS TALL AS THE WINDOW'S CONTENT AREA, NOT 720.**

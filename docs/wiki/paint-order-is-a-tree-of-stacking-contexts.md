@@ -48,3 +48,5 @@ advance-only `Spacer`. Gate `w7h54a_inflow_pseudo_paint` (red under `MANUK_NO_AB
   transparent black: paint nothing.
 
 Gates: `w7h54_stacking_and_pseudo_paint`, `w7h54_rounded_corner_paint`.
+
+**W7.H5.4.b — hit-testing reads the same layers.** `stacking` now lives in `manuk-layout` (pub) so `Page::z_index_map` (a11y tree hit-test) and JS `elementFromPoint`/`elementsFromPoint` use `stacking::paint_layers` rather than the flat `manuk_css::stacking_layer` fold; the flat rule remains only behind `MANUK_FLAT_Z=1` (same-binary A/B). Gate: `w7h54b_hit_follows_paint_layers` (a later z:1 sibling over an earlier z:1 parent's trapped z:100 child; red under MANUK_FLAT_Z=1).

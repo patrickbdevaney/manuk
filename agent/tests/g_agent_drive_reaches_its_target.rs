@@ -85,8 +85,11 @@ async fn the_drive_path_scrolls_to_its_target_and_refuses_a_covered_one() {
                 .all(|n| n.state.checked == Some(manuk_a11y::Checked::False)),
             "VACUOUS: a target starts checked, so 'it toggled' proves nothing"
         );
+        // W7.H5.4.b: layers are the painter's dense stacking-context order, not `z-index * 1024`,
+        // so "higher layer" is asserted relatively rather than against the old flat constant.
+        let top = named.iter().map(|n| n.z).max().unwrap_or(0);
         assert!(
-            tree.iter().any(|n| n.z >= 60 && n.bbox.is_some()),
+            tree.iter().any(|n| n.z > top && n.bbox.is_some()),
             "VACUOUS: the banner is not on a higher stacking layer, so nothing is covered"
         );
     }

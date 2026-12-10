@@ -68,10 +68,7 @@ fn pointer_events_none_reaches_the_hit_test() {
     // ── VACUITY. Both overlays must have laid out on a HIGHER layer, or neither arm is about
     // anything: an overlay that is not on top cannot intercept a click whatever its pointer-events.
     assert!(
-        tree.iter()
-            .filter(|n| n.z >= 50 && n.bbox.is_some())
-            .count()
-            >= 2,
+        tree.iter().filter(|n| n.z > 0 && n.bbox.is_some()).count() >= 2,
         "VACUOUS: the two overlays are not on a higher stacking layer, so nothing is covered"
     );
 

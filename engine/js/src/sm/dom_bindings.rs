@@ -5547,7 +5547,20 @@ unsafe fn doc_query(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
 /// paint above everything regardless of z-index, which is what makes them modal.
 unsafe fn stacking_layer_of(dom: &Dom, node: NodeId) -> i32 {
     let styles = STYLES_PTR.with(|c| c.get());
-    // Root-most first, so each node folds onto its parent's layer.
+    if styles.is_null() {
+        return 0;
+    }
+    // W7.H5.4.b: the painter's real stacking-context numbering (absent = 0), not the flat fold.
+    if std::env::var_os("MANUK_FLAT_Z").is_none() {
+        return PAINT_Z.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.0 != (styles as usize, dom as *const Dom as usize) {
+                c.1 = manuk_layout::stacking::paint_layers(dom, &*styles).z;
+                c.0 = (styles as usize, dom as *const Dom as usize);
+            }
+            c.1.get(&node).copied().unwrap_or(0)
+        });
+    }
     let mut chain = Vec::new();
     let mut cur = Some(node);
     while let Some(n) = cur {
@@ -5563,14 +5576,19 @@ unsafe fn stacking_layer_of(dom: &Dom, node: NodeId) -> i32 {
             layer = manuk_css::TOP_LAYER_Z;
             continue;
         }
-        let st = if styles.is_null() {
-            None
-        } else {
-            (*styles).get(n).map(|a| &**a)
-        };
-        layer = manuk_css::stacking_layer(st, layer);
+        layer = manuk_css::stacking_layer((*styles).get(n).map(|a| &**a), layer);
     }
     layer
+}
+
+thread_local! {
+    /// Paint layers cached for one hit-test call, keyed by (styles ptr, dom ptr); reset at each call's start.
+    static PAINT_Z: std::cell::RefCell<((usize, usize), std::collections::HashMap<NodeId, i32>)> =
+        std::cell::RefCell::new(((0, 0), std::collections::HashMap::new()));
+}
+
+fn paint_z_reset() {
+    PAINT_Z.with(|c| *c.borrow_mut() = ((0, 0), std::collections::HashMap::new()));
 }
 
 /// `document.__manukSheetText(href)` → the fetched text of that external stylesheet, or `null`.
@@ -5656,6 +5674,7 @@ unsafe fn doc_manuk_sheet_text(cx: *mut RawJSContext, argc: u32, vp: *mut Value)
 /// the plural sibling's fixture measured it, because the two must not disagree about their own
 /// arguments.
 unsafe fn doc_element_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    paint_z_reset();
     let Some((dom, _root)) = this_node(vp) else {
         *vp = NullValue();
         return true;
@@ -5787,6 +5806,7 @@ unsafe fn svg_shape_is_unpainted(dom: &manuk_dom::Dom, node: NodeId) -> bool {
 }
 
 unsafe fn doc_elements_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    paint_z_reset();
     let arr_ptr = NewArrayObject1(&mut wrap_cx(cx), 0);
     rooted!(in(cx) let arr = arr_ptr);
     let Some((dom, _root)) = this_node(vp) else {

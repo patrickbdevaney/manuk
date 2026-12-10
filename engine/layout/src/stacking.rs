@@ -11,13 +11,13 @@
 //! 3. in-flow content,
 //! 4. positioned `z-index: auto` boxes and `z-index: 0` contexts, in tree order,
 //! 5. child contexts with a positive z-index, lowest first.
+use crate::pseudo_key;
 use manuk_css::{BlendMode, ComputedStyle, Display, Position, StyleMap};
 use manuk_dom::{Dom, NodeId};
-use manuk_layout::pseudo_key;
 use std::collections::HashMap;
 
 /// What the painter needs to order boxes.
-pub(crate) struct PaintLayers {
+pub struct PaintLayers {
     /// Layer of each node's content, and of everything that inherits from it.
     pub z: HashMap<NodeId, i32>,
     /// Layer of a context root's own decoration, only where a negative child paints in between.
@@ -85,7 +85,7 @@ fn generated(
     }
 }
 
-pub(crate) fn paint_layers(dom: &Dom, styles: &StyleMap) -> PaintLayers {
+pub fn paint_layers(dom: &Dom, styles: &StyleMap) -> PaintLayers {
     // Bucket 0 is the root stacking context.
     let mut buckets = vec![Bucket::default()];
     let mut of_node: Vec<(NodeId, usize)> = Vec::with_capacity(styles.len());

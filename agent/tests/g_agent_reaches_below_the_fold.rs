@@ -159,7 +159,7 @@ fn an_agent_reaches_a_target_below_the_fold() {
             "VACUOUS: a target starts checked, so 'it toggled' proves nothing"
         );
         assert!(
-            tree.iter().any(|n| n.z >= 60 && n.bbox.is_some()),
+            tree.iter().any(|n| n.z > 0 && n.bbox.is_some()),
             "VACUOUS: the wall is not on a higher stacking layer, so nothing is covered"
         );
     }

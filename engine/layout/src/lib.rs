@@ -42,6 +42,7 @@ use manuk_dom::{Dom, NodeData, NodeId};
 use manuk_text::{FontContext, FontFamily, FontKey};
 
 pub mod flex;
+pub mod stacking;
 mod taffy_tree;
 mod writing_mode;
 

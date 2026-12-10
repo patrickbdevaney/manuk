@@ -6,7 +6,7 @@
 //! output — the shell presents to a window, the agent screenshots + reads it.
 
 /// Inline-`<svg>` interior geometry — the tick-393 spec's other half. See the module docs.
-mod stacking;
+use manuk_layout::stacking;
 mod svg_geometry;
 
 /// N1 — the one session-history model, shared by the shell, the agent, and BiDi.
@@ -13876,7 +13876,14 @@ impl Page {
         false
     }
 
+    /// The layer map hit-testing and the a11y tree use: the SAME stacking-context numbering the
+    /// painter sorts by (W7.H5.4.b), so a click lands on the box whose pixel is painted there.
+    /// Absent = layer 0. `MANUK_FLAT_Z=1` restores the old flat rule (same-binary A/B).
     fn z_index_map(&self) -> HashMap<manuk_dom::NodeId, i32> {
+        self.paint_layers().z
+    }
+
+    fn flat_z_index_map(&self) -> HashMap<manuk_dom::NodeId, i32> {
         use manuk_css::Position;
         let mut map = HashMap::new();
         let mut stack = vec![(self.dom.root(), 0i32)];
@@ -14056,7 +14063,7 @@ impl Page {
     fn paint_layers(&self) -> stacking::PaintLayers {
         if std::env::var_os("MANUK_FLAT_Z").is_some() {
             return stacking::PaintLayers {
-                z: self.z_index_map(),
+                z: self.flat_z_index_map(),
                 backdrop_z: HashMap::new(),
             };
         }

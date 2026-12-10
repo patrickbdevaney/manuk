@@ -35,7 +35,7 @@ async fn a_scrolled_to_target_is_not_left_under_a_sticky_header() {
         );
         assert!(
             tree.iter()
-                .any(|n| n.name == "Header picker" && n.z >= 99 && n.bbox.is_some()),
+                .any(|n| n.name == "Header picker" && n.z > 0 && n.bbox.is_some()),
             "VACUOUS: the header is not a raised layer"
         );
     }
