@@ -1,0 +1,272 @@
+0	mdn-css	startup (before first trace event, incl. JS prewarm)	0.032
+0	mdn-css	  pass[cascade@page/lib.rs:9952] n	2.000
+0	mdn-css	  pass[cascade@page/lib.rs:9952] cpu	0.097
+0	mdn-css	  pass[layout@page/lib.rs:9963] n	2.000
+0	mdn-css	  pass[layout@page/lib.rs:9963] cpu	0.147
+0	mdn-css	  pass[cascade@page/lib.rs:10155] n	1.000
+0	mdn-css	  pass[cascade@page/lib.rs:10155] cpu	0.104
+0	mdn-css	  pass[cascade@page/lib.rs:140] n	1.000
+0	mdn-css	  pass[cascade@page/lib.rs:140] cpu	0.107
+0	mdn-css	  pass[layout@page/lib.rs:10155] n	1.000
+0	mdn-css	  pass[layout@page/lib.rs:10155] cpu	0.142
+0	mdn-css	  pass[cascade@page/lib.rs:13005] n	3.000
+0	mdn-css	  pass[cascade@page/lib.rs:13005] cpu	0.276
+0	mdn-css	  pass[layout@page/lib.rs:13005] n	3.000
+0	mdn-css	  pass[layout@page/lib.rs:13005] cpu	0.396
+0	mdn-css	  pass[cascade@page/lib.rs:7595] n	1.000
+0	mdn-css	  pass[cascade@page/lib.rs:7595] cpu	0.101
+0	mdn-css	  pass[layout@page/lib.rs:7595] n	1.000
+0	mdn-css	  pass[layout@page/lib.rs:7595] cpu	0.133
+0	mdn-css	cascade	0.683
+0	mdn-css	layout	0.819
+0	mdn-css	parse (html)	0.013
+0	mdn-css	script (JS exec + script fetch/compile)	0.057
+0	mdn-css	stylesheet fetch+parse	0.015
+0	mdn-css	subframes	0.023
+0	mdn-css	images/masks/fetch (decode)	0.016
+0	mdn-css	  thread[cascade+layout+blocking scripts] manuk-session	0.635
+0	mdn-css	  thread[subframes (pre-load)] manuk-session	0.249
+0	mdn-css	  thread[initial images+masks] manuk-session	0.245
+0	mdn-css	  thread[finish_loading: external CSS] manuk-session	0.252
+0	mdn-css	a11y tree (+ observe serialisation under mcp)	0.048
+0	mdn-css	mcp shutdown	0.010
+0	mdn-css	navigate tail after last load phase (tree seed, snapshot, settle)	0.091
+0	mdn-css	TOTAL_rusage	1.811
+0	mdn-css	SUM_attributed	1.808
+0	w3c	startup (before first trace event, incl. JS prewarm)	0.034
+0	w3c	  pass[cascade@page/lib.rs:9952] n	1.000
+0	w3c	  pass[cascade@page/lib.rs:9952] cpu	0.015
+0	w3c	  pass[layout@page/lib.rs:9963] n	1.000
+0	w3c	  pass[layout@page/lib.rs:9963] cpu	0.008
+0	w3c	  pass[cascade@page/lib.rs:10155] n	1.000
+0	w3c	  pass[cascade@page/lib.rs:10155] cpu	0.001
+0	w3c	  pass[layout@page/lib.rs:10155] n	1.000
+0	w3c	  pass[layout@page/lib.rs:10155] cpu	0.004
+0	w3c	  pass[cascade@page/lib.rs:13005] n	2.000
+0	w3c	  pass[cascade@page/lib.rs:13005] cpu	0.002
+0	w3c	  pass[layout@page/lib.rs:13005] n	2.000
+0	w3c	  pass[layout@page/lib.rs:13005] cpu	0.008
+0	w3c	  pass[layout@page/lib.rs:7595] n	1.000
+0	w3c	  pass[layout@page/lib.rs:7595] cpu	0.006
+0	w3c	cascade	0.018
+0	w3c	layout	0.026
+0	w3c	parse (html)	0.004
+0	w3c	script (JS exec + script fetch/compile)	0.030
+0	w3c	stylesheet fetch+parse	0.000
+0	w3c	subframes	0.004
+0	w3c	images/masks/fetch (decode)	0.358
+0	w3c	  thread[cascade+layout+blocking scripts] manuk-session	0.055
+0	w3c	  thread[initial images+masks] manuk-session	0.018
+0	w3c	  thread[initial images+masks] tokio-rt-worker	0.345
+0	w3c	a11y tree (+ observe serialisation under mcp)	0.005
+0	w3c	mcp shutdown	0.009
+0	w3c	navigate tail after last load phase (tree seed, snapshot, settle)	0.020
+0	w3c	TOTAL_rusage	0.511
+0	w3c	SUM_attributed	0.509
+0	rfc-editor	startup (before first trace event, incl. JS prewarm)	0.033
+0	rfc-editor	  pass[cascade@page/lib.rs:9952] n	1.000
+0	rfc-editor	  pass[cascade@page/lib.rs:9952] cpu	0.019
+0	rfc-editor	  pass[layout@page/lib.rs:9963] n	1.000
+0	rfc-editor	  pass[layout@page/lib.rs:9963] cpu	0.086
+0	rfc-editor	  pass[cascade@page/lib.rs:10155] n	1.000
+0	rfc-editor	  pass[cascade@page/lib.rs:10155] cpu	0.003
+0	rfc-editor	  pass[layout@page/lib.rs:10155] n	1.000
+0	rfc-editor	  pass[layout@page/lib.rs:10155] cpu	0.024
+0	rfc-editor	  pass[cascade@page/lib.rs:13005] n	2.000
+0	rfc-editor	  pass[cascade@page/lib.rs:13005] cpu	0.005
+0	rfc-editor	  pass[layout@page/lib.rs:13005] n	2.000
+0	rfc-editor	  pass[layout@page/lib.rs:13005] cpu	0.042
+0	rfc-editor	cascade	0.027
+0	rfc-editor	layout	0.152
+0	rfc-editor	parse (html)	0.010
+0	rfc-editor	script (JS exec + script fetch/compile)	0.033
+0	rfc-editor	stylesheet fetch+parse	0.005
+0	rfc-editor	subframes	0.002
+0	rfc-editor	images/masks/fetch (decode)	0.001
+0	rfc-editor	  thread[cascade+layout+blocking scripts] manuk-session	0.157
+0	rfc-editor	a11y tree (+ observe serialisation under mcp)	0.062
+0	rfc-editor	mcp shutdown	0.008
+0	rfc-editor	navigate tail after last load phase (tree seed, snapshot, settle)	0.084
+0	rfc-editor	TOTAL_rusage	0.420
+0	rfc-editor	SUM_attributed	0.417
+1	mdn-css	startup (before first trace event, incl. JS prewarm)	0.032
+1	mdn-css	  pass[cascade@page/lib.rs:9952] n	2.000
+1	mdn-css	  pass[cascade@page/lib.rs:9952] cpu	0.116
+1	mdn-css	  pass[layout@page/lib.rs:9963] n	2.000
+1	mdn-css	  pass[layout@page/lib.rs:9963] cpu	0.140
+1	mdn-css	  pass[cascade@page/lib.rs:10155] n	1.000
+1	mdn-css	  pass[cascade@page/lib.rs:10155] cpu	0.104
+1	mdn-css	  pass[cascade@page/lib.rs:140] n	1.000
+1	mdn-css	  pass[cascade@page/lib.rs:140] cpu	0.107
+1	mdn-css	  pass[layout@page/lib.rs:10155] n	1.000
+1	mdn-css	  pass[layout@page/lib.rs:10155] cpu	0.133
+1	mdn-css	  pass[cascade@page/lib.rs:13005] n	3.000
+1	mdn-css	  pass[cascade@page/lib.rs:13005] cpu	0.295
+1	mdn-css	  pass[layout@page/lib.rs:13005] n	3.000
+1	mdn-css	  pass[layout@page/lib.rs:13005] cpu	0.376
+1	mdn-css	  pass[cascade@page/lib.rs:7595] n	1.000
+1	mdn-css	  pass[cascade@page/lib.rs:7595] cpu	0.093
+1	mdn-css	  pass[layout@page/lib.rs:7595] n	1.000
+1	mdn-css	  pass[layout@page/lib.rs:7595] cpu	0.129
+1	mdn-css	cascade	0.714
+1	mdn-css	layout	0.778
+1	mdn-css	parse (html)	0.015
+1	mdn-css	script (JS exec + script fetch/compile)	0.055
+1	mdn-css	stylesheet fetch+parse	0.013
+1	mdn-css	subframes	0.024
+1	mdn-css	images/masks/fetch (decode)	0.017
+1	mdn-css	  thread[cascade+layout+blocking scripts] manuk-session	0.637
+1	mdn-css	  thread[subframes (pre-load)] manuk-session	0.244
+1	mdn-css	  thread[initial images+masks] manuk-session	0.236
+1	mdn-css	  thread[finish_loading: external CSS] manuk-session	0.239
+1	mdn-css	a11y tree (+ observe serialisation under mcp)	0.052
+1	mdn-css	mcp shutdown	0.009
+1	mdn-css	navigate tail after last load phase (tree seed, snapshot, settle)	0.082
+1	mdn-css	TOTAL_rusage	1.795
+1	mdn-css	SUM_attributed	1.792
+1	w3c	startup (before first trace event, incl. JS prewarm)	0.036
+1	w3c	  pass[cascade@page/lib.rs:9952] n	1.000
+1	w3c	  pass[cascade@page/lib.rs:9952] cpu	0.014
+1	w3c	  pass[layout@page/lib.rs:9963] n	1.000
+1	w3c	  pass[layout@page/lib.rs:9963] cpu	0.007
+1	w3c	  pass[cascade@page/lib.rs:10155] n	1.000
+1	w3c	  pass[cascade@page/lib.rs:10155] cpu	0.001
+1	w3c	  pass[layout@page/lib.rs:10155] n	1.000
+1	w3c	  pass[layout@page/lib.rs:10155] cpu	0.004
+1	w3c	  pass[cascade@page/lib.rs:13005] n	2.000
+1	w3c	  pass[cascade@page/lib.rs:13005] cpu	0.002
+1	w3c	  pass[layout@page/lib.rs:13005] n	2.000
+1	w3c	  pass[layout@page/lib.rs:13005] cpu	0.010
+1	w3c	  pass[layout@page/lib.rs:7595] n	1.000
+1	w3c	  pass[layout@page/lib.rs:7595] cpu	0.004
+1	w3c	cascade	0.017
+1	w3c	layout	0.025
+1	w3c	parse (html)	0.004
+1	w3c	script (JS exec + script fetch/compile)	0.027
+1	w3c	stylesheet fetch+parse	0.000
+1	w3c	subframes	0.004
+1	w3c	images/masks/fetch (decode)	0.358
+1	w3c	  thread[initial images+masks] manuk-session	0.012
+1	w3c	  thread[initial images+masks] tokio-rt-worker	0.347
+1	w3c	a11y tree (+ observe serialisation under mcp)	0.005
+1	w3c	mcp shutdown	0.008
+1	w3c	navigate tail after last load phase (tree seed, snapshot, settle)	0.020
+1	w3c	TOTAL_rusage	0.507
+1	w3c	SUM_attributed	0.506
+1	rfc-editor	startup (before first trace event, incl. JS prewarm)	0.036
+1	rfc-editor	  pass[cascade@page/lib.rs:9952] n	1.000
+1	rfc-editor	  pass[cascade@page/lib.rs:9952] cpu	0.014
+1	rfc-editor	  pass[layout@page/lib.rs:9963] n	1.000
+1	rfc-editor	  pass[layout@page/lib.rs:9963] cpu	0.087
+1	rfc-editor	  pass[cascade@page/lib.rs:10155] n	1.000
+1	rfc-editor	  pass[cascade@page/lib.rs:10155] cpu	0.003
+1	rfc-editor	  pass[layout@page/lib.rs:10155] n	1.000
+1	rfc-editor	  pass[layout@page/lib.rs:10155] cpu	0.027
+1	rfc-editor	  pass[cascade@page/lib.rs:13005] n	2.000
+1	rfc-editor	  pass[cascade@page/lib.rs:13005] cpu	0.006
+1	rfc-editor	  pass[layout@page/lib.rs:13005] n	2.000
+1	rfc-editor	  pass[layout@page/lib.rs:13005] cpu	0.042
+1	rfc-editor	cascade	0.023
+1	rfc-editor	layout	0.156
+1	rfc-editor	parse (html)	0.010
+1	rfc-editor	script (JS exec + script fetch/compile)	0.033
+1	rfc-editor	stylesheet fetch+parse	0.005
+1	rfc-editor	subframes	0.003
+1	rfc-editor	images/masks/fetch (decode)	0.002
+1	rfc-editor	  thread[cascade+layout+blocking scripts] manuk-session	0.154
+1	rfc-editor	a11y tree (+ observe serialisation under mcp)	0.060
+1	rfc-editor	mcp shutdown	0.007
+1	rfc-editor	navigate tail after last load phase (tree seed, snapshot, settle)	0.083
+1	rfc-editor	TOTAL_rusage	0.420
+1	rfc-editor	SUM_attributed	0.417
+2	mdn-css	startup (before first trace event, incl. JS prewarm)	0.035
+2	mdn-css	  pass[cascade@page/lib.rs:9952] n	2.000
+2	mdn-css	  pass[cascade@page/lib.rs:9952] cpu	0.104
+2	mdn-css	  pass[layout@page/lib.rs:9963] n	2.000
+2	mdn-css	  pass[layout@page/lib.rs:9963] cpu	0.148
+2	mdn-css	  pass[cascade@page/lib.rs:10155] n	1.000
+2	mdn-css	  pass[cascade@page/lib.rs:10155] cpu	0.102
+2	mdn-css	  pass[cascade@page/lib.rs:140] n	1.000
+2	mdn-css	  pass[cascade@page/lib.rs:140] cpu	0.097
+2	mdn-css	  pass[layout@page/lib.rs:10155] n	1.000
+2	mdn-css	  pass[layout@page/lib.rs:10155] cpu	0.120
+2	mdn-css	  pass[cascade@page/lib.rs:13005] n	3.000
+2	mdn-css	  pass[cascade@page/lib.rs:13005] cpu	0.280
+2	mdn-css	  pass[layout@page/lib.rs:13005] n	3.000
+2	mdn-css	  pass[layout@page/lib.rs:13005] cpu	0.392
+2	mdn-css	  pass[cascade@page/lib.rs:7595] n	1.000
+2	mdn-css	  pass[cascade@page/lib.rs:7595] cpu	0.099
+2	mdn-css	  pass[layout@page/lib.rs:7595] n	1.000
+2	mdn-css	  pass[layout@page/lib.rs:7595] cpu	0.122
+2	mdn-css	cascade	0.680
+2	mdn-css	layout	0.781
+2	mdn-css	parse (html)	0.013
+2	mdn-css	script (JS exec + script fetch/compile)	0.055
+2	mdn-css	stylesheet fetch+parse	0.013
+2	mdn-css	subframes	0.021
+2	mdn-css	images/masks/fetch (decode)	0.017
+2	mdn-css	  thread[cascade+layout+blocking scripts] manuk-session	0.608
+2	mdn-css	  thread[subframes (pre-load)] manuk-session	0.253
+2	mdn-css	  thread[initial images+masks] manuk-session	0.232
+2	mdn-css	  thread[finish_loading: external CSS] manuk-session	0.233
+2	mdn-css	a11y tree (+ observe serialisation under mcp)	0.050
+2	mdn-css	mcp shutdown	0.009
+2	mdn-css	navigate tail after last load phase (tree seed, snapshot, settle)	0.082
+2	mdn-css	TOTAL_rusage	1.759
+2	mdn-css	SUM_attributed	1.756
+2	w3c	startup (before first trace event, incl. JS prewarm)	0.034
+2	w3c	  pass[cascade@page/lib.rs:9952] n	1.000
+2	w3c	  pass[cascade@page/lib.rs:9952] cpu	0.014
+2	w3c	  pass[layout@page/lib.rs:9963] n	1.000
+2	w3c	  pass[layout@page/lib.rs:9963] cpu	0.008
+2	w3c	  pass[cascade@page/lib.rs:10155] n	1.000
+2	w3c	  pass[cascade@page/lib.rs:10155] cpu	0.001
+2	w3c	  pass[layout@page/lib.rs:10155] n	1.000
+2	w3c	  pass[layout@page/lib.rs:10155] cpu	0.004
+2	w3c	  pass[cascade@page/lib.rs:13005] n	2.000
+2	w3c	  pass[cascade@page/lib.rs:13005] cpu	0.002
+2	w3c	  pass[layout@page/lib.rs:13005] n	2.000
+2	w3c	  pass[layout@page/lib.rs:13005] cpu	0.009
+2	w3c	  pass[layout@page/lib.rs:7595] n	1.000
+2	w3c	  pass[layout@page/lib.rs:7595] cpu	0.004
+2	w3c	cascade	0.017
+2	w3c	layout	0.025
+2	w3c	parse (html)	0.003
+2	w3c	script (JS exec + script fetch/compile)	0.027
+2	w3c	stylesheet fetch+parse	0.000
+2	w3c	subframes	0.004
+2	w3c	images/masks/fetch (decode)	0.344
+2	w3c	  thread[cascade+layout+blocking scripts] manuk-session	0.051
+2	w3c	  thread[initial images+masks] manuk-session	0.013
+2	w3c	  thread[initial images+masks] tokio-rt-worker	0.335
+2	w3c	a11y tree (+ observe serialisation under mcp)	0.005
+2	w3c	mcp shutdown	0.009
+2	w3c	navigate tail after last load phase (tree seed, snapshot, settle)	0.020
+2	w3c	TOTAL_rusage	0.489
+2	w3c	SUM_attributed	0.488
+2	rfc-editor	startup (before first trace event, incl. JS prewarm)	0.033
+2	rfc-editor	  pass[cascade@page/lib.rs:9952] n	1.000
+2	rfc-editor	  pass[cascade@page/lib.rs:9952] cpu	0.014
+2	rfc-editor	  pass[layout@page/lib.rs:9963] n	1.000
+2	rfc-editor	  pass[layout@page/lib.rs:9963] cpu	0.079
+2	rfc-editor	  pass[cascade@page/lib.rs:10155] n	1.000
+2	rfc-editor	  pass[cascade@page/lib.rs:10155] cpu	0.004
+2	rfc-editor	  pass[layout@page/lib.rs:10155] n	1.000
+2	rfc-editor	  pass[layout@page/lib.rs:10155] cpu	0.021
+2	rfc-editor	  pass[cascade@page/lib.rs:13005] n	2.000
+2	rfc-editor	  pass[cascade@page/lib.rs:13005] cpu	0.005
+2	rfc-editor	  pass[layout@page/lib.rs:13005] n	2.000
+2	rfc-editor	  pass[layout@page/lib.rs:13005] cpu	0.036
+2	rfc-editor	cascade	0.023
+2	rfc-editor	layout	0.136
+2	rfc-editor	parse (html)	0.009
+2	rfc-editor	script (JS exec + script fetch/compile)	0.031
+2	rfc-editor	stylesheet fetch+parse	0.005
+2	rfc-editor	subframes	0.002
+2	rfc-editor	images/masks/fetch (decode)	0.001
+2	rfc-editor	  thread[cascade+layout+blocking scripts] manuk-session	0.138
+2	rfc-editor	a11y tree (+ observe serialisation under mcp)	0.056
+2	rfc-editor	mcp shutdown	0.009
+2	rfc-editor	navigate tail after last load phase (tree seed, snapshot, settle)	0.077
+2	rfc-editor	TOTAL_rusage	0.385
+2	rfc-editor	SUM_attributed	0.381

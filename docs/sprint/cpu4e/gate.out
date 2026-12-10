@@ -1,0 +1,16 @@
+# gate.py on docs/sprint/cpu4e (quiet remeasure, chrome_ver=145.0.7632.116)
+## real files
+CPU.4 gate: ok
+exit=0
+mut1 doubled a cascade row: True
+mut2 dropped the w3c chrome row
+mut3 removed the w3c images MECH line
+## mutant 1
+mcp round 0 mdn-css: phases sum 2.490 vs total 1.811
+exit=1
+## mutant 2
+no chrome row for w3c
+exit=1
+## mutant 3
+mechanism >=15% not routed: w3c / images/masks/fetch (decode) (0.358 of 0.507)
+exit=1

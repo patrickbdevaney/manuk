@@ -12,6 +12,7 @@ srv=socketserver.ThreadingTCPServer(("127.0.0.1",0),functools.partial(Q,director
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 MCP=os.path.join(here,"../../../target/release/manuk-mcp");DUMP=os.path.join(here,"../../../target/release/a11y-dump")
 CHROME=os.environ.get("CHROME","/home/patrickd/.local/chrome-cft/bin/google-chrome")
+PROFILE=os.environ.get("CPU4_CHROME_PROFILE","/tmp/cpu4-chrome-profile")  # private, already-initialised --user-data-dir
 def wait(p):
     _,st,ru=os.wait4(p.pid,0);p.returncode=0;return ru.ru_utime+ru.ru_stime
 def mcp(page):
@@ -36,7 +37,8 @@ def dump(page):
 def chrome(page):
     import tempfile
     with tempfile.TemporaryDirectory() as d:
-        p=subprocess.Popen([CHROME,"--headless=new","--no-sandbox","--disable-gpu","--no-first-run","--disable-dev-shm-usage","--no-zygote","--disable-background-networking","--user-data-dir=/tmp/cpu4-chrome-profile","--dump-dom",f"http://127.0.0.1:{port}/{page}.html"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        # Sandbox stays ON (no --no-sandbox / --no-zygote). Profile: a private dir, given by CPU4_CHROME_PROFILE (warmed first).
+        p=subprocess.Popen([CHROME,"--headless=new","--disable-gpu","--no-first-run","--disable-dev-shm-usage","--disable-background-networking",f"--user-data-dir={PROFILE}","--dump-dom",f"http://127.0.0.1:{port}/{page}.html"],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
         import threading as T;T.Timer(60,p.kill).start();o=p.stdout.read();c=wait(p);return c,len(o)>1000
 arms={"manuk-mcp":mcp,"a11y-dump":dump,"chrome":chrome}
 with open(out,"a") as f:
