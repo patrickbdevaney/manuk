@@ -5592,6 +5592,15 @@ impl Page {
         // wrapper: each phase applies to the DOM only after it has what it needs, so a dropped future
         // loses that phase's *enhancement* and never a half-mutated document. The sheets are not
         // lost either; `finish_loading` picks them up exactly as it does today.
+        // W7.H6.4.b: the cascade above already styled this exact tree from these exact sources, but
+        // never recorded its fingerprint, so `fetch_and_apply_stylesheets` below re-cascaded and
+        // re-laid-out an identical document (44 of heavy.html's 92 ms warm load). Record it so the
+        // fingerprint skip in `apply_stylesheets` fires; any external sheet that arrives changes the
+        // fingerprint and still restyles.
+        if !page.dom.has_dirty() {
+            let vw = viewport_width;
+            page.note_cascade_current(vw);
+        }
         if page.has_stylesheet_source() {
             // ⚠ **A QUARTER OF THE BUDGET, NOT ALL OF IT** — the same bound the early-CSS block
             // above uses, and for a reason the first attempt measured: `G_LOAD`'s ceiling is 2× the
@@ -6574,6 +6583,16 @@ impl Page {
     /// parent's article hostage; that is the same lesson `G_FIRST_PAINT` exists to enforce, and an
     /// `<iframe>` is the single most likely thing on a page to be slow.
     pub fn pending_iframes(&self) -> Vec<(manuk_dom::NodeId, String, u32, u32)> {
+        // W7.H6.4.b: `node_rects` walks the whole box tree (~49 ms on heavy.html); a page with no
+        // `<iframe>` must not pay for it on every load.
+        if !self
+            .dom
+            .flat_descendants(self.dom.root())
+            .into_iter()
+            .any(|n| self.dom.tag_name(n) == Some("iframe"))
+        {
+            return Vec::new();
+        }
         let rects = self.root_box.node_rects(&self.dom);
         let mut out = Vec::new();
         for n in self.dom.flat_descendants(self.dom.root()) {
@@ -17098,6 +17117,41 @@ mod sec_did_2_loader_filter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// W7.H6.4.b: an inline-only navigation runs ONE full cascade, not two. `load_async` records its own
+    /// cascade's fingerprint before the stylesheet phase, so that phase's `apply_stylesheets` skips an
+    /// identical cascade+layout (44 ms of heavy.html's 92 ms warm load). Red if the
+    /// `note_cascade_current` call in `load_async` goes. The counter is process-global, so the check runs
+    /// alone in a child process.
+    #[test]
+    fn inline_only_load_runs_one_cascade() {
+        let exe = std::env::current_exe().expect("test binary");
+        let st = std::process::Command::new(exe)
+            .args([
+                "--exact",
+                "tests::one_cascade_in_fresh_process",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .status()
+            .expect("spawn child test");
+        assert!(
+            st.success(),
+            "an inline-only load re-cascaded in the stylesheet phase"
+        );
+    }
+
+    #[test]
+    #[ignore]
+    fn one_cascade_in_fresh_process() {
+        let fonts = FontContext::new();
+        let html = "<html><head><style>p{color:red}</style></head><body><p>hi</p></body></html>";
+        let before = CASCADES.load(std::sync::atomic::Ordering::Relaxed);
+        let _page =
+            manuk_net::runtime().block_on(Page::load_async(html, "file:///t.html", &fonts, 800.0));
+        let n = CASCADES.load(std::sync::atomic::Ordering::Relaxed) - before;
+        assert_eq!(n, 1, "full cascades during one inline-only navigation");
+    }
 
     /// PERF.1.2.a: an image decodes on the blocking pool from the moment its bytes land, with the same
     /// pixels as a decode in place; undecodable bytes and a missing body are still "no picture".

@@ -17,3 +17,9 @@ warm-start-cold	chrome	3	29.0	145.0.7632.116	heavy.html tab 1 goto load
 warm-start-warm	chrome	1	23.0	145.0.7632.116	heavy.html tab 2 goto load
 warm-start-warm	chrome	2	26.0	145.0.7632.116	heavy.html tab 2 goto load
 warm-start-warm	chrome	3	24.0	145.0.7632.116	heavy.html tab 2 goto load
+warm-start-cold	manuk	1	92.1	145.0.7632.116	heavy.html first tab, fresh process; after W7.H6.4.b (inline-only load no longer re-cascades)
+warm-start-cold	manuk	2	90.6	145.0.7632.116	heavy.html first tab, fresh process; after W7.H6.4.b (inline-only load no longer re-cascades)
+warm-start-cold	manuk	3	93.4	145.0.7632.116	heavy.html first tab, fresh process; after W7.H6.4.b (inline-only load no longer re-cascades)
+warm-start-warm	manuk	1	49.7	145.0.7632.116	heavy.html second tab, same process; after W7.H6.4.b; warm/cold median 50.0/92.1=0.54, target 0.5 UNMET; warm = parse 4 + cascade 6 + layout 35 ms
+warm-start-warm	manuk	2	50.0	145.0.7632.116	heavy.html second tab, same process; after W7.H6.4.b; warm/cold median 50.0/92.1=0.54, target 0.5 UNMET; warm = parse 4 + cascade 6 + layout 35 ms
+warm-start-warm	manuk	3	51.5	145.0.7632.116	heavy.html second tab, same process; after W7.H6.4.b; warm/cold median 50.0/92.1=0.54, target 0.5 UNMET; warm = parse 4 + cascade 6 + layout 35 ms
