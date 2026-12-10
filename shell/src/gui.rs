@@ -28,6 +28,7 @@ use crate::hub_run::HubRun;
 use crate::panel::{self, PanelScope};
 use crate::prerender;
 use crate::session::{self, SessionStore};
+use crate::spell;
 use crate::tab::Browser;
 use manuk_agent::Handoff;
 use manuk_compositor::TabId;
@@ -421,6 +422,8 @@ struct App {
     cursor: (f32, f32),
     /// The text `<input>`/`<textarea>` node currently focused for typing, if any.
     focused_input: Option<manuk_dom::NodeId>,
+    /// Word whose suggestions the last right-click showed (W7.H9.a).
+    spell_pending: Option<String>,
     /// W7.H2 — the AccessKit adapter (AT-SPI on Linux). `None` until the window exists.
     a11y: Option<accesskit_winit::Adapter>,
     a11y_chrome_sig: u64,
@@ -614,6 +617,7 @@ impl App {
             agent_input: String::new(),
             cursor: (0.0, 0.0),
             focused_input: None,
+            spell_pending: None,
             a11y: None,
             a11y_chrome_sig: 0,
             a11y_key: None,
@@ -2161,6 +2165,7 @@ impl App {
         }
 
         self.draw_focus_caret(&mut canvas);
+        self.draw_spell_underlines(&mut canvas);
         self.draw_scrollbar(&mut canvas, w as f32, h as f32);
         // The chrome is laid out in CSS px and painted `dpr`x larger (W7.H6.2.a).
         let d = self.dpr;
@@ -2187,6 +2192,74 @@ impl App {
             }
         }
         self.prev_canvas = Some((cw, ch, bytes.to_vec()));
+    }
+
+    /// Misspelled words in the focused field's text runs, as page-space squiggle rects plus the word
+    /// and its byte range inside the run. (W7.H9.a; the checker is `spell`, bundled en-US, offline.)
+    fn spell_marks(&self) -> Vec<(manuk_dom::NodeId, String, spell::Underline)> {
+        let (Some(node), Some(page)) = (self.focused_input, self.page.as_ref()) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        page.root_box.walk(&mut |b| {
+            if let BoxContent::Inline(frags) = &b.content {
+                for f in frags.iter().filter(|f| f.node == Some(node)) {
+                    let m = |t: &str| self.fonts.measure(t, f.style.font_key, f.style.font_size);
+                    for (r, u) in spell::underline_rects(&f.text, f.x, f.baseline, &m) {
+                        out.push((node, f.text[r].to_string(), u));
+                    }
+                }
+            }
+        });
+        out
+    }
+
+    /// Red squiggle (a 1.5px red bar) under each misspelled word of the focused text field.
+    fn draw_spell_underlines(&self, canvas: &mut Canvas) {
+        const RED: Rgba = Rgba { r: 217, g: 48, b: 37, a: 255 };
+        let dy = self.chrome_top() - self.scroll_y;
+        for (_, _, (x, y, w, h)) in self.spell_marks() {
+            canvas.fill_rect(x, y + dy, w, h, RED);
+        }
+    }
+
+    /// Right-click on a misspelled word in the focused field: show its suggestions (toast); a second
+    /// right-click on the same word applies the first one.
+    fn spell_context_click(&mut self) {
+        let (cx, cy) = (self.cursor.0 / self.dpr, self.cursor.1 / self.dpr);
+        let dy = self.chrome_top() - self.scroll_y;
+        let hit = self.spell_marks().into_iter().find(|(_, _, (x, y, w, h))| {
+            cx >= *x && cx <= x + w && cy >= y + dy - 14.0 && cy <= y + dy + h
+        });
+        let Some((node, word, _)) = hit else { return };
+        let sugg = spell::suggest(&word, 5);
+        if sugg.is_empty() {
+            self.toast = Some((format!("No suggestions for \"{word}\""), std::time::Instant::now()));
+        } else if self.spell_pending.as_deref() == Some(word.as_str()) {
+            self.spell_pending = None;
+            let val = self
+                .page
+                .as_ref()
+                .and_then(|p| p.dom().element(node).and_then(|e| e.attr("value")).map(String::from))
+                .unwrap_or_default();
+            if let Some(i) = val.rfind(&word) {
+                let fixed = format!("{}{}{}", &val[..i], sugg[0], &val[i + word.len()..]);
+                let (width, zoom) = (self.viewport.width, self.eff_zoom());
+                if let Some(page) = self.page.as_mut() {
+                    page.dispatch_input(node, &fixed, &self.fonts, width);
+                    if zoom != 1.0 {
+                        page.relayout_zoomed(&self.fonts, width, zoom);
+                    }
+                }
+            }
+        } else {
+            self.toast = Some((
+                format!("\"{word}\" → {} (right-click again to apply the first)", sugg.join(", ")),
+                std::time::Instant::now(),
+            ));
+            self.spell_pending = Some(word);
+        }
+        self.rerender();
     }
 
     /// Draw a text caret at the end of the focused field's value (a thin dark bar), in the
@@ -5110,7 +5183,13 @@ impl App {
             for t in self.browser.tabs() {
                 (&t.title, &t.url).hash(&mut h);
             }
-            (self.tab_id.0, self.omnibox_open, &self.omnibox_input, &self.url).hash(&mut h);
+            (
+                self.tab_id.0,
+                self.omnibox_open,
+                &self.omnibox_input,
+                &self.url,
+            )
+                .hash(&mut h);
             h.finish()
         };
         if self.a11y_key == Some(key) && self.a11y_chrome_sig == chrome_sig {
@@ -5425,6 +5504,7 @@ impl App {
                 if state == ElementState::Pressed {
                     match button {
                         winit::event::MouseButton::Left => self.handle_click(),
+                        winit::event::MouseButton::Right => self.spell_context_click(),
                         // Middle-click a tab to duplicate it (a fresh tab at the same URL).
                         winit::event::MouseButton::Middle => {
                             let (cx, cy) = (self.cursor.0 / self.dpr, self.cursor.1 / self.dpr);
@@ -5834,7 +5914,10 @@ mod tests {
                 .find(|&n| dom.element(n).and_then(|e| e.attr("id")) == Some("t"))
                 .expect("no #t")
         };
-        assert_eq!(super::ime_commit_text(&Ime::Preedit("にほ".into(), None)), None);
+        assert_eq!(
+            super::ime_commit_text(&Ime::Preedit("にほ".into(), None)),
+            None
+        );
         assert_eq!(super::ime_commit_text(&Ime::Enabled), None);
         let mut val = String::new();
         for ev in [
@@ -5846,7 +5929,10 @@ mod tests {
                 page.dispatch_input(node, &val, &fonts, 800.0);
             }
         }
-        assert_eq!(page.dom().element(node).and_then(|e| e.attr("value")), Some("日本語"));
+        assert_eq!(
+            page.dom().element(node).and_then(|e| e.attr("value")),
+            Some("日本語")
+        );
     }
 
     #[test]

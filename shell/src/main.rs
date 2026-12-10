@@ -24,6 +24,7 @@ mod media;
 mod panel;
 mod prerender;
 mod session;
+mod spell;
 mod tab;
 mod ux_probe;
 mod vault;
