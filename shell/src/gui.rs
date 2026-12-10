@@ -431,6 +431,8 @@ struct App {
     cursor: (f32, f32),
     /// The text `<input>`/`<textarea>` node currently focused for typing, if any.
     focused_input: Option<manuk_dom::NodeId>,
+    /// W7.H9.c: in-progress IME composition, drawn underlined at the caret.
+    ime_preedit: Option<String>,
     /// Word whose suggestions the last right-click showed (W7.H9.a).
     spell_pending: Option<String>,
     /// W7.H2 — the AccessKit adapter (AT-SPI on Linux). `None` until the window exists.
@@ -627,6 +629,7 @@ impl App {
             agent_input: String::new(),
             cursor: (0.0, 0.0),
             focused_input: None,
+            ime_preedit: None,
             spell_pending: None,
             a11y: None,
             a11y_chrome_sig: 0,
@@ -2179,6 +2182,7 @@ impl App {
         }
 
         self.draw_focus_caret(&mut canvas);
+        self.update_ime_cursor_area();
         self.draw_spell_underlines(&mut canvas);
         self.draw_scrollbar(&mut canvas, w as f32, h as f32);
         // The chrome is laid out in CSS px and painted `dpr`x larger (W7.H6.2.a).
@@ -2286,35 +2290,40 @@ impl App {
         let Some(page) = self.page.as_ref() else {
             return;
         };
-        let rects = page.root_box.node_rects(page.dom());
-        let Some(r) = rects.get(&node) else { return };
         const INK: Rgba = Rgba {
             r: 30,
             g: 30,
             b: 30,
             a: 255,
         };
-        // Page content is drawn shifted down by the chrome band and up by the scroll.
-        let dy = self.chrome_top() - self.scroll_y;
-
-        // Prefer the field's actual value run: the caret sits at the end of the glyphs,
-        // spanning the text's own line box, so it tracks the text baseline instead of the
-        // box centre (which diverge — the value is top-aligned in the content box, not
-        // box-centred). Fall back to the content edge for an empty field.
-        let (caret_x, top, h) = match page.root_box.value_run(node) {
-            Some((end_x, line_top, line_h)) => {
-                let caret_x = end_x.min(r.x + r.width - 3.0);
-                let h = (line_h - 2.0).max(10.0);
-                (caret_x, line_top + 1.0 + dy, h)
-            }
-            None => {
-                // Empty field: a short caret near the content top-left, box-centred.
-                let h = 14.0_f32.min((r.height - 6.0).max(10.0));
-                let caret_x = r.x + 6.0;
-                (caret_x, r.y + (r.height - h) / 2.0 + dy, h)
-            }
+        let Some((caret_x, top, h)) = caret_rect(page, node, self.chrome_top() - self.scroll_y)
+        else {
+            return;
         };
-        canvas.fill_rect(caret_x, top, 1.5, h, INK);
+        match self.ime_preedit.as_deref() {
+            Some(pre) if !pre.is_empty() => {
+                draw_preedit(canvas, &self.fonts, (caret_x, top, h), pre, INK);
+            }
+            _ => canvas.fill_rect(caret_x, top, 1.5, h, INK),
+        }
+    }
+
+    /// W7.H9.c: tell the platform where the caret is so the candidate window sits there (the same
+    /// rect the caret is painted at, including the in-progress composition).
+    fn update_ime_cursor_area(&self) {
+        let (Some(win), Some(node), Some(page)) =
+            (self.window.as_ref(), self.focused_input, self.page.as_ref())
+        else {
+            return;
+        };
+        let Some(c) = caret_rect(page, node, self.chrome_top() - self.scroll_y) else {
+            return;
+        };
+        let (x, y, w, h) = ime_cursor_area(&self.fonts, c, self.ime_preedit.as_deref());
+        win.set_ime_cursor_area(
+            winit::dpi::PhysicalPosition::new(x as f64, y as f64),
+            winit::dpi::PhysicalSize::new(w as f64, h as f64),
+        );
     }
 
     /// Per-tab strip layout: `(id, x, width)` packed left-to-right, each width in
@@ -5479,8 +5488,19 @@ impl App {
             // W7.H9: IME composition. Preedit is the platform candidate window's business; the commit is
             // what reaches the field, through the same path as a typed character.
             WindowEvent::Ime(ime) => {
+                match &ime {
+                    winit::event::Ime::Preedit(t, _) => {
+                        self.ime_preedit = (!t.is_empty()).then(|| t.clone());
+                        self.update_ime_cursor_area();
+                        self.rerender();
+                    }
+                    winit::event::Ime::Disabled => self.ime_preedit = None,
+                    _ => {}
+                }
                 if let Some(text) = ime_commit_text(&ime) {
+                    self.ime_preedit = None;
                     self.commit_text(text);
+                    self.update_ime_cursor_area();
                 }
             }
             WindowEvent::KeyboardInput {
@@ -5831,6 +5851,66 @@ fn unwrap_redirect(u: url::Url) -> url::Url {
 /// keys we do not surface (so no synthetic keydown fires for them). Covers the named keys a text
 /// field acts on plus arrows/navigation (which a page combobox/listbox may want) and any typed
 /// character (its own `key`).
+/// Caret geometry `(x, top, height)` of a focused field in canvas coordinates; `dy` is the chrome band
+/// minus the scroll. Sits at the end of the value's glyphs, spanning its own line box.
+fn caret_rect(page: &manuk_page::Page, node: manuk_dom::NodeId, dy: f32) -> Option<(f32, f32, f32)> {
+    let rects = page.root_box.node_rects(page.dom());
+    let r = rects.get(&node)?;
+    Some(match page.root_box.value_run(node) {
+        Some((end_x, line_top, line_h)) => {
+            let caret_x = end_x.min(r.x + r.width - 3.0);
+            let h = (line_h - 2.0).max(10.0);
+            (caret_x, line_top + 1.0 + dy, h)
+        }
+        None => {
+            let h = 14.0_f32.min((r.height - 6.0).max(10.0));
+            (r.x + 6.0, r.y + (r.height - h) / 2.0 + dy, h)
+        }
+    })
+}
+
+fn preedit_style(h: f32, color: Rgba) -> TextStyle {
+    TextStyle {
+        rtl: false,
+        sideways: false,
+        decoration: Default::default(),
+        font_key: FontKey { family: FontFamily::SansSerif, weight: 400, italic: false, pua_family: None },
+        font_size: (h * 0.8).max(8.0),
+        color,
+        line_height: h,
+        line_height_normal: false,
+        letter_spacing: 0.0,
+        word_spacing: 0.0,
+        shadow: None,
+    }
+}
+
+/// W7.H9.c: the IME cursor area `(x, y, w, h)`: the caret rect, widened over the preedit text.
+fn ime_cursor_area(
+    fonts: &FontContext,
+    caret: (f32, f32, f32),
+    preedit: Option<&str>,
+) -> (f32, f32, f32, f32) {
+    let (x, top, h) = caret;
+    let w = preedit
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let st = preedit_style(h, Rgba { r: 0, g: 0, b: 0, a: 255 });
+            fonts.measure(p, st.font_key, st.font_size)
+        })
+        .unwrap_or(1.5);
+    (x, top, w, h)
+}
+
+/// W7.H9.c: paint the composition inline at the caret with an underline beneath it.
+fn draw_preedit(canvas: &mut Canvas, fonts: &FontContext, caret: (f32, f32, f32), text: &str, ink: Rgba) {
+    let (x, top, h) = caret;
+    let (_, _, w, _) = ime_cursor_area(fonts, caret, Some(text));
+    let st = preedit_style(h, ink);
+    canvas.draw_text(fonts, x, top + h * 0.8, text, &st);
+    canvas.fill_rect(x.round(), (top + h - 1.0).round(), w.ceil(), 1.0, ink);
+}
+
 /// W7.H6.6: the only IME event that reaches a field is the platform's final commit; a preedit
 /// (the in-progress composition) belongs to the candidate window and must not edit the value.
 fn ime_commit_text(ime: &winit::event::Ime) -> Option<&str> {
@@ -6055,6 +6135,63 @@ mod tests {
             page.dom().element(node).and_then(|e| e.attr("value")),
             Some("日本語")
         );
+    }
+
+
+    /// W7.H9.c: Preedit shows underlined at the caret, Commit replaces it with the text, and the IME
+    /// cursor area is the caret rect. Red control: skip `draw_preedit` -> no underline pixels.
+    #[test]
+    fn ime_preedit_is_underlined_inline_and_cursor_area_is_the_caret() {
+        use super::{Canvas, Rgba};
+        use winit::event::Ime;
+        let fonts = manuk_text::FontContext::new();
+        let mut page = manuk_page::Page::load(
+            "<body><input id=t value=''></body>",
+            "https://ime.test/",
+            &fonts,
+            800.0,
+        );
+        let node = {
+            let dom = page.dom();
+            dom.descendants(dom.root())
+                .find(|&n| dom.element(n).and_then(|e| e.attr("id")) == Some("t"))
+                .expect("no #t")
+        };
+        let caret = super::caret_rect(&page, node, 0.0).expect("caret");
+        let mut preedit: Option<String> = None;
+        let mut val = String::new();
+        let blank = || {
+            Canvas::new(800, 200, Rgba { r: 255, g: 255, b: 255, a: 255 })
+        };
+        let ink = Rgba { r: 30, g: 30, b: 30, a: 255 };
+        let dark = |c: &Canvas, x: usize, y: usize| c.rgba_bytes()[(y * 800 + x) * 4] < 128;
+        let mut seen_underline = false;
+        for ev in [Ime::Preedit("にほ".into(), None), Ime::Commit("日本".into())] {
+            match &ev {
+                Ime::Preedit(t, _) => preedit = Some(t.clone()),
+                _ => {}
+            }
+            if let Some(t) = super::ime_commit_text(&ev) {
+                preedit = None;
+                val.push_str(t);
+                page.dispatch_input(node, &val, &fonts, 800.0);
+            }
+            if let Some(p) = &preedit {
+                let mut c = blank();
+                super::draw_preedit(&mut c, &fonts, caret, p, ink);
+                let (x, y, w, h) = super::ime_cursor_area(&fonts, caret, Some(p));
+                assert!(w > 10.0, "area must cover the preedit text: {w}");
+                assert_eq!((x, y, h), (caret.0, caret.1, caret.2));
+                let uy = (caret.1 + caret.2 - 1.0).round() as usize;
+                let mid = (caret.0 + w / 2.0) as usize;
+                seen_underline = dark(&c, mid, uy) && dark(&c, caret.0 as usize + 1, uy);
+            }
+        }
+        assert!(seen_underline, "preedit must be underlined at the caret");
+        assert!(preedit.is_none());
+        assert_eq!(page.dom().element(node).and_then(|e| e.attr("value")), Some("日本"));
+        let (_, _, w, _) = super::ime_cursor_area(&fonts, caret, None);
+        assert!(w < 3.0, "no composition: area is the bare caret");
     }
 
     #[test]
