@@ -15,6 +15,8 @@ path = "src/bin/manuk-renderer.rs"
 
 [dependencies]
 manuk-net.workspace = true
+manuk-agent.workspace = true
+tokio.workspace = true
 manuk-page = { workspace = true, features = ["spidermonkey", "cssom"] }
 manuk-js.workspace = true
 manuk-dom.workspace = true
@@ -25,3 +27,6 @@ serde_json.workspace = true
 url.workspace = true
 anyhow.workspace = true
 libc = "0.2"
+
+[dev-dependencies]
+tokio.workspace = true

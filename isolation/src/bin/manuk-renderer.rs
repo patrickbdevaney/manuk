@@ -1,6 +1,6 @@
 //! One renderer process: one site. Gets fd 3 (its only link to the broker), sandboxes itself, then serves requests.
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
-use manuk_isolation::proto::{self, Down, ProbeReport, Up};
+use manuk_isolation::proto::{self, AgentReply, AgentReq, Down, ProbeReport, Up};
 use manuk_isolation::sandbox;
 use manuk_net::transport::{NetReply, NetReq, Transport};
 use std::io::{BufReader, BufWriter};
@@ -116,6 +116,62 @@ fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
     }
 }
 
+fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
+    use manuk_agent::BrowserAction;
+    let rt = manuk_net::runtime();
+    let err = |e: anyhow::Error| AgentReply::Err {
+        error: format!("{e:#}"),
+    };
+    let act = |b: &mut manuk_agent::AgentBrowser, a: BrowserAction| match rt.block_on(b.perform(a))
+    {
+        Ok(o) => AgentReply::Done {
+            outcome: format!("{o:?}"),
+        },
+        Err(e) => err(e),
+    };
+    match req {
+        AgentReq::Navigate { url } => act(b, BrowserAction::Navigate(url)),
+        AgentReq::Click { role, name } => match manuk_a11y::Role::parse(&role) {
+            Some(role) => act(b, BrowserAction::Click { role, name }),
+            None => AgentReply::Err {
+                error: format!("unknown role {role}"),
+            },
+        },
+        AgentReq::Type { field, text } => act(b, BrowserAction::Type { field, text }),
+        AgentReq::Submit => act(b, BrowserAction::Submit { near: None }),
+        AgentReq::Scroll { dy } => act(b, BrowserAction::ScrollBy(dy)),
+        AgentReq::Settle => {
+            rt.block_on(b.settle());
+            AgentReply::Done { outcome: "settled".into() }
+        }
+        AgentReq::Eval { js } => match rt.block_on(b.eval_value(&js)) {
+            Ok(value) => AgentReply::Value { value },
+            Err(e) => err(e),
+        },
+        AgentReq::Observe => match b.a11y_tree() {
+            Ok(t) => AgentReply::Snapshot {
+                nodes: count(&t),
+                text: proto::render_tree(&t),
+            },
+            Err(e) => err(e),
+        },
+        AgentReq::ObserveDiff => match b.observe_diff() {
+            Ok(d) => {
+                let f = |v: Vec<(manuk_a11y::Role, String)>| {
+                    v.into_iter()
+                        .map(|(r, n)| format!("{} {n:?}", r.as_str()))
+                        .collect()
+                };
+                AgentReply::Diff {
+                    added: f(d.added),
+                    removed: f(d.removed),
+                }
+            }
+            Err(e) => err(e),
+        },
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let site = args
@@ -163,6 +219,7 @@ fn main() {
     // The runtime (threads, epoll) is created before any request, so the first load pays no surprise.
     let _ = manuk_net::runtime();
     let fonts = manuk_text::FontContext::new();
+    let mut agent: Option<manuk_agent::AgentBrowser> = None;
     let mut page: Option<manuk_page::Page> = None;
     let _ = &mut page;
     loop {
@@ -199,6 +256,13 @@ fn main() {
             Down::NetProbe { req } => {
                 let r = seam_call(&chan, req);
                 let _ = proto::write(w, &Up::NetResult(r));
+            }
+            Down::Agent(req) => {
+                let b = agent.get_or_insert_with(|| manuk_agent::AgentBrowser::new(800, 600));
+                let reply = serve_agent(b, req);
+                if proto::write(w, &Up::Agent(reply)).is_err() {
+                    break;
+                }
             }
             Down::Probe { file, host } => {
                 let rep = probe(&file, &host, true);

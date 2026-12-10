@@ -3514,6 +3514,7 @@ dependencies = [
  "anyhow",
  "libc",
  "manuk-a11y",
+ "manuk-agent",
  "manuk-dom",
  "manuk-js",
  "manuk-net",
@@ -3521,6 +3522,7 @@ dependencies = [
  "manuk-text",
  "serde",
  "serde_json",
+ "tokio",
  "url",
 ]
 

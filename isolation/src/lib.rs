@@ -304,7 +304,7 @@ impl Drop for Renderer {
 
 /// The set of live renderers, keyed by site. A crash of one is reported for that site only; the rest are untouched.
 pub struct Broker {
-    exe: std::path::PathBuf,
+    pub(crate) exe: std::path::PathBuf,
     pub renderers: std::collections::BTreeMap<String, Renderer>,
 }
 
@@ -337,5 +337,229 @@ impl Broker {
             },
             fetcher,
         )
+    }
+}
+
+/// An agent context whose browser lives in a sandboxed `manuk-renderer`: observe, act and navigate are proto messages.
+/// A renderer that dies mid-task surfaces as `RendererError::Dead`; the next `navigate` respawns it.
+pub struct IsolatedAgent {
+    broker: Broker,
+    fetcher: Box<dyn Fetcher>,
+    site: Option<String>,
+    /// Gate-only mutation: silently drop `Click` messages instead of sending them (the parity check must go red).
+    pub drop_clicks: bool,
+}
+
+impl IsolatedAgent {
+    pub fn new(exe: impl Into<std::path::PathBuf>, fetcher: Box<dyn Fetcher>) -> IsolatedAgent {
+        IsolatedAgent {
+            broker: Broker::new(exe),
+            fetcher,
+            site: None,
+            drop_clicks: false,
+        }
+    }
+
+    fn ask(&mut self, req: proto::AgentReq) -> Result<proto::AgentReply, RendererError> {
+        let site = self
+            .site
+            .clone()
+            .ok_or_else(|| RendererError::Protocol("no page loaded".into()))?;
+        let r = self
+            .broker
+            .renderers
+            .get_mut(&site)
+            .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
+        match r.call(&Down::Agent(req), self.fetcher.as_mut())? {
+            Up::Agent(a) => Ok(a),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    /// Navigate; a different site gets (or respawns) its own renderer.
+    pub fn navigate(&mut self, url: &str) -> Result<proto::AgentReply, RendererError> {
+        let site =
+            site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
+        let alive = self
+            .broker
+            .renderers
+            .get_mut(&site)
+            .map(|r| matches!(r.child.try_wait(), Ok(None)))
+            .unwrap_or(false);
+        if !alive {
+            let exe = self.broker.exe.clone();
+            let r = Renderer::spawn(&exe, &site)
+                .map_err(|e| RendererError::Protocol(e.to_string()))?;
+            self.broker.renderers.insert(site.clone(), r);
+        }
+        self.site = Some(site);
+        self.ask(proto::AgentReq::Navigate { url: url.into() })
+    }
+    pub fn observe(&mut self) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Observe)
+    }
+    pub fn observe_diff(&mut self) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::ObserveDiff)
+    }
+    pub fn click(&mut self, role: &str, name: &str) -> Result<proto::AgentReply, RendererError> {
+        if self.drop_clicks {
+            return Ok(proto::AgentReply::Done {
+                outcome: "Inert".into(),
+            });
+        }
+        self.ask(proto::AgentReq::Click {
+            role: role.into(),
+            name: name.into(),
+        })
+    }
+    pub fn type_into(&mut self, field: &str, text: &str) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Type {
+            field: field.into(),
+            text: text.into(),
+        })
+    }
+    pub fn submit(&mut self) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Submit)
+    }
+    pub fn scroll_by(&mut self, dy: f32) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Scroll { dy })
+    }
+    pub fn eval(&mut self, js: &str) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Eval { js: js.into() })
+    }
+    pub fn settle(&mut self) -> Result<proto::AgentReply, RendererError> {
+        self.ask(proto::AgentReq::Settle)
+    }
+    /// The live renderer's pid (tests kill it to prove the Dead path).
+    pub fn pid(&self) -> Option<u32> {
+        self.site
+            .as_ref()
+            .and_then(|s| self.broker.renderers.get(s))
+            .map(|r| r.pid())
+    }
+}
+
+/// Which browser an agent context runs on: in this process, or in a sandboxed renderer (`MANUK_ISOLATE=1`).
+pub enum AgentBackend {
+    InProcess(manuk_agent::AgentBrowser),
+    Isolated(IsolatedAgent),
+}
+
+/// True when `MANUK_ISOLATE` asks for the isolated backend.
+pub fn isolate_requested() -> bool {
+    std::env::var("MANUK_ISOLATE").is_ok_and(|v| v == "1")
+}
+
+fn reply_of(r: anyhow::Result<proto::AgentReply>) -> proto::AgentReply {
+    r.unwrap_or_else(|e| proto::AgentReply::Err {
+        error: format!("{e:#}"),
+    })
+}
+
+impl AgentBackend {
+    /// Pick the backend from `MANUK_ISOLATE`. `exe` is the renderer binary, used only when isolating.
+    pub fn from_env(
+        exe: impl Into<std::path::PathBuf>,
+        fetcher: Box<dyn Fetcher>,
+        w: u32,
+        h: u32,
+    ) -> AgentBackend {
+        if isolate_requested() {
+            AgentBackend::Isolated(IsolatedAgent::new(exe, fetcher))
+        } else {
+            AgentBackend::InProcess(manuk_agent::AgentBrowser::new(w, h))
+        }
+    }
+
+    pub fn is_isolated(&self) -> bool {
+        matches!(self, AgentBackend::Isolated(_))
+    }
+
+    /// Execute one request on whichever backend this is. Same request, same reply type, either way — the parity
+    /// the gate checks. `Err` is only a dead/unreachable renderer; browser-level failures are `AgentReply::Err`.
+    pub async fn run(&mut self, req: proto::AgentReq) -> Result<proto::AgentReply, RendererError> {
+        use proto::{AgentReply as R, AgentReq as Q};
+        match self {
+            AgentBackend::Isolated(a) => a.ask_or_navigate(req),
+            AgentBackend::InProcess(b) => Ok(match req {
+                Q::Navigate { url } => reply_of(
+                    b.perform(manuk_agent::BrowserAction::Navigate(url))
+                        .await
+                        .map(|o| R::Done {
+                            outcome: format!("{o:?}"),
+                        }),
+                ),
+                Q::Click { role, name } => match manuk_a11y::Role::parse(&role) {
+                    Some(role) => reply_of(
+                        b.perform(manuk_agent::BrowserAction::Click { role, name })
+                            .await
+                            .map(|o| R::Done {
+                                outcome: format!("{o:?}"),
+                            }),
+                    ),
+                    None => R::Err {
+                        error: format!("unknown role {role}"),
+                    },
+                },
+                Q::Type { field, text } => reply_of(
+                    b.perform(manuk_agent::BrowserAction::Type { field, text })
+                        .await
+                        .map(|o| R::Done {
+                            outcome: format!("{o:?}"),
+                        }),
+                ),
+                Q::Submit => reply_of(
+                    b.perform(manuk_agent::BrowserAction::Submit { near: None })
+                        .await
+                        .map(|o| R::Done {
+                            outcome: format!("{o:?}"),
+                        }),
+                ),
+                Q::Scroll { dy } => reply_of(
+                    b.perform(manuk_agent::BrowserAction::ScrollBy(dy))
+                        .await
+                        .map(|o| R::Done {
+                            outcome: format!("{o:?}"),
+                        }),
+                ),
+                Q::Settle => {
+                    b.settle().await;
+                    R::Done {
+                        outcome: "settled".into(),
+                    }
+                }
+                Q::Eval { js } => reply_of(b.eval_value(&js).await.map(|value| R::Value { value })),
+                Q::Observe => reply_of(b.a11y_tree().map(|t| {
+                    fn n(t: &manuk_a11y::A11yNode) -> usize {
+                        1 + t.children.iter().map(n).sum::<usize>()
+                    }
+                    R::Snapshot {
+                        nodes: n(&t),
+                        text: proto::render_tree(&t),
+                    }
+                })),
+                Q::ObserveDiff => reply_of(b.observe_diff().map(|d| {
+                    let f = |v: Vec<(manuk_a11y::Role, String)>| {
+                        v.into_iter()
+                            .map(|(r, n)| format!("{} {n:?}", r.as_str()))
+                            .collect()
+                    };
+                    R::Diff {
+                        added: f(d.added),
+                        removed: f(d.removed),
+                    }
+                })),
+            }),
+        }
+    }
+}
+
+impl IsolatedAgent {
+    fn ask_or_navigate(&mut self, req: proto::AgentReq) -> Result<proto::AgentReply, RendererError> {
+        match req {
+            proto::AgentReq::Navigate { url } => self.navigate(&url),
+            proto::AgentReq::Click { role, name } => self.click(&role, &name),
+            other => self.ask(other),
+        }
     }
 }

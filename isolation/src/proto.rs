@@ -39,6 +39,8 @@ pub enum Down {
     NetProbe {
         req: NetReq,
     },
+    /// An agent-context request (observe / act / navigate), served by the renderer's `AgentBrowser`.
+    Agent(AgentReq),
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -69,6 +71,33 @@ pub enum Up {
         bytes: Option<usize>,
     },
     Pong,
+    Agent(AgentReply),
+}
+
+/// What an agent can ask its renderer to do. Roles travel as their ARIA token (`Role::as_str`).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum AgentReq {
+    Navigate { url: String },
+    /// The whole accessibility tree, rendered.
+    Observe,
+    /// Semantic delta against the previous `ObserveDiff`.
+    ObserveDiff,
+    Click { role: String, name: String },
+    Type { field: String, text: String },
+    Submit,
+    Scroll { dy: f32 },
+    Eval { js: String },
+    Settle,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum AgentReply {
+    /// An action's outcome (`Activation` debug form) or a navigation's final URL.
+    Done { outcome: String },
+    Snapshot { text: String, nodes: usize },
+    Diff { added: Vec<String>, removed: Vec<String> },
+    Value { value: String },
+    Err { error: String },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -107,4 +136,23 @@ pub fn read<R: Read, T: DeserializeOwned>(r: &mut R) -> std::io::Result<Option<T
     serde_json::from_slice(&buf)
         .map(Some)
         .map_err(std::io::Error::other)
+}
+
+/// Canonical text form of an accessibility tree (role, name, state, indentation): what both backends are compared on.
+pub fn render_tree(n: &manuk_a11y::A11yNode) -> String {
+    fn go(n: &manuk_a11y::A11yNode, d: usize, out: &mut String) {
+        out.push_str(&format!(
+            "{}{} {:?}{}\n",
+            "  ".repeat(d),
+            n.role.as_str(),
+            n.name,
+            n.state.render()
+        ));
+        for c in &n.children {
+            go(c, d + 1, out);
+        }
+    }
+    let mut s = String::new();
+    go(n, 0, &mut s);
+    s
 }
