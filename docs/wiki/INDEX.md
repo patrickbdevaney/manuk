@@ -3578,6 +3578,7 @@
   - L4044 · The union is over FINISHED line boxes, not over raw metrics
   - L4057 · An author line-height is the line box, and a taller face must NOT grow it
   - L4063 · The Latin control arm is free, by construction
+  - L4081 · Synthetic bold (W7.H5.4.c)
 
 ## Perceive, act, observe — the loop closed, and closing it found three defects
 `docs/wiki/the-agent-drive-loop.md`
@@ -3923,4 +3924,4 @@
   - L89 · The wall audit (due t1388)
 
 ---
-3154 sections across 191 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3155 sections across 191 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

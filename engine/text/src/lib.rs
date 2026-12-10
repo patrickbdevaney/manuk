@@ -267,7 +267,7 @@ pub struct GlyphBitmap {
 /// the other — a cache hit that silently returns correctly-shaped glyphs in the wrong places.
 type RunKey = (FontKey, u32, bool, String);
 /// Key for the glyph raster cache: `(face, size bits, glyph id, subpixel bucket 0..4)`.
-type GlyphKey = (FaceId, u32, u16, u8);
+type GlyphKey = (FaceId, u32, u16, u8, bool);
 
 /// A face's horizontal line metrics, read straight from the `hhea` table.
 ///
@@ -1777,9 +1777,46 @@ impl FontContext {
         size: f32,
         subpixel_x: f32,
     ) -> Option<Rc<GlyphBitmap>> {
+        self.rasterize_styled(glyph_id, face, size, subpixel_x, false)
+    }
+
+    /// **Does `key` ask for bold that the resolved face cannot supply?** (CSS Fonts §5.2.1
+    /// `font-synthesis-weight`, Chrome's rule: requested weight >= 600 and the matched face's
+    /// weight < 600 → the engine emboldens the outlines itself.) A web family declared with only
+    /// a 400 face and used by a `font-weight: 700` heading is the common case (nasa.gov); without
+    /// this it painted in the regular weight, visibly thinner than Chrome.
+    pub fn needs_synthetic_bold(&self, key: FontKey) -> bool {
+        if key.weight < 600 {
+            return false;
+        }
+        let Some(id) = self.face_id(key) else {
+            return false;
+        };
+        if let FontFamily::Named(n) = key.family {
+            if let Some(name) = self.family_name_of(n) {
+                if let Some(ids) = self.webfonts.borrow().get(&name.to_ascii_lowercase()) {
+                    if let Some(&(_, Some((lo, hi)))) = ids.iter().find(|(i, _)| *i == id) {
+                        return key.weight.clamp(lo, hi) < 600;
+                    }
+                }
+            }
+        }
+        self.db.borrow().face(id).is_some_and(|f| f.weight.0 < 600)
+    }
+
+    /// [`rasterize`](Self::rasterize) with optional synthetic bold: the outline is grown by
+    /// Skia's fake-bold amount (size/24 at <=9px easing to size/32 at >=36px) before filling.
+    pub fn rasterize_styled(
+        &self,
+        glyph_id: u16,
+        face: FaceId,
+        size: f32,
+        subpixel_x: f32,
+        synthetic_bold: bool,
+    ) -> Option<Rc<GlyphBitmap>> {
         let frac = subpixel_x - subpixel_x.floor();
         let bucket = ((frac * SUBPIXEL_BUCKETS as f32).round() as u8) % SUBPIXEL_BUCKETS;
-        let gk = (face, size.to_bits(), glyph_id, bucket);
+        let gk = (face, size.to_bits(), glyph_id, bucket, synthetic_bold);
         if let Some(hit) = self.glyph_cache.borrow_mut().get(&gk) {
             return Some(hit.clone());
         }
@@ -1812,13 +1849,22 @@ impl FontContext {
         let mut scaler = ctx.builder(font).size(size).hint(true).build();
         let offset = swash::zeno::Vector::new(bucket as f32 / SUBPIXEL_BUCKETS as f32, 0.0);
         // Prefer a color bitmap/outline (emoji), then a plain alpha outline.
-        let image = swash::scale::Render::new(&[
+        let embolden = if synthetic_bold {
+            let t = ((size - 9.0) / 27.0).clamp(0.0, 1.0);
+            size * (1.0 / 24.0 + t * (1.0 / 32.0 - 1.0 / 24.0))
+        } else {
+            0.0
+        };
+        let mut render = swash::scale::Render::new(&[
             swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
             swash::scale::Source::ColorOutline(0),
             swash::scale::Source::Outline,
-        ])
-        .offset(offset)
-        .render(&mut scaler, glyph_id)?;
+        ]);
+        render.offset(offset);
+        if embolden > 0.0 {
+            render.embolden(embolden);
+        }
+        let image = render.render(&mut scaler, glyph_id)?;
 
         let is_color = matches!(image.content, swash::scale::image::Content::Color);
         let bmp = Rc::new(GlyphBitmap {

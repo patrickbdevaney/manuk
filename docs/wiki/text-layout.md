@@ -4077,3 +4077,6 @@ runs of one binary — its `<base>` points at the live origin, so images still l
 and their natural sizes land differently per run. Measure the spread before believing a delta.
 
 - **letter-spacing is painted per glyph (W7.H5.2.a).** `CpuPainter::draw_text` offsets glyph `i` by `i × style.letter_spacing`. Layout already widened the run by that amount; painting only the word origin left in-word glyphs untracked, so negative tracking made "words run together" (the spaces took all the shrink). Gate `engine/page/tests/w7h52a_letter_spacing_paint.rs`.
+
+## Synthetic bold (W7.H5.4.c)
+A web family with only a 400 face asked for `font-weight >= 600` is emboldened at raster time (`FontContext::needs_synthetic_bold` → `rasterize_styled`, swash `embolden`, Skia's size/24→size/32 amount); advances are unchanged. A face whose `@font-face` descriptor covers >= 600 is never emboldened. Gate `w7h54c_synthetic_bold`.

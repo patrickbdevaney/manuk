@@ -1625,48 +1625,51 @@ impl CpuPainter<'_> {
             .shape_bidi(text, style.font_key, style.font_size, style.rtl);
         // Blit every glyph of the run at (origin + offset) in `color`. Called once for the
         // `text-shadow` pass (offset, shadow colour) and once for the text itself.
-        let mut paint_run =
-            |pixmap: &mut tiny_skia::Pixmap, off_x: f32, off_y: f32, color: Rgba| {
-                for (gi, g) in run.glyphs.iter().enumerate() {
-                    // `letter-spacing` adds a fixed advance after every character, so glyph `i`
-                    // sits `i × letter_spacing` past its shaped pen position. Layout has always
-                    // widened the run and moved the NEXT word by that amount; without this the
-                    // glyphs inside a word stayed at their untracked positions, so a negative
-                    // tracking (`-.02em`, the design-system default on gitlab/vimeo/proton)
-                    // painted the words tight while the spaces absorbed the whole difference:
-                    // "Agentic software" read "Agenticsoftware".
-                    let pen_x = origin_x + off_x + g.x + style.letter_spacing * gi as f32;
-                    // swash rasterizes at the fractional pen position for crisp subpixel placement.
-                    let Some(bitmap) =
-                        self.fonts
-                            .rasterize(g.glyph_id, g.face, style.font_size, pen_x)
-                    else {
-                        continue;
-                    };
-                    if bitmap.width == 0 || bitmap.height == 0 {
-                        continue; // whitespace and zero-area glyphs
-                    }
-                    // ⚠⚠ **A SIDEWAYS RUN: THE PEN RUNS DOWN THE PAGE AND EACH GLYPH LIES ON ITS
-                    // SIDE.** `origin_x` is the pen's starting **y** and `baseline` is the
-                    // baseline's **x** (see `TextStyle::sideways`), so the same two swash offsets
-                    // are applied to the axes a ninety-degree clockwise turn maps them onto:
-                    // `left` (pen→bitmap-left) walks DOWN, and `top` (baseline→bitmap-top, upward)
-                    // becomes a distance to the RIGHT — which is why the ascent ends up on the +x
-                    // side, exactly as Chrome renders both `vertical-rl` and `vertical-lr`.
-                    if style.sideways {
-                        let rotated = rotate_glyph_cw(&bitmap);
-                        let left =
-                            (baseline + off_y).round() as i32 + bitmap.top - rotated.width as i32;
-                        let top = pen_x.floor() as i32 + bitmap.left;
-                        blit_glyph(pixmap, &rotated, left, top, color, clip);
-                        continue;
-                    }
-                    // swash placement: `left` = pen→bitmap-left, `top` = baseline→bitmap-top (up).
-                    let left = pen_x.floor() as i32 + bitmap.left;
-                    let top = (baseline + off_y).round() as i32 - bitmap.top;
-                    blit_glyph(pixmap, &bitmap, left, top, color, clip);
+        let synth_bold = self.fonts.needs_synthetic_bold(style.font_key);
+        let paint_run = |pixmap: &mut tiny_skia::Pixmap, off_x: f32, off_y: f32, color: Rgba| {
+            for (gi, g) in run.glyphs.iter().enumerate() {
+                // `letter-spacing` adds a fixed advance after every character, so glyph `i`
+                // sits `i × letter_spacing` past its shaped pen position. Layout has always
+                // widened the run and moved the NEXT word by that amount; without this the
+                // glyphs inside a word stayed at their untracked positions, so a negative
+                // tracking (`-.02em`, the design-system default on gitlab/vimeo/proton)
+                // painted the words tight while the spaces absorbed the whole difference:
+                // "Agentic software" read "Agenticsoftware".
+                let pen_x = origin_x + off_x + g.x + style.letter_spacing * gi as f32;
+                // swash rasterizes at the fractional pen position for crisp subpixel placement.
+                let Some(bitmap) = self.fonts.rasterize_styled(
+                    g.glyph_id,
+                    g.face,
+                    style.font_size,
+                    pen_x,
+                    synth_bold,
+                ) else {
+                    continue;
+                };
+                if bitmap.width == 0 || bitmap.height == 0 {
+                    continue; // whitespace and zero-area glyphs
                 }
-            };
+                // ⚠⚠ **A SIDEWAYS RUN: THE PEN RUNS DOWN THE PAGE AND EACH GLYPH LIES ON ITS
+                // SIDE.** `origin_x` is the pen's starting **y** and `baseline` is the
+                // baseline's **x** (see `TextStyle::sideways`), so the same two swash offsets
+                // are applied to the axes a ninety-degree clockwise turn maps them onto:
+                // `left` (pen→bitmap-left) walks DOWN, and `top` (baseline→bitmap-top, upward)
+                // becomes a distance to the RIGHT — which is why the ascent ends up on the +x
+                // side, exactly as Chrome renders both `vertical-rl` and `vertical-lr`.
+                if style.sideways {
+                    let rotated = rotate_glyph_cw(&bitmap);
+                    let left =
+                        (baseline + off_y).round() as i32 + bitmap.top - rotated.width as i32;
+                    let top = pen_x.floor() as i32 + bitmap.left;
+                    blit_glyph(pixmap, &rotated, left, top, color, clip);
+                    continue;
+                }
+                // swash placement: `left` = pen→bitmap-left, `top` = baseline→bitmap-top (up).
+                let left = pen_x.floor() as i32 + bitmap.left;
+                let top = (baseline + off_y).round() as i32 - bitmap.top;
+                blit_glyph(pixmap, &bitmap, left, top, color, clip);
+            }
+        };
         // `text-shadow` paints a second, offset copy of the glyphs BEHIND the text. Blur is residue —
         // a hard-edged offset copy is the honest first approximation and already restores readability
         // of hero/heading text over a busy background.
