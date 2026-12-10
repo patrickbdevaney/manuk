@@ -1,0 +1,24 @@
+kind	file	codec	candidate	ref_frames	decoded	bit_exact	total_ms	ms_per_frame	ffmpeg_1thread_ms_per_frame	verdict	chrome_ver
+real	mdn-flower.mp4	h264	rusty_h264-decoder	150	150	150	486	3.24	2.29	PASS	145.0.7632.116
+real	mdn-flower.mp4	h264	rust_h264	150	150	150	940	6.27	2.29	PASS	145.0.7632.116
+real	mdn-flower.mp4	h264	sillstone-h264	150	0	0	108	-	2.29	FAIL:ERR BadValue("ref_idx_l0 out of list")	145.0.7632.116
+real	w3c-sintel-trailer.mp4	h264	rusty_h264-decoder	1253	1253	1253	2094	1.67	0.83	PASS	145.0.7632.116
+real	w3c-sintel-trailer.mp4	h264	rust_h264	1253	1253	1253	5629	4.49	0.83	PASS	145.0.7632.116
+real	w3c-sintel-trailer.mp4	h264	sillstone-h264	1253	0	0	3	-	0.83	FAIL:ERR BadValue("h264 cabac mb_qp_delta runaway")	145.0.7632.116
+real	testvideos-bbb-h264.mp4	h264	rusty_h264-decoder	300	300	300	404	1.35	1.05	PASS	145.0.7632.116
+real	testvideos-bbb-h264.mp4	h264	rust_h264	300	300	300	792	2.64	1.05	PASS	145.0.7632.116
+real	testvideos-bbb-h264.mp4	h264	sillstone-h264	300	0	0	16	-	1.05	FAIL:ERR BadValue("h264 cabac mb_qp_delta runaway")	145.0.7632.116
+real	samplelib-1080p.mp4	h264	rusty_h264-decoder	171	171	171	2160	12.63	6.64	PASS	145.0.7632.116
+real	samplelib-1080p.mp4	h264	rust_h264	171	171	171	4236	24.77	6.64	PASS	145.0.7632.116
+real	samplelib-1080p.mp4	h264	sillstone-h264	171	0	0	434	-	6.64	FAIL:ERR BadValue("h264 cabac mb_qp_delta runaway")	145.0.7632.116
+real	learningcontainer.mp4	h264	rusty_h264-decoder	1889	1889	1889	907	0.48	0.32	PASS	145.0.7632.116
+real	learningcontainer.mp4	h264	rust_h264	1889	1889	1889	1467	0.78	0.32	PASS	145.0.7632.116
+real	learningcontainer.mp4	h264	sillstone-h264	1889	0	0	4	-	0.32	FAIL:ERR BadValue("inverse transform intermediate out of range")	145.0.7632.116
+real	mdn-flower.webm	vp8	vp8-decoder	150	150	150	357	2.38	1.67	PASS	145.0.7632.116
+real	mdn-flower.webm	vp8	fabric_vp8	150	150	150	1162	7.74	1.67	PASS	145.0.7632.116
+fixture	fx-h264-high-bframes-aac.mp4	h264	rusty_h264-decoder	150	150	150	98	0.65	0.99	PASS	145.0.7632.116
+fixture	fx-h264-high-bframes-aac.mp4	h264	rust_h264	150	150	150	165	1.10	0.99	PASS	145.0.7632.116
+fixture	fx-h264-high-bframes-aac.mp4	h264	sillstone-h264	150	0	0	4	-	0.99	FAIL:ERR BadValue("h264 cabac mb_qp_delta runaway")	145.0.7632.116
+fixture	fx-vp9-opus.webm	vp9	rusty_vp9	120	120	120	49	0.41	1.04	PASS	145.0.7632.116
+fixture	fx-vp9-opus.webm	vp9	vp9dec	120	120	120	65	0.54	1.04	PASS	145.0.7632.116
+fixture	fx-vp9-opus.webm	vp9	fabric_vp9	120	120	120	220	1.84	1.04	PASS	145.0.7632.116
