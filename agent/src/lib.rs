@@ -186,6 +186,8 @@ pub struct AgentBrowser {
     ),
     /// Bumped per loaded page so a late event from the previous page's socket is dropped.
     ws_gen: u64,
+    /// CPU.4.c: the shield (13 ms on rfc-editor) was recomputed 4x per navigate; cached by the page's state key.
+    shield_cache: std::cell::RefCell<Option<((u64, u64), shield::Shield)>>,
     /// W3.6: `manuk_js::script_error_count()` when the current act began.
     act_err_mark: usize,
     /// W4.A4: where the page's own `pushState` put the URL; cleared by every load.
@@ -512,6 +514,7 @@ impl AgentBrowser {
             ws_send: std::collections::HashMap::new(),
             ws_events: tokio::sync::mpsc::unbounded_channel(),
             ws_gen: 0,
+            shield_cache: std::cell::RefCell::new(None),
             act_err_mark: 0,
             routed_url: None,
             human: None,
@@ -2188,6 +2191,40 @@ impl AgentBrowser {
     /// withheld (see [`shield`]).
     pub fn shield(&self) -> Result<shield::Shield> {
         let page = self.page.as_ref().context("no page loaded")?;
+        // `MANUK_SHIELD_CACHE_MUTATE=off` recomputes every call (the pre-CPU.4.c behaviour); `=stale` never
+        // invalidates (the gate's red mutant).
+        let mode = std::env::var("MANUK_SHIELD_CACHE_MUTATE").unwrap_or_default();
+        let key = if mode == "stale" {
+            (0, 0)
+        } else {
+            // The same facts as the page's a11y cache key (DOM mutation count; box geometry by value, which
+            // moves with layout generation and zoom), read through the public surface.
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            page.root_box.walk(&mut |b| {
+                b.node.hash(&mut h);
+                b.rect.x.to_bits().hash(&mut h);
+                b.rect.y.to_bits().hash(&mut h);
+                b.rect.width.to_bits().hash(&mut h);
+                b.rect.height.to_bits().hash(&mut h);
+            });
+            (page.dom().mutation_seq(), h.finish())
+        };
+        if mode != "off" {
+            if let Some((k, sh)) = self.shield_cache.borrow().as_ref() {
+                if *k == key {
+                    return Ok(sh.clone());
+                }
+            }
+        }
+        let sh = self.shield_uncached(page)?;
+        if mode != "off" {
+            *self.shield_cache.borrow_mut() = Some((key, sh.clone()));
+        }
+        Ok(sh)
+    }
+
+    fn shield_uncached(&self, page: &Page) -> Result<shield::Shield> {
         let inline_bg = |n: manuk_dom::NodeId| {
             // Nearest inline-level ancestor (self included) with an opaque-ish background; a
             // block-level one is already in the layout tree.
@@ -4366,8 +4403,16 @@ pub fn phase_log(name: &str, ms: f64) {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some()) {
-        eprintln!("phase {name} {ms:.3}");
+        eprintln!("phase {name} {ms:.3} cpu_ms={:.3}", process_cpu_ms());
     }
+}
+
+/// CPU.4.c: cumulative process cpu (all threads, user+sys) in ms, printed by `phase_log` so a stage's cpu is a difference.
+pub fn process_cpu_ms() -> f64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: clock_gettime writes into a valid timespec.
+    unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
+    ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1e6
 }
 
 /// CPU.2: see [`AgentBrowser::build_counts_inner`].

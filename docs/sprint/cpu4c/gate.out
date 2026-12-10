@@ -1,0 +1,18 @@
+== ok
+tail rfc-editor: runs [0.048, 0.048, 0.049] median 0.048 cpu-s
+tail mdn-css: runs [0.065, 0.065, 0.066] median 0.065 cpu-s
+rfc navigate output lines 949 identical cache-on vs off: True
+hidden page marker present: True | second-navigate output equals fresh-process output: True
+GATE ok
+== mutate off
+tail rfc-editor: runs [0.075, 0.074, 0.075] median 0.075 cpu-s
+tail mdn-css: runs [0.073, 0.072, 0.079] median 0.073 cpu-s
+rfc navigate output lines 949 identical cache-on vs off: True
+hidden page marker present: True | second-navigate output equals fresh-process output: True
+GATE RED: rfc tail 0.075 > 0.05
+== mutate stale
+tail rfc-editor: runs [0.049, 0.052, 0.049] median 0.049 cpu-s
+tail mdn-css: runs [0.064, 0.064, 0.064] median 0.064 cpu-s
+rfc navigate output lines 949 identical cache-on vs off: True
+hidden page marker present: True | second-navigate output equals fresh-process output: False
+GATE RED: second navigate's output differs from a fresh process (stale shield)
