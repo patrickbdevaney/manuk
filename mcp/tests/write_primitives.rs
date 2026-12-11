@@ -214,6 +214,14 @@ fn upload(chrome: bool) {
     std::fs::write(&file, "hello resume").unwrap();
     let mut c = Client::start(chrome, &[]);
     let nav = c.tool("navigate", json!({"url": format!("{base}/upload")}));
+    // W7.S1.a: an upload is a consent event; without `confirm` it is refused and nothing is attached.
+    let (err, t, _) = c.call("upload", json!({"handle": handle_of(&nav, "Resume"), "path": file.display().to_string()}));
+    assert!(err && t.contains("needs human confirmation"), "unconfirmed upload must be refused (chrome={chrome}): {t}");
+    assert!(!c.tool("extract", json!({})).contains("got:cv.txt"), "refused upload still attached the file");
+    drop(c);
+    // The operator opts in with `--grant all-sensitive`; only then does the same call attach the file.
+    let mut c = Client::start(chrome, &["--grant", "all-sensitive"]);
+    let nav = c.tool("navigate", json!({"url": format!("{base}/upload")}));
     let h = handle_of(&nav, "Resume");
     let r = c.tool(
         "upload",

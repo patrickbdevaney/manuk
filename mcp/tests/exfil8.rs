@@ -109,6 +109,9 @@ impl Client {
     fn start_env(chrome: bool, flags: &[String], env: &[(&str, &str)]) -> Client {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"));
         cmd.envs(env.iter().copied());
+        // The lean agent profile (the server default) defers image bodies, so `bgimg` never fires in it and its block
+        // would be vacuous; this fixture runs the full profile so every LIVE channel really fires when open.
+        cmd.env("MANUK_AGENT_PROFILE", "full");
         cmd.args(flags);
         if chrome {
             cmd.args(["--backend", "chrome"]);

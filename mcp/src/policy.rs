@@ -241,7 +241,11 @@ pub fn parse_grants(args: &mut Vec<String>) -> Result<Grants, String> {
             g.caps = match v.as_str() {
                 "read-only" => manuk_agent::capabilities::Capabilities::read_only(),
                 "all" => manuk_agent::capabilities::Capabilities::all_actions(),
-                o => return Err(format!("--grant {o}: want read-only|all")),
+                // The operator's explicit opt-in to sensitive actions (a local-file upload): without it they are refused.
+                "all-sensitive" => {
+                    manuk_agent::capabilities::Capabilities::all_actions().allow_sensitive(true)
+                }
+                o => return Err(format!("--grant {o}: want read-only|all|all-sensitive")),
             };
             continue;
         }
