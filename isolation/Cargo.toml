@@ -13,6 +13,10 @@ path = "src/lib.rs"
 name = "manuk-renderer"
 path = "src/bin/manuk-renderer.rs"
 
+[[bin]]
+name = "agent-script"
+path = "src/bin/agent-script.rs"
+
 [dependencies]
 manuk-net.workspace = true
 manuk-agent.workspace = true
