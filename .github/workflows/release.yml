@@ -139,14 +139,15 @@ jobs:
         shell: bash
         run: (cd shell && cargo cyclonedx --format json --override-filename "${{ matrix.name }}-sbom")
       # W7.S2.b.a: gate the binary BEFORE it is staged/uploaded: embedded .dep-v0 tree, a complete `cargo audit
-      # bin` scan, and SBOM coverage of every embedded crate. The .dep-v0 reader is objcopy (ELF), so this runs
-      # on the linux target only; PE (windows) / Mach-O (macos) have no reader yet (follow-up W7.S2.b.a.a).
+      # bin` scan, and SBOM coverage of every embedded crate. The .dep-v0 reader handles ELF (objcopy), PE (section
+      # table) and thin Mach-O (__DATA,.dep-v0) — all three targets run it (W7.S2.b.a.a).
       - name: release-path check (embedded tree, complete audit, SBOM coverage)
-        if: runner.os == 'Linux'
         shell: bash
         run: |
+          BIN="target/${{ matrix.target }}/release/manuk"
+          [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           bash scripts/release-path-check.sh \
-            --bin "target/${{ matrix.target }}/release/manuk" \
+            --bin "$BIN" \
             --sbom "shell/${{ matrix.name }}-sbom.json"
       - name: stage the artifact
         shell: bash

@@ -15,10 +15,12 @@
 #   default --bin target/auditable/release/manuk (CARGO_TARGET_DIR=target/auditable keeps the plain
 #   target/release cache untouched), default --sbom shell/manuk-sbom.json.
 #   Building needs CARGO_BUILD_JOBS <= 8 inside the loop's 28G scope: 16 parallel fat-LTO links OOM it.
+#   The .dep-v0 reader handles ELF (objcopy), PE (section table) and thin 64-bit Mach-O (__DATA,.dep-v0); its
+#   tests (scripts/release_path_test.py) run first. SBOM_MIN / MIN_EMBEDDED override the size floors for samples.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/target/auditable/release/manuk"; SBOM="$ROOT/shell/manuk-sbom.json"; BUILD=0; SBOMGEN=0
-MIN_EMBEDDED=${MIN_EMBEDDED:-300}
+MIN_EMBEDDED=${MIN_EMBEDDED:-300}; SBOM_MIN=${SBOM_MIN:-500}
 while [ $# -gt 0 ]; do
   case "$1" in
     --build) BUILD=1; shift ;;
@@ -28,9 +30,14 @@ while [ $# -gt 0 ]; do
     *) echo "release-path: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-PY="python3 -I $ROOT/scripts/release_path.py"
+# python3 on linux/macOS; windows runners may only have `python`
+PYBIN=python3; command -v python3 >/dev/null 2>&1 || PYBIN=python
+PY="$PYBIN -I $ROOT/scripts/release_path.py"
 FAIL=0
 say() { echo "release-path: $*"; }
+
+say "0/6 reader self-test (ELF/PE/Mach-O .dep-v0 readers)"
+$PYBIN -I "$ROOT/scripts/release_path_test.py" >/dev/null 2>&1 || { say "FAIL reader self-test (run scripts/release_path_test.py)"; exit 1; }
 
 if [ $BUILD = 1 ]; then
   say "1/6 cargo auditable build --release --workspace --no-default-features (jobs ${CARGO_BUILD_JOBS:-default})"
@@ -61,7 +68,7 @@ if [ $SBOMGEN = 1 ]; then
 else say "4/6 SBOM generation skipped (no --sbom-gen); checking $SBOM"; fi
 
 say "5/6 SBOM schema + size"
-$PY sbom "$SBOM" --min 500 || FAIL=1
+$PY sbom "$SBOM" --min "$SBOM_MIN" || FAIL=1
 
 say "6/6 embedded crates covered by the SBOM"
 $PY cover "$BIN" "$SBOM" || FAIL=1
