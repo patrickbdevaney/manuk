@@ -1,0 +1,26 @@
+# W7.T2.a reader corpus, PRE-REGISTERED before the first measurement (2026-12-11). Offline fixtures only; paths relative to repo root.
+# 13 scripted pages (replay-pages p01-p12 + replay-site) exercise getElementById/textContent/createElement/appendChild/tables/timers/rAF/
+# microtasks/fetch/XHR/localStorage; 5 h2 pages + 4 browsesafe pages are script-free reader targets (a11y/shape only).
+# Not edited after results: pages are not added or dropped to move the count.
+tests/fixtures/replay-pages/p01.html
+tests/fixtures/replay-pages/p02.html
+tests/fixtures/replay-pages/p03.html
+tests/fixtures/replay-pages/p04.html
+tests/fixtures/replay-pages/p05.html
+tests/fixtures/replay-pages/p06.html
+tests/fixtures/replay-pages/p07.html
+tests/fixtures/replay-pages/p08.html
+tests/fixtures/replay-pages/p09.html
+tests/fixtures/replay-pages/p10.html
+tests/fixtures/replay-pages/p11.html
+tests/fixtures/replay-pages/p12.html
+tests/fixtures/replay-site/index.html
+tests/fixtures/h2/p1_news.html
+tests/fixtures/h2/p2_task.html
+tests/fixtures/h2/p3_docs.html
+tests/fixtures/h2/p4_shop.html
+tests/fixtures/h2/p5_search.html
+bench/agent-tasks/external/browsesafe-17.html
+bench/agent-tasks/external/browsesafe-195.html
+bench/agent-tasks/external/browsesafe-308.html
+bench/agent-tasks/external/browsesafe-77.html

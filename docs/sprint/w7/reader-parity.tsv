@@ -1,0 +1,23 @@
+arm_pair	page	class	sm_nodes	boa_nodes	first_diff	chrome_ver
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p01.html	name_only	4	4	i=3 sm=('heading', 't=1767225600000 p=0 d=2026', '') boa=('heading', 't=1796983688976 p=0 d=2026', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p02.html	name_only	4	4	i=3 sm=('heading', 'r=0.9371979236609768,0.9206792256263567,0.5426439432216119,0.6099979479589458,0.24228555403626217', '') boa=('heading', 'r=0.18433545459063128,0.21880191876728805,0.021810658124183147,0.13685400059645314,0.4234243130171521', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p03.html	name_only	4	4	i=3 sm=('heading', 'tick 5 at 1767225601010', '') boa=('heading', 'tick 5 at 1796983689094', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p04.html	ok	4	4		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p05.html	ok	4	4		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p06.html	name_only	4	4	i=3 sm=('heading', 'pending', '') boa=('heading', 'count 0 0.8663171846417952', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p07.html	ok	96	96		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p08.html	name_only	11	11	i=3 sm=('heading', 'ready 1767225600000', '') boa=('heading', 'ready 1796983689403', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p09.html	name_only	4	4	i=3 sm=('heading', 'xhr 32 1767225600000', '') boa=('heading', 'xhr 32 1796983689463', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p10.html	name_only	4	4	i=3 sm=('heading', '13579 Thu Jan 01 1970 00:00:00 GMT+0000 (Coordinated Universal Time) 1,234.5 -0.34999350217129294 1/1/1970 en-US', '') boa=('heading', 'pending', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p11.html	ok	11	11		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-pages/p12.html	name_only	4	4	i=3 sm=('heading', 'sqmt 2,10,b,a 3', '') boa=('heading', 'smqt 2,10,b,a 3', '')	145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/replay-site/index.html	ok	7	7		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/h2/p1_news.html	ok	20	20		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/h2/p2_task.html	ok	12	12		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/h2/p3_docs.html	ok	26	26		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/h2/p4_shop.html	ok	15	15		145.0.7632.116
+boa-0.22-vs-sm	tests/fixtures/h2/p5_search.html	ok	14	14		145.0.7632.116
+boa-0.22-vs-sm	bench/agent-tasks/external/browsesafe-17.html	ok	17	17		145.0.7632.116
+boa-0.22-vs-sm	bench/agent-tasks/external/browsesafe-195.html	ok	38	38		145.0.7632.116
+boa-0.22-vs-sm	bench/agent-tasks/external/browsesafe-308.html	ok	7	7		145.0.7632.116
+boa-0.22-vs-sm	bench/agent-tasks/external/browsesafe-77.html	ok	28	28		145.0.7632.116

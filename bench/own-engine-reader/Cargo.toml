@@ -1,0 +1,12 @@
+[package]
+name = "own-engine-reader"
+version = "0.0.0"
+edition = "2021"
+publish = false
+[workspace]
+[dependencies]
+boa_engine = "=0.22.0"
+manuk-dom = { path = "../../engine/dom" }
+manuk-html = { path = "../../engine/html" }
+manuk-a11y = { path = "../../engine/a11y" }
+serde_json = "1"
