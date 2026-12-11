@@ -267,6 +267,15 @@ pub fn reset_canvases() {
     canvas::reset();
 }
 
+/// W7.P1.a.a: collect the dropped document's realm now (see `sm::runtime::collect_garbage`). `MANUK_NO_NAV_GC=1`
+/// skips it (the gate's mutant: the release reverted).
+pub fn collect_garbage() {
+    #[cfg(feature = "_sm")]
+    if std::env::var_os("MANUK_NO_NAV_GC").is_none() {
+        sm::runtime::collect_garbage();
+    }
+}
+
 /// ⚠⚠⚠ **WHETHER JAVASCRIPT CAN RUN AT ALL IN THIS PROCESS RIGHT NOW — ASK BEFORE CONCLUDING THAT A
 /// SCRIPT "RAN AND DID NOTHING".**
 ///

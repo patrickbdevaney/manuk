@@ -89,3 +89,22 @@ pub(crate) fn prewarm_global_eval() {
         Ok(())
     });
 }
+
+/// W7.P1.a.a: a full GC on this thread's runtime, if one exists (no-op otherwise, and when the runtime is
+/// busy). Navigations drop the previous `Page` and its realm, but SpiderMonkey's heap trigger does not see the
+/// DOM/layout memory those realms keep alive through finalizers, so without this old realms were collected
+/// late or never (~2.08 MB retained per navigation). Call only when no page on this thread is live.
+pub fn collect_garbage() {
+    if !spidermonkey::TEARDOWN_ARMED.with(|c| c.get()) {
+        return;
+    }
+    spidermonkey::RUNTIME.with(|cell| {
+        if let Ok(mut slot) = cell.try_borrow_mut() {
+            if let Some(rt) = slot.as_mut() {
+                unsafe {
+                    mozjs::jsapi::JS_GC(rt.cx().raw_cx(), mozjs::jsapi::JS::GCReason::API);
+                }
+            }
+        }
+    });
+}

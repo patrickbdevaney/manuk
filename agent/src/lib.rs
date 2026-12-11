@@ -773,6 +773,7 @@ impl AgentBrowser {
             self.page = None;
             manuk_page::forget_layout_memo();
             manuk_js::reset_canvases();
+            manuk_js::collect_garbage();
             release_freed_heap();
         }
         let t_load = std::time::Instant::now();
@@ -2228,7 +2229,11 @@ impl AgentBrowser {
                                     ctx.unwrap_or_default().chars().take(80).collect();
                                 out.push((
                                     out.len(),
-                                    if ctx.is_empty() { l } else { format!("{ctx}: {l}") },
+                                    if ctx.is_empty() {
+                                        l
+                                    } else {
+                                        format!("{ctx}: {l}")
+                                    },
                                 ));
                             }
                         }
@@ -4464,7 +4469,10 @@ pub fn phase_log(name: &str, ms: f64) {
 
 /// CPU.4.c: cumulative process cpu (all threads, user+sys) in ms, printed by `phase_log` so a stage's cpu is a difference.
 pub fn process_cpu_ms() -> f64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    let mut ts = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
     // SAFETY: clock_gettime writes into a valid timespec.
     unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
     ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1e6

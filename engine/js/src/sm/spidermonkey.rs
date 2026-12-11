@@ -144,6 +144,14 @@ thread_local! {
 /// mechanism is the registration order, and calling this early silently reintroduces the crash.
 pub(crate) fn arm_teardown() {
     TEARDOWN.with(|_| {});
+    TEARDOWN_ARMED.with(|c| c.set(true));
+}
+
+thread_local! {
+    /// W7.P1.a.a: set once `TEARDOWN` is registered. A `JS_GC` before that would first-touch mozjs's own
+    /// thread-locals (registering them AFTER-or-before the guard in the wrong order) and crash at thread exit
+    /// (`history_back_forward_and_truncation`: SIGSEGV). `Cell<bool>` has no drop glue, so this registers nothing.
+    pub(crate) static TEARDOWN_ARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// ⚠⚠⚠ **THIS FLAG IS A LOAD-BEARING SAFETY NET, NOT A TIDINESS DETAIL — AND ITS FAILURE MODE IS
