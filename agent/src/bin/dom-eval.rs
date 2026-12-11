@@ -33,5 +33,12 @@ async fn main() -> Result<()> {
         }
     }
     println!("{}", b.eval_value(parts[parts.len() - 1]).await?);
+    // W7.H1.b.a: DOM_EVAL_ERRORS=1 also lists the page's uncaught boot errors on stderr — the first
+    // missing capability of an engine-blank site is usually the first line here.
+    if std::env::var_os("DOM_EVAL_ERRORS").is_some() {
+        for e in b.probe_eval("").1 {
+            eprintln!("boot-error: {}", e.chars().take(400).collect::<String>());
+        }
+    }
     Ok(())
 }
