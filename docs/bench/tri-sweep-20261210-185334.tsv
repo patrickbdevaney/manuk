@@ -1,0 +1,33 @@
+cat	url	m1_status	cov	shape	vis	paths	m2_tag	m2_rate	m2_ceil	m2_targets	m2_drivable	m2_ungrounded	m2_ambiguous	m2_mishit	a11y_tag	a11y_prec	a11y_rec	a11y_f1	chrome_ver
+HEAD	https://www.ikea.com/	OK	99.1	67.8	56.6	803	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://allticketscol.com/	OK	91.6	71.1	21.4	83	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://pivaldi.restoplace.ws/	OK	41.3	75.4	58.1	334	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.agoda.com/	OK	11.8	86.8	30.9	645	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://mangaraw.ac/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://simplepdf.com/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://aternos.org/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://profissionaliza.cademi.com.br/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.bilibili.com/	OK	5.0	0.0		20	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://people.com/	BOTWALL				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://hnhbkis.edu.in/	OK	97.7	93.6	86.5	303	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://toyhou.se/	BOTWALL				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://webfenix.movilidadbogota.gov.co/	OK	92.0	37.0	73.7	50	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://www.kuechenmomente.de/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://vk.com/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://ru4.bongacams-ru.com/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://esaj.tjsp.jus.br/	OK	100.0	98.4	52.9	255	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://redemoura.gupy.io/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://mayatoys.in/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://tracker.shadowfax.in/	OK	4.8	0.0		21	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://janitorai.com/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+TAIL	https://nortenoticia.com.br/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://fr.bongacams.com/	BOTWALL				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://haraj.com.sa/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://dashboard.twitch.tv/	OK	96.4	70.4	88.5	140	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.freesupertips.com/	OK	97.3	79.0	8.3	1049	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://rpsc.rajasthan.gov.in/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.monopolybingogame.com/	OK	74.1	38.3	1.3	81	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.crazyshop.pl/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.friulioggi.it/	OK	94.1	90.9	24.8	876	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.puentedemando.com/	OK	98.4	81.0	34.3	1184	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://a1.ro/	OK	1.6	62.5	65.8	989	SKIPPED								SKIPPED				145.0.7632.116

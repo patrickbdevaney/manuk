@@ -1,0 +1,17 @@
+cat	url	m1_status	cov	shape	vis	paths	m2_tag	m2_rate	m2_ceil	m2_targets	m2_drivable	m2_ungrounded	m2_ambiguous	m2_mishit	a11y_tag	a11y_prec	a11y_rec	a11y_f1	chrome_ver
+HEAD	https://service.smt.docomo.ne.jp/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.mangago.me/	OK	99.9	85.1	58.6	3059	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.amazon.com.be/	BLANK				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.amazon.com.mx/	BLANK				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://client.dkitrxmdwoqruvsi.net/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://cibnext.icici.bank.in/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://linkmake.in/	OK	100.0	79.7	88.2	74	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://fdown.net/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.otomoto.pl/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://missav.live/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://255md.com/	OK	100.0	90.7	94.8	43	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://stdn.iau.ir/	BOTWALL				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://momon-ga.com/	EMPTY				0	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://mobcup.fm/	OK	100.0	100.0	46.7	34	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.livescore.cz/	OK	99.9	100.0	95.5	1206	SKIPPED								SKIPPED				145.0.7632.116
+HEAD	https://www.5movierulz.discount/	TIMEOUT				0	SKIPPED								SKIPPED				145.0.7632.116
