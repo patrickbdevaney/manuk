@@ -179,7 +179,7 @@ class Agent:
     def __init__(self, arm, idx, base, barrier, lat):
         self.arm, self.i, self.base, self.barrier, self.lat = arm, idx, base, barrier, lat
         self.t = TOOL[arm.surface]; self.cold_ms = None; self.cli = None
-        self.calls = []; self.ctx = ["-", "-", "step"]  # per-call record for AXES.1.a: (trace, step kind, phase, op, ms)
+        self.where = []; self.calls = []; self.ctx = ["-", "-", "step"]  # per-call record for AXES.1.a: (trace, step kind, phase, op, ms)
 
     def act(self, op, args):
         t0 = time.time()
@@ -248,7 +248,7 @@ class Agent:
         try:
             start_gate.wait(600)
             for name, steps in traces.items():
-                self.ctx[0] = name
+                self.ctx[0] = name; self.where.append((time.time(), name))
                 try: ok = self.run_trace(steps); why = "" if ok else "expectation unmet"
                 except Exception as e: ok, why = False, f"{type(e).__name__}: {e}"[:120]
                 if MUTATE == "skip-failed" and not ok: continue  # mutant: failed traces vanish from the books
@@ -295,10 +295,11 @@ def cg_read(d, f, key=None):
     except (OSError, StopIteration): return None
 
 class Sampler(threading.Thread):
-    def __init__(self, every): super().__init__(daemon=True); self.every, self.peak, self.stop_, self.nproc = every, 0, threading.Event(), 0
+    def __init__(self, every): super().__init__(daemon=True); self.every, self.peak, self.stop_, self.nproc, self.tl = every, 0, threading.Event(), 0, []
     def run(self):
         while not self.stop_.is_set():
-            pids = tree_pids(); tot = sum(pss_kb(p) for p in pids)
+            pids = tree_pids(); per = [pss_kb(p) for p in pids]; tot = sum(per)
+            self.tl.append((time.time(), tot, sorted(per, reverse=True)))  # W7.P2.a.a: timeline, joined to Agent.where
             if tot > self.peak: self.peak, self.nproc = tot, len(pids)
             self.stop_.wait(self.every)
 
@@ -348,6 +349,15 @@ def run_cell(armname, n, run, traces=None, with_iso=True):
                oom_kill=(oom1 - oom0) if oom0 is not None and oom1 is not None else None, caged=bool(cg) and cg_read(cg, "memory.max") == 8 << 30 and cg_read(cg, "memory.swap.max") == 0, cage_gb=(cg_read(cg, "memory.max") >> 30) if cg and isinstance(cg_read(cg, "memory.max"), int) else None, isolation_ok=iso_ok,
                per_trace={k: f"{sum(v)}/{len(v)}" for k, v in sorted(per.items())},
                fail_reasons=sorted({r[3] for r in results if not r[2]})[:4])
+    if os.environ.get("CONC_TIMELINE_OUT"):  # W7.P2.a.a: per-sample total PSS + what trace every agent was in
+        def at(a, t):
+            cur = "-"
+            for t0, nm in a.where:
+                if t0 <= t: cur = nm
+            return cur
+        with open(os.environ["CONC_TIMELINE_OUT"], "a") as f:
+            for t, tot, per in samp.tl:
+                f.write("\t".join(map(str, [pin(), armname, n, run, round(t - samp.tl[0][0], 2), round(tot / 1024, 1), ",".join(str(round(x / 1024)) for x in per[:n]), ",".join(at(a, t) for a in agents)])) + "\n")
     if os.environ.get("CONC_CALLS_OUT"):  # AXES.1.a: every tool call, so p95 can be attributed to a tool/trace/phase
         with open(os.environ["CONC_CALLS_OUT"], "a") as f:
             for a in agents:

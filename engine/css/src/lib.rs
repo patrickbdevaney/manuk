@@ -6630,7 +6630,7 @@ impl MinimalCascade {
             _ => ComputedStyle::inherit_from(parent_style),
         };
 
-        map.insert(node, std::sync::Arc::new(style.clone()));
+        map.insert(node, intern_style(&style));
         // Recurse over the FLAT tree: shadow content is styled, slotted light-DOM nodes
         // are visited once (through their slot), and unslotted light children are skipped
         // because they do not render.
@@ -6640,6 +6640,36 @@ impl MinimalCascade {
             }
         }
     }
+}
+
+/// W7.P2.a.a — a table of 1,500 rows is ~9,000 nodes whose computed styles are mostly byte-equal to a node
+/// styled a moment ago (every `<td>`, every text run); each used to own a private ~1.4 KB `Arc` (12.6 MB of the
+/// 37 MB anon heap of /heavy, the peak holder at N=5). Share the `Arc` of an equal style among the last few
+/// styled nodes. Equal values, so layout/paint cannot tell; writers use `Arc::make_mut` (copy-on-write).
+/// `MANUK_STYLE_DEDUP=0` keeps one `Arc` per node (the A/B arm and the gate's mutant).
+fn intern_style(style: &ComputedStyle) -> std::sync::Arc<ComputedStyle> {
+    use std::cell::RefCell;
+    use std::sync::{Arc, OnceLock};
+    const WINDOW: usize = 12;
+    static ON: OnceLock<bool> = OnceLock::new();
+    thread_local!(static RECENT: RefCell<Vec<Arc<ComputedStyle>>> = const { RefCell::new(Vec::new()) });
+    if !*ON.get_or_init(|| std::env::var("MANUK_STYLE_DEDUP").as_deref() != Ok("0")) {
+        return Arc::new(style.clone());
+    }
+    RECENT.with(|r| {
+        let mut r = r.borrow_mut();
+        if let Some(i) = r.iter().position(|a| **a == *style) {
+            let a = r.remove(i);
+            r.push(a.clone());
+            return a;
+        }
+        let a = Arc::new(style.clone());
+        if r.len() == WINDOW {
+            r.remove(0);
+        }
+        r.push(a.clone());
+        a
+    })
 }
 
 /// The user-agent default stylesheet, reduced to what the layout slice needs:

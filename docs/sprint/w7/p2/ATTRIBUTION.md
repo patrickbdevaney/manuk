@@ -103,3 +103,13 @@ each re-scanned the font directories and kept their own copy.
 
 Bands disjoint on both arms: -0.40 MB (-2.8%) proc, -0.20 MB zygote. Smaller than the 1.75 MB the tracker implied (the scan's allocations were partly freed / not all resident). The bar (<=2x Lightpanda) is nowhere near: the largest remaining holder is the
 prelude stencil cache (2.1 MB parse arenas + 1.1 MB source strings), filed as W7.P2.b.a. Gate: `python3 -I bench/conc/w7_p2b_check.py <baseline-binary>` (PASS: candidate band below baseline band; `--mutate` FAILs).
+
+## 7. W7.P2.a.a — which trace sets the N=5 peak, and the cut (computed-style sharing)
+
+chrome_ver = 145.0.7632.116 on every row. Timeline: `CONC_TIMELINE_OUT=f python3 -I bench/conc/harness.py cell --arm engine-proc-full --n 5` writes per-sample total PSS, per-process PSS and every agent's current trace (`docs/sprint/w7/p2a/timeline.tsv`).
+**Peak holder, by trace:** all five agents sit in `heavy` (1,500-row table, 3,000 `onclick` buttons) at the peak sample (352.6 MB total, 71 MB each); w3c (<=258 MB) and mdn (<=321 MB with one agent in w3c) are below it; form/late/walk are ~77 MB total. Phases (`w7_p2aa_phases.py`, one process): idle 10.5 -> after `navigate /heavy` 66 MB; snapshot and click add 0.
+**Holder, by smaps + livealloc** (`/heavy`, anon rw 37 MB, js-gc-heap 3 MB; live allocations >=48 B total 36.8 MB): `MinimalCascade::cascade_node` **12.6 MB in 9,006 allocs** (one private ~1.4 KB `Arc<ComputedStyle>` per node), layout boxes 9.4, DOM 5.9, tokio 3.6, SpiderMonkey 4.0.
+**The cut (one attempt):** `intern_style` in `engine/css` shares the `Arc` of a byte-equal style among the last 12 styled nodes (every `<td>`/text run of a table row equals its neighbour's); writers already use `Arc::make_mut`. `MANUK_STYLE_DEDUP=0` = old behaviour.
+Result: `/heavy` after navigate 66.0 -> 54.2 MB (2 reps x 2 invocations each, dedup off 65.8-66.4, on 53.5-54.4). AGENT-SCORECARD engine-proc-full N=5, 3 runs/arm, same binary, host load 9-11 (absolute MB differ from section 4: different build and host state; compare within this section only):
+dedup on **46.1 [43.3-48.7]** MB/agent vs off **68.7 [64.4-70.9]** (`grid-dedup1.tsv`, `grid-dedup0.tsv`), bands disjoint. Gate `python3 -I bench/conc/w7_p2aa_check.py` PASS; `--mutate` (arm off as candidate) FAIL.
+Bar (<=25.4 MB) still open. Next holders at /heavy: layout boxes (`LayoutBox` vec 3.2 + 3.2 MB per 1,500 rows), DOM node arena 3.1 MB.
