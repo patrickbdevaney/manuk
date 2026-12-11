@@ -95,3 +95,25 @@ Raw rows: engine `nova-1.0.0` and the `fork_*` rows of `boa-0.22` in `JS-SCORECA
 **Verdict: Nova (B) is out as the reader engine.** It misses the test262 bar and loses the cold-kernel rows, so its cheap realms do not buy a win. **Track R stays on A (Boa) for correctness only**: it clears the reader bar but has no speed row to show. Neither A nor B beats SpiderMonkey and V8 on any pre-registered row, so no measured row justifies a switch today. C (agent-built interpreter) is still unmeasured; what A and B leave open for it is the memory-safety row and the fork row, not throughput.
 
 Caveats: (1) nova_vm 1.0.0 does not build from a fresh resolve (temporal_rs 0.1.2 vs icu_calendar >= 2.2), so the bench crate pins icu_calendar/icu_locale 2.1.1, with no source patch. (2) Nova's default `load_imported_module` host hook panics; the harness rejects every `import()` instead, and a 60-file sample fails identically on both arms; 72 dynamic-import files still pass only on Boa. (3) Boa's harness sets a loop limit and a recursion limit and the Nova harness sets neither; the 10 Nova timeouts were re-run alone and still time out. (4) `fork` runs on a single-threaded process with a warmed context, 3 children per run; it is not a snapshot API, and neither engine has one.
+
+## W7.T1.a result: pinned d8 (V8 14.5.201) re-run of the V8 arm
+
+Node 20.16 above is kept as-is. The pinned V8 arm is `engine = v8-d8-14.5.201` in `JS-SCORECARD.tsv` (3 runs, `chrome_ver=145.0.7632.116`).
+- **Binary:** prebuilt `d8` from `storage.googleapis.com/chromium-v8/official/canary/v8-linux64-rel-14.5.201.zip`, md5 verified against the bucket listing (`i2PADgvkWyMs1QvqgohrKg==`). Installed at `~/.cache/manuk-d8/14.5.201/d8`, not in the repo. `version()` in `v8-d8.js` reports `14.5.201`; `run-d8.py` aborts on any other version (mutation: `--version-expect 14.5.999` exits 1).
+- **Caveat:** the V8 version is the one published as the Chrome-145 V8 branch. I did not check that the pinned Chrome 145 build embeds exactly this V8 revision, so this is "V8 14.5.201 standalone", not "Chromium 145's V8 build".
+- **Harness:** `python3 -I bench/js-scorecard/run-d8.py --runs 3` (driver `bench/js-scorecard/v8-d8.js`). The SM arm and node arm are not re-run.
+
+| row | unit | V8 d8 14.5.201 (3 runs, min-max) | V8 node 20.16 (above) | SpiderMonkey (above) |
+|---|---|---|---|---|
+| empty process wall | ms | 16.1-17.0 | 81.0-83.6 | 65.9-66.6 (manuk session + page; different floor) |
+| empty process RSS | MB | 27.0-27.3 | 48.7-49.2 | 34.0-34.2 |
+| 50 realms wall | ms | 24.8-25.2 (`Realm.create`) | 29.3-37.1 (`vm.createContext`) | 4 (quantised) |
+| 50 realms process RSS | MB | 36.4-37.3 | 57.5-58.7 | 44.8-45.5 |
+| first-call fib(27) | ms | 2.60-5.81 (run 2 outlier; 2.60, 3.11, 5.81) | 3.06-3.08 | 9-10 |
+| first-call strings 20k | ms | 4.46-5.05 | 7.0-7.5 | 4-5 |
+| first-call JSON/objects 10k | ms | 11.60-12.01 | 16.2-17.2 | 10-11 |
+| warm fib(34) | ms | 52.47-52.65 | 56.0-56.5 | 285-338 |
+| warm strings 1M | ms | 224.96-243.11 | 351-409 | 293-399 |
+| kernel process RSS | MB | 159.3-160.6 | 215.3-222.3 | 109.8-111.0 |
+
+**Read.** The node-based V8 floor overstated V8's per-process cost: node bootstrap added about 65 ms and about 22 MB to every V8 process row, and d8 has neither. Warm throughput stays a loss for SM by about 5.5-6.5x on fib(34), so the "expected to LOSE on throughput" row stands. The pre-registered bars are unchanged; only the V8 baseline values moved. Under the pinned V8 the per-realm cost is still about 0.5 ms against SM's 0.08 ms, so the realm-cold-start bar is still not a given. The first-call fib27 V8 band is wide (2.6-5.8 ms), so no "V8 cold is 3 ms" claim is made from this row alone.
