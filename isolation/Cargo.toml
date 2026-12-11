@@ -31,3 +31,5 @@ libc = "0.2"
 
 [dev-dependencies]
 tokio.workspace = true
+tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+futures-util.workspace = true

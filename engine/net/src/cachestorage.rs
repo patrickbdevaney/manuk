@@ -396,3 +396,80 @@ mod tests {
         );
     }
 }
+
+/// The body of the page's `__caches(opJson)` seam (see `idb::handle`).
+pub fn handle(origin: &str, req: &str) -> Option<String> {
+    let op = serde_json::from_str::<serde_json::Value>(req).ok()?;
+    let s = |k: &str| op.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let origin = origin.to_string();
+    let b = |k: &str| op.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+    let name = s("name");
+
+    let entry_json = |e: &Entry| {
+        serde_json::json!({
+            "url": e.url, "method": e.method, "status": e.status, "statusText": e.status_text,
+            "headers": e.headers, "vary": e.vary, "body": e.body, "bodyB64": e.body_b64,
+        })
+    };
+
+    let out: serde_json::Value = match s("op").as_str() {
+        "open" => {
+            open(&origin, &name);
+            serde_json::json!({ "ok": true })
+        }
+        "has" => serde_json::json!({ "has": has(&origin, &name) }),
+        "names" => serde_json::json!(cache_names(&origin)),
+        "deleteCache" => serde_json::json!({ "deleted": delete_cache(&origin, &name) }),
+        "entries" => serde_json::json!(entries(&origin, &name)
+            .iter()
+            .map(entry_json)
+            .collect::<Vec<_>>()),
+        "put" => {
+            let pairs = |k: &str| -> Vec<(String, String)> {
+                op.get(k)
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|p| {
+                                let p = p.as_array()?;
+                                Some((
+                                    p.first()?.as_str()?.to_string(),
+                                    p.get(1)?.as_str()?.to_string(),
+                                ))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            let entry = Entry {
+                url: s("url"),
+                method: s("method"),
+                status: op.get("status").and_then(|v| v.as_u64()).unwrap_or(200) as u16,
+                status_text: s("statusText"),
+                headers: pairs("headers"),
+                vary: pairs("vary"),
+                body: s("body"),
+                body_b64: b("bodyB64"),
+            };
+            match put(&origin, &name, entry) {
+                PutResult::Stored => serde_json::json!({ "ok": true }),
+                PutResult::QuotaExceeded => {
+                    serde_json::json!({ "error": "QuotaExceededError" })
+                }
+                PutResult::NoSuchCache => serde_json::json!({ "error": "NoSuchCache" }),
+            }
+        }
+        "deleteEntry" => serde_json::json!({
+            "deleted": delete_entry(&origin, &name, &s("url"), b("ignoreSearch")),
+        }),
+        // Durability on the same principle as IndexedDB's: a `save()` per entry turns an
+        // `addAll()` of an app shell into a quadratic write. The shim flushes once per operation
+        // batch instead.
+        "flush" => {
+            save();
+            serde_json::json!({ "ok": true })
+        }
+        _ => serde_json::Value::Null,
+    };
+    Some(serde_json::to_string(&out).unwrap_or_else(|_| "null".into()))
+}

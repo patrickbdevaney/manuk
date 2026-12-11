@@ -12761,6 +12761,18 @@ unsafe fn host_storage(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool
         *vp = NullValue();
         return true;
     };
+    // localStorage lives in the broker when sandboxed (the renderer has no filesystem); sessionStorage is memory.
+    if area == manuk_net::webstorage::Area::Local {
+        match manuk_net::transport::local_storage_op(&op, &origin, &key, &val) {
+            None => *vp = NullValue(),
+            Some(s) => match op.as_str() {
+                "set" => *vp = mozjs::jsval::BooleanValue(s == "true"),
+                "remove" | "clear" => *vp = UndefinedValue(),
+                _ => return_string(cx, vp, &s),
+            },
+        }
+        return true;
+    }
     match op.as_str() {
         "get" => match manuk_net::webstorage::get(area, &origin, &key) {
             Some(v) => return_string(cx, vp, &v),
@@ -12797,14 +12809,7 @@ unsafe fn host_storage(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool
 /// this into the asynchronous IDB interface (requests, transactions, upgrades, cursors); this side
 /// owns only the origin partition and the bytes.
 unsafe fn host_idb(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
-    use manuk_net::idb;
-
     let req = arg_string(cx, vp, argc, 0).unwrap_or_default();
-    let Ok(op) = serde_json::from_str::<serde_json::Value>(&req) else {
-        *vp = NullValue();
-        return true;
-    };
-    let s = |k: &str| op.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     let url = DOC_URL.with(|u| u.borrow().clone());
     let Some(origin) = manuk_net::webstorage::origin_of(&url) else {
         // An opaque origin (about:blank, a data: URL) gets no storage — as in every browser. The
@@ -12812,142 +12817,10 @@ unsafe fn host_idb(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
         *vp = NullValue();
         return true;
     };
-    let (db, store) = (s("db"), s("store"));
-
-    let out: serde_json::Value = match s("op").as_str() {
-        "open" => {
-            let d = idb::open(&origin, &db);
-            serde_json::json!({
-                "version": d.version,
-                "stores": d.stores.iter().map(|(n, st)| serde_json::json!({
-                    "name": n, "keyPath": st.key_path, "autoIncrement": st.auto_increment,
-                    "indexes": st.indexes.iter().map(|(iname, ix)| serde_json::json!({
-                        "name": iname, "keyPath": ix.key_path,
-                        "unique": ix.unique, "multiEntry": ix.multi_entry,
-                    })).collect::<Vec<_>>(),
-                })).collect::<Vec<_>>(),
-            })
-        }
-        "databases" => serde_json::json!(idb::database_names(&origin)
-            .into_iter()
-            .map(|(name, version)| serde_json::json!({ "name": name, "version": version }))
-            .collect::<Vec<_>>()),
-        "upgrade" => {
-            let stores = op
-                .get("stores")
-                .and_then(|v| v.as_array())
-                .map(|a| {
-                    a.iter()
-                        .map(|st| {
-                            let indexes = st
-                                .get("indexes")
-                                .and_then(|v| v.as_array())
-                                .map(|ixs| {
-                                    ixs.iter()
-                                        .map(|ix| {
-                                            (
-                                                ix.get("name")
-                                                    .and_then(|v| v.as_str())
-                                                    .unwrap_or("")
-                                                    .to_string(),
-                                                idb::Index {
-                                                    key_path: ix
-                                                        .get("keyPath")
-                                                        .and_then(|v| v.as_str())
-                                                        .unwrap_or("")
-                                                        .to_string(),
-                                                    unique: ix
-                                                        .get("unique")
-                                                        .and_then(|v| v.as_bool())
-                                                        .unwrap_or(false),
-                                                    multi_entry: ix
-                                                        .get("multiEntry")
-                                                        .and_then(|v| v.as_bool())
-                                                        .unwrap_or(false),
-                                                },
-                                            )
-                                        })
-                                        .collect::<std::collections::BTreeMap<String, idb::Index>>()
-                                })
-                                .unwrap_or_default();
-                            (
-                                st.get("name")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                                st.get("keyPath")
-                                    .and_then(|v| v.as_str())
-                                    .unwrap_or("")
-                                    .to_string(),
-                                st.get("autoIncrement")
-                                    .and_then(|v| v.as_bool())
-                                    .unwrap_or(false),
-                                indexes,
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            let version = op.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
-            idb::commit_upgrade(&origin, &db, version, stores);
-            idb::save();
-            serde_json::json!({ "ok": true })
-        }
-        "deleteDatabase" => {
-            idb::delete_database(&origin, &db);
-            idb::save();
-            serde_json::json!({ "ok": true })
-        }
-        "nextKey" => serde_json::json!({ "key": idb::next_auto_key(&origin, &db, &store) }),
-        "get" => match idb::get(&origin, &db, &store, &s("key")) {
-            Some(r) => serde_json::json!({ "found": true, "key": r.key, "value": r.value }),
-            None => serde_json::json!({ "found": false }),
-        },
-        "put" => {
-            let r = idb::put(
-                &origin,
-                &db,
-                &store,
-                &s("key"),
-                &s("keyJson"),
-                &s("value"),
-                op.get("add").and_then(|v| v.as_bool()).unwrap_or(false),
-            );
-            match r {
-                idb::PutResult::Ok => serde_json::json!({ "ok": true }),
-                idb::PutResult::ConstraintError => {
-                    serde_json::json!({ "ok": false, "error": "ConstraintError" })
-                }
-                idb::PutResult::QuotaExceeded => {
-                    serde_json::json!({ "ok": false, "error": "QuotaExceededError" })
-                }
-                idb::PutResult::NotFound => {
-                    serde_json::json!({ "ok": false, "error": "NotFoundError" })
-                }
-            }
-        }
-        "delete" => {
-            let prev = idb::delete(&origin, &db, &store, &s("key"));
-            match prev {
-                Some(r) => serde_json::json!({ "ok": true, "key": r.key, "value": r.value }),
-                None => serde_json::json!({ "ok": true }),
-            }
-        }
-        "clear" => {
-            let prev = idb::clear(&origin, &db, &store);
-            serde_json::json!({ "ok": true, "records": idb_records_json(prev) })
-        }
-        "records" => serde_json::json!(idb_records_json(idb::records(&origin, &db, &store))),
-        // Durability is per-TRANSACTION, which is IndexedDB's own unit of it. Flushing on every
-        // `put` re-serialised the whole envelope per record — O(n^2) on the bulk writes that are
-        // exactly what a page reaches for IndexedDB to do.
-        "flush" => {
-            idb::save();
-            serde_json::json!({ "ok": true })
-        }
-        _ => serde_json::Value::Null,
+    let Some(text) = manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Idb, &origin, &req) else {
+        *vp = NullValue();
+        return true;
     };
-    let text = serde_json::to_string(&out).unwrap_or_else(|_| "null".into());
     return_string(cx, vp, &text);
     true
 }
@@ -13017,15 +12890,7 @@ unsafe fn str_empty(cx: *mut RawJSContext) -> Value {
 /// one place a `*mut JSObject` could outlive a GC. The shim owns the promise plumbing and the
 /// matching rules; this side owns the origin partition and the bytes.
 unsafe fn host_caches(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
-    use manuk_net::cachestorage as cs;
-
     let req = arg_string(cx, vp, argc, 0).unwrap_or_default();
-    let Ok(op) = serde_json::from_str::<serde_json::Value>(&req) else {
-        *vp = NullValue();
-        return true;
-    };
-    let s = |k: &str| op.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let b = |k: &str| op.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
     let url = DOC_URL.with(|u| u.borrow().clone());
     let Some(origin) = manuk_net::webstorage::origin_of(&url) else {
         // An opaque origin gets no storage, exactly as with IndexedDB. The shim turns this null
@@ -13033,84 +12898,12 @@ unsafe fn host_caches(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool 
         *vp = NullValue();
         return true;
     };
-    let name = s("name");
-
-    let entry_json = |e: &cs::Entry| {
-        serde_json::json!({
-            "url": e.url, "method": e.method, "status": e.status, "statusText": e.status_text,
-            "headers": e.headers, "vary": e.vary, "body": e.body, "bodyB64": e.body_b64,
-        })
+    let Some(text) = manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Caches, &origin, &req) else {
+        *vp = NullValue();
+        return true;
     };
-
-    let out: serde_json::Value = match s("op").as_str() {
-        "open" => {
-            cs::open(&origin, &name);
-            serde_json::json!({ "ok": true })
-        }
-        "has" => serde_json::json!({ "has": cs::has(&origin, &name) }),
-        "names" => serde_json::json!(cs::cache_names(&origin)),
-        "deleteCache" => serde_json::json!({ "deleted": cs::delete_cache(&origin, &name) }),
-        "entries" => serde_json::json!(cs::entries(&origin, &name)
-            .iter()
-            .map(entry_json)
-            .collect::<Vec<_>>()),
-        "put" => {
-            let pairs = |k: &str| -> Vec<(String, String)> {
-                op.get(k)
-                    .and_then(|v| v.as_array())
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|p| {
-                                let p = p.as_array()?;
-                                Some((
-                                    p.first()?.as_str()?.to_string(),
-                                    p.get(1)?.as_str()?.to_string(),
-                                ))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default()
-            };
-            let entry = cs::Entry {
-                url: s("url"),
-                method: s("method"),
-                status: op.get("status").and_then(|v| v.as_u64()).unwrap_or(200) as u16,
-                status_text: s("statusText"),
-                headers: pairs("headers"),
-                vary: pairs("vary"),
-                body: s("body"),
-                body_b64: b("bodyB64"),
-            };
-            match cs::put(&origin, &name, entry) {
-                cs::PutResult::Stored => serde_json::json!({ "ok": true }),
-                cs::PutResult::QuotaExceeded => {
-                    serde_json::json!({ "error": "QuotaExceededError" })
-                }
-                cs::PutResult::NoSuchCache => serde_json::json!({ "error": "NoSuchCache" }),
-            }
-        }
-        "deleteEntry" => serde_json::json!({
-            "deleted": cs::delete_entry(&origin, &name, &s("url"), b("ignoreSearch")),
-        }),
-        // Durability on the same principle as IndexedDB's: a `save()` per entry turns an
-        // `addAll()` of an app shell into a quadratic write. The shim flushes once per operation
-        // batch instead.
-        "flush" => {
-            cs::save();
-            serde_json::json!({ "ok": true })
-        }
-        _ => serde_json::Value::Null,
-    };
-    let text = serde_json::to_string(&out).unwrap_or_else(|_| "null".into());
     return_string(cx, vp, &text);
     true
-}
-
-/// Shape a record list for the JS side: encoded key (for cursor position), original key JSON, value.
-fn idb_records_json(rs: Vec<(String, manuk_net::idb::Record)>) -> Vec<serde_json::Value> {
-    rs.into_iter()
-        .map(|(enc, r)| serde_json::json!({ "enc": enc, "key": r.key, "value": r.value }))
-        .collect()
 }
 
 /// Generate a **reflected content attribute** property: `el.rel`, `el.alt`, `el.title` … Each is

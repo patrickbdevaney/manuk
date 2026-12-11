@@ -122,6 +122,8 @@ pub struct Renderer {
     pub denied: Vec<String>,
     /// Cross-site responses the broker withheld under ORB (readable types: HTML/XML/JSON).
     pub orb_blocked: Vec<String>,
+    /// Broker-side WebSocket ids this renderer opened (it may only drive its own).
+    ws_ids: std::collections::HashSet<u64>,
 }
 
 impl Renderer {
@@ -158,6 +160,7 @@ impl Renderer {
             r: BufReader::new(broker_end),
             w,
             denied: vec![],
+            ws_ids: Default::default(),
             orb_blocked: vec![],
         })
     }
@@ -253,13 +256,30 @@ impl Renderer {
                 url, page_origin, ..
             } => (url.clone(), mine(page_origin)),
             NetReq::Streaming { url, initiator, .. } => (url.clone(), mine(initiator)),
+            NetReq::CookieGet { url } | NetReq::CookieSet { url, .. } => (url.clone(), mine(url)),
+            NetReq::WebStore { origin, .. } | NetReq::Store { origin, .. } => {
+                (origin.clone(), mine(origin))
+            }
+            NetReq::WsConnect {
+                url, page_origin, ..
+            } => (url.clone(), mine(page_origin)),
+            NetReq::WsSend { id, .. } | NetReq::WsRecv { id, .. } | NetReq::WsClose { id } => {
+                (format!("ws-id:{id}"), self.ws_ids.contains(id))
+            }
         };
-        if !allowed || url::Url::parse(&url).is_err() {
+        let ws_id_op = matches!(
+            req,
+            NetReq::WsSend { .. } | NetReq::WsRecv { .. } | NetReq::WsClose { .. }
+        );
+        if !allowed || (!ws_id_op && url::Url::parse(&url).is_err()) {
             self.denied.push(url);
             return NetReply::Denied("initiator is not this renderer's site".into());
         }
-        let cross_site = !mine(&url);
+        let cross_site = !ws_id_op && !mine(&url);
         let reply = fetcher.net(req);
+        if let NetReply::Ws(manuk_net::transport::WsReply::Opened { id, .. }) = &reply {
+            self.ws_ids.insert(*id);
+        }
         if let NetReply::Response(w) = &reply {
             let hdr = |n: &str| {
                 w.headers
@@ -661,7 +681,12 @@ impl IsoTab {
     pub fn load(&mut self, url: &str, w: u32, h: u32) -> Result<(), RendererError> {
         let site =
             site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
-        if self.renderer.as_ref().map(|r| r.site != site).unwrap_or(true) {
+        if self
+            .renderer
+            .as_ref()
+            .map(|r| r.site != site)
+            .unwrap_or(true)
+        {
             let r = Renderer::spawn(&self.exe, &site)
                 .map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.renderer = Some(r);
@@ -707,10 +732,14 @@ impl IsoTab {
             },
         };
         match reply {
-            proto::TabReply::Frame { w, h, rgba } if rgba.len() == (w as usize) * (h as usize) * 4 => {
+            proto::TabReply::Frame { w, h, rgba }
+                if rgba.len() == (w as usize) * (h as usize) * 4 =>
+            {
                 Ok(Frame { w, h, rgba })
             }
-            other => Err(RendererError::Protocol(format!("bad frame reply {other:?}"))),
+            other => Err(RendererError::Protocol(format!(
+                "bad frame reply {other:?}"
+            ))),
         }
     }
 

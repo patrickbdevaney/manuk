@@ -3512,6 +3512,7 @@ name = "manuk-isolation"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "futures-util",
  "libc",
  "manuk-a11y",
  "manuk-agent",
@@ -3524,6 +3525,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tokio-tungstenite",
  "url",
 ]
 

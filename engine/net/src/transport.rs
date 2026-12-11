@@ -45,6 +45,61 @@ pub enum NetReq {
         body: Vec<u8>,
         initiator: String,
     },
+    /// `document.cookie` getter / setter: the jar is the broker's.
+    CookieGet {
+        url: String,
+    },
+    CookieSet {
+        url: String,
+        assignment: String,
+    },
+    /// `localStorage` (`sessionStorage` is per-renderer memory and never crosses).
+    WebStore {
+        op: String,
+        origin: String,
+        key: String,
+        value: String,
+    },
+    /// IndexedDB / CacheStorage: the page's op JSON, run against the broker's one store.
+    Store {
+        kind: StoreKind,
+        origin: String,
+        req: String,
+    },
+    WsConnect {
+        url: String,
+        protocols: Vec<String>,
+        page_origin: String,
+    },
+    WsSend {
+        id: u64,
+        data: Vec<u8>,
+        binary: bool,
+    },
+    /// Wait up to `wait_ms` for the next frame (the renderer polls; its one socket is never held for long).
+    WsRecv {
+        id: u64,
+        wait_ms: u32,
+    },
+    WsClose {
+        id: u64,
+    },
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum StoreKind {
+    Idb,
+    Caches,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum WsReply {
+    Opened { id: u64, protocol: String },
+    Text(String),
+    Binary(Vec<u8>),
+    Idle,
+    Closed,
+    Ok,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -61,6 +116,10 @@ pub enum NetReply {
     Response(WireResponse),
     Preflight(bool),
     Err(String),
+    /// A string-or-null answer (`document.cookie`, a storage op).
+    Text(Option<String>),
+    Bool(bool),
+    Ws(WsReply),
     /// The broker refused the request (initiator not this renderer's site, ORB, …).
     Denied(String),
 }
@@ -139,8 +198,83 @@ pub(crate) fn response_of(r: NetReply) -> anyhow::Result<Response> {
         NetReply::Response(w) => w.into_response(),
         NetReply::Err(e) => anyhow::bail!("{e}"),
         NetReply::Denied(e) => anyhow::bail!("broker denied: {e}"),
-        NetReply::Preflight(_) => anyhow::bail!("broker protocol: unexpected preflight reply"),
+        _ => anyhow::bail!("broker protocol: unexpected reply kind"),
     }
+}
+
+/// IndexedDB / CacheStorage op for the page at `origin`: over the seam in a renderer, against the local store otherwise.
+pub fn storage_op(kind: StoreKind, origin: &str, req: &str) -> Option<String> {
+    if let Some(t) = active_for("storage") {
+        return match t.call(NetReq::Store {
+            kind,
+            origin: origin.into(),
+            req: req.into(),
+        }) {
+            NetReply::Text(o) => o,
+            _ => None,
+        };
+    }
+    run_store(kind, origin, req)
+}
+
+fn run_store(kind: StoreKind, origin: &str, req: &str) -> Option<String> {
+    match kind {
+        StoreKind::Idb => crate::idb::handle(origin, req),
+        StoreKind::Caches => crate::cachestorage::handle(origin, req),
+    }
+}
+
+/// One `localStorage` op (`get set remove clear keys`) as the JS seam wants it back: `None` = null, else the string
+/// (`set` answers "true"/"false"; `keys` a JSON array; `remove`/`clear` "").
+pub fn local_storage_op(op: &str, origin: &str, key: &str, value: &str) -> Option<String> {
+    if let Some(t) = active_for("webstorage") {
+        return match t.call(NetReq::WebStore {
+            op: op.into(),
+            origin: origin.into(),
+            key: key.into(),
+            value: value.into(),
+        }) {
+            NetReply::Text(o) => o,
+            _ => None,
+        };
+    }
+    run_web_store(op, origin, key, value)
+}
+
+fn run_web_store(op: &str, origin: &str, key: &str, value: &str) -> Option<String> {
+    use crate::webstorage as w;
+    let a = w::Area::Local;
+    match op {
+        "get" => w::get(a, origin, key),
+        "set" => Some(w::set(a, origin, key, value).to_string()),
+        "remove" => {
+            w::remove(a, origin, key);
+            Some(String::new())
+        }
+        "clear" => {
+            w::clear(a, origin);
+            Some(String::new())
+        }
+        "keys" => Some(serde_json::to_string(&w::keys(a, origin)).unwrap_or_else(|_| "[]".into())),
+        _ => None,
+    }
+}
+
+struct WsTable {
+    next: u64,
+    conns: std::collections::HashMap<u64, Arc<tokio::sync::Mutex<crate::websocket::WebSocketConn>>>,
+}
+fn ws_table() -> &'static std::sync::Mutex<WsTable> {
+    static T: OnceLock<std::sync::Mutex<WsTable>> = OnceLock::new();
+    T.get_or_init(|| {
+        std::sync::Mutex::new(WsTable {
+            next: 1,
+            conns: Default::default(),
+        })
+    })
+}
+fn ws_get(id: u64) -> Option<Arc<tokio::sync::Mutex<crate::websocket::WebSocketConn>>> {
+    ws_table().lock().ok()?.conns.get(&id).cloned()
 }
 
 /// Broker side: perform `req` with the real network stack (no transport may be installed in this process).
@@ -154,7 +288,78 @@ pub async fn dispatch(req: NetReq) -> NetReply {
     fn hdrs(h: &[(String, String)]) -> Vec<(&str, &str)> {
         h.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
     }
+    use crate::websocket::{WebSocketConn, WsMessage};
     match req {
+        NetReq::CookieGet { url } => NetReply::Text(Some(crate::document_cookie(&url))),
+        NetReq::CookieSet { url, assignment } => {
+            NetReply::Bool(crate::set_document_cookie(&url, &assignment))
+        }
+        NetReq::WebStore {
+            op,
+            origin,
+            key,
+            value,
+        } => NetReply::Text(run_web_store(&op, &origin, &key, &value)),
+        NetReq::Store { kind, origin, req } => NetReply::Text(run_store(kind, &origin, &req)),
+        NetReq::WsConnect {
+            url,
+            protocols,
+            page_origin,
+        } => {
+            match WebSocketConn::connect_from(&url, &protocols, Some(page_origin.as_str())).await {
+                Ok(c) => {
+                    let protocol = c.protocol().to_string();
+                    let mut t = ws_table().lock().unwrap();
+                    let id = t.next;
+                    t.next += 1;
+                    t.conns.insert(id, Arc::new(tokio::sync::Mutex::new(c)));
+                    NetReply::Ws(WsReply::Opened { id, protocol })
+                }
+                Err(e) => NetReply::Err(format!("{e:#}")),
+            }
+        }
+        NetReq::WsSend { id, data, binary } => {
+            let Some(c) = ws_get(id) else {
+                return NetReply::Ws(WsReply::Closed);
+            };
+            let m = if binary {
+                WsMessage::Binary(data)
+            } else {
+                WsMessage::Text(String::from_utf8_lossy(&data).into_owned())
+            };
+            let r = c.lock().await.send(m).await;
+            match r {
+                Ok(()) => NetReply::Ws(WsReply::Ok),
+                Err(e) => NetReply::Err(format!("{e:#}")),
+            }
+        }
+        NetReq::WsRecv { id, wait_ms } => {
+            let Some(c) = ws_get(id) else {
+                return NetReply::Ws(WsReply::Closed);
+            };
+            let wait = std::time::Duration::from_millis(wait_ms.min(200) as u64);
+            let got = tokio::time::timeout(wait, async { c.lock().await.recv().await }).await;
+            match got {
+                Err(_) => NetReply::Ws(WsReply::Idle),
+                Ok(Ok(Some(WsMessage::Text(t)))) => NetReply::Ws(WsReply::Text(t)),
+                Ok(Ok(Some(WsMessage::Binary(b)))) => NetReply::Ws(WsReply::Binary(b)),
+                Ok(Ok(None)) => {
+                    ws_table().lock().unwrap().conns.remove(&id);
+                    NetReply::Ws(WsReply::Closed)
+                }
+                Ok(Err(e)) => {
+                    ws_table().lock().unwrap().conns.remove(&id);
+                    NetReply::Err(format!("{e:#}"))
+                }
+            }
+        }
+        NetReq::WsClose { id } => {
+            let c = ws_table().lock().unwrap().conns.remove(&id);
+            if let Some(c) = c {
+                let _ = c.lock().await.close().await;
+            }
+            NetReply::Ws(WsReply::Ok)
+        }
         NetReq::FetchFrom { url, initiator } => {
             ok(crate::fetch_from(&url, initiator.as_deref()).await)
         }

@@ -2791,6 +2791,12 @@ pub(crate) fn cookie_jar() -> &'static std::sync::Mutex<cookies::CookieJar> {
 /// cookies, which script must never see. That exclusion is the whole point of the flag: it is what
 /// stops an XSS from reading a session token.
 pub fn document_cookie(url: &str) -> String {
+    if let Some(t) = transport::active_for("document_cookie") {
+        return match t.call(transport::NetReq::CookieGet { url: url.into() }) {
+            transport::NetReply::Text(Some(s)) => s,
+            _ => String::new(),
+        };
+    }
     let Ok(u) = Url::parse(url) else {
         return String::new();
     };
@@ -2804,6 +2810,15 @@ pub fn document_cookie(url: &str) -> String {
 /// `document.cookie = "..."` (setter) — one `Set-Cookie`-shaped assignment into the real jar, so a
 /// cookie a script writes is a cookie the next request sends. Scripts cannot set `HttpOnly`.
 pub fn set_document_cookie(url: &str, assignment: &str) -> bool {
+    if let Some(t) = transport::active_for("document_cookie") {
+        return matches!(
+            t.call(transport::NetReq::CookieSet {
+                url: url.into(),
+                assignment: assignment.into()
+            }),
+            transport::NetReply::Bool(true)
+        );
+    }
     let Ok(u) = Url::parse(url) else {
         return false;
     };

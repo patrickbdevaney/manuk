@@ -39,7 +39,9 @@ pub enum WsMessage {
 /// a receive loop while a keystroke sends at any moment — and a single `&mut self` for both would
 /// serialise them.
 pub struct WebSocketConn {
-    inner: Stream,
+    inner: Option<Stream>,
+    /// Set when the socket lives in the broker (a sandboxed renderer has none of its own): the broker's connection id.
+    remote: Option<u64>,
     /// The subprotocol the SERVER chose, `""` when none was negotiated. A client that offered
     /// `["graphql-ws"]` and got back `""` must not then speak graphql-ws at it.
     protocol: String,
@@ -72,6 +74,25 @@ impl WebSocketConn {
         protocols: &[String],
         page_origin: Option<&str>,
     ) -> Result<Self> {
+        use crate::transport::{active_for, NetReply, NetReq, WsReply};
+        if let Some(tr) = active_for("websocket") {
+            let r = tr.call(NetReq::WsConnect {
+                url: url.to_string(),
+                protocols: protocols.to_vec(),
+                page_origin: page_origin.unwrap_or("").to_string(),
+            });
+            return match r {
+                NetReply::Ws(WsReply::Opened { id, protocol }) => Ok(Self {
+                    inner: None,
+                    remote: Some(id),
+                    protocol,
+                    url: url.to_string(),
+                }),
+                NetReply::Err(e) => bail!("{e}"),
+                NetReply::Denied(e) => bail!("broker denied: {e}"),
+                _ => bail!("broker protocol: unexpected WebSocket reply"),
+            };
+        }
         let u = Url::parse(url).with_context(|| format!("invalid WebSocket URL: {url}"))?;
         let secure = match u.scheme() {
             "wss" => true,
@@ -138,7 +159,8 @@ impl WebSocketConn {
             .to_string();
 
         Ok(Self {
-            inner,
+            inner: Some(inner),
+            remote: None,
             protocol,
             url: url.to_string(),
         })
@@ -153,11 +175,29 @@ impl WebSocketConn {
         };
         crate::taint::check_egress(&payload, &self.url, "WebSocket frame")
             .map_err(|e| anyhow::anyhow!(e))?;
+        if let Some(id) = self.remote {
+            use crate::transport::{active_for, NetReply, NetReq};
+            let (data, binary) = match msg {
+                WsMessage::Text(t) => (t.into_bytes(), false),
+                WsMessage::Binary(b) => (b, true),
+            };
+            let tr = active_for("websocket").context("no transport")?;
+            return match tr.call(NetReq::WsSend { id, data, binary }) {
+                NetReply::Err(e) => bail!("{e}"),
+                NetReply::Denied(e) => bail!("broker denied: {e}"),
+                _ => Ok(()),
+            };
+        }
         let m = match msg {
             WsMessage::Text(t) => TMessage::Text(t),
             WsMessage::Binary(b) => TMessage::Binary(b),
         };
-        self.inner.send(m).await.context("WebSocket send failed")
+        self.inner
+            .as_mut()
+            .context("no stream")?
+            .send(m)
+            .await
+            .context("WebSocket send failed")
     }
 
     /// Await the next message.
@@ -170,8 +210,23 @@ impl WebSocketConn {
     /// The close CODE and reason are not surfaced yet — `onclose`'s `code`/`reason`/`wasClean` need
     /// them, and that rides with the JS surface in the next tick.
     pub async fn recv(&mut self) -> Result<Option<WsMessage>> {
+        if let Some(id) = self.remote {
+            use crate::transport::{active_for, NetReply, NetReq, WsReply};
+            let tr = active_for("websocket").context("no transport")?;
+            loop {
+                match tr.call(NetReq::WsRecv { id, wait_ms: 20 }) {
+                    NetReply::Ws(WsReply::Text(t)) => return Ok(Some(WsMessage::Text(t))),
+                    NetReply::Ws(WsReply::Binary(b)) => return Ok(Some(WsMessage::Binary(b))),
+                    NetReply::Ws(WsReply::Idle) => {
+                        tokio::time::sleep(std::time::Duration::from_millis(5)).await
+                    }
+                    NetReply::Err(e) => return Err(anyhow::anyhow!("WebSocket receive: {e}")),
+                    _ => return Ok(None),
+                }
+            }
+        }
         loop {
-            match self.inner.next().await {
+            match self.inner.as_mut().context("no stream")?.next().await {
                 Some(Ok(TMessage::Text(t))) => return Ok(Some(WsMessage::Text(t))),
                 Some(Ok(TMessage::Binary(b))) => return Ok(Some(WsMessage::Binary(b.to_vec()))),
                 // Keepalive and the close frame itself: not page data.
@@ -185,7 +240,16 @@ impl WebSocketConn {
 
     /// Close the connection with the normal-closure code, completing the closing handshake.
     pub async fn close(&mut self) -> Result<()> {
+        if let Some(id) = self.remote {
+            use crate::transport::{active_for, NetReq};
+            if let Some(tr) = active_for("websocket") {
+                tr.call(NetReq::WsClose { id });
+            }
+            return Ok(());
+        }
         self.inner
+            .as_mut()
+            .context("no stream")?
             .close(None)
             .await
             .context("WebSocket close failed")

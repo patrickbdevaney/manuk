@@ -547,3 +547,154 @@ mod tests {
         );
     }
 }
+
+/// The body of the page's `__idb(opJson)` seam: `origin` is already vetted. Lives here (not in the JS crate) so a
+/// sandboxed renderer can send the op over the transport seam and the broker run it against the one store.
+pub fn handle(origin: &str, req: &str) -> Option<String> {
+    let op = serde_json::from_str::<serde_json::Value>(req).ok()?;
+    let s = |k: &str| op.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let origin = origin.to_string();
+    let (db, store) = (s("db"), s("store"));
+
+    let out: serde_json::Value = match s("op").as_str() {
+        "open" => {
+            let d = open(&origin, &db);
+            serde_json::json!({
+                "version": d.version,
+                "stores": d.stores.iter().map(|(n, st)| serde_json::json!({
+                    "name": n, "keyPath": st.key_path, "autoIncrement": st.auto_increment,
+                    "indexes": st.indexes.iter().map(|(iname, ix)| serde_json::json!({
+                        "name": iname, "keyPath": ix.key_path,
+                        "unique": ix.unique, "multiEntry": ix.multi_entry,
+                    })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            })
+        }
+        "databases" => serde_json::json!(database_names(&origin)
+            .into_iter()
+            .map(|(name, version)| serde_json::json!({ "name": name, "version": version }))
+            .collect::<Vec<_>>()),
+        "upgrade" => {
+            let stores = op
+                .get("stores")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .map(|st| {
+                            let indexes = st
+                                .get("indexes")
+                                .and_then(|v| v.as_array())
+                                .map(|ixs| {
+                                    ixs.iter()
+                                        .map(|ix| {
+                                            (
+                                                ix.get("name")
+                                                    .and_then(|v| v.as_str())
+                                                    .unwrap_or("")
+                                                    .to_string(),
+                                                Index {
+                                                    key_path: ix
+                                                        .get("keyPath")
+                                                        .and_then(|v| v.as_str())
+                                                        .unwrap_or("")
+                                                        .to_string(),
+                                                    unique: ix
+                                                        .get("unique")
+                                                        .and_then(|v| v.as_bool())
+                                                        .unwrap_or(false),
+                                                    multi_entry: ix
+                                                        .get("multiEntry")
+                                                        .and_then(|v| v.as_bool())
+                                                        .unwrap_or(false),
+                                                },
+                                            )
+                                        })
+                                        .collect::<std::collections::BTreeMap<String, Index>>()
+                                })
+                                .unwrap_or_default();
+                            (
+                                st.get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                st.get("keyPath")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                st.get("autoIncrement")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(false),
+                                indexes,
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let version = op.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
+            commit_upgrade(&origin, &db, version, stores);
+            save();
+            serde_json::json!({ "ok": true })
+        }
+        "deleteDatabase" => {
+            delete_database(&origin, &db);
+            save();
+            serde_json::json!({ "ok": true })
+        }
+        "nextKey" => serde_json::json!({ "key": next_auto_key(&origin, &db, &store) }),
+        "get" => match get(&origin, &db, &store, &s("key")) {
+            Some(r) => serde_json::json!({ "found": true, "key": r.key, "value": r.value }),
+            None => serde_json::json!({ "found": false }),
+        },
+        "put" => {
+            let r = put(
+                &origin,
+                &db,
+                &store,
+                &s("key"),
+                &s("keyJson"),
+                &s("value"),
+                op.get("add").and_then(|v| v.as_bool()).unwrap_or(false),
+            );
+            match r {
+                PutResult::Ok => serde_json::json!({ "ok": true }),
+                PutResult::ConstraintError => {
+                    serde_json::json!({ "ok": false, "error": "ConstraintError" })
+                }
+                PutResult::QuotaExceeded => {
+                    serde_json::json!({ "ok": false, "error": "QuotaExceededError" })
+                }
+                PutResult::NotFound => {
+                    serde_json::json!({ "ok": false, "error": "NotFoundError" })
+                }
+            }
+        }
+        "delete" => {
+            let prev = delete(&origin, &db, &store, &s("key"));
+            match prev {
+                Some(r) => serde_json::json!({ "ok": true, "key": r.key, "value": r.value }),
+                None => serde_json::json!({ "ok": true }),
+            }
+        }
+        "clear" => {
+            let prev = clear(&origin, &db, &store);
+            serde_json::json!({ "ok": true, "records": idb_records_json(prev) })
+        }
+        "records" => serde_json::json!(idb_records_json(records(&origin, &db, &store))),
+        // Durability is per-TRANSACTION, which is IndexedDB's own unit of it. Flushing on every
+        // `put` re-serialised the whole envelope per record — O(n^2) on the bulk writes that are
+        // exactly what a page reaches for IndexedDB to do.
+        "flush" => {
+            save();
+            serde_json::json!({ "ok": true })
+        }
+        _ => serde_json::Value::Null,
+    };
+    Some(serde_json::to_string(&out).unwrap_or_else(|_| "null".into()))
+}
+
+/// Shape a record list for the JS side: encoded key (for cursor position), original key JSON, value.
+fn idb_records_json(rs: Vec<(String, Record)>) -> Vec<serde_json::Value> {
+    rs.into_iter()
+        .map(|(enc, r)| serde_json::json!({ "enc": enc, "key": r.key, "value": r.value }))
+        .collect()
+}
