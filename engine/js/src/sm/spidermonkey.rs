@@ -143,6 +143,21 @@ thread_local! {
 /// Arm the automatic teardown. **Must be called after `Runtime::new()`**, never before: the whole
 /// mechanism is the registration order, and calling this early silently reintroduces the crash.
 pub(crate) fn arm_teardown() {
+    // W7.O1.a.a: force mozjs's lazily-created `ROOTED_TRACEABLES` thread-local to exist BEFORE the guard
+    // registers. Otherwise a thread whose scripts never `rooted!`-ed before arming (a script-less `file://`
+    // page) first-touches it inside `Runtime::drop` -> `finishRoots`, i.e. DURING TLS destruction, which
+    // panics "cannot access a Thread Local Storage value during or after destruction" and aborts/SIGSEGVs.
+    struct Nop;
+    // SAFETY: `trace` visits nothing; the object is removed again before this function returns.
+    unsafe impl mozjs::gc::Traceable for Nop {
+        unsafe fn trace(&self, _: *mut mozjs::jsapi::JSTracer) {}
+    }
+    let nop = Nop;
+    let p: *const dyn mozjs::gc::Traceable = &nop;
+    unsafe {
+        mozjs::gc::RootedTraceableSet::add(p);
+        mozjs::gc::RootedTraceableSet::remove(p);
+    }
     TEARDOWN.with(|_| {});
     TEARDOWN_ARMED.with(|c| c.set(true));
 }
