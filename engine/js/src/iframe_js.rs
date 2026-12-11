@@ -184,9 +184,18 @@ pub const IFRAME_JS: &str = r#"
       // wrong-answer-of-the-right-type on this seam should be excluded the same way rather than
       // shipped.
       var DENY = {};
+      // **A FRAME WINDOW IS A LEAF OF THE FRAME TREE.** Falling through to `globalThis` for `length` / `frames` /
+      // `0` made `frameWin.length` the TOP's frame count and `frameWin.frames[0]` the same frame again, so a
+      // recursive frame walker (`function t(w){for(i<w.length)t(w.frames[i])}`, shipped by ad tags on
+      // bbc.com/news) never reached a leaf and burned the whole 30 s drain budget. One level of nesting is
+      // all this engine models, so a child has zero frames of its own.
+      own.length = 0;
+      var IDX = /^(0|[1-9][0-9]*)$/;
       var win = new Proxy(own, {
         get: function (t, k, r) {
           if (Reflect.has(t, k) || DENY[k]) { return Reflect.get(t, k, r); }
+          if (typeof k === 'string' && IDX.test(k)) { return undefined; }
+          if (k === 'frames') { return r; }
           return globalThis[k];
         },
         has: function (t, k) {
