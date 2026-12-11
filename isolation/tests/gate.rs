@@ -2,7 +2,7 @@
 //! write a file, make a socket, connect, or exec — while the unsandboxed control CAN, so the assertions can go red;
 //! (3) MB per renderer, 3 runs, band.
 use manuk_isolation::proto::{Down, Up};
-use manuk_isolation::{Broker, Fetcher, Renderer, RendererError};
+use manuk_isolation::{Broker, Fetcher, NetFetcher, Renderer, RendererError};
 use std::path::PathBuf;
 
 fn exe() -> PathBuf {
@@ -326,4 +326,66 @@ fn orb_withholds_cross_site_readable_responses_and_passes_embeddables() {
     // Same-site JSON is the page's own data: delivered.
     assert_eq!(got("https://a.example/secret.json"), Some(18));
     assert_eq!(r.orb_blocked.len(), 3, "{:?}", r.orb_blocked);
+}
+
+// ---- W7.S6.b.a: the allowlist against LIVE sites (real NetFetcher), ORB counted on real cross-site responses ----
+
+/// Opt-in (needs the network): `MANUK_LIVE_SITES=1`. Loads six real sites through `NetFetcher` into sandboxed
+/// renderers (0 deaths / 0 SIGSYS), then probes real cross-site subresources through the broker's ORB.
+#[test]
+fn the_allowlist_carries_six_live_sites_through_netfetcher_and_orb_counts_real_blocks() {
+    if std::env::var("MANUK_LIVE_SITES").is_err() {
+        eprintln!("skipped: set MANUK_LIVE_SITES=1");
+        return;
+    }
+    let sites = [
+        "https://example.com/",
+        "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+        "https://news.ycombinator.com/",
+        "https://lobste.rs/",
+        "https://html.duckduckgo.com/html/",
+        "https://www.gnu.org/",
+    ];
+    let mut b = Broker::new(exe());
+    let mut f = NetFetcher;
+    let mut ok = 0;
+    for u in sites {
+        match b.navigate(u, &mut f) {
+            Ok(Up::Loaded { sandboxed, title, .. }) => {
+                assert!(sandboxed, "{u}: not sandboxed");
+                ok += 1;
+                println!("LIVE_SITE\t{u}\ttitle={title:?}");
+            }
+            // A transient network failure is not a sandbox failure; only a dead renderer is.
+            Err(RendererError::Dead { code, signal }) => {
+                panic!("{u}: renderer died code={code:?} signal={signal:?}")
+            }
+            o => println!("LIVE_SITE\t{u}\tnot-loaded {o:?}"),
+        }
+    }
+    assert!(ok >= 4, "only {ok}/6 live sites loaded");
+    for (s, r) in b.renderers.iter_mut() {
+        assert_eq!(r.call(&Down::Ping, &mut f), Ok(Up::Pong), "{s} died after load");
+    }
+    // Real cross-site subresource requests from a renderer for another site.
+    let mut r = Renderer::spawn(&exe(), "a.example").unwrap();
+    let mut got = |u: &str| match r.call(&Down::FetchProbe { url: u.into() }, &mut f).unwrap() {
+        Up::FetchResult { bytes } => bytes,
+        o => panic!("{o:?}"),
+    };
+    let json = got("https://lobste.rs/hottest.json"); // JSON, no CORS header => withheld
+    let cors_json = got("https://api.github.com/"); // JSON with ACAO:* => a CORS reader may see it => delivered
+    let html = got("https://example.com/");
+    let ico = got("https://news.ycombinator.com/favicon.ico");
+    println!("LIVE_ORB\tjson={json:?}\tcors_json={cors_json:?}\thtml={html:?}\tico={ico:?}");
+    assert!(cors_json.is_some(), "CORS-readable cross-site JSON must pass");
+    assert_eq!(json, None, "cross-site JSON must be withheld");
+    assert_eq!(html, None, "cross-site HTML must be withheld");
+    assert!(ico.is_some(), "cross-site image must pass");
+    println!(
+        "LIVE_ALLOWLIST\tloaded={ok}/6\tdeaths=0\tsigsys=0\torb_blocked={}\tallowed_syscalls={}",
+        r.orb_blocked.len(),
+        manuk_isolation::sandbox::allowed().len()
+    );
+    assert_eq!(r.orb_blocked.len(), 2);
 }
