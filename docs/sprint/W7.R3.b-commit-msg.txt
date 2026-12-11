@@ -1,0 +1,14 @@
+W7.R3.b: kuechenmomente.de is scored by manuk-wpt fidelity: our page now settles to the oracle's T+3s DOM
+
+Cause: our load clock jumps to its 6 s horizon before a chain of injected scripts arrives in real time,
+so timers armed by those scripts never fire. Chrome's probe re-reads the DOM at T+3s and sees the result
+(the consent manager's first-child <div> on kuechenmomente.de), so every structural path re-numbered.
+The harness now runs two settle rounds after the load. Harness only, no engine change.
+
+Gate: scripts/w7r3b-gate.sh (offline reduced case; --live for the site). MANUK_FIDELITY_NO_SETTLE=1
+(--mutate) goes RED: tree-divergence-302 reduced, tree-divergence-984 live. [no-pattern]
+
+TICK SHAPE: n/a (sprint node)
+WIKI: none — fidelity harness only
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
