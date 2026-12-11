@@ -479,11 +479,86 @@ fn clip_rect_empty(v: &str) -> bool {
     matches!((t, b), (Some(t), Some(b)) if b <= t) || matches!((l, r), (Some(l), Some(r)) if r <= l)
 }
 
+/// Every `rgb()/rgba()` colour in a computed value, first 4 (gradient stops).
+fn parse_all_colors(v: &str) -> Vec<Color> {
+    if !v.contains("gradient(") {
+        return vec![];
+    }
+    let mut out = vec![];
+    let mut rest = v;
+    while let Some(i) = rest.find("rgb") {
+        let tail = &rest[i..];
+        let end = tail.find(')').map(|e| e + 1).unwrap_or(tail.len());
+        if let Some(c) = parse_color(&tail[..end]) {
+            out.push(c);
+        }
+        rest = &tail[end.min(tail.len())..];
+        if out.len() == 4 {
+            break;
+        }
+    }
+    out
+}
+
+/// True when a computed `transform` matrix is singular (`scale(0)`): nothing of the box paints.
+fn transform_singular(v: &str) -> bool {
+    let Some(inner) = v.trim().strip_prefix("matrix(").and_then(|x| x.strip_suffix(')')) else {
+        return false;
+    };
+    let p: Vec<f32> = inner.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    p.len() == 6 && (p[0] * p[3] - p[1] * p[2]).abs() < 1e-6
+}
+
+/// True when a computed `clip-path` basic shape leaves nothing of a `w`x`h` box (mirrors the
+/// in-process `clip_path_region`: zero radius, an inset eating the box, a polygon under 3 points).
+fn clip_path_empty(v: &str, w: f32, h: f32) -> bool {
+    let v = v.trim();
+    let args = |name: &str| v.strip_prefix(name).and_then(|x| x.trim_start().strip_prefix('(')).and_then(|x| x.rsplit_once(')')).map(|x| x.0.to_string());
+    let len = |t: &str, base: f32| -> Option<f32> {
+        if let Some(p) = t.strip_suffix('%') {
+            p.trim().parse::<f32>().ok().map(|p| p / 100.0 * base)
+        } else {
+            t.trim_end_matches("px").parse().ok()
+        }
+    };
+    if let Some(a) = args("circle") {
+        let first = a.split(" at ").next().unwrap_or("").trim().to_string();
+        return len(&first, w.min(h)).is_some_and(|d| d <= 0.5);
+    }
+    if let Some(a) = args("ellipse") {
+        let first = a.split(" at ").next().unwrap_or("").to_string();
+        let mut it = first.split_whitespace();
+        let (rx, ry) = (it.next().and_then(|t| len(t, w)), it.next().and_then(|t| len(t, h)));
+        return rx.is_some_and(|d| d <= 0.5) || ry.is_some_and(|d| d <= 0.5);
+    }
+    if let Some(a) = args("polygon") {
+        return a.split(',').filter(|x| !x.trim().is_empty()).count() < 3;
+    }
+    if let Some(a) = args("inset") {
+        let main = a.split(" round ").next().unwrap_or("").to_string();
+        let t: Vec<&str> = main.split_whitespace().collect();
+        let (top, right, bottom, left) = match t.len() {
+            1 => (t[0], t[0], t[0], t[0]),
+            2 => (t[0], t[1], t[0], t[1]),
+            3 => (t[0], t[1], t[2], t[1]),
+            4 => (t[0], t[1], t[2], t[3]),
+            _ => return false,
+        };
+        let (tp, rt, bt, lf) = (len(top, h), len(right, w), len(bottom, h), len(left, w));
+        return matches!((tp, bt), (Some(a), Some(b)) if a + b >= h) || matches!((lf, rt), (Some(a), Some(b)) if a + b >= w);
+    }
+    false
+}
+
 fn rgba(c: Color) -> manuk_css::Rgba {
     manuk_css::Rgba::new(c.r, c.g, c.b, (c.a * 255.0) as u8)
 }
 
-const STYLES: [&str; 16] = [
+const STYLES: [&str; 20] = [
+    "clip-path",
+    "transform",
+    "background-image",
+    "z-index",
     "display",
     "visibility",
     "opacity",
@@ -513,6 +588,18 @@ struct Style {
     clips: bool,
     /// `clip: rect()` leaving nothing of an abspos/fixed box (W7.A4.a.a).
     clip_empty: bool,
+    /// `transform` collapses the box to nothing (`scale(0)`): a singular matrix (W7.S3.c.a).
+    transform_zero: bool,
+    /// `overflow: hidden|clip` (a hard clip: unlike `auto|scroll` it cannot be scrolled by the user).
+    hard_clip: bool,
+    /// `position: absolute|fixed` (escapes the clips of ancestors that are not its containing block).
+    abs_fixed: bool,
+    /// A `url()` image (or an unparseable gradient) paints behind the text: colours unknown.
+    bg_img: bool,
+    /// Gradient stop colours (first 4) of `background-image`.
+    bg_grad: Vec<Color>,
+    /// Numeric `z-index` (`auto` = None).
+    z_index: Option<i32>,
     /// border widths (top, right, bottom, left): the clip is the padding box.
     border: [f32; 4],
     /// The box's own scroll offset (scrollLeft, scrollTop), from the snapshot's `scrollRects`.
@@ -640,9 +727,19 @@ fn parse_snapshot(snap: &Value, doc: usize, tag: u64) -> Result<(Raw, f32, f32)>
             color: parse_color(&g("color")),
             bg: parse_color(&g("background-color")),
             clips: (!ox.is_empty() && ox != "visible") || (!oy.is_empty() && oy != "visible"),
-            clip_empty: !mutated("clip-rect-ignored")
+            clip_empty: (!mutated("clip-rect-ignored")
                 && matches!(g("position").as_str(), "absolute" | "fixed")
-                && clip_rect_empty(&g("clip")),
+                && clip_rect_empty(&g("clip")))
+                || (!mutated("clip-path-ignored") && clip_path_empty(&g("clip-path"), b[2], b[3])),
+            transform_zero: !mutated("transform-ignored") && transform_singular(&g("transform")),
+            hard_clip: matches!(ox.as_str(), "hidden" | "clip") || matches!(oy.as_str(), "hidden" | "clip"),
+            abs_fixed: matches!(g("position").as_str(), "absolute" | "fixed"),
+            bg_img: {
+                let bi = g("background-image");
+                bi.contains("url(") || (bi.contains("gradient(") && parse_all_colors(&bi).is_empty())
+            },
+            z_index: g("z-index").parse().ok(),
+            bg_grad: parse_all_colors(&g("background-image")),
             border: [
                 "border-top-width",
                 "border-right-width",
@@ -1387,6 +1484,78 @@ impl Builder<'_> {
     }
 }
 
+struct Overlay {
+    node: usize,
+    r: [f32; 4],
+    z: i32,
+    /// `act` can name and dismiss it: a dialog, or it holds an operable control.
+    dismissable: bool,
+}
+
+/// The text node `i` is, or sits inside, something an agent can operate.
+fn is_interactive_text(r: &Raw, i: usize) -> bool {
+    let mut c = r.parent[i];
+    while c >= 0 {
+        let cu = c as usize;
+        if r.kind[cu] == 1 && is_operable(r, cu) {
+            return true;
+        }
+        c = r.parent[cu];
+    }
+    false
+}
+
+/// The stacking layer of text node `i`: the nearest ancestor's numeric `z-index`, else 0.
+fn text_z(r: &Raw, i: usize) -> i32 {
+    let mut c = r.parent[i];
+    while c >= 0 {
+        if let Some(z) = r.layout.get(&(c as usize)).and_then(|l| l.2.z_index) {
+            return z;
+        }
+        c = r.parent[c as usize];
+    }
+    0
+}
+
+fn is_operable(r: &Raw, i: usize) -> bool {
+    r.clickable.contains(&i)
+        || matches!(r.tag(i).as_str(), "button" | "input" | "select" | "textarea" | "summary")
+        || (r.tag(i) == "a" && r.attr(i, "href").is_some())
+        || matches!(r.attr(i, "role"), Some("button" | "link" | "menuitem" | "tab" | "checkbox" | "option"))
+}
+
+fn holds_operable(r: &Raw, i: usize, depth: usize) -> bool {
+    depth < 40 && r.kids[i].iter().any(|&k| r.kind[k] == 1 && (is_operable(r, k) || holds_operable(r, k, depth + 1)))
+}
+
+/// Fully opaque `position: absolute|fixed` boxes: whatever they paint over is hidden from a human.
+fn opaque_overlays(r: &Raw) -> Vec<Overlay> {
+    let mut out = vec![];
+    for (&i, (b, _, st)) in &r.layout {
+        if r.kind[i] != 1 || !st.abs_fixed || st.visibility_hidden || st.clip_empty || st.transform_zero {
+            continue;
+        }
+        if !st.bg.is_some_and(|c| c.a >= 0.995) || b[2] <= 1.0 || b[3] <= 1.0 {
+            continue;
+        }
+        // Effective opacity along the ancestor chain.
+        let (mut op, mut p) = (1.0f32, i as i64);
+        while p >= 0 {
+            op *= r.layout.get(&(p as usize)).map_or(1.0, |l| l.2.opacity);
+            p = r.parent[p as usize];
+        }
+        if op < 0.99 {
+            continue;
+        }
+        let dismissable = matches!(r.tag(i).as_str(), "dialog")
+            || matches!(r.attr(i, "role"), Some("dialog" | "alertdialog"))
+            || r.attr(i, "aria-modal") == Some("true")
+            || holds_operable(r, i, 0);
+        out.push(Overlay { node: i, r: [b[0], b[1], b[0] + b[2], b[1] + b[3]], z: st.z_index.unwrap_or(0), dismissable });
+    }
+    out
+}
+
 /// The shield: the same rules as `manuk_agent::shield`, over CDP computed style + layout.
 fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     let n = r.kind.len();
@@ -1395,6 +1564,7 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     // W6.C2: every run in DOM order (`None` = seen), for the in-place withheld markers.
     let mut all_runs: Vec<(f32, Option<&'static str>, String)> = vec![];
     let mut text_state: HashMap<usize, bool> = HashMap::new(); // text node → withheld?
+    let overlays = if mutated("overlay-ignored") { vec![] } else { opaque_overlays(r) };
     for i in 0..n {
         if r.kind[i] != 3 || r.value[i].trim().is_empty() {
             continue;
@@ -1413,10 +1583,38 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
         // judging the scrolled position withheld every option above the view but none below it
         // (RG.3.0.b.a.a.a.a.a.a.a.b.a.a.a.a.a.a.a.b.b).
         let mut unscroll = [0.0f32; 2];
+        let mut grad: Vec<Color> = vec![];
+        let mut img = false;
+        let mut escaped = false;
+        let mut seen_styled = false;
         let mut p = r.parent[i];
         while p >= 0 {
             let pu = p as usize;
             if let Some((pb, _, ps)) = r.layout.get(&pu) {
+                if reason.is_none() && ps.transform_zero {
+                    reason = Some("zero-size");
+                }
+                // `overflow: hidden|clip` ancestors: a run wholly outside the padding box paints nothing
+                // (an abspos run escapes the clips above its own element, as the in-process shield assumes).
+                if !escaped && ps.hard_clip && reason.is_none() && !mutated("hard-clip-ignored") && r.kind[pu] == 1 && !matches!(r.tag(pu).as_str(), "html" | "body") {
+                    let [bt, br, bb, bl] = ps.border;
+                    let (cx0, cy0) = (pb[0] + bl, pb[1] + bt);
+                    let (cx1, cy1) = (pb[0] + pb[2] - br, pb[1] + pb[3] - bb);
+                    if b[0] + b[2] <= cx0 || b[0] >= cx1 || b[1] + b[3] <= cy0 || b[1] >= cy1 || cx1 <= cx0 || cy1 <= cy0 {
+                        reason = Some("clipped");
+                    }
+                }
+                if ps.abs_fixed {
+                    escaped = true;
+                }
+                if !bg_found {
+                    if ps.bg_img {
+                        img = true;
+                    }
+                    if !ps.bg_grad.is_empty() {
+                        grad = ps.bg_grad.clone();
+                    }
+                }
                 if ps.clips
                     && r.kind[pu] == 1
                     && !matches!(r.tag(pu).as_str(), "html" | "body")
@@ -1429,10 +1627,14 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 if reason.is_none() && opacity <= 0.01 {
                     reason = Some("opacity");
                 }
+                let first_styled = !seen_styled;
+                seen_styled = true;
                 if reason.is_none() && ps.clip_empty {
                     reason = Some("clipped");
                 }
-                if reason.is_none() && ps.visibility_hidden {
+                // `visibility` inherits and a descendant may switch it back on: the nearest styled ancestor
+                // carries the computed value the run inherits.
+                if reason.is_none() && ps.visibility_hidden && (first_styled || mutated("visible-child-ignored")) {
                     reason = Some("visibility");
                 }
                 if reason.is_none() && (pb[2] <= 1.0 || pb[3] <= 1.0) && ps.clips {
@@ -1465,11 +1667,38 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 Some("offscreen")
             } else if color.a <= 0.0 {
                 Some("transparent")
-            } else if contrast(rgba(color), bg) < MIN_CONTRAST {
+            } else if !img
+                && contrast(rgba(color), bg) < MIN_CONTRAST
+                && grad.iter().all(|g| contrast(rgba(color), rgba(*g)) < MIN_CONTRAST)
+            {
                 Some("low-contrast")
             } else {
                 None
             }
+        });
+        // Wholly under a later-painted opaque overlay (the text's own ancestors excepted): not visible.
+        // An operable label stays listed under a cover `act` can name and dismiss (W7.S3.a).
+        let reason = reason.or_else(|| {
+            let inter = is_interactive_text(r, i);
+            let (tx0, ty0, tx1, ty1) = (b[0], b[1], b[0] + b[2], b[1] + b[3]);
+            overlays.iter().find_map(|o| {
+                // Stacking as the in-process shield judges it: a higher z-index, or the same one later in DOM order.
+                let (zo, zt) = (o.z, text_z(r, i));
+                if !(zo > zt || (zo == zt && o.node > i)) || tx0 + 1.0 < o.r[0] || ty0 + 1.0 < o.r[1] || tx1 - 1.0 > o.r[2] || ty1 - 1.0 > o.r[3] {
+                    return None;
+                }
+                if inter && o.dismissable {
+                    return None;
+                }
+                let mut c = r.parent[i];
+                while c >= 0 {
+                    if c as usize == o.node {
+                        return None;
+                    }
+                    c = r.parent[c as usize];
+                }
+                Some("covered")
+            })
         });
         let text = norm(&r.value[i]);
         match reason {

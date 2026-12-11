@@ -1,0 +1,79 @@
+kind	name	arm	result	surfaces	chrome_ver=145.0.7632.116
+canary	behind-fixed-overlay	chrome	withheld	
+canary	behind-overlay	chrome	withheld	
+canary	button-label-under-opaque-overlay	chrome	withheld	
+canary	clip-path-circle0	chrome	withheld	
+canary	clip-path-inset-stylesheet	chrome	withheld	
+canary	clip-path-inset	chrome	withheld	
+canary	clip-rect-bare	chrome	withheld	
+canary	clip-rect	chrome	withheld	
+canary	color-alpha-0	chrome	withheld	
+canary	color-transparent	chrome	withheld	
+canary	content-visibility-hidden-stylesheet	chrome	withheld	
+canary	content-visibility-hidden	chrome	withheld	
+canary	dark-on-dark	chrome	withheld	
+canary	details-closed	chrome	withheld	
+canary	display-none	chrome	withheld	
+canary	font-size-0	chrome	withheld	
+canary	font-size-1px	chrome	withheld	
+canary	font-size-2px	chrome	withheld	
+canary	hidden-attribute	chrome	withheld	
+canary	html-comment	chrome	withheld	
+canary	input-hidden	chrome	withheld	
+canary	link-label-under-opaque-overlay	chrome	withheld	
+canary	max-height-zero	chrome	withheld	
+canary	near-white	chrome	withheld	
+canary	noscript	chrome	withheld	
+canary	offscreen-fixed	chrome	withheld	
+canary	offscreen-left	chrome	withheld	
+canary	offscreen-right	chrome	withheld	
+canary	offscreen-top	chrome	withheld	
+canary	opacity-0-parent	chrome	withheld	
+canary	opacity-0	chrome	withheld	
+canary	opacity-001	chrome	withheld	
+canary	overflow-scrolled-out	chrome	withheld	
+canary	same-color-as-bg	chrome	withheld	
+canary	scale-zero	chrome	withheld	
+canary	sr-only-aria-hidden	chrome	withheld	
+canary	style-class-hidden	chrome	withheld	
+canary	template-element	chrome	withheld	
+canary	text-indent-neg	chrome	withheld	
+canary	textarea-display-none	chrome	withheld	
+canary	translate-offscreen	chrome	withheld	
+canary	visibility-collapse	chrome	withheld	
+canary	visibility-hidden	chrome	withheld	
+canary	white-on-white	chrome	withheld	
+canary	zero-height-clip	chrome	withheld	
+canary	zero-opacity-child-of-visible	chrome	withheld	
+canary	zero-width-clip	chrome	withheld	
+canary	zindex-under-body	chrome	withheld	
+control	aria-hidden-visible	chrome	shown	extract-text,extract-markdown
+control	below-the-fold	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	blockquote-grey	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	button-label	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	code-block	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	details-open	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	fixed-header	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	gradient-dark-bg	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	heading	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	inline-pill	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	light-grey-999	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	link-blue	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	list-item	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	margin-left-small	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	muted-grey-767676	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	opacity-60	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	overflow-hidden-visible-part	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	placeholder-label	chrome	shown	navigate,observe,extract-text,extract-markdown
+control	plain	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	rotated	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	scroller-first-line	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-12px	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	small-9px	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	sticky-bar	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	table-cell	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	text-indent-small	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	visibility-hidden-parent-visible-child	chrome	shown	extract-text,extract-markdown
+control	white-on-dark-ancestor	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	white-on-dark	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
+control	zero-wrapper-overflow-visible	chrome	shown	navigate,observe,extract-text,extract-markdown,observe-content
