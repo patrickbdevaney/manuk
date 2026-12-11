@@ -1,6 +1,6 @@
 //! One renderer process: one site. Gets fd 3 (its only link to the broker), sandboxes itself, then serves requests.
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
-use manuk_isolation::proto::{self, AgentReply, AgentReq, Down, ProbeReport, Up};
+use manuk_isolation::proto::{self, AgentReply, AgentReq, Down, ProbeReport, TabReply, TabReq, Up};
 use manuk_isolation::sandbox;
 use manuk_net::transport::{NetReply, NetReq, Transport};
 use std::io::{BufReader, BufWriter};
@@ -174,6 +174,95 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
     }
 }
 
+/// Serve one GUI-tab request against this renderer's page. The renderer owns the scroll offset.
+fn serve_tab(
+    page: &mut Option<manuk_page::Page>,
+    scroll: &mut f32,
+    fonts: &manuk_text::FontContext,
+    vw: &mut f32,
+    req: TabReq,
+) -> TabReply {
+    let err = |e: &str| TabReply::Err { error: e.into() };
+    match req {
+        TabReq::Crash => std::process::abort(),
+        TabReq::Load { url, w, .. } => {
+            *vw = w as f32;
+            *scroll = 0.0;
+            match manuk_net::runtime().block_on(manuk_net::fetch_document(&url)) {
+                Ok(resp) if resp.status < 400 => {
+                    let final_url = resp.final_url.to_string();
+                    let html = resp.decoded_text();
+                    let p = manuk_net::runtime().block_on(manuk_page::Page::load_async(
+                        &html, &final_url, fonts, *vw,
+                    ));
+                    let title = p
+                        .dom()
+                        .find_first("title")
+                        .map(|t| p.dom().text_content(t))
+                        .unwrap_or_default();
+                    let content_height = p.content_height;
+                    *page = Some(p);
+                    TabReply::Loaded {
+                        url: final_url,
+                        title,
+                        content_height,
+                    }
+                }
+                Ok(resp) => err(&format!("http {}", resp.status)),
+                Err(e) => err(&format!("{e:#}")),
+            }
+        }
+        TabReq::Frame { w, h } => match page.as_ref() {
+            None => err("no page"),
+            Some(p) => {
+                let c = p.paint_scrolled(fonts, w, h, *scroll);
+                TabReply::Frame {
+                    w: c.width(),
+                    h: c.height(),
+                    rgba: c.rgba_bytes().to_vec(),
+                }
+            }
+        },
+        TabReq::ScrollBy { dy } => match page.as_ref() {
+            None => err("no page"),
+            Some(p) => {
+                let max = (p.content_height - 1.0).max(0.0);
+                *scroll = (*scroll + dy).clamp(0.0, max);
+                TabReply::Scrolled { scroll_y: *scroll }
+            }
+        },
+        TabReq::Click { x, y } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                let (dx, dy) = (x, y + *scroll);
+                let hit = p.a11y_tree().hit_test(dx, dy).map(|n| n.node);
+                let Some(hit) = hit else {
+                    return TabReply::Clicked { navigate: None };
+                };
+                let proceed = p.dispatch_click_at(dx, dy, fonts, *vw);
+                // A link's default action is a navigation; the broker (which owns the address bar) performs it.
+                let mut cur = Some(hit);
+                let mut navigate = None;
+                while let Some(n) = cur {
+                    if p.dom().tag_name(n) == Some("a") {
+                        if let Some(href) = p.dom().element(n).and_then(|e| e.attr("href")) {
+                            if proceed && !href.starts_with('#') {
+                                navigate = url::Url::parse(&p.final_url)
+                                    .ok()
+                                    .and_then(|b| b.join(href).ok())
+                                    .map(|u| u.to_string());
+                            }
+                        }
+                        break;
+                    }
+                    cur = p.dom().parent(n);
+                }
+                TabReply::Clicked { navigate }
+            }
+        },
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let site = args
@@ -223,7 +312,8 @@ fn main() {
     let fonts = manuk_text::FontContext::new();
     let mut agent: Option<manuk_agent::AgentBrowser> = None;
     let mut page: Option<manuk_page::Page> = None;
-    let _ = &mut page;
+    let mut tab_scroll = 0.0f32;
+    let mut tab_vw = 800.0f32;
     loop {
         let msg = match proto::read::<_, Down>(&mut chan.lock().unwrap().0) {
             Ok(Some(m)) => m,
@@ -263,6 +353,12 @@ fn main() {
                 let b = agent.get_or_insert_with(|| manuk_agent::AgentBrowser::new(800, 600));
                 let reply = serve_agent(b, req);
                 if proto::write(w, &Up::Agent(reply)).is_err() {
+                    break;
+                }
+            }
+            Down::Tab(req) => {
+                let reply = serve_tab(&mut page, &mut tab_scroll, &fonts, &mut tab_vw, req);
+                if proto::write(w, &Up::Tab(reply)).is_err() {
                     break;
                 }
             }

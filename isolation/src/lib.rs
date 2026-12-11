@@ -570,3 +570,192 @@ impl IsolatedAgent {
         }
     }
 }
+
+/// A frame a tab hands the compositor: `w*h*4` RGBA.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Frame {
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Whether a GUI tab's renderer is up. A crashed tab keeps showing its crash page until reloaded.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TabState {
+    Empty,
+    Live,
+    Crashed { reason: String },
+}
+
+/// One GUI tab backed by its own sandboxed `manuk-renderer`. The renderer ships frames and takes input; when it dies
+/// the tab (and only this tab) shows a crash page, and `reload` respawns it.
+pub struct IsoTab {
+    exe: std::path::PathBuf,
+    fetcher: Box<dyn Fetcher>,
+    renderer: Option<Renderer>,
+    pub url: String,
+    pub title: String,
+    pub state: TabState,
+    fonts: manuk_text::FontContext,
+    /// Gate-only mutation: a dead renderer is NOT turned into a crash page (the tab keeps its error and paints nothing).
+    pub skip_crash_page: bool,
+}
+
+fn crash_reason(e: &RendererError) -> String {
+    match e {
+        RendererError::Dead {
+            signal: Some(s), ..
+        } => format!("the renderer process was killed by signal {s}"),
+        RendererError::Dead { code, .. } => {
+            format!("the renderer process exited (code {code:?})")
+        }
+        RendererError::Protocol(p) => format!("renderer protocol error: {p}"),
+    }
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+impl IsoTab {
+    pub fn new(exe: impl Into<std::path::PathBuf>, fetcher: Box<dyn Fetcher>) -> IsoTab {
+        IsoTab {
+            exe: exe.into(),
+            fetcher,
+            renderer: None,
+            url: String::new(),
+            title: String::new(),
+            state: TabState::Empty,
+            fonts: manuk_text::FontContext::new(),
+            skip_crash_page: false,
+        }
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        self.renderer.as_ref().map(|r| r.pid())
+    }
+
+    fn ask(&mut self, req: proto::TabReq) -> Result<proto::TabReply, RendererError> {
+        let r = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
+        match r.call(&Down::Tab(req), self.fetcher.as_mut()) {
+            Ok(Up::Tab(t)) => Ok(t),
+            Ok(other) => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+            Err(e) => {
+                if !self.skip_crash_page {
+                    self.state = TabState::Crashed {
+                        reason: crash_reason(&e),
+                    };
+                }
+                self.renderer = None;
+                Err(e)
+            }
+        }
+    }
+
+    /// Load `url` in this tab, (re)spawning the tab's renderer if it is gone. A different site gets a fresh renderer.
+    pub fn load(&mut self, url: &str, w: u32, h: u32) -> Result<(), RendererError> {
+        let site =
+            site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
+        if self.renderer.as_ref().map(|r| r.site != site).unwrap_or(true) {
+            let r = Renderer::spawn(&self.exe, &site)
+                .map_err(|e| RendererError::Protocol(e.to_string()))?;
+            self.renderer = Some(r);
+        }
+        self.url = url.to_string();
+        match self.ask(proto::TabReq::Load {
+            url: url.into(),
+            w,
+            h,
+        })? {
+            proto::TabReply::Loaded { url, title, .. } => {
+                self.url = url;
+                self.title = title;
+                self.state = TabState::Live;
+                Ok(())
+            }
+            proto::TabReply::Err { error } => Err(RendererError::Protocol(error)),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    /// Reload the tab's URL; after a crash this spawns a fresh renderer.
+    pub fn reload(&mut self, w: u32, h: u32) -> Result<(), RendererError> {
+        let u = self.url.clone();
+        self.load(&u, w, h)
+    }
+
+    /// The tab's current frame. A crashed tab paints its crash page (drawn by the broker side, never by the dead
+    /// renderer); a live one asks its renderer.
+    pub fn frame(&mut self, w: u32, h: u32) -> Result<Frame, RendererError> {
+        if let TabState::Crashed { reason } = &self.state {
+            return Ok(self.crash_frame(reason.clone(), w, h));
+        }
+        let reply = match self.ask(proto::TabReq::Frame { w, h }) {
+            Ok(r) => r,
+            // The renderer died under this call: this tab now shows its crash page, right away.
+            Err(e) => match &self.state {
+                TabState::Crashed { reason } => {
+                    let reason = reason.clone();
+                    return Ok(self.crash_frame(reason, w, h));
+                }
+                _ => return Err(e),
+            },
+        };
+        match reply {
+            proto::TabReply::Frame { w, h, rgba } if rgba.len() == (w as usize) * (h as usize) * 4 => {
+                Ok(Frame { w, h, rgba })
+            }
+            other => Err(RendererError::Protocol(format!("bad frame reply {other:?}"))),
+        }
+    }
+
+    fn crash_frame(&self, reason: String, w: u32, h: u32) -> Frame {
+        let html = format!(
+            "<html><body style=\"font-family:sans-serif;background:#f1f3f4;margin:48px\">\
+             <h1>This tab crashed</h1><p>{}</p><p>Other tabs are unaffected. Reload to try again.</p>\
+             <p style=\"color:#666\">{}</p></body></html>",
+            html_escape(&reason),
+            html_escape(&self.url)
+        );
+        let p = manuk_page::Page::load(&html, "about:crashed", &self.fonts, w as f32);
+        let c = p.paint(&self.fonts, w, h);
+        Frame {
+            w: c.width(),
+            h: c.height(),
+            rgba: c.rgba_bytes().to_vec(),
+        }
+    }
+
+    /// Click at viewport (x, y). A link's target is navigated by the broker side (this tab only).
+    pub fn click(&mut self, x: f32, y: f32, w: u32, h: u32) -> Result<(), RendererError> {
+        match self.ask(proto::TabReq::Click { x, y })? {
+            proto::TabReply::Clicked { navigate: Some(u) } => self.load(&u, w, h),
+            proto::TabReply::Clicked { navigate: None } => Ok(()),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    pub fn scroll_by(&mut self, dy: f32) -> Result<f32, RendererError> {
+        match self.ask(proto::TabReq::ScrollBy { dy })? {
+            proto::TabReply::Scrolled { scroll_y } => Ok(scroll_y),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    /// Test hook: make this tab's renderer fault.
+    pub fn crash_renderer(&mut self) {
+        let _ = self.ask(proto::TabReq::Crash);
+    }
+
+    /// Test hook: SIGKILL the renderer from outside (what the OOM killer does); the tab learns on its next call.
+    pub fn kill_renderer(&mut self) {
+        if let Some(r) = self.renderer.as_mut() {
+            r.kill();
+        }
+    }
+}

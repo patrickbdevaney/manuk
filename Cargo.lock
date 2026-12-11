@@ -3519,6 +3519,7 @@ dependencies = [
  "manuk-js",
  "manuk-net",
  "manuk-page",
+ "manuk-paint",
  "manuk-text",
  "serde",
  "serde_json",

@@ -41,6 +41,8 @@ pub enum Down {
     },
     /// An agent-context request (observe / act / navigate), served by the renderer's `AgentBrowser`.
     Agent(AgentReq),
+    /// A GUI tab's request (load, paint a frame, input), served by the renderer's `Page`.
+    Tab(TabReq),
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -72,6 +74,34 @@ pub enum Up {
     },
     Pong,
     Agent(AgentReply),
+    Tab(TabReply),
+}
+
+/// What a GUI tab asks its renderer. Coordinates are viewport pixels; the renderer owns the scroll offset.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum TabReq {
+    Load { url: String, w: u32, h: u32 },
+    /// Paint the current viewport and ship it.
+    Frame { w: u32, h: u32 },
+    Click { x: f32, y: f32 },
+    ScrollBy { dy: f32 },
+    /// Test hook: the renderer's page code faults (what a SpiderMonkey bug would do).
+    Crash,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum TabReply {
+    Loaded {
+        url: String,
+        title: String,
+        content_height: f32,
+    },
+    /// A frame: `w*h*4` RGBA bytes.
+    Frame { w: u32, h: u32, rgba: Vec<u8> },
+    /// A click's outcome: a link target to navigate to (the broker decides, it owns the address bar), if any.
+    Clicked { navigate: Option<String> },
+    Scrolled { scroll_y: f32 },
+    Err { error: String },
 }
 
 /// What an agent can ask its renderer to do. Roles travel as their ARIA token (`Role::as_str`).
