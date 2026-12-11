@@ -23,7 +23,19 @@ fn fin(dom: RcDom) -> String {
     let mut s = String::new();
     dump(&dom.document, 0, &mut s);
     s.push_str(&format!("q{:?}\n", dom.quirks_mode.get()));
-    for e in dom.errors.borrow().iter() { s.push_str(&format!("e{e}\n")); }
+    // Parse-error MULTIPLICITY is not spec-defined: it follows how the tokenizer chunks text runs, and the fork
+    // deliberately removed upstream's SIMD data-state fast path (W7.O1), which chunks differently. Triage W7.S5.e.a:
+    // all 11 crash-* of 2026-12-09 were that one thing (tree identical, only repeats of "Unexpected characters in
+    // table"). So consecutive identical errors are collapsed; tree, quirks mode and the error SEQUENCE stay exact.
+    // FORK_STRICT_ERRORS=1 restores the byte-exact comparison (used to prove the repros are real divergences).
+    let strict = std::env::var_os("FORK_STRICT_ERRORS").is_some();
+    let mut last = String::new();
+    for e in dom.errors.borrow().iter() {
+        let e = e.to_string();
+        if !strict && e == last { continue; }
+        s.push_str(&format!("e{e}\n"));
+        last = e;
+    }
     s
 }
 macro_rules! run {

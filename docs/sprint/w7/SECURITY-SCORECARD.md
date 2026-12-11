@@ -49,9 +49,19 @@ yet targets. Findings W7.S5.a-d and the nightly job W7.S5.e are graph rows.
   consecutive dates, execs strictly rising, corpus_files non-decreasing over the same nights. Current state: RED for all
   8 targets (at most two nightly rows, not consecutive). Red-then-green checked on synthetic TSVs: a falling-execs
   mutant, a date gap and a corpus shrink each exit 1; the all-rising case exits 0.
-- **New finding:** the 2026-12-09 nightly `html5_fork` target has 11 crash artifacts. They are a differential mismatch
-  (fork vs upstream html5ever), not a memory fault. Triage is graph row W7.S5.e.a. Until it is classified, the W7.O1
-  zero-diff claim should not be cited.
+- **html5_fork triage (W7.S5.e.a):** all 11 `crash-*` of 2026-12-09 (04:14-04:18) are **harness artefacts, not fork bugs**.
+  Replaying each: DOM dump and quirks mode are byte-identical between the fork and upstream 0.39.0; only the *number of
+  repeats* of the parse error `Unexpected characters in table` differs (fork emits 1-5 extra copies, e.g. 3fe92cdb: 29 vs 31
+  errors). Cause: the one intentional fork change, removal of the SIMD data-state fast path (W7.O1), changes how the
+  tokenizer chunks text runs, and the tree builder emits one such error per text chunk in InTableText. Error multiplicity
+  is not spec-defined; the tree and the error sequence are. Verified by diffing the fork's tree_builder against upstream
+  (identical modulo rustfmt) and tokenizer (only the SIMD block differs). Fix: the harness collapses consecutive identical
+  errors (tree, quirks mode and error sequence stay exact). Repros: `docs/sprint/w7/fuzz-repros/html5_fork/` (11 files),
+  replayed by `scripts/fuzz-replay.sh html5_fork`: 0 failing with the fix, 11/11 failing with `FORK_STRICT_ERRORS=1` (so the
+  gate can go red). All 1508 artifacts accumulated by 2026-12-11 also pass with the fix (0 tree diffs among them).
+  **W7.O1 claim, corrected:** DOM trees are identical on every input tried; parse-error *lists* are byte-identical only
+  on the html5lib/corpus inputs of the O1 oracle, and differ in repeat count of one error on table-text inputs under default
+  options. Do not cite "errors byte-identical" without that qualifier.
 
 ## Nightly gate (W7.S5.e)
 
