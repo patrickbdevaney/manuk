@@ -120,6 +120,10 @@ pub trait Backend {
     fn shield(&self) -> Result<Option<manuk_agent::shield::Shield>> {
         Ok(None)
     }
+    /// W7.A1.b.a: aria-label-only data inside aria-hidden subtrees (`context: label`); empty if unknown.
+    fn hidden_labels(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// `(text, absolute href)` for every link on the page.
     fn links(&self) -> Result<Vec<(String, String)>>;
     fn screenshot_png(&mut self) -> Result<Vec<u8>>;
@@ -370,6 +374,9 @@ impl Backend for AgentBrowser {
     }
     fn shield(&self) -> Result<Option<manuk_agent::shield::Shield>> {
         Ok(Some(AgentBrowser::shield(self)?))
+    }
+    fn hidden_labels(&self) -> Vec<String> {
+        AgentBrowser::hidden_labels(self)
     }
     fn links(&self) -> Result<Vec<(String, String)>> {
         Ok(self

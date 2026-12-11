@@ -2189,6 +2189,61 @@ impl AgentBrowser {
 
     /// The injection shield's verdict on the current page: the text a human can see, and what was
     /// withheld (see [`shield`]).
+    /// W7.A1.b.a: `aria-label` values that sit inside `aria-hidden="true"` subtrees (a carousel slide's
+    /// "Rating: 3.74" on a text-less node), each as `context: label` where context is the text of the
+    /// nearest ancestor inside the hidden subtree that has any. Withheld by default (I6): only an
+    /// `include_hidden` extract prints these, and it marks them as such.
+    pub fn hidden_labels(&self) -> Vec<String> {
+        let Some(page) = self.page.as_ref() else {
+            return Vec::new();
+        };
+        let dom = page.dom();
+        let squash = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut out = Vec::new();
+        // (node, ancestors inside the hidden subtree, outermost first)
+        let mut stack = vec![(dom.root(), Vec::new(), false)];
+        while let Some((n, mut anc, hidden)) = stack.pop() {
+            let mut hidden = hidden;
+            if let Some(e) = dom.element(n) {
+                hidden |= e
+                    .attr("aria-hidden")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+                if hidden {
+                    if let Some(l) = e.attr("aria-label").map(|l| squash(l.to_string())) {
+                        if !l.is_empty() {
+                            let own = squash(dom.text_content(n));
+                            let ctx = anc
+                                .iter()
+                                .rev()
+                                .map(|&a| squash(dom.text_content(a)))
+                                .find(|t| !t.is_empty() && !t.contains(&l));
+                            if !own.contains(&l) {
+                                let ctx = ctx.or_else(|| {
+                                    anc.iter()
+                                        .rev()
+                                        .map(|&a| squash(dom.text_content(a)))
+                                        .find(|t| !t.is_empty())
+                                });
+                                let ctx: String =
+                                    ctx.unwrap_or_default().chars().take(80).collect();
+                                out.push((
+                                    out.len(),
+                                    if ctx.is_empty() { l } else { format!("{ctx}: {l}") },
+                                ));
+                            }
+                        }
+                    }
+                    anc.push(n);
+                }
+            }
+            let kids: Vec<_> = dom.children(n).collect();
+            for &k in kids.iter().rev() {
+                stack.push((k, anc.clone(), hidden));
+            }
+        }
+        out.into_iter().map(|(_, s)| s).collect()
+    }
+
     pub fn shield(&self) -> Result<shield::Shield> {
         let page = self.page.as_ref().context("no page loaded")?;
         // `MANUK_SHIELD_CACHE_MUTATE=off` recomputes every call (the pre-CPU.4.c behaviour); `=stale` never

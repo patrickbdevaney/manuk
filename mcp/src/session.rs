@@ -3125,8 +3125,33 @@ impl<B: Backend> Session<B> {
             }
             f => bail!("unknown extract format {f:?}: use markdown, text or table"),
         };
+        let out = if self.include_hidden && scoped.is_none() && matches!(format, "text" | "markdown") {
+            out + &self.hidden_label_block()
+        } else {
+            out
+        };
         let out = page_slice(&out, offset);
         Ok(format!("{UNTRUSTED}{}\n{out}", self.warn()))
+    }
+
+    /// W7.A1.b.a: data a page keeps only as an `aria-label` inside aria-hidden content (a carousel slide's
+    /// rating). Withheld from every default read; an `include_hidden` extract lists it, marked as such.
+    /// `MANUK_HIDDEN_LABELS_MUTATE=off` skips it (the gate's mutant).
+    fn hidden_label_block(&self) -> String {
+        if std::env::var("MANUK_HIDDEN_LABELS_MUTATE").is_ok_and(|v| v == "off") {
+            return String::new();
+        }
+        let labels = self.b.hidden_labels();
+        if labels.is_empty() {
+            return String::new();
+        }
+        let mut s = String::from(
+            "\n\n[aria-label-only data inside aria-hidden content; withheld by default, shown because include_hidden=true]\n",
+        );
+        for l in labels.iter().take(400) {
+            let _ = writeln!(s, "- {l}");
+        }
+        s
     }
 
     /// W3.20: the page's WebMCP tools as a JSON array (registered, declarative, one synthesized
