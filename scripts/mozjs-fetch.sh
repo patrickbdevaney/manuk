@@ -29,10 +29,10 @@ cd "$(dirname "$0")/.."
 # The pins: linux x86_64, macOS arm64 and Windows msvc prebuilts. Other hosts must set MOZJS_ARCHIVE
 # themselves (cargo's [env] never overrides a variable already in the environment). The mac/windows shas
 # come from unauthenticated downloads (see docs/sprint/R1.5.a.a-attestation.txt for the linux provenance).
-MOZJS_SYS_VER="153.8.0-0"
-PIN_x86_64_unknown_linux_gnu="21fe6d46a180618b7b87edc13531dc1c90263eb11c4f1f92d8560d4ccb42036a"
-PIN_aarch64_apple_darwin="4e11942d699bfa4258b68bd33e6532c3b410a3d42e8a44ba429923f0a7d82842"
-PIN_x86_64_pc_windows_msvc="0c27eeb99fdf441f38c67f7eee84bbfc47ec095d2e52f0773ef8724571c182bd"
+MOZJS_SYS_VER="153.9.0-0"
+PIN_x86_64_unknown_linux_gnu="a8b13b584ad1ad54fa105f8dd989a9324a9cafd70d2fdd713b0d05f370e89580"
+PIN_aarch64_apple_darwin="462a95acb9a78c19069ea68cae3f5fdec70e347ac80aa46dcd114195c61fc8b8"
+PIN_x86_64_pc_windows_msvc="3113bf5e0e8dd308e2df2af30a5ae9d1654c4f8ff77fdab05cf71c25e4003fa1"
 
 die() { printf '✗ mozjs-fetch: %s\n' "$1" >&2; exit 1; }
 
