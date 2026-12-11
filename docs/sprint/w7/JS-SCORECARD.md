@@ -117,3 +117,16 @@ Node 20.16 above is kept as-is. The pinned V8 arm is `engine = v8-d8-14.5.201` i
 | kernel process RSS | MB | 159.3-160.6 | 215.3-222.3 | 109.8-111.0 |
 
 **Read.** The node-based V8 floor overstated V8's per-process cost: node bootstrap added about 65 ms and about 22 MB to every V8 process row, and d8 has neither. Warm throughput stays a loss for SM by about 5.5-6.5x on fib(34), so the "expected to LOSE on throughput" row stands. The pre-registered bars are unchanged; only the V8 baseline values moved. Under the pinned V8 the per-realm cost is still about 0.5 ms against SM's 0.08 ms, so the realm-cold-start bar is still not a given. The first-call fib27 V8 band is wide (2.6-5.8 ms), so no "V8 cold is 3 ms" claim is made from this row alone.
+
+## W7.T1.b settle time on the 200-site corpus (measured 2026-12-11, chrome_ver 145.0.7632.116)
+Harness `bench/js-scorecard/settle.py`, corpus `docs/bench/corpus-crux-trend.txt` (200 live sites), 3 runs, 25 s cap, raw rows in `JS-SCORECARD-settle-raw.tsv`. **Browser-level row, not engine-only**, and the two arms' definitions differ: manuk = wall of the `navigate` tool call (returns after manuk's settle oracle); Chrome (V8) = Page.navigate to first moment after load with 0 requests in flight for 500 ms (500 ms subtracted). Stats use only URLs that settled in BOTH arms in that run (paired).
+
+| arm | run1 | run2 | run3 (median ms, paired) |
+|---|---|---|---|
+| SpiderMonkey (manuk) | 3204 | 3530 | 3526 |
+| V8 (Chrome 145 headless) | 1730 | 1988 | 1669 |
+
+Pairs per run: 84 / 81 / 82 of 200. Settled counts over 600 attempts: manuk 522 OK, Chrome 270 OK (330 never reached 0-in-flight within 25 s: ad/analytics traffic; selection-biased towards quiet pages). 75 URLs settled in both arms in all 3 runs: median of per-URL medians SM 2958 ms, V8 1641 ms.
+
+Reading: baselines exist; the bands do not overlap (SM ~3.2-3.5 s vs V8 ~1.7-2.0 s). The pre-registered bar (<= 0.9x the lower baseline median, i.e. <= ~1.5 s against V8) is unchanged. Caveat: this ratio measures whole-browser network/settle policy as much as the JS engine, so it does not by itself attribute the gap to the JIT; the own-engine hypothesis needs a same-browser arm swap (W7.T2).
+Gate-can-go-red: `settle.py --break-arm chrome` fails the arm-completeness assert (0/2 OK rows).

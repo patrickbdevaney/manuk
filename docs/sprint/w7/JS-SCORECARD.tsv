@@ -170,3 +170,15 @@ v8-d8-14.5.201	50_vm_contexts	3	24.84	ms	145.0.7632.116
 v8-d8-14.5.201	50_vm_contexts_rss	3	37.27	MB	145.0.7632.116
 v8-d8-14.5.201	empty_process_wall	3	16.05	ms	145.0.7632.116
 v8-d8-14.5.201	empty_process_rss	3	27.30	MB	145.0.7632.116
+spidermonkey	settle_ms_median_paired	1	3204.2	ms	145.0.7632.116
+spidermonkey	settle_pairs_n	1	84	urls	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_ms_median_paired	1	1729.7	ms	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_pairs_n	1	84	urls	145.0.7632.116
+spidermonkey	settle_ms_median_paired	2	3529.9	ms	145.0.7632.116
+spidermonkey	settle_pairs_n	2	81	urls	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_ms_median_paired	2	1987.8	ms	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_pairs_n	2	81	urls	145.0.7632.116
+spidermonkey	settle_ms_median_paired	3	3525.6	ms	145.0.7632.116
+spidermonkey	settle_pairs_n	3	82	urls	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_ms_median_paired	3	1669.1	ms	145.0.7632.116
+v8-chrome-145.0.7632.116	settle_pairs_n	3	82	urls	145.0.7632.116
