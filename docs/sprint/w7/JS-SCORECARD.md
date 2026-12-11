@@ -130,3 +130,19 @@ Pairs per run: 84 / 81 / 82 of 200. Settled counts over 600 attempts: manuk 522 
 
 Reading: baselines exist; the bands do not overlap (SM ~3.2-3.5 s vs V8 ~1.7-2.0 s). The pre-registered bar (<= 0.9x the lower baseline median, i.e. <= ~1.5 s against V8) is unchanged. Caveat: this ratio measures whole-browser network/settle policy as much as the JS engine, so it does not by itself attribute the gap to the JIT; the own-engine hypothesis needs a same-browser arm swap (W7.T2).
 Gate-can-go-red: `settle.py --break-arm chrome` fails the arm-completeness assert (0/2 OK rows).
+
+## W7.T1.c result: test262 % and snapshot ms for SpiderMonkey and pinned V8 (measured 2026-12-11)
+chrome_ver=145.0.7632.116. Rows: `test262_pct`, `test262_pct_executed`, `test262_subtests_executed`, `snapshot_ms` for `spidermonkey` and `v8-d8-14.5.201` in `JS-SCORECARD.tsv` (3 runs each). Harness: `python3 -I bench/js-scorecard/t262.py --root <test262> --runs 3` (`--selfcheck` is the red arm).
+- **Corpus:** `third_party/test262` of the wpt checkout at `~/wpt-full-705f393`, test262 rev 2e58f87d (52308 files, 286 fixtures + 1495 staging excluded). This is NOT the HEAD 380d42b7 used by the Boa/Nova rows in W7.T2, so those percentages are not comparable with these; the own-engine arm has to be re-run on this corpus before any diff.
+- **Arms:** SM = the existing `target/release/manuk-wpt test262` binary (built 2026-12-10, mozjs 0.27). V8 = `bench/js-scorecard/t262-d8`, which includes `tests/wpt/src/test262.rs` by path (same frontmatter, skip, assemble, verdict code) and runs each subtest in a fresh `d8` 14.5.201 process (10 s cap, 12 threads). Both arms execute the same 87761 subtests and skip the same classes (async, host-API `$262`, module, slow list), so the skips count against both in `test262_pct`.
+
+| row | SpiderMonkey (3 runs) | V8 d8 14.5.201 (3 runs) |
+|---|---|---|
+| test262_pct (of defined; skips count as not passed) | 84.64 / 84.64 / 84.64 | 84.30 / 84.30 / 84.30 |
+| test262_pct_executed | 97.78 (x3) | 97.39 (x3) |
+| snapshot_ms | 0.752-0.843 (mean of 8 fork children, quiesced loaded manuk page, ~4.3 MB private dirty each) | 1.225-1.240 (mean of 50 new isolates) |
+
+- **snapshot_ms is not one operation.** SM = `fork-probe quiesced` child fork of a loaded page process (the only snapshot-like primitive SM has here; process fork, not a heap snapshot API). V8 = new isolate created from V8's builtin startup snapshot (`d8` `Worker` create + first message + terminate, `bench/js-scorecard/v8-snapshot.js`); d8 offers no custom-snapshot build, so V8 "fork of a loaded heap" is unmeasured. The two numbers say what each engine's cheapest isolation primitive costs, not a like-for-like.
+- **Deterministic:** test262 percentages were identical across the 3 runs on both arms; the only run-to-run spread is snapshot_ms.
+- **Honest read:** on this harness both shipped engines are within 0.4 pt of each other (SM ahead by 0.34 pt of defined, 0.39 pt of executed); the ~15% gap to 100% is mostly the harness's own skips (async, host-API and module subtests are scored as not passed), not engine defects, so neither number is a conformance claim for the engine. Neither engine's failures were triaged here.
+- **Red arm:** `t262.py --selfcheck` reruns the V8 arm with `--mutate-verdict` (every subtest treated as having run clean): 300-file sample 75.00% vs real 84.76%, assertion requires >1 pt difference; it also asserts both arms executed >100 subtests.
