@@ -155,6 +155,7 @@ mod tests {
     /// tier runs much wider concurrently — proving the two limits are not conflated.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_two_tiers_run_at_different_widths() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let pool = TraversalPool::new(ConcurrencyLimits { net: 32, js: 2 });
 
         // 32 network tasks that all park briefly while holding a net permit — they should be
@@ -212,6 +213,7 @@ mod tests {
     /// A permit is released when its guarded future completes, so a second wave can proceed.
     #[tokio::test]
     async fn permits_release_after_use() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let pool = TraversalPool::new(ConcurrencyLimits { net: 1, js: 1 });
         pool.with_js_permit(|| async {}).await;
         // If the permit had leaked, this second acquire would deadlock the test.

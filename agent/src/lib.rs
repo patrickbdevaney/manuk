@@ -3482,12 +3482,21 @@ fn last_json_object(s: &str) -> Option<String> {
     None
 }
 
+/// Serialises the tests that load a page. `manuk_net`'s "a web document is active" flag is process-global
+/// (one page per process is the design), but libtest runs tests on parallel threads of one process: a web
+/// navigation in one test flipped that flag under another test's `file://` read, which failed with
+/// `blocked: not a loadable document` about one run in three (W7.P3.a.a). Every page-loading test takes
+/// this lock first, so no two are in flight at once.
+#[cfg(test)]
+pub(crate) static PAGE_LOADS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn strips_think_blocks() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let r = "<think>let me reason\nabout it</think> {\"action\":\"finish\"}";
         assert_eq!(strip_think(r).trim(), "{\"action\":\"finish\"}");
     }
@@ -3508,6 +3517,7 @@ mod tests {
     /// the shield keeps it; grey on the page's white is still camouflage.
     #[tokio::test]
     async fn shield_uses_the_inline_elements_own_background() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let b = browser_with(
             "<body><p><a style=\"background:rgb(124,163,230);color:rgb(255,255,255)\">pillword</a> \
              <a style=\"display:inline-block;background:rgb(124,163,230);color:rgb(255,255,255)\">blockpill</a> \
@@ -3525,6 +3535,7 @@ mod tests {
 
     #[tokio::test]
     async fn typing_updates_the_dom_and_submit_builds_a_get_url() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = browser_with(
             r#"<body><form action="https://ex.test/search">
                  <label for="q">Search</label>
@@ -3551,6 +3562,7 @@ mod tests {
 
     #[tokio::test]
     async fn activating_a_checkbox_toggles_it_both_ways() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = browser_with(r#"<body><input id="c" type="checkbox" name="c"></body>"#).await;
         let node = b.page.as_ref().unwrap().dom().find_first("input").unwrap();
 
@@ -3580,6 +3592,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_heading_is_inert_and_a_type_button_does_not_submit() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = browser_with(
             r#"<body><h1>Title</h1><form><button type="button">Nope</button></form></body>"#,
         )
@@ -3594,6 +3607,7 @@ mod tests {
 
     #[tokio::test]
     async fn history_back_forward_and_truncation() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let a = data_url("<body><h1>A</h1></body>");
         let bb = data_url("<body><h1>B</h1></body>");
         let c = data_url("<body><h1>C</h1></body>");
@@ -3626,6 +3640,7 @@ mod tests {
 
     #[tokio::test]
     async fn scroll_to_brings_an_offscreen_element_into_view() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = browser_with(
             r#"<body><h1>Top</h1><div style="height:3000px"></div><h2>Pricing</h2></body>"#,
         )
@@ -3658,6 +3673,7 @@ mod tests {
     /// really happens with no network, and we can assert we landed on the new page.
     #[tokio::test]
     async fn click_by_name_follows_a_link_to_the_new_page() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let dest = data_url("<body><h1>Landed</h1></body>");
         let html = format!(r#"<body><a href="{dest}">Read the docs</a></body>"#);
         let mut b = browser_with(&html).await;
@@ -3676,6 +3692,7 @@ mod tests {
 
     #[tokio::test]
     async fn click_at_hit_tests_the_button_under_the_coordinate() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = browser_with(
             r#"<body><form action="https://ex.test/go"><button>Go</button></form></body>"#,
         )
@@ -3792,6 +3809,7 @@ mod tests {
     /// observation the replay computes must match what was recorded.
     #[tokio::test]
     async fn a_recorded_run_replays_identically_in_strict_mode() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let page = data_url("<title>Shop</title><body><h1>Widgets</h1><p>Price: 42</p></body>");
         let cfg = AgentConfig {
             max_steps: 3,
@@ -3855,6 +3873,7 @@ mod tests {
     /// CPU raster tier a reproducibility asset rather than a limitation.
     #[tokio::test]
     async fn cpu_raster_screenshot_digest_is_stable_across_identical_renders() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut b = AgentBrowser::new(200, 150);
         b.navigate(&data_url("<body><h1>Stable</h1></body>"))
             .await
@@ -3874,6 +3893,7 @@ mod tests {
     /// log proves what was seen; it does not resurrect the server.
     #[tokio::test]
     async fn replaying_against_a_changed_page_diverges() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let cfg = AgentConfig {
             max_steps: 1,
             send_screenshots: false,
@@ -3916,6 +3936,7 @@ mod tests {
     /// A re-fetch would silently lose the half-filled form; a handoff must not.
     #[tokio::test]
     async fn a_live_session_survives_a_round_trip_between_human_and_agent() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let fonts = manuk_text::FontContext::new();
 
         // --- the human's side: load a page and half-fill a form.
@@ -3991,6 +4012,7 @@ mod tests {
     /// it is allowed to do.
     #[tokio::test]
     async fn an_ungranted_action_is_refused_and_the_run_continues() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         use capabilities::{ActionKind, Capabilities};
 
         let mut b = AgentBrowser::new(400, 300);
@@ -4037,6 +4059,7 @@ mod tests {
     /// The origin allowlist is enforced by the real loop, not just the check function.
     #[tokio::test]
     async fn the_origin_allowlist_is_enforced_by_the_run_loop() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         use capabilities::Capabilities;
 
         let mut b = AgentBrowser::new(400, 300);
@@ -4196,6 +4219,7 @@ mod tests {
 
     #[test]
     fn parses_click_and_navigate_and_finish() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         assert!(matches!(
             parse_action("{\"action\":\"click\",\"index\":3}").unwrap(),
             Action::Click { index: 3 }
@@ -4218,7 +4242,17 @@ mod tests {
 
     #[tokio::test]
     async fn driver_navigates_local_file() {
-        let path = std::env::temp_dir().join("manuk-agent-test.html");
+        let _serial = crate::PAGE_LOADS.lock().await;
+        // A per-process, per-run name: a fixed name in the shared temp dir collides with any other
+        // `cargo test` running at the same time (W7.P3.a.a).
+        let path = std::env::temp_dir().join(format!(
+            "manuk-agent-test-{}-{}.html",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
         std::fs::write(
             &path,
             "<title>T</title><body><p>hello <a href='https://e.test/x'>go</a></p></body>",
@@ -4279,6 +4313,7 @@ mod tests {
     /// Safe (no page-chosen destination).
     #[test]
     fn tab_action_risk_is_calibrated() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let obs = Observation {
             url: "https://x.test/".into(),
             title: "T".into(),
@@ -4350,6 +4385,7 @@ mod tests {
     /// finishes. This is the H3 seam actually executing, not just parsing.
     #[tokio::test]
     async fn run_task_with_tabs_executes_tab_actions_through_the_controller() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         use replay::ReplayBackend;
 
         let mut browser = AgentBrowser::new(400, 300);
@@ -4406,6 +4442,7 @@ mod tests {
     /// run continues (no panic, no error).
     #[tokio::test]
     async fn tab_actions_without_a_controller_are_reported_unavailable() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         use replay::ReplayBackend;
         let mut browser = AgentBrowser::new(400, 300);
         browser

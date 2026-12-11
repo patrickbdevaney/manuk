@@ -235,6 +235,7 @@ mod tests {
 
     #[test]
     fn download_urls_are_the_canonical_hf_resolve_form() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let e = by_key("qwen3.5-4b-q4km").unwrap();
         assert_eq!(
             download_url(e, e.gguf),

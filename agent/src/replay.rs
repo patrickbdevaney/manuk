@@ -327,6 +327,7 @@ mod tests {
 
     #[test]
     fn jsonl_round_trips_and_preserves_order() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut log = EventLog::new();
         log.push(Event::Start {
             task: "find the price".into(),
@@ -383,6 +384,7 @@ mod tests {
 
     #[tokio::test]
     async fn replay_backend_returns_recorded_replies_in_order_then_errors() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut log = EventLog::new();
         log.push(Event::Model {
             step: 0,
@@ -404,6 +406,7 @@ mod tests {
 
     #[test]
     fn strict_replay_is_green_when_observations_match() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut log = EventLog::new();
         log.push(Event::Observed {
             step: 0,
@@ -424,6 +427,7 @@ mod tests {
 
     #[test]
     fn strict_replay_aborts_on_the_first_divergence_and_names_it() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut log = EventLog::new();
         log.push(Event::Observed {
             step: 0,
@@ -444,6 +448,7 @@ mod tests {
 
     #[test]
     fn lenient_replay_collects_divergences_and_keeps_going() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut log = EventLog::new();
         log.push(Event::Observed {
             step: 0,

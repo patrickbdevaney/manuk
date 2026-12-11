@@ -196,6 +196,7 @@ mod tests {
 
     #[test]
     fn a_server_rendered_article_takes_the_fast_path() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let html = format!(
             "<html><head><title>News</title></head><body><article><h1>Headline</h1><p>{}</p></article><script src='/analytics.js'></script></body></html>",
             "The article body has plenty of real, server-rendered prose that the agent can read directly without ever running a line of JavaScript. ".repeat(3)
@@ -235,6 +236,7 @@ mod tests {
 
     #[test]
     fn a_script_heavy_shell_with_no_text_needs_js() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let html = "<html><body><script>a()</script><script>b()</script><script src=\"c.js\"></script></body></html>";
         let r = triage(html);
         assert!(r.needs_js);
@@ -245,6 +247,7 @@ mod tests {
     /// empty shell — the fast path still applies.
     #[test]
     fn a_prerendered_spa_mount_is_the_fast_path() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let html = format!(
             "<html><body><div id=\"__next\"><main><h1>Product</h1><p>{}</p></main></div><script src=\"/_next.js\"></script></body></html>",
             "Full server-rendered product description text that is already present in the HTML payload. ".repeat(3)

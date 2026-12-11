@@ -202,6 +202,7 @@ mod tests {
 
     #[test]
     fn an_unknown_url_is_never_fresh_and_should_be_fetched() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let c = ContentCache::new();
         assert!(!c.is_fresh("https://x.test/", 1000, Freshness::MaxAge(10_000)));
         assert!(c.should_fetch("https://x.test/", 1000, Freshness::MaxAge(10_000)));
@@ -211,6 +212,7 @@ mod tests {
     /// content* is identical count as Unchanged — the whole reason to key on extraction.
     #[test]
     fn identical_extraction_under_churning_html_is_unchanged() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut c = ContentCache::new();
         // Simulate extraction: the caller passes the extracted text, so two pages whose
         // ads/nonces differ but whose article text matches produce the same input here.
@@ -227,6 +229,7 @@ mod tests {
 
     #[test]
     fn changed_extraction_is_detected() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut c = ContentCache::new();
         c.record_fetch("https://news.test/a", "version one", 0);
         assert_eq!(
@@ -239,6 +242,7 @@ mod tests {
     /// signal the scheduler and the Adaptive freshness policy read.
     #[test]
     fn volatility_decays_when_stable_and_rises_when_changing() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut c = ContentCache::new();
         let url = "https://x.test/";
         c.record_fetch(url, "same", 0);
@@ -261,6 +265,7 @@ mod tests {
     /// the same requested base age — and MaxAge stays a hard ceiling regardless.
     #[test]
     fn adaptive_ttl_rewards_stability_and_maxage_is_hard() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let mut c = ContentCache::new();
         let stable = "https://stable.test/";
         let volatile = "https://volatile.test/";

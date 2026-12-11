@@ -354,6 +354,7 @@ mod tests {
 
     #[test]
     fn extraction_skips_head_and_non_text_blocks_and_marks_inline_elements() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let dom = manuk_html::parse(
             r#"<title>T</title><style>.x{}</style>
                <body><h1>Hello</h1>
@@ -373,6 +374,7 @@ mod tests {
     /// — the `<a href>` survives with its attribute and its position in the sentence.
     #[tokio::test]
     async fn a_page_is_translated_in_place_with_structure_preserved() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut dom = manuk_html::parse(
             r#"<body><h1>Hello</h1><p>The <em>quick</em> brown <a href="/fox">fox</a>.</p></body>"#,
         );
@@ -418,6 +420,7 @@ mod tests {
     /// and report it. A silently corrupted DOM is worse than an untranslated paragraph.
     #[tokio::test]
     async fn a_block_with_mangled_placeholders_is_left_untouched_and_reported() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut dom = manuk_html::parse(r#"<body><p>A <b>bold</b> claim.</p></body>"#);
         // The model dropped the placeholder entirely.
         let backend = Dict(vec![(
@@ -442,6 +445,7 @@ mod tests {
     /// A backend failure on one block does not abort the page.
     #[tokio::test]
     async fn a_backend_error_skips_only_that_block() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let mut dom = manuk_html::parse("<body><h1>Hello</h1><p>Untranslatable</p></body>");
         let backend = Dict(vec![("Hello", "Bonjour")]);
         let report = translate_page(&mut dom, &backend, "en", "fr")

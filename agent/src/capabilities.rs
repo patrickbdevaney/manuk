@@ -432,6 +432,7 @@ mod tests {
     /// W7.S1.a.a: per-driver consent gate. Deleting the credential check or the upload check turns it red.
     #[test]
     fn consent_events_per_driver() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let o = obs(vec![]);
         let caps = Capabilities::all_actions().allow_sensitive(true); // even a fully-confirmed run
         for f in ["Password", "cc-number", "Card number", "CVV"] {
@@ -494,6 +495,7 @@ mod tests {
     /// composing constraint, not a duplicate of the heuristic.
     #[test]
     fn the_origin_allowlist_refuses_a_target_the_heuristic_calls_safe() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let o = obs(vec![]);
         let evil = Action::Navigate {
             url: "https://evil.org/harmless-looking-page".into(),
@@ -572,6 +574,7 @@ mod tests {
     /// name an origin must not silently brick.
     #[test]
     fn an_empty_origin_allowlist_permits_any_origin() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let caps = Capabilities::all_actions();
         assert!(caps.permits_origin("https://anywhere.test/x"));
         assert!(caps.permits_origin("data:text/html,x"));
@@ -580,6 +583,7 @@ mod tests {
     /// Origins compare on scheme+host+port, and an opaque-origin URL is in no allowlist.
     #[test]
     fn origins_normalize_and_opaque_urls_are_never_granted() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let caps = Capabilities::all_actions().allow_origins(["HTTPS://Example.COM"]);
         assert!(caps.permits_origin("https://example.com/deep/path?q=1"));
         // Different scheme, host, or port are different origins.

@@ -221,6 +221,7 @@ mod tests {
     /// entirely.
     #[tokio::test]
     async fn a_fresh_url_is_served_from_cache_without_fetching() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let long = "This is a server-rendered article with plenty of real text content to read. "
             .repeat(4);
         let f = FixtureFetch::new(&[("https://a.test/", &ssr_page(&long))]);
@@ -268,6 +269,7 @@ mod tests {
     /// Triage rides along: an SSR page reports needs_js=false, an empty SPA shell true.
     #[tokio::test]
     async fn triage_classifies_each_visited_page() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let long = "Real server-rendered prose that the traversal can read directly. ".repeat(4);
         let f = FixtureFetch::new(&[
             ("https://ssr.test/", &ssr_page(&long)),
@@ -301,6 +303,7 @@ mod tests {
     /// second pass serves every fresh URL from cache.
     #[tokio::test]
     async fn a_second_batch_pass_is_mostly_cache_hits() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let long =
             "Frontier page body text that is long enough to be meaningful content here. ".repeat(3);
         let pages: Vec<(String, String)> = (0..10)
@@ -336,6 +339,7 @@ mod tests {
     /// A failed fetch is isolated: the run continues and the URL reports Failed.
     #[tokio::test]
     async fn a_failed_fetch_does_not_abort_the_batch() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let f = FixtureFetch::new(&[("https://ok.test/", &ssr_page(&"good content ".repeat(30)))]);
         let t = Traversal::new(ConcurrencyLimits::default());
         let urls = vec![

@@ -379,6 +379,7 @@ mod tests {
     /// bug, not a missing feature.
     #[test]
     fn the_clicked_button_contributes_its_name_and_value() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let dom = dom_of(
             r#"<form method="post" action="/items/7">
                  <input type="text" name="title" value="notes">
@@ -510,6 +511,7 @@ mod tests {
 
     #[test]
     fn a_form_cannot_submit_to_data_file_or_javascript_from_a_web_page() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         // SEC.DID.12.b (P16). Controls: https absolute and relative still resolve.
         for (action, ok) in [
             ("https://o.test/s", true),
@@ -647,6 +649,7 @@ mod tests {
     /// the URL — so a password never reaches the address bar or the referrer.
     #[test]
     fn urlencoded_post_encodes_fields_into_the_body_not_the_url() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let dom = dom_of(
             r#"<form method="post" action="/login">
                  <input name="user" value="ada">

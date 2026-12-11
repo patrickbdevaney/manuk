@@ -367,6 +367,7 @@ mod tests {
 
     #[test]
     fn openai_endpoint_is_derived_from_several_base_shapes() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let e = |b: &str| OpenAiCompatBackend::new(b, "m").endpoint().to_string();
         assert_eq!(
             e("http://localhost:8080"),
@@ -389,6 +390,7 @@ mod tests {
 
     #[test]
     fn ollama_defaults_to_the_local_daemon() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         assert_eq!(
             OllamaBackend::new("", "llama3").endpoint(),
             "http://localhost:11434/api/chat"
@@ -401,6 +403,7 @@ mod tests {
 
     #[test]
     fn openai_text_only_message_is_a_string_but_images_become_a_parts_array() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let m = Message::text(Role::User, "hi");
         assert_eq!(openai_message(&m)["content"], "hi");
 
@@ -423,6 +426,7 @@ mod tests {
     /// Ollama's image encoding differs from OpenAI's — a bare base64 array, no data URL.
     #[test]
     fn ollama_images_are_a_bare_base64_array() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let m = Message {
             role: Role::User,
             content: vec![
@@ -444,6 +448,7 @@ mod tests {
 
     #[test]
     fn ollama_never_streams_because_the_agent_loop_wants_one_reply() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         let b = OllamaBackend::new("", "m");
         assert_eq!(b.body(&[Message::text(Role::User, "x")])["stream"], false);
     }
@@ -477,6 +482,7 @@ mod tests {
     /// `run_task` change.** The backend is a plain trait impl; `run_task` is untouched.
     #[tokio::test]
     async fn the_agent_completes_a_task_through_a_local_ollama_backend() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         // Ollama's native reply shape, carrying the agent's JSON action in `content`.
         let addr = spawn_http(
             r#"{"model":"llama3","message":{"role":"assistant","content":"{\"action\":\"finish\",\"answer\":\"the price is 42\"}"},"done":true}"#,
@@ -508,6 +514,7 @@ mod tests {
     /// The same, through the OpenAI-compatible path (llama.cpp / vLLM / LM Studio).
     #[tokio::test]
     async fn the_agent_completes_a_task_through_an_openai_compatible_local_server() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let addr = spawn_http(
             r#"{"choices":[{"message":{"role":"assistant","content":"{\"action\":\"finish\",\"answer\":\"done locally\"}"}}]}"#,
         )
@@ -536,6 +543,7 @@ mod tests {
     /// mystery parse failure.
     #[tokio::test]
     async fn a_server_error_is_reported_with_status_and_body() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap().to_string();
@@ -567,6 +575,7 @@ mod tests {
     /// `GET /v1/models` when the endpoint offers **exactly one**.
     #[tokio::test]
     async fn an_unset_model_resolves_from_v1_models_when_there_is_exactly_one() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let addr = spawn_http(r#"{"data":[{"id":"local-model-a"}]}"#).await;
         let b = OpenAiCompatBackend::at(&format!("http://{addr}"));
         assert_eq!(b.model(), None, "no model chosen yet");
@@ -580,6 +589,7 @@ mod tests {
     /// none configured is an *error that lists them*, never a silent choice.
     #[tokio::test]
     async fn several_models_and_none_configured_is_an_error_listing_them() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let addr = spawn_http(r#"{"data":[{"id":"m-one"},{"id":"m-two"}]}"#).await;
         let b = OpenAiCompatBackend::at(&format!("http://{addr}"));
         let err = b.resolve_model().await.unwrap_err();
@@ -591,6 +601,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_endpoint_advertising_no_models_is_an_error() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let addr = spawn_http(r#"{"data":[]}"#).await;
         let b = OpenAiCompatBackend::at(&format!("http://{addr}"));
         assert!(b
@@ -605,6 +616,7 @@ mod tests {
     /// server here would 404 that path, so a query would fail the test.
     #[tokio::test]
     async fn a_configured_model_is_never_overridden_by_a_models_query() {
+        let _serial = crate::PAGE_LOADS.lock().await;
         let addr =
             spawn_http(r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#).await;
         let b = OpenAiCompatBackend::new(&format!("http://{addr}"), "chosen-model");
@@ -617,6 +629,7 @@ mod tests {
 
     #[test]
     fn names_identify_the_provider_and_model() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         assert_eq!(OllamaBackend::new("", "llama3").name(), "ollama:llama3");
         assert_eq!(
             OpenAiCompatBackend::new("http://x", "qwen")
@@ -633,6 +646,7 @@ mod tests {
 
     #[test]
     fn the_models_url_is_derived_from_either_base_shape() {
+        let _serial = crate::PAGE_LOADS.blocking_lock();
         assert_eq!(
             OpenAiCompatBackend::at("http://x").models_url(),
             "http://x/v1/models"
