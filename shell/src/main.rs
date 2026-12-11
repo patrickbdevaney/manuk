@@ -227,6 +227,8 @@ fn cmd_frame_bench(args: &[String]) -> Result<()> {
     let (page, _) = rt.block_on(manuk_page::fetch_streaming_page(url, &fonts, width as f32))?;
     let load_ms = t0.elapsed().as_secs_f64() * 1000.0;
     let max_scroll = (page.content_height - 720.0).max(0.0) as f64;
+    let profile = args.iter().any(|a| a == "--profile");
+    manuk_paint::prof::enable(profile);
     let mut ms: Vec<f64> = Vec::with_capacity(frames);
     for i in 0..frames.max(1) {
         let y = if frames > 1 {
@@ -242,6 +244,22 @@ fn cmd_frame_bench(args: &[String]) -> Result<()> {
     let q = |p: f64| ms[((ms.len() as f64 - 1.0) * p).round() as usize];
     println!("load_ms={load_ms:.1}");
     println!("content_height={:.0}", page.content_height);
+    if profile {
+        // W7.H7.a.a: where one frame's time goes (mean ms per frame; items nest inside groups).
+        let n = ms.len() as f64;
+        let total: f64 = ms.iter().sum::<f64>() / n;
+        println!("profile_total_ms_per_frame={total:.2}");
+        let mut rows = manuk_paint::prof::take();
+        rows.sort_by(|a, b| b.2.cmp(&a.2));
+        for (stage, calls, ns) in rows {
+            let per = ns as f64 / 1e6 / n;
+            println!(
+                "profile {stage:<32} {per:>8.3} ms/frame {:>5.1}% calls/frame={:.1}",
+                per * 100.0 / total,
+                calls as f64 / n
+            );
+        }
+    }
     // W7.H7: dropped-frame % at the 60 Hz budget (16.7 ms), same definition for every fixture.
     let dropped = ms.iter().filter(|&&x| x > 16.7).count() as f64 * 100.0 / ms.len() as f64;
     println!("dropped_pct={dropped:.1}");

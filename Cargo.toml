@@ -225,3 +225,7 @@ metal = { path = "third_party/metal" }
 opt-level = 3
 [profile.release.package.tiny-skia-path]
 opt-level = 3
+# W7.H7.a.a: manuk-paint's own pixel loops (box blur, gradient fill, drop-shadow tint) are what make
+# the duckduckgo / gitlab / bing scroll frames slow; same reasoning as the raster crates above.
+[profile.release.package.manuk-paint]
+opt-level = 3

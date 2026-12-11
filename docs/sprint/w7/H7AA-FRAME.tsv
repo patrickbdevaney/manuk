@@ -1,0 +1,4 @@
+ts	site	url	chrome_ver	p95_runs_ms	median_p95_ms_verdict(bar 16.7)
+2026-12-11T15:12:18	h01	https://duckduckgo.com/	145.0.7632.116	13.90 13.76 13.83	13.83 PASS
+2026-12-11T15:12:21	h02	https://www.bing.com/	145.0.7632.116	12.98 12.99 12.97	12.98 PASS
+2026-12-11T15:12:24	h37	https://gitlab.com/	145.0.7632.116	13.13 13.10 13.07	13.10 PASS

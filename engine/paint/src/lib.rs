@@ -12,6 +12,36 @@
 //! so the GPU tier and damage tracking share one representation.
 
 mod filters;
+
+/// W7.H7.a.a: opt-in per-stage paint timers (`manuk frame-bench --profile`). Off by default: one
+/// relaxed atomic load per scope. Stages are accumulated as (calls, nanoseconds).
+pub mod prof {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    static ON: AtomicBool = AtomicBool::new(false);
+    static ACC: Mutex<Vec<(&'static str, u64, u64)>> = Mutex::new(Vec::new());
+    pub fn enable(on: bool) {
+        ON.store(on, Ordering::Relaxed);
+    }
+    pub fn start() -> Option<std::time::Instant> {
+        ON.load(Ordering::Relaxed).then(std::time::Instant::now)
+    }
+    pub fn end(stage: &'static str, t: Option<std::time::Instant>) {
+        let Some(t) = t else { return };
+        let ns = t.elapsed().as_nanos() as u64;
+        let mut a = ACC.lock().unwrap();
+        match a.iter_mut().find(|e| e.0 == stage) {
+            Some(e) => {
+                e.1 += 1;
+                e.2 += ns;
+            }
+            None => a.push((stage, 1, ns)),
+        }
+    }
+    pub fn take() -> Vec<(&'static str, u64, u64)> {
+        std::mem::take(&mut *ACC.lock().unwrap())
+    }
+}
 use filters::apply_filters;
 
 use anyhow::Result;
@@ -1266,6 +1296,7 @@ impl CpuPainter<'_> {
         let empty_z = std::collections::HashMap::new();
         let empty_c = std::collections::HashMap::new();
         let empty_cap = CaptionMap::new();
+        let t_dl = prof::start();
         let groups = DisplayList::layered_groups(
             root,
             self.images.unwrap_or(&empty),
@@ -1274,6 +1305,7 @@ impl CpuPainter<'_> {
             self.captions.unwrap_or(&empty_cap),
             self.backdrop_z.unwrap_or(&empty_z),
         );
+        prof::end("display_list_build", t_dl);
         for g in &groups {
             // A group's clip is an `overflow` ancestor's box; shift it by the scroll.
             let clip = g.clip.map(|c| Rect {
@@ -1285,7 +1317,9 @@ impl CpuPainter<'_> {
             // `backdrop-filter` runs BEFORE the element's own content: it filters what is already
             // on the canvas, in place, and the element then paints over the result.
             if !g.backdrop.is_empty() {
+                let t = prof::start();
                 self.filter_the_backdrop(&mut pixmap, g, clip, scroll_y);
+                prof::end("backdrop_filter", t);
             }
             // W7.H7: a whole group (its own clip shape / blend layer) that lies off-screen costs a
             // viewport-sized scratch layer to paint nothing. Shapes only clip and blend only
@@ -1312,7 +1346,9 @@ impl CpuPainter<'_> {
                 }
                 continue;
             }
+            let t = prof::start();
             self.draw_filtered_group(&mut pixmap, g, clip, scroll_y);
+            prof::end("filtered_group(total)", t);
         }
 
         Canvas { pixmap }
@@ -1379,14 +1415,17 @@ impl CpuPainter<'_> {
             width: c.width,
             height: c.height,
         });
+        let t = prof::start();
         for item in &g.items {
             self.draw_item(&mut scratch, item, clip, dx, dy);
         }
+        prof::end("fgroup:items", t);
         apply_filters(&mut scratch, &g.filters);
         // **`clip-path` runs AFTER `filter`, and the order is not arbitrary** (CSS Masking §:
         // filter, then clip, then mask, then opacity). Clipping first would let the blur smear
         // colour back across the edge the clip had just cut, which is the visible difference
         // between a hard-edged shape and a fuzzy one.
+        let t_shapes = prof::start();
         for (shape, reference) in &g.shapes {
             // The reference box is in page space like the items, so it takes the same offset.
             let rb = Rect {
@@ -1397,6 +1436,8 @@ impl CpuPainter<'_> {
             };
             filters::apply_clip_shape(&mut scratch, shape, rb);
         }
+        prof::end("fgroup:clip_shapes", t_shapes);
+        let t_comp = prof::start();
         // **The composite back is where `mix-blend-mode` lives, and that answers the question t593
         // left open.** The backdrop a blend needs is exactly what is already on `pixmap` under this
         // group's box, and the group's own pixels are exactly what the offscreen surface holds. One
@@ -1412,6 +1453,7 @@ impl CpuPainter<'_> {
             tiny_skia::Transform::identity(),
             None,
         );
+        prof::end("fgroup:composite", t_comp);
     }
 
     /// `backdrop-filter` — filter what is ALREADY PAINTED behind this box, in place.
@@ -1457,20 +1499,22 @@ impl CpuPainter<'_> {
             return;
         };
         apply_filters(&mut back, &g.backdrop);
-        pixmap.draw_pixmap(
-            x0 as i32,
-            y0 as i32,
-            back.as_ref(),
-            &tiny_skia::PixmapPaint {
-                // REPLACE, not composite: the filtered copy IS the backdrop now. Compositing it
-                // source-over its own unfiltered original would leave the sharp version showing
-                // through wherever the filter reduced alpha.
-                blend_mode: tiny_skia::BlendMode::Source,
-                ..Default::default()
-            },
-            tiny_skia::Transform::identity(),
-            None,
+        // REPLACE, not composite: the filtered copy IS the backdrop now. Compositing it source-over
+        // its own unfiltered original would leave the sharp version showing through wherever the
+        // filter reduced alpha. `irect` lies inside the pixmap, so replacing is a row copy (the
+        // generic `draw_pixmap(Source)` pipeline cost ~0.2 ms per 100k pixels).
+        let (pw, bw, bh) = (
+            pixmap.width() as usize,
+            back.width() as usize,
+            back.height() as usize,
         );
+        let (ox, oy) = (x0 as usize, y0 as usize);
+        let src = back.pixels();
+        let dst = pixmap.pixels_mut();
+        for row in 0..bh {
+            dst[(oy + row) * pw + ox..(oy + row) * pw + ox + bw]
+                .copy_from_slice(&src[row * bw..(row + 1) * bw]);
+        }
     }
 
     /// Rasterize one display item into `pixmap`, translated by `(dx, dy)` device px. `clip` is
@@ -1488,6 +1532,19 @@ impl CpuPainter<'_> {
             y: rect.y + dy,
             width: rect.width,
             height: rect.height,
+        };
+        let t_item = prof::start();
+        let stage = match item {
+            DisplayItem::Rect { .. } => "item:Rect",
+            DisplayItem::RoundRect { .. } => "item:RoundRect",
+            DisplayItem::RoundBorder { .. } => "item:RoundBorder",
+            DisplayItem::Shadow { .. } => "item:Shadow",
+            DisplayItem::Text { .. } => "item:Text",
+            DisplayItem::Image { .. } => "item:Image",
+            DisplayItem::MaskedRect { .. } => "item:MaskedRect",
+            DisplayItem::BackgroundImage { .. } => "item:BackgroundImage",
+            DisplayItem::Gradient { .. } => "item:Gradient",
+            DisplayItem::TextLine { .. } => "item:TextLine",
         };
         match item {
             DisplayItem::Rect { rect, color } => {
@@ -1592,6 +1649,7 @@ impl CpuPainter<'_> {
                 fill_rect(pixmap, r, *color);
             }
         }
+        prof::end(stage, t_item);
     }
 }
 
@@ -1810,6 +1868,38 @@ fn fill_rect(pixmap: &mut tiny_skia::Pixmap, rect: Rect, color: Rgba) {
     let mut paint = tiny_skia::Paint::default();
     paint.set_color_rgba8(color.r, color.g, color.b, color.a);
     paint.anti_alias = true;
+    // W7.H7.a.a: an opaque rect's fully-covered interior is a plain pixel write; only the up-to-four
+    // fractional edge strips need coverage. A large background rect went through the AA pipeline
+    // for every pixel (~1 ms per viewport-sized fill).
+    if color.a == 255 {
+        let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
+        let ix0 = r.left().ceil().max(0.0);
+        let iy0 = r.top().ceil().max(0.0);
+        let ix1 = r.right().floor().min(pw);
+        let iy1 = r.bottom().floor().min(ph);
+        if ix1 - ix0 >= 8.0 && iy1 - iy0 >= 8.0 {
+            let px = tiny_skia::PremultipliedColorU8::from_rgba(color.r, color.g, color.b, 255);
+            if let Some(px) = px {
+                let w = pixmap.width() as usize;
+                let data = pixmap.pixels_mut();
+                for y in iy0 as usize..iy1 as usize {
+                    data[y * w + ix0 as usize..y * w + ix1 as usize].fill(px);
+                }
+                let strips = [
+                    (r.left(), r.top(), r.right(), iy0),
+                    (r.left(), iy1, r.right(), r.bottom()),
+                    (r.left(), iy0, ix0, iy1),
+                    (ix1, iy0, r.right(), iy1),
+                ];
+                for (l, t, rr, b) in strips {
+                    if let Some(sr) = tiny_skia::Rect::from_ltrb(l, t, rr, b) {
+                        pixmap.fill_rect(sr, &paint, tiny_skia::Transform::identity(), None);
+                    }
+                }
+                return;
+            }
+        }
+    }
     pixmap.fill_rect(r, &paint, tiny_skia::Transform::identity(), None);
 }
 
@@ -3164,36 +3254,77 @@ fn fill_gradient(
 
     let rad = radius.min(rect.width / 2.0).min(rect.height / 2.0).max(0.0);
     let data = pixmap.pixels_mut();
+    // W7.H7.a.a: a purely vertical gradient (0°/180°) has the same `t` along a whole row, so sample
+    // once per row. `dx` is `sin` of the angle: exactly 0 at 0°, ~-9e-8 at 180°; over a row that is
+    // < 1e-4 of the gradient length, far below one colour step.
+    let row_const = !radial && dx.abs() * rect.width / len < 1e-4;
+    // The mirror case: a horizontal gradient (90°/270°) has the same colour down a whole column.
+    let col_const = !radial && !row_const && dy.abs() * rect.height / len < 1e-4;
+    let col_colors: Vec<Rgba> = if col_const {
+        let fy = y0 as f32 + 0.5;
+        (x0..x1)
+            .map(|px| sample(((px as f32 + 0.5 - cx) * dx + (fy - cy) * dy) / len + 0.5))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // A diagonal / radial gradient varies per pixel; evaluating the stop search + lerp for every one
+    // of ~200k pixels was the cost. Tabulate the colour ramp once (1025 steps, <= 0.13 of a colour
+    // level of error at the steepest ramp) and index it.
+    const LUT_N: usize = 1024;
+    let lut: Vec<Rgba> = if !row_const && !col_const && (x1 - x0) * (y1 - y0) > 4 * LUT_N as i32 {
+        (0..=LUT_N)
+            .map(|i| sample(i as f32 / LUT_N as f32))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for py in y0..y1 {
+        let mut row_c: Option<Rgba> = None;
         for px in x0..x1 {
             let (fx, fy) = (px as f32 + 0.5, py as f32 + 0.5);
             // Respect a border-radius: a gradient in a rounded card must not spill its corners.
             if rad > 0.0 && !inside_round_rect(fx, fy, &rect, rad) {
                 continue;
             }
-            let t = if radial {
-                (((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt()) / rmax
-            } else {
-                ((fx - cx) * dx + (fy - cy) * dy) / len + 0.5
+            let c = match row_c {
+                _ if col_const => col_colors[(px - x0) as usize],
+                Some(c) if row_const => c,
+                _ => {
+                    let t = if radial {
+                        (((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt()) / rmax
+                    } else {
+                        ((fx - cx) * dx + (fy - cy) * dy) / len + 0.5
+                    };
+                    let c = if lut.is_empty() {
+                        sample(t)
+                    } else {
+                        lut[(t.clamp(0.0, 1.0) * LUT_N as f32 + 0.5) as usize]
+                    };
+                    row_c = Some(c);
+                    c
+                }
             };
-            let c = sample(t);
             if c.a == 0 {
                 continue;
             }
-            let al = c.a as f32 / 255.0;
             let di = (py * pw + px) as usize;
             let Some(dst) = data.get_mut(di) else {
                 continue;
             };
-            let inv = 1.0 - al;
-            let blend = |s: u8, d: u8| {
-                ((s as f32 * al) + (d as f32 * inv))
-                    .round()
-                    .clamp(0.0, 255.0) as u8
-            };
-            let na = ((al * 255.0) + (dst.alpha() as f32 * inv))
-                .round()
-                .clamp(0.0, 255.0) as u8;
+            // An opaque stop replaces the destination outright (the blend below reduces to it).
+            if c.a == 255 {
+                if let Some(p) = tiny_skia::PremultipliedColorU8::from_rgba(c.r, c.g, c.b, 255) {
+                    *dst = p;
+                }
+                continue;
+            }
+            // Integer form of `round(s*a/255 + d*(1-a/255))`: v/255 is never within 1/255 of a
+            // .5 tie (255 is odd), so rounding the exact quotient equals rounding the float sum.
+            let (a, ia) = (c.a as u32, 255 - c.a as u32);
+            let div255 = |x: u32| (x + 1 + (x >> 8)) >> 8;
+            let blend = |s: u8, d: u8| div255(s as u32 * a + d as u32 * ia + 127) as u8;
+            let na = div255(a * 255 + dst.alpha() as u32 * ia + 127) as u8;
             let (rr, gg, bb) = (
                 blend(c.r, dst.red()),
                 blend(c.g, dst.green()),

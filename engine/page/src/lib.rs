@@ -14205,9 +14205,11 @@ impl Page {
         height: u32,
         scroll_y: f32,
     ) -> Canvas {
+        let t_pre = manuk_paint::prof::start();
         let layers = self.paint_layers();
         let images = self.paint_images();
         let clip = self.clip_map();
+        manuk_paint::prof::end("page:layers+images+clip_map", t_pre);
         // ⭐ **THE TREE ALREADY CARRIES THE SHIFT** (tick 1282) — `restick` bakes it in for
         // `sticky_scroll_y`, so the common case (the host paints the scroll it just reported) is a
         // plain borrow and the per-frame deep clone this used to pay on every sticky page is gone.
@@ -14232,7 +14234,9 @@ impl Page {
         } else {
             &self.root_box
         };
+        let t_cap = manuk_paint::prof::start();
         let caps = self.caption_map();
+        manuk_paint::prof::end("page:caption_map", t_cap);
         CpuPainter::with_layers(fonts, &images, &layers.z, &clip)
             .with_backdrop_layers(&layers.backdrop_z)
             .with_captions(&caps)

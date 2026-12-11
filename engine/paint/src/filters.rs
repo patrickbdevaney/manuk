@@ -25,6 +25,13 @@ use tiny_skia::Pixmap;
 /// `grayscale(1) sepia(1)` is a sepia photo, `sepia(1) grayscale(1)` is a grey one.
 pub(crate) fn apply_filters(px: &mut Pixmap, ops: &[FilterOp]) {
     for op in ops {
+        let t = crate::prof::start();
+        let stage = match *op {
+            FilterOp::Blur(_) => "filter:blur",
+            FilterOp::DropShadow { .. } => "filter:drop_shadow",
+            FilterOp::Opacity(_) => "filter:opacity",
+            _ => "filter:color_matrix",
+        };
         match *op {
             FilterOp::Blur(sigma) => blur(px, sigma),
             FilterOp::DropShadow {
@@ -40,6 +47,7 @@ pub(crate) fn apply_filters(px: &mut Pixmap, ops: &[FilterOp]) {
                 }
             }
         }
+        crate::prof::end(stage, t);
     }
 }
 
@@ -173,46 +181,198 @@ pub(crate) fn blur(px: &mut Pixmap, sigma: f32) {
         return;
     }
     let r = box_radius(sigma);
-    let mut a = px.data().to_vec();
-    let mut b = vec![0u8; a.len()];
-    for _ in 0..3 {
-        box_blur_axis(&a, &mut b, w, h, r, true);
-        box_blur_axis(&b, &mut a, w, h, r, false);
+    // W7.H7.a.a: blur only where ink can end up. Premultiplied transparent pixels are all-zero, and
+    // three box passes of radius `r` spread ink at most 3r. The region is the ink bounding box grown
+    // by 3r+1, clamped to the surface; a region edge that is not the surface edge sits on a pixel
+    // that is zero in every pass, so edge-clamping there equals the zeros it replaces. Result is
+    // byte-identical to blurring the whole surface.
+    let data = px.data();
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
+    for y in 0..h {
+        let row = &data[y * w * 4..(y + 1) * w * 4];
+        if let Some(first) = row.chunks_exact(4).position(|p| p != [0, 0, 0, 0]) {
+            let last = row
+                .chunks_exact(4)
+                .rposition(|p| p != [0, 0, 0, 0])
+                .unwrap();
+            x0 = x0.min(first);
+            x1 = x1.max(last + 1);
+            y0 = y0.min(y);
+            y1 = y1.max(y + 1);
+        }
     }
-    px.data_mut().copy_from_slice(&a);
+    if x1 <= x0 {
+        return; // nothing to spread
+    }
+    let m = 3 * r + 1;
+    let (rx0, ry0) = (x0.saturating_sub(m), y0.saturating_sub(m));
+    let (rx1, ry1) = ((x1 + m).min(w), (y1 + m).min(h));
+    let (rw, rh) = (rx1 - rx0, ry1 - ry0);
+    let mut a = vec![0u8; rw * rh * 4];
+    for y in 0..rh {
+        let s = ((ry0 + y) * w + rx0) * 4;
+        a[y * rw * 4..(y + 1) * rw * 4].copy_from_slice(&data[s..s + rw * 4]);
+    }
+    if sigma >= HALF_RES_SIGMA && rw >= 16 && rh >= 16 {
+        a = blur_half_res(&a, rw, rh, sigma);
+    } else {
+        let mut b = vec![0u8; a.len()];
+        for _ in 0..3 {
+            box_blur_axis(&a, &mut b, rw, rh, r, true);
+            box_blur_axis(&b, &mut a, rw, rh, r, false);
+        }
+    }
+    let dst = px.data_mut();
+    for y in 0..rh {
+        let d = ((ry0 + y) * w + rx0) * 4;
+        dst[d..d + rw * 4].copy_from_slice(&a[y * rw * 4..(y + 1) * rw * 4]);
+    }
+}
+
+/// Blurs with a standard deviation at or above this are computed at half resolution (the way Skia
+/// does for large sigmas): a blur this wide has removed every detail the 2x2 average discards, and
+/// it costs a quarter of the full-resolution passes. `blur_half_res_tracks_full_res` bounds the error.
+const HALF_RES_SIGMA: f32 = 8.0;
+
+/// Half-resolution blur of a premultiplied RGBA8 `w x h` strip: 2x2 box downsample, blur at
+/// `sigma / 2`, bilinear upsample (the 9-3-3-1 weights a 2x upscale gives).
+fn blur_half_res(src: &[u8], w: usize, h: usize, sigma: f32) -> Vec<u8> {
+    let (hw, hh) = ((w + 1) / 2, (h + 1) / 2);
+    let mut small = vec![0u8; hw * hh * 4];
+    for y in 0..hh {
+        let (ya, yb) = (2 * y, (2 * y + 1).min(h - 1));
+        for x in 0..hw {
+            let (xa, xb) = (2 * x, (2 * x + 1).min(w - 1));
+            for c in 0..4 {
+                let sum = src[(ya * w + xa) * 4 + c] as u32
+                    + src[(ya * w + xb) * 4 + c] as u32
+                    + src[(yb * w + xa) * 4 + c] as u32
+                    + src[(yb * w + xb) * 4 + c] as u32;
+                small[(y * hw + x) * 4 + c] = ((sum + 2) / 4) as u8;
+            }
+        }
+    }
+    let r = box_radius(sigma / 2.0);
+    let mut tmp = vec![0u8; small.len()];
+    for _ in 0..3 {
+        box_blur_axis(&small, &mut tmp, hw, hh, r, true);
+        box_blur_axis(&tmp, &mut small, hw, hh, r, false);
+    }
+    // Output pixel i sits at (i + 0.5) / 2 - 0.5 in source space: for even i that is 0.25 toward the
+    // previous source pixel, for odd i 0.25 toward the next. Weights 3/4 near, 1/4 far.
+    let mut out = vec![0u8; w * h * 4];
+    let near_far = |i: usize, n: usize| -> (usize, usize) {
+        let s = i / 2;
+        let far = if i % 2 == 0 {
+            s.saturating_sub(1)
+        } else {
+            (s + 1).min(n - 1)
+        };
+        (s, far)
+    };
+    for y in 0..h {
+        let (yn, yf) = near_far(y, hh);
+        for x in 0..w {
+            let (xn, xf) = near_far(x, hw);
+            for c in 0..4 {
+                let g = |yy: usize, xx: usize| small[(yy * hw + xx) * 4 + c] as u32;
+                let v = 9 * g(yn, xn) + 3 * g(yn, xf) + 3 * g(yf, xn) + g(yf, xf);
+                out[(y * w + x) * 4 + c] = ((v + 8) / 16) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// One box-blur pass along one axis with a sliding window, so the cost is O(pixels) regardless of
 /// the radius. Samples outside the surface clamp to the edge pixel (SVG's `duplicate` edge mode).
 fn box_blur_axis(src: &[u8], dst: &mut [u8], w: usize, h: usize, r: usize, horizontal: bool) {
-    let (lanes, len, stride, lane_stride) = if horizontal {
-        (h, w, 4usize, w * 4)
-    } else {
-        (w, h, w * 4, 4usize)
-    };
     let win = (2 * r + 1) as u32;
-    for lane in 0..lanes {
-        let base = lane * lane_stride;
-        let at = |i: isize| base + (i.clamp(0, len as isize - 1) as usize) * stride;
-        let mut acc = [0u32; 4];
-        for k in -(r as isize)..=(r as isize) {
-            let p = at(k);
-            for (i, s) in acc.iter_mut().enumerate() {
-                *s += src[p + i] as u32;
+    // `(n + win/2) / win` without a hardware divide (it was the loop's cost). Both forms are exact
+    // for every reachable window sum n <= 255 * win; `blur_divide_is_exact` proves it exhaustively.
+    //  - win <= 63: m = ceil(2^24 / win); n * m < 255 * 2^24 fits u32, error n*(m*win - 2^24) < 2^24.
+    //  - larger windows: the same with 2^32 in u64.
+    if win <= 63 {
+        let m = ((1u32 << 24) + win - 1) / win;
+        let half = win / 2;
+        box_blur_axis_with(src, dst, w, h, r, horizontal, move |n| {
+            (((n + half) * m) >> 24) as u8
+        });
+    } else {
+        let m = ((1u64 << 32) + win as u64 - 1) / win as u64;
+        let half = win / 2;
+        box_blur_axis_with(src, dst, w, h, r, horizontal, move |n| {
+            (((n + half) as u64 * m) >> 32) as u8
+        });
+    }
+}
+
+#[inline(always)]
+fn box_blur_axis_with(
+    src: &[u8],
+    dst: &mut [u8],
+    w: usize,
+    h: usize,
+    r: usize,
+    horizontal: bool,
+    div: impl Fn(u32) -> u8,
+) {
+    // **Round, do not truncate.** Six integer passes each biased downward by up to 1/window darken
+    // a large flat region visibly — `blur()` must soften an area, not dim it. Rounding makes the
+    // error unbiased instead of cumulative.
+    if horizontal {
+        // Each row is copied once into a left/right edge-replicated strip, so the sliding window is
+        // the plain `pad[x + 2r + 1] - pad[x]` with no clamping or bounds checks in the hot loop.
+        let mut pad: Vec<[u8; 4]> = vec![[0; 4]; w + 2 * r + 1];
+        for lane in 0..h {
+            let row = &src[lane * w * 4..(lane + 1) * w * 4];
+            let out_row = &mut dst[lane * w * 4..(lane + 1) * w * 4];
+            let px = |i: usize| [row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]];
+            for (i, p) in pad.iter_mut().enumerate() {
+                *p = px(i.saturating_sub(r).min(w - 1));
+            }
+            let mut acc = [0u32; 4];
+            for p in &pad[..2 * r + 1] {
+                for i in 0..4 {
+                    acc[i] += p[i] as u32;
+                }
+            }
+            for ((o, out), inn) in out_row
+                .chunks_exact_mut(4)
+                .zip(&pad[..w])
+                .zip(&pad[2 * r + 1..])
+            {
+                for i in 0..4 {
+                    o[i] = div(acc[i]);
+                    acc[i] = acc[i] + inn[i] as u32 - out[i] as u32;
+                }
             }
         }
-        for x in 0..len {
-            let o = base + x * stride;
-            for (i, s) in acc.iter().enumerate() {
-                // **Round, do not truncate.** Six integer passes each biased downward by up to
-                // 1/window darkens a large flat region visibly — `blur()` must soften an area, not
-                // dim it. Rounding makes the error unbiased instead of cumulative.
-                dst[o + i] = ((s + win / 2) / win) as u8;
+    } else {
+        // Vertical: one accumulator per column, walked row by row, so every read and write is
+        // sequential (the lane-at-a-time walk strides a whole row per sample and misses cache).
+        let rowlen = w * 4;
+        let row_of = |i: isize| (i.clamp(0, h as isize - 1) as usize) * rowlen;
+        let mut acc = vec![0u32; rowlen];
+        for k in -(r as isize)..=(r as isize) {
+            let p = row_of(k);
+            for (s, v) in acc.iter_mut().zip(&src[p..p + rowlen]) {
+                *s += *v as u32;
             }
-            let out = at(x as isize - r as isize);
-            let inn = at(x as isize + r as isize + 1);
-            for (i, s) in acc.iter_mut().enumerate() {
-                *s = *s + src[inn + i] as u32 - src[out + i] as u32;
+        }
+        for y in 0..h {
+            let o = y * rowlen;
+            for (d, s) in dst[o..o + rowlen].iter_mut().zip(&acc) {
+                *d = div(*s);
+            }
+            let out = row_of(y as isize - r as isize);
+            let inn = row_of(y as isize + r as isize + 1);
+            for ((s, i), ou) in acc
+                .iter_mut()
+                .zip(&src[inn..inn + rowlen])
+                .zip(&src[out..out + rowlen])
+            {
+                *s = *s + *i as u32 - *ou as u32;
             }
         }
     }
@@ -406,6 +566,156 @@ mod tests {
         apply_filters(&mut px, ops);
         let p = px.pixels()[0].demultiply();
         (p.red(), p.green(), p.blue(), p.alpha())
+    }
+
+    /// W7.H7.a.a: the ink-bounded, row-sequential blur must equal the plain whole-surface blur
+    /// byte for byte — on sparse ink in the middle, ink touching an edge, and a dense surface.
+    #[test]
+    fn blur_matches_the_whole_surface_reference() {
+        fn reference(px: &mut Pixmap, sigma: f32) {
+            let (w, h) = (px.width() as usize, px.height() as usize);
+            let r = box_radius(sigma);
+            let mut a = px.data().to_vec();
+            let mut b = vec![0u8; a.len()];
+            for _ in 0..3 {
+                naive_axis(&a, &mut b, w, h, r, true);
+                naive_axis(&b, &mut a, w, h, r, false);
+            }
+            px.data_mut().copy_from_slice(&a);
+        }
+        fn naive_axis(src: &[u8], dst: &mut [u8], w: usize, h: usize, r: usize, hor: bool) {
+            let (lanes, len, stride, lane_stride) = if hor {
+                (h, w, 4usize, w * 4)
+            } else {
+                (w, h, w * 4, 4usize)
+            };
+            let win = (2 * r + 1) as u32;
+            for lane in 0..lanes {
+                for x in 0..len {
+                    let mut acc = [0u32; 4];
+                    for k in -(r as isize)..=(r as isize) {
+                        let i = (x as isize + k).clamp(0, len as isize - 1) as usize;
+                        for c in 0..4 {
+                            acc[c] += src[lane * lane_stride + i * stride + c] as u32;
+                        }
+                    }
+                    for c in 0..4 {
+                        dst[lane * lane_stride + x * stride + c] = ((acc[c] + win / 2) / win) as u8;
+                    }
+                }
+            }
+        }
+        let mut seed = 0x1234_5678u32;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        for (w, h, boxr, sigma) in [
+            (
+                90usize,
+                70usize,
+                (30usize, 20usize, 55usize, 40usize),
+                2.0f32,
+            ),
+            (90, 70, (0, 0, 20, 15), 3.0),
+            (90, 70, (60, 50, 90, 70), 1.5),
+            (90, 70, (0, 0, 90, 70), 4.0),
+        ] {
+            let mut px = Pixmap::new(w as u32, h as u32).unwrap();
+            for y in boxr.1..boxr.3 {
+                for x in boxr.0..boxr.2 {
+                    let a = rnd() | 1;
+                    px.pixels_mut()[y * w + x] =
+                        tiny_skia::ColorU8::from_rgba(rnd() % (a.max(1)), 7, 9, a).premultiply();
+                }
+            }
+            let mut want = px.clone();
+            reference(&mut want, sigma);
+            blur(&mut px, sigma);
+            assert_eq!(px.data(), want.data(), "box {boxr:?} sigma {sigma}");
+        }
+    }
+
+    /// W7.H7.a.a: the half-resolution path (large sigmas) stays close to the full-resolution blur:
+    /// mean absolute channel error and the worst pixel on a hard-edged, text-like pattern.
+    #[test]
+    fn blur_half_res_tracks_full_res() {
+        let (w, h) = (160usize, 90usize);
+        let mut px = Pixmap::new(w as u32, h as u32).unwrap();
+        for y in 0..h {
+            for x in 0..w {
+                // Opaque page-like content: bars, a box and a gradient.
+                let v = if (x / 7 + y / 5) % 3 == 0 {
+                    230
+                } else {
+                    40u8.wrapping_add((x as u32 * 2) as u8) / 2
+                };
+                let (r, g, b) = if (40..90).contains(&x) && (20..60).contains(&y) {
+                    (250, 20, 20)
+                } else {
+                    (v, v, v)
+                };
+                px.pixels_mut()[y * w + x] =
+                    tiny_skia::ColorU8::from_rgba(r, g, b, 255).premultiply();
+            }
+        }
+        let sigma = 12.5;
+        let r = box_radius(sigma);
+        let mut a = px.data().to_vec();
+        let mut b = vec![0u8; a.len()];
+        for _ in 0..3 {
+            box_blur_axis(&a, &mut b, w, h, r, true);
+            box_blur_axis(&b, &mut a, w, h, r, false);
+        }
+        let mut half = px.clone();
+        blur(&mut half, sigma);
+        let (mut sum, mut worst) = (0u64, 0i32);
+        for (x, y) in a.iter().zip(half.data()) {
+            let d = (*x as i32 - *y as i32).abs();
+            sum += d as u64;
+            worst = worst.max(d);
+        }
+        let mean = sum as f64 / a.len() as f64;
+        assert!(mean < 3.0, "mean abs error {mean}");
+        assert!(worst <= 24, "worst pixel error {worst} (mean {mean})");
+    }
+
+    /// The multiply-shift divides used by the blur equal integer `(n + win/2) / win` for every
+    /// window the blur can use (radius 1..=256 -> odd win 3..=513) and every reachable sum.
+    #[test]
+    fn blur_divide_is_exact() {
+        for r in 1..=256usize {
+            let win = (2 * r + 1) as u32;
+            let half = win / 2;
+            let m32 = ((1u32 << 24) + win - 1) / win;
+            let m64 = ((1u64 << 32) + win as u64 - 1) / win as u64;
+            for n in 0..=255 * win {
+                let want = (n + half) / win;
+                if win <= 63 {
+                    assert_eq!((((n + half) * m32) >> 24), want, "u32 win {win} n {n}");
+                }
+                assert_eq!(
+                    (((n + half) as u64 * m64) >> 32) as u32,
+                    want,
+                    "u64 win {win} n {n}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_axes() {
+        let (w, h) = (1008usize, 154usize);
+        let src: Vec<u8> = (0..w * h * 4).map(|i| (i * 31 % 251) as u8).collect();
+        let mut dst = vec![0u8; src.len()];
+        for hor in [true, false] {
+            let t = std::time::Instant::now();
+            for _ in 0..50 {
+                box_blur_axis(&src, &mut dst, w, h, 11, hor);
+            }
+            eprintln!("axis hor={hor}: {:?}/pass", t.elapsed() / 50);
+        }
     }
 
     /// The colour matrices are spec constants, so they have exact expected answers. A filter that
