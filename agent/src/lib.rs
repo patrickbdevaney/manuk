@@ -751,6 +751,7 @@ impl AgentBrowser {
 
     /// Build the page for an already-fetched document (a GET's body or a form POST's response).
     async fn build_loaded(&mut self, html: String, final_url: String) -> Result<()> {
+        let t_build_loaded = std::time::Instant::now();
         let html = match &self.init_script {
             Some(js) => with_init_script(&html, js),
             None => html,
@@ -777,6 +778,7 @@ impl AgentBrowser {
             release_freed_heap();
         }
         let t_load = std::time::Instant::now();
+        phase_log("pre_load", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
         let mut page = Page::load_async(&html, &final_url, &self.fonts, self.width as f32).await;
         phase_log("load_async", t_load.elapsed().as_secs_f64() * 1000.0);
         let t_fin = std::time::Instant::now();
@@ -806,10 +808,12 @@ impl AgentBrowser {
         self.page = Some(page);
         let ws_started = std::time::Instant::now();
         self.service_websockets(SETTLE_BUDGET).await;
+        phase_log("service_websockets", ws_started.elapsed().as_secs_f64() * 1000.0);
         tracing::info!(
             ms = ws_started.elapsed().as_millis() as u64,
             "agent phase done: service websockets"
         );
+        phase_log("build_loaded_total", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
         Ok(())
     }
 

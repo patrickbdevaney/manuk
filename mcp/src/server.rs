@@ -285,10 +285,12 @@ impl ServerHandler for ManukMcp {
             }
             _ => (name.clone(), args),
         };
+        let t_call = std::time::Instant::now();
         let res = self
             .ask(&tool, args)
             .await
             .map_err(|e| McpError::internal_error(e, None))?;
+        manuk_agent::phase_log("call_ask", t_call.elapsed().as_secs_f64() * 1000.0);
         // W3.20: a page that registers or drops a tool announces it, so the client re-lists.
         let mutating = !matches!(
             tool.as_str(),
@@ -313,6 +315,7 @@ impl ServerHandler for ManukMcp {
                 let _ = c.peer.notify_tool_list_changed().await;
             }
         }
+        manuk_agent::phase_log("call_total", t_call.elapsed().as_secs_f64() * 1000.0);
         Ok(match res {
             Ok(Output::Text(t)) => CallToolResult::success(vec![ContentBlock::text(t)]),
             Ok(Output::Image { png, note }) => {

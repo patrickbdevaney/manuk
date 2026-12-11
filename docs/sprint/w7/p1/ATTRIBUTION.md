@@ -150,3 +150,33 @@ remaining gap sits in the engine path, not in the IPC.
 
 **Gate red case.** `MANUK_MCP_BIN=/nonexistent/manuk-mcp python3 -I bench/conc/w7_p1b_noop.py --servers manuk` writes `success 0` rows and exits 1 (run as the
 red case, 2026-12-09). The script also refuses to run without `MANUK_CHROME_PIN`, so no row lands without a pin.
+
+## 6. W7.P1.b.a: the 4–8 ms that is not transport, attributed (tiny-page `navigate`)
+
+chrome_ver = 145.0.7632.116 on every row. Host: shared dev box, load1 1.13 at start. Harness `bench/conc/w7_p1ba_attrib.py`, raw rows in `attrib-ba-raw.tsv`:
+3 runs × 200 timed navigates (distinct URLs of a 90-byte page, 5 untimed warm-ups per run), one live `manuk-mcp --backend engine --agent-profile=full` per run,
+p50 per stage. Seven stage timers existed; this node added four (`pre_load`, `service_websockets`, `build_loaded_total` in `agent/src/lib.rs`; `call_ask` and
+`call_total` in `mcp/src/server.rs`), all behind `MANUK_PHASE_TIMING`, off by default.
+
+| stage (disjoint, server side) | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| `load_async` (page + realm build, section 4) | 13.82 | 13.81 | 13.80 |
+| **`webmcp_poll`** = `call_total − call_ask`: the tool-list signature round trip run after every state-changing call | 3.02 | 2.98 | 3.01 |
+| `pre_load`: drop previous page + GC + `malloc_trim` | 1.01 | 1.03 | 1.01 |
+| `settled` | 0.70 | ~0.70 | ~0.70 |
+| `fetch_join_total` (fetch ‖ realm prewarm) | 0.48 | ~0.48 | ~0.48 |
+| `finish_loading` | 0.29 | ~0.29 | ~0.29 |
+| `nav_fit` (tree + seed + lines + fit, cumulative) | 0.11 | ~0.11 | ~0.11 |
+| `service_websockets` | 0.02 | 0.02 | 0.02 |
+| **sum of named stages** | 19.52 | see raw | see raw |
+| **client wall** | 19.91 | 19.86 | 19.87 |
+
+Sum check (wall − (named stages + 0.10 ms no-op floor from section 5)): gap 0.363 / 0.365 / 0.353 ms, bound 1 ms: PASS ×3. Unnamed remainder, derived: session
+gate/taint/format 0.13 ms, engine glue 0.10 ms, reply write + client read 0.16 ms.
+
+**Reading.** The unexplained time is not transport and not the engine's page build: **3.0 ms is `webmcp()`**, the post-call `webmcp_sig` check in
+`mcp/src/server.rs` (`call_tool`), which asks the backend for the page's WebMCP tool list after every call that is not read-only, so that a page registering a tool can
+raise `tools/list_changed`. A tiny page registers none. It is 15% of the 19.9 ms wall and is the largest piece after the realm build. A further 1.0 ms is dropping the previous page
+(`pre_load`; the W7.P2 memory cut). Everything else is below 0.7 ms. Not cut here (measurement node); follow-up W7.P1.b.a.a.
+
+**Gate red case.** `--mutate=webmcp_poll` (drop one stage from the sum): gap 3.344 ms, FAIL, exit 1. `--mutate=load_async`: gap 14.145 ms, FAIL. The script refuses to run without `MANUK_CHROME_PIN`.
