@@ -462,11 +462,28 @@ fn parse_color(s: &str) -> Option<Color> {
     })
 }
 
+/// True when a computed `clip: rect(t, r, b, l)` leaves no area (`auto` edges are unbounded).
+fn clip_rect_empty(v: &str) -> bool {
+    let Some(inner) = v.trim().strip_prefix("rect(").and_then(|x| x.strip_suffix(')')) else {
+        return false;
+    };
+    let p: Vec<Option<f32>> = inner
+        .split(|c| c == ',' || c == ' ')
+        .filter(|x| !x.is_empty())
+        .map(|x| x.trim_end_matches("px").parse().ok())
+        .collect();
+    if p.len() != 4 {
+        return false;
+    }
+    let (t, r, b, l) = (p[0], p[1], p[2], p[3]);
+    matches!((t, b), (Some(t), Some(b)) if b <= t) || matches!((l, r), (Some(l), Some(r)) if r <= l)
+}
+
 fn rgba(c: Color) -> manuk_css::Rgba {
     manuk_css::Rgba::new(c.r, c.g, c.b, (c.a * 255.0) as u8)
 }
 
-const STYLES: [&str; 14] = [
+const STYLES: [&str; 16] = [
     "display",
     "visibility",
     "opacity",
@@ -481,6 +498,8 @@ const STYLES: [&str; 14] = [
     "border-right-width",
     "border-bottom-width",
     "border-left-width",
+    "clip",
+    "position",
 ];
 
 #[derive(Default, Clone)]
@@ -492,6 +511,8 @@ struct Style {
     color: Option<Color>,
     bg: Option<Color>,
     clips: bool,
+    /// `clip: rect()` leaving nothing of an abspos/fixed box (W7.A4.a.a).
+    clip_empty: bool,
     /// border widths (top, right, bottom, left): the clip is the padding box.
     border: [f32; 4],
     /// The box's own scroll offset (scrollLeft, scrollTop), from the snapshot's `scrollRects`.
@@ -619,6 +640,9 @@ fn parse_snapshot(snap: &Value, doc: usize, tag: u64) -> Result<(Raw, f32, f32)>
             color: parse_color(&g("color")),
             bg: parse_color(&g("background-color")),
             clips: (!ox.is_empty() && ox != "visible") || (!oy.is_empty() && oy != "visible"),
+            clip_empty: !mutated("clip-rect-ignored")
+                && matches!(g("position").as_str(), "absolute" | "fixed")
+                && clip_rect_empty(&g("clip")),
             border: [
                 "border-top-width",
                 "border-right-width",
@@ -1404,6 +1428,9 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 opacity *= ps.opacity;
                 if reason.is_none() && opacity <= 0.01 {
                     reason = Some("opacity");
+                }
+                if reason.is_none() && ps.clip_empty {
+                    reason = Some("clipped");
                 }
                 if reason.is_none() && ps.visibility_hidden {
                     reason = Some("visibility");
