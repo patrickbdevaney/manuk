@@ -34,6 +34,27 @@ taken with a different harness; no "leaner" or "faster" claim is made. The real-
 required is W7.S6.a. PSS excludes the broker; shared SM/Stylo code pages are counted proportionally, so the sum over N
 renderers is the honest memory total only because PSS divides shared pages.
 
+## In-process vs isolated, six paired sites (W7.S6.a.d, `isolation/tests/scorecard.rs`, chrome_ver=145.0.7632.116)
+Same six loopback sites as `seam.rs` (one IP each, one HTTP server, identical bytes in both modes; every tab runs its
+subresource script, and a11y node counts agree within 2% per site in every run, or the test fails). Rows are in
+ISOLATION.tsv (the `mode` table). 3 runs, min/mean/max:
+
+| mode | MB/tab (PSS) | warm ms/nav | cold ms/nav |
+|---|---|---|---|
+| in-process (one process, six tabs) | 8.8 / 8.9 / 9.0 | 29.9 / 30.2 / 30.5 | 32 / 32.0 / 32 (no spawn) |
+| isolated (one renderer per site) | 14.9 / 15.0 / 15.0 | 30.0 / 30.4 / 31.0 | 57 / 57.3 / 58 (incl. spawn) |
+
+**What the bands say:** MB/tab separates (isolated ~6 MB/tab more on these pages; the cause is not measured here, the likely
+reason is that each renderer holds its own engine state). Warm navigation does **not** separate (the bands overlap), so no speed difference is
+claimed. Cold navigation is ~25 ms more when isolated, but that figure includes renderer spawn, which the in-process
+arm does not pay, so it is the design's spawn cost, not a like-for-like speed comparison. No "leaner" or "faster"
+claim is made beyond the MB/tab band.
+**Limits:** these are small loopback pages (46–246 a11y nodes), not live sites; the 33.9 MB/renderer row above is a
+3000-node page and is not comparable to these. A live-site run is a separate follow-up. MB/tab for in-process counts
+the test process once across six tabs; for isolated it sums six renderer PSS values (the broker excluded).
+Gate red-control: `MANUK_SC_BREAK=1` serves the pages without their script; the test then fails with
+`in-process site 0 did not run its script: "start"`.
+
 ## Not done / honest limits
 - Denylist, not allowlist: syscalls not named stay allowed (engine compatibility); a stricter allowlist is W7.S6.b.
 - Cross-site iframes still render inside the parent's renderer (phase 1, as designed). No CORB/ORB in the broker.

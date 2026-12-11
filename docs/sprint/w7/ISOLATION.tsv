@@ -2,3 +2,15 @@ renderers	pss_mb_per_renderer_min	pss_mb_per_renderer_mean	pss_mb_per_renderer_m
 1	35.2	37.0	39.5	140	154	145.0.7632.116	3000-node script-built page, 3 runs, release build
 3	33.1	34.3	36.6	139	152	145.0.7632.116	3000-node script-built page, 3 runs, release build
 5	33.9	33.9	33.9	138	139	145.0.7632.116	3000-node script-built page, 3 runs, release build
+
+mode	mb_per_tab_min	mb_per_tab_mean	mb_per_tab_max	warm_ms_min	warm_ms_mean	warm_ms_max	cold_ms_min	cold_ms_mean	cold_ms_max	runs	chrome_ver	fixture
+in-process	8.8	8.9	9.0	29.9	30.2	30.5	32	32.0	32	3	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+isolated	14.9	15.0	15.0	30.0	30.4	31.0	57	57.3	58	3	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+
+per-run	mode	mb_per_tab	warm_ms	cold_ms	chrome_ver	fixture
+run1	in-process	9.0	30.2	32	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+run2	in-process	8.8	29.9	32	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+run3	in-process	8.8	30.5	32	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+run1	isolated	15.0	31.0	58	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+run2	isolated	15.0	30.2	57	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+run3	isolated	14.9	30.0	57	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
