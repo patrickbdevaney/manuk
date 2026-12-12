@@ -90,3 +90,24 @@ fn av1_decode() {
         "bottom-right must be GREEN, got {br:?}"
     );
 }
+
+/// W7.H8.e.a.c: a zero decode budget stops the eager loop after the first frame is out (a clip is
+/// never cut to nothing) and the timeline ends at the last kept frame; no budget decodes everything.
+#[test]
+fn av1_decode_budget_truncates() {
+    const AV1: &[u8] = include_bytes!("data/bear-av1-4frames.webm"); // 4 frames; the mp4 fixture has 1
+    let movie = demux(AV1).unwrap();
+    let track = movie.tracks.iter().find(|t| t.kind == TrackKind::Video).unwrap();
+    let full = FrameTimeline::decode(track, AV1).unwrap();
+    let cut = FrameTimeline::decode_budgeted(track, AV1, Some(std::time::Duration::ZERO)).unwrap();
+    assert!(!cut.is_empty(), "a budget never leaves zero frames");
+    assert!(
+        full.frames().len() > 1 && cut.frames().len() < full.frames().len(),
+        "budget must truncate: cut={} full={}",
+        cut.frames().len(),
+        full.frames().len()
+    );
+    let unbounded =
+        FrameTimeline::decode_budgeted(track, AV1, Some(std::time::Duration::from_secs(600))).unwrap();
+    assert_eq!(unbounded.frames().len(), full.frames().len());
+}

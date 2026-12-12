@@ -1,0 +1,9 @@
+W7.H8.e.a.c: the eager in-process video decode is capped at 2 s of wall clock, so github.com's 42 s AV1 hero no longer stalls the page
+
+FrameTimeline/VideoPlayer::decode_budgeted stops the sample loop at the budget (never before the first
+frame), flushes the delayed tail and ends the timeline at the last kept frame; MediaSet uses 2 s.
+media-stall_ms on github.com --gui-path: 4008/4660/3745 (was ~43 s); h09 gui-video 3/3 PASS.
+Unit test av1_decode_budget_truncates goes red if the cut is removed.
+Wall note: verify.sh red on unrelated WIP (SEC.DID.5 keyring in gui.rs, G_INTERACT, G_H5_FORK).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -317,8 +317,12 @@ impl MediaSet {
     fn decode(bytes: &[u8]) -> Option<VideoPlayer> {
         let movie = demux(bytes).ok()?;
         let track = movie.tracks.iter().find(|t| t.kind == TrackKind::Video)?;
-        VideoPlayer::decode(track, bytes).ok()
+        // W7.H8.e.a.c: a software-AV1 hero must not stall the page for 40 s; cut the decode at the budget.
+        VideoPlayer::decode_budgeted(track, bytes, Some(Self::DECODE_BUDGET)).ok()
     }
+
+    /// Wall-clock cap on the in-process eager video decode (see `FrameTimeline::decode_budgeted`).
+    const DECODE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
     /// The audio half of a decode. `None` — no track, undecodable codec, damaged stream — is a
     /// silently-playing video, never a failed load: audio must not veto a picture that decoded.

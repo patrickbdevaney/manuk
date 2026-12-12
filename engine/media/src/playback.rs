@@ -94,6 +94,23 @@ impl FrameTimeline {
     /// parameter sets or reference frames), not an error — the `None` case is skipped, exactly as
     /// `decode_first_frame` does.
     pub fn decode(track: &Track, buffer: &[u8]) -> Result<Self, VideoError> {
+        Self::decode_budgeted(track, buffer, None)
+    }
+
+    /// [`FrameTimeline::decode`] with a wall-clock budget for the in-process decode loop (W7.H8.e.a.c).
+    ///
+    /// A software AV1 hero (github.com's 310 KB clip) takes ~42 s to decode eagerly, and the eager decode
+    /// runs where the page waits for it. Once `budget` has elapsed the loop stops, the delayed tail is
+    /// flushed, and the timeline ends at the last frame kept - so a muted loop hero shows (and loops) its
+    /// first seconds instead of freezing the page. `None` decodes everything. The OS-decoder path has its
+    /// own RGBA budget and is untouched.
+    pub fn decode_budgeted(
+        track: &Track,
+        buffer: &[u8],
+        budget: Option<std::time::Duration>,
+    ) -> Result<Self, VideoError> {
+        let started = std::time::Instant::now();
+        let mut truncated = false;
         let mut decoder = match decoder_for(track) {
             Ok(d) => d,
             // No in-process decoder for this codec: ask the OS (confined child, see `osdec`).
@@ -110,6 +127,10 @@ impl FrameTimeline {
         let mut frames: Vec<Frame> = Vec::new();
 
         for s in &track.samples {
+            if budget.is_some_and(|b| !frames.is_empty() && started.elapsed() >= b) {
+                truncated = true;
+                break;
+            }
             let range = s.byte_range();
             if range.end > buffer.len() {
                 continue;
@@ -139,7 +160,9 @@ impl FrameTimeline {
         // presentation time is when that frame STARTS, and the video runs until it ends. Falling
         // back to the last frame's timestamp would cut the final frame's display interval off the
         // end of the timeline and report `ended` one frame early.
-        let declared = if track.duration > 0 {
+        let declared = if truncated {
+            0.0 // a budget-cut clip ends at its last kept frame, not the header's duration
+        } else if track.duration > 0 {
             track.duration as f64 / track.timescale.max(1) as f64
         } else {
             0.0
@@ -402,7 +425,16 @@ impl VideoPlayer {
     /// transport that believes the header runs the position off the end of what can be shown and
     /// holds the last decoded frame while `ended` never latches.
     pub fn decode(track: &Track, buffer: &[u8]) -> Result<Self, VideoError> {
-        let timeline = FrameTimeline::decode(track, buffer)?;
+        Self::decode_budgeted(track, buffer, None)
+    }
+
+    /// See [`FrameTimeline::decode_budgeted`].
+    pub fn decode_budgeted(
+        track: &Track,
+        buffer: &[u8],
+        budget: Option<std::time::Duration>,
+    ) -> Result<Self, VideoError> {
+        let timeline = FrameTimeline::decode_budgeted(track, buffer, budget)?;
         let transport = Transport::new(timeline.duration());
         Ok(Self {
             timeline,
