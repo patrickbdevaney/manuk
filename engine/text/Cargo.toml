@@ -18,6 +18,8 @@ memmap2 = "0.9"
 tracing.workspace = true
 # Bounded shaped-run/measure cache (A3). Pure-Rust, cross-platform.
 lru = "0.18"
+# Integer-keyed font caches are asked once or more per word; SipHash showed in layout profiles.
+rustc-hash = "2"
 # swash — the rasterizer of the Parley text stack: subpixel glyph positioning, hinting,
 # and (future) color/emoji + shaping. Replaces fontdue for glyph rasterization; fontdue
 # is retained for measurement so advance widths (and thus layout/parity) are unchanged.

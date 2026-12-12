@@ -1,0 +1,9 @@
+W7.H6.4.b.a: a second-tab open of a heavy text page is under half its cold open (warm 31.5 ms vs cold 67.0 ms, was 50 vs 92): line layout no longer runs bidi and break analysis on plain Latin words [no-pattern]
+
+Gate: python3 scripts/human-ux.py warm-start row MET, 3 runs, chrome_ver=145.0.7632.116.
+Test: plain_word_and_ltr_fast_paths_agree_with_the_full_algorithms (red under two mutations).
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/a-latin-word-needs-neither-bidi-nor-a-break-scan.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

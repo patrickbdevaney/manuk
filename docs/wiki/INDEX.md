@@ -185,6 +185,10 @@
   - L69 · ⚠ Found by a vacuity arm, not by reading the tracker
   - L79 · The gates
 
+## A Latin word needs neither bidi nor a break scan
+`docs/wiki/a-latin-word-needs-neither-bidi-nor-a-break-scan.md`
+
+
 ## A layout whose inputs equal the previous slow layout is that layout (restyle_and_layout memo)
 `docs/wiki/a-layout-whose-inputs-equal-the-last-one-is-that-layout.md`
 
@@ -3945,4 +3949,4 @@
 
 
 ---
-3156 sections across 196 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3156 sections across 197 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

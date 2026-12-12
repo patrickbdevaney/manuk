@@ -3207,14 +3207,8 @@ fn text_style(cs: &ComputedStyle, fonts: &FontContext) -> TextStyle {
         // through the ordinary path is horizontal.
         sideways: false,
         decoration: cs.text_decoration,
-        font_key: FontKey {
-            // Resolve the CSS font-family list to a concrete face (installed or
-            // `@font-face`-registered), falling back through generics.
-            family: fonts.resolve_family(&cs.font_family),
-            weight: cs.font_weight,
-            italic: cs.italic,
-            pua_family: fonts.first_non_generic_family(&cs.font_family),
-        },
+        // Resolved once, above: the family walk is not free and every word's style asks for it.
+        font_key: key,
         font_size: cs.font_size,
         color: cs.color,
         line_height,
@@ -4591,6 +4585,12 @@ fn trace_intrinsic() -> Option<&'static str> {
     static V: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     V.get_or_init(|| std::env::var("MANUK_TRACE_INTRINSIC").ok())
         .as_deref()
+}
+
+/// `MANUK_INLINE_TRACE`, read once: this is asked once per inline item (see [`trace_intrinsic`]).
+fn trace_inline() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("MANUK_INLINE_TRACE").is_some())
 }
 
 impl Ctx<'_> {
@@ -16031,7 +16031,18 @@ impl Ctx<'_> {
     /// fit `cw`, so the filler wraps them across lines instead. Only over-wide `break_word` words are
     /// rewritten; every other item passes through untouched (so the parity gate is unmoved).
     fn break_overwide_words(&self, items: Vec<InlineItem>, cw: f32) -> Vec<InlineItem> {
-        if cw <= 0.0 {
+        let may_split = |i: &InlineItem| {
+            matches!(
+                i,
+                InlineItem::Word {
+                    break_word: true,
+                    no_wrap: false,
+                    ..
+                }
+            )
+        };
+        // Almost no run asks for `overflow-wrap`; do not move every item into a new Vec to find out.
+        if cw <= 0.0 || !items.iter().any(may_split) {
             return items;
         }
         let mut out = Vec::with_capacity(items.len());
@@ -16860,7 +16871,7 @@ impl Ctx<'_> {
             // `nowrap` (the break would fall *within* a nowrap run — CSS `white-space`).
             let breakable = brk.unwrap_or(!(no_wrap && prev_no_wrap));
             let overflows = !cur.is_empty() && pen + space_w + advance > line_avail;
-            if std::env::var("MANUK_INLINE_TRACE").is_ok() {
+            if trace_inline() {
                 eprintln!(
                     "ITEM adv={advance:.1} space={space_w:.1} est_h={est_h:.1} pen={pen:.1} avail={line_avail:.1} cur={} brk={brk:?} nowrap={no_wrap} overflows={overflows}",
                     cur.len()
@@ -17100,6 +17111,11 @@ fn reorder_line_bidi(line: &mut [LineFrag], base_rtl: bool) {
     if line.len() < 2 {
         return;
     }
+    // The same inertness, decided without running UAX #9: it cost ~19% of a repeat layout of a
+    // Latin page (W7.H6.4.b.a).
+    if !base_rtl && line.iter().all(|f| cannot_reorder_under_ltr(&f.text)) {
+        return;
+    }
     // A line whose fragments are not laid out left-to-right by increasing x is not a flow the
     // permutation below can model: `InlineItem::AbsPseudo` (the `position:absolute` custom-bullet
     // `::before`) contributes ZERO advance and paints at its own `dx`, so it overlaps its
@@ -17188,6 +17204,12 @@ fn reorder_line_bidi(line: &mut [LineFrag], base_rtl: bool) {
             Slot::Space(w) => pen += w,
         }
     }
+}
+
+/// Whether `text`, in an LTR paragraph, can only resolve to embedding level 0. Every right-to-left
+/// letter, Arabic digit and explicit bidi control is at U+0590 or above.
+fn cannot_reorder_under_ltr(text: &str) -> bool {
+    text.chars().all(|c| c < '\u{590}')
 }
 
 /// Commit a line's fragments at vertical `y` within band `[line_left, +line_avail)`,
@@ -18083,6 +18105,14 @@ fn last_line_baseline(b: &LayoutBox, dom: &Dom, styles: &StyleMap) -> Option<f32
 /// no internal opportunity returns unchanged, so plain English words are byte-identical to
 /// the old whitespace-only split (the common case, and why the parity gate is unmoved).
 /// Zero-width breaking spaces (U+200B), which exist only to mark an opportunity, are dropped.
+/// ASCII letters and digits with optional trailing `.,;:!?`: UAX #14 has no break opportunity inside
+/// such a word (LB13, LB23, LB25, LB28), so [`break_segments`] need not be asked.
+fn is_plain_word(word: &str) -> bool {
+    word.trim_end_matches(['.', ',', ';', ':', '!', '?'])
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric())
+}
+
 fn break_segments(word: &str, keep_all: bool, line_break: manuk_css::LineBreak) -> Vec<String> {
     let mut segs = Vec::new();
     let mut start = 0;
@@ -18368,7 +18398,7 @@ fn push_word(
 ) {
     let text = std::mem::take(buf);
     // `nowrap`/`pre` forbid breaks inside the run, so never split those.
-    let segs = if no_wrap {
+    let segs = if no_wrap || is_plain_word(&text) {
         vec![text]
     } else {
         break_segments(&text, keep_all, line_break)
@@ -24266,6 +24296,44 @@ mod tests {
     /// UAX #14 intra-word break opportunities. Plain words are untouched (parity-safe); a
     /// hyphenated word breaks after each hyphen (the hyphen stays visible); CJK breaks per
     /// ideograph; a zero-width space is a break point and is stripped from the output.
+    #[test]
+    fn plain_word_and_ltr_fast_paths_agree_with_the_full_algorithms() {
+        let alphabet = [
+            'a', 'Z', '0', '9', '.', ',', ';', ':', '!', '?', '-', '/', '(', '$', '%',
+        ];
+        let mut words = vec![String::new()];
+        for _ in 0..4 {
+            let mut next = Vec::new();
+            for w in &words {
+                for c in alphabet {
+                    next.push(format!("{w}{c}"));
+                }
+            }
+            for w in next.iter().filter(|w| is_plain_word(w)) {
+                let full = break_segments(w, false, manuk_css::LineBreak::Auto);
+                assert_eq!(
+                    full,
+                    vec![w.clone()],
+                    "fast path changes the breaks of {w:?}"
+                );
+            }
+            words = next;
+        }
+        assert!(!is_plain_word("alpha-bravo") && !is_plain_word("a/b"));
+        for c in (0..0x600).filter_map(char::from_u32) {
+            let text = format!("a{c} 1{c}{c} {c}");
+            if cannot_reorder_under_ltr(&text) {
+                assert!(
+                    manuk_text::bidi_levels(&text, false)
+                        .iter()
+                        .all(|&l| l == 0),
+                    "U+{:04X} reorders but the fast path skips it",
+                    c as u32
+                );
+            }
+        }
+    }
+
     #[test]
     fn break_segments_finds_intra_word_opportunities() {
         assert_eq!(

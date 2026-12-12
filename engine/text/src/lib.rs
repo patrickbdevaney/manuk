@@ -13,6 +13,7 @@ use std::num::NonZeroUsize;
 use std::rc::Rc;
 
 use lru::LruCache;
+use rustc_hash::FxHashMap;
 use swash::text::Script;
 
 pub mod woff2;
@@ -399,23 +400,23 @@ pub struct FontContext {
     /// W7.P2.b: shared copy-on-write with every other context in the process (`Arc::make_mut` on the two
     /// webfont-registering paths), so the system-font table exists once, not once per context.
     db: RefCell<std::sync::Arc<fontdb::Database>>,
-    cache: RefCell<HashMap<FontKey, Option<Rc<FaceMetrics>>>>,
+    cache: RefCell<FxHashMap<FontKey, Option<Rc<FaceMetrics>>>>,
     /// The face registry: interned faces indexed by [`FaceId`], deduped by fontdb id.
     faces: RefCell<Vec<Rc<FaceData>>>,
     face_by_dbid: RefCell<HashMap<fontdb::ID, FaceId>>,
     /// `FontKey` → its primary [`FaceId`] (the resolved family/weight/style face).
-    primary_of: RefCell<HashMap<FontKey, Option<FaceId>>>,
+    primary_of: RefCell<FxHashMap<FontKey, Option<FaceId>>>,
     /// A fontdue face per interned [`FaceId`], so a FALLBACK face can be asked for its vertical
     /// metrics through the same reader the primary uses. Built lazily; a face that fails to parse
     /// memoises as `None` so it is not retried per line box.
     face_fonts: RefCell<HashMap<FaceId, Option<Rc<FaceMetrics>>>>,
     /// Discovered fallback faces (lazy); per-`(face, char)` coverage memo.
     fallbacks: RefCell<Option<Vec<fontdb::ID>>>,
-    coverage: RefCell<HashMap<(FaceId, char), bool>>,
+    coverage: RefCell<FxHashMap<(FaceId, char), bool>>,
     /// Per face: does it cover ALL of printable ASCII? One bool, memoised, so the ASCII fast path
     /// in [`FontContext::line_metrics_for_text`] costs a single lookup rather than a per-character
     /// walk of `coverage` on every text fragment of every Latin page.
-    ascii_coverage: RefCell<HashMap<FaceId, bool>>,
+    ascii_coverage: RefCell<FxHashMap<FaceId, bool>>,
     /// Interned named font families (id ↔ lowercase name), for `FontFamily::Named`.
     family_names: RefCell<Vec<String>>,
     family_ids: RefCell<HashMap<String, u32>>,
@@ -488,6 +489,8 @@ pub struct FontContext {
     /// the same words repeatedly (per line and in shrink-to-fit's multiple passes), so
     /// caching the advance width skips re-running per-glyph metrics.
     measure_cache: RefCell<LruCache<RunKey, f32>>,
+    /// The reused text buffer of [`FontContext::measure`]'s lookup key.
+    probe: Cell<String>,
     /// Bounded LRU cache of fully **shaped** runs (glyph ids + positions). Painting shapes
     /// the same runs it already measured, and a scroll re-paint re-shapes every visible run;
     /// caching the whole `ShapedRun` turns that into a clone of a small glyph vector instead
@@ -703,14 +706,14 @@ impl FontContext {
         FontContext {
             system_ui_family,
             db: RefCell::new(db),
-            cache: RefCell::new(HashMap::new()),
+            cache: RefCell::new(FxHashMap::default()),
             faces: RefCell::new(Vec::new()),
             face_by_dbid: RefCell::new(HashMap::new()),
-            primary_of: RefCell::new(HashMap::new()),
+            primary_of: RefCell::new(FxHashMap::default()),
             face_fonts: RefCell::new(HashMap::new()),
             fallbacks: RefCell::new(None),
-            coverage: RefCell::new(HashMap::new()),
-            ascii_coverage: RefCell::new(HashMap::new()),
+            coverage: RefCell::new(FxHashMap::default()),
+            ascii_coverage: RefCell::new(FxHashMap::default()),
             family_names: RefCell::new(Vec::new()),
             family_ids: RefCell::new(HashMap::new()),
             webfonts: RefCell::new(HashMap::new()),
@@ -719,6 +722,7 @@ impl FontContext {
             attempted_webfont_srcs: RefCell::new(std::collections::HashSet::new()),
             scale_ctx: RefCell::new(swash::scale::ScaleContext::new()),
             shape_ctx: RefCell::new(swash::shape::ShapeContext::new()),
+            probe: Cell::default(),
             measure_cache: RefCell::new(LruCache::new(
                 NonZeroUsize::new(MEASURE_CACHE_CAP).unwrap(),
             )),
@@ -1574,9 +1578,15 @@ impl FontContext {
     pub fn measure(&self, text: &str, key: FontKey, size: f32) -> f32 {
         // Base direction is irrelevant to WIDTH — bidi reorders runs, it does not resize them — so
         // measurement pins it at `false` and both directions share one cache entry.
-        let ck: RunKey = (key, size.to_bits(), false, text.to_owned());
+        // A hit is the common case (every word and every space, each layout), so the probe key
+        // borrows one reused buffer and only a miss allocates the key it stores.
+        let mut buf = self.probe.take();
+        buf.clear();
+        buf.push_str(text);
+        let ck: RunKey = (key, size.to_bits(), false, buf);
         if let Some(&w) = self.measure_cache.borrow_mut().get(&ck) {
             self.hits.set(self.hits.get() + 1);
+            self.probe.set(ck.3);
             return w;
         }
         // Shape each fallback-segmented run and sum advances (no glyph vec is built).
@@ -1591,7 +1601,8 @@ impl FontContext {
         }
         let w = total.unwrap_or_else(|| text.chars().count() as f32 * size * 0.5);
         self.misses.set(self.misses.get() + 1);
-        self.measure_cache.borrow_mut().put(ck, w);
+        self.measure_cache.borrow_mut().put(ck.clone(), w);
+        self.probe.set(ck.3);
         w
     }
 
