@@ -2,7 +2,8 @@
 # sprint-loop.sh — the graph-directed product-sprint loop (docs/research/PRODUCT-SPRINT.md).
 #
 # Runs on the RTX 3090 desktop, BESIDE its other work (GPU asset farm, judge, crons): every agent runs in
-# a low-priority, memory-capped cgroup so the farm always wins the CPU and the box can never OOM.
+# a low-priority, memory-capped cgroup so the farm always wins the CPU and the box can never OOM
+# (since 2026-12-12 inside backseat.slice, whose cap follows what Kimi and the desktop leave).
 #
 # One invocation = one graph node. The node's `model` column picks the model (opus for design-heavy
 # nodes, sonnet for mechanical ones). The agent flips the node's status, lands it, may append child
@@ -134,6 +135,17 @@ while :; do
 
   wait_online
   ensure_chrome_pin || { sleep 600; continue; }
+  # owner 2026-12-12: manuk takes the back seat. Agents run in backseat.slice, whose memory cap backseat-cap.service
+  # sets live from what Kimi and the desktop leave. Start a node only when that budget is >= MIN_BACKSEAT_GB and fresh
+  # (a stale budget file means nothing is regulating the slice, so waiting is the safe answer).
+  bfile="$HOME/.local/share/backseat/budget"; budget=$(cat "$bfile" 2>/dev/null); budget=${budget//[!0-9]/}; budget=${budget:-0}
+  if [ ! -f "$bfile" ] || [ $(( $(date +%s) - $(stat -c %Y "$bfile") )) -gt 60 ]; then budget=0; fi
+  if [ "$budget" -lt "${MIN_BACKSEAT_GB:-10}" ]; then
+    [ -n "${bs_waiting:-}" ] || say "⏸ back seat: memory budget ${budget}G < ${MIN_BACKSEAT_GB:-10}G (Kimi/desktop first) — waiting"
+    bs_waiting=1; sleep 120; continue
+  fi
+  [ -n "${bs_waiting:-}" ] && say "▶ back seat: budget ${budget}G — resuming"; bs_waiting=
+  jobs=$(( budget / 2 )); [ $jobs -gt 16 ] && jobs=16; [ $jobs -lt 2 ] && jobs=2
   check_chrome_drift
 
   # a node the network interrupted goes first, on the tier it was on, in the session it was in
@@ -203,10 +215,10 @@ EOF
   logoff=$(stat -c %s "$LOG")
   touch "$WORKING"
   head0=$(git rev-parse HEAD 2>/dev/null)
-  systemd-run --user --scope --quiet \
+  systemd-run --user --scope --quiet --slice=backseat.slice \
       -p MemoryMax=28G -p MemoryHigh=24G -p MemorySwapMax=4G -p OOMPolicy=kill \
       -p CPUWeight=20 -p IOWeight=20 \
-      --setenv=CARGO_BUILD_JOBS=16 --setenv=WPT_DIR="$HOME/wpt" --setenv=MANUK_SPRINT_NODE="$node" \
+      --setenv=CARGO_BUILD_JOBS="$jobs" --setenv=WPT_DIR="$HOME/wpt" --setenv=MANUK_SPRINT_NODE="$node" \
       nice -n 10 "$CLAUDE" --model "$model" --dangerously-skip-permissions --permission-mode bypassPermissions \
       "${session[@]}" --output-format stream-json --verbose -p "$PROMPT" >"$AOUT" 2>&1 &
   apid=$!
