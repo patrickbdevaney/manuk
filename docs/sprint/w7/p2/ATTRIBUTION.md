@@ -125,3 +125,7 @@ trim on **44.4 [44.3-44.6]** MB/agent vs off **48.6 [47.3-49.5]**, disjoint. **T
 The off arm (= HEAD before this change) already reads above 46.1; why it moved is not investigated.
 Gates: `engine/layout` unit test `a_finished_box_tree_holds_no_spare_capacity` (red with `MANUK_BOX_TRIM=0`), `bench/conc/w7_p2aaa_check.py` (same-binary PASS; `--mutate` FAIL; prints the row-band verdict).
 Not tried (stop rule): trimming where each `Vec` is built, so the holes are reused during the same layout. Other holders: DOM arena 3.2 MB, MCP session snapshot map 1.3 MB.
+
+**Escalated retry (same node, second lever, one attempt): give the load's freed scratch back right after `finish_loading`** (a `malloc_trim(0)` in `build_loaded`, `MANUK_TRIM_AFTER_LOAD=0` = off). NULL, reverted, not landed.
+engine-proc-full N=5, one binary (HEAD ea0ebb0e5 + the change), 3 runs x 2 invocations per arm, interleaved, load1 2.6-3.7: on 44.16/44.54/44.20/44.78/43.92/44.26 (mean 44.3) vs off 44.60/44.26/44.42/44.46/44.38/44.52 (mean 44.4) MB/agent; bands overlap, so the N=5 peak is set while a page is loading, not by garbage left behind after it.
+DOM arena checked and not cut: `/heavy` has ~9,000 nodes in one `Vec<Node>` (~200 B per node, capacity 16,384 = the 3.2 MB livealloc figure). The spare capacity is never written, so it is not resident; trimming it cannot reach the ~1.1 MB/agent still needed to leave 43.3-48.7.
