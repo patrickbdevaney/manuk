@@ -1,0 +1,38 @@
+[
+ {
+  "id": "h39",
+  "cat": "dev",
+  "url": "https://crates.io/",
+  "run": 1,
+  "cls": "degraded",
+  "why": "D=51.5 ink_ratio=0.78",
+  "cold_s": 1.49,
+  "rss_mb": 110.4,
+  "p95_ms": 0.33,
+  "chrome_ver": "145.0.7632.116"
+ },
+ {
+  "id": "h39",
+  "cat": "dev",
+  "url": "https://crates.io/",
+  "run": 2,
+  "cls": "degraded",
+  "why": "D=51.5 ink_ratio=0.78",
+  "cold_s": 1.44,
+  "rss_mb": 109.3,
+  "p95_ms": 0.39,
+  "chrome_ver": "145.0.7632.116"
+ },
+ {
+  "id": "h39",
+  "cat": "dev",
+  "url": "https://crates.io/",
+  "run": 3,
+  "cls": "degraded",
+  "why": "D=51.5 ink_ratio=0.78",
+  "cold_s": 1.56,
+  "rss_mb": 109.6,
+  "p95_ms": 0.4,
+  "chrome_ver": "145.0.7632.116"
+ }
+]

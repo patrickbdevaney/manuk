@@ -151,7 +151,11 @@ impl Picker {
         if activation.is_none() {
             return Err(FillError::NoHumanGesture);
         }
-        let cred = &self.suggestions.get(idx).ok_or(FillError::NoCredential)?.credential;
+        let cred = &self
+            .suggestions
+            .get(idx)
+            .ok_or(FillError::NoCredential)?
+            .credential;
         let form = find_login_form(page.dom()).ok_or(FillError::NoLoginForm)?;
         fill_credential(page, cred, &form, activation, fonts, viewport_width)
     }

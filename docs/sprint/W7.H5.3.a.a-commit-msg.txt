@@ -1,0 +1,10 @@
+W7.H5.3.a.a: mask: var(--un-icon) icons (crates.io header, stat tiles, Install Cargo, lists) paint as glyphs instead of solid squares
+
+MinimalCascade now keeps a var()-bearing mask value; the Stylo recovery step substitutes custom properties and extracts the url.
+
+Gate: w7h53aa_mask_var (red with substitution removed). crates.io h39 D 52.4 -> 51.5, 3 runs, chrome_ver=145.0.7632.116.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/a-mask-shorthand-may-carry-a-var.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

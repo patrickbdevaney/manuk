@@ -1,0 +1,11 @@
+<!doctype html><html><body><div id=out>start</div><script>
+// Speedometer's shape: ONE script-created frame, no src at insertion, navigated twice from script.
+var f = document.createElement('iframe'), log = [], step = 0;
+document.body.insertBefore(f, document.body.firstChild);
+f.onload = function () {
+  step++; log.push('load' + step + ':' + f.contentDocument.getElementById('x').textContent);
+  document.getElementById('out').textContent = 'nav=' + log.join(',');
+  if (step === 1) f.src = 'nav-b.html';
+};
+f.src = 'nav-a.html';
+</script></body></html>

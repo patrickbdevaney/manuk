@@ -1,0 +1,7 @@
+# `cqw`/`cqh`/`cqi`/`cqb`/`cqmin`/`cqmax` are dropped at parse time by the servo Stylo build
+
+Stylo 0.19 parses the container-query length units only under its `gecko` feature (`values/specified/length.rs`: `"cqw" if !in_page_rule && cfg!(feature = "gecko")`). In this (servo) build the *whole declaration* is invalid and vanishes. github.com's hero wraps its `<video style="width:100%;aspect-ratio">` in `.HeroSequence__content { inline-size: calc(min(100cqw - 4rem, 71.25rem) - 2px) }`; the `var()` variant is invalid at computed-value time, so the width fell to `auto`, the shrink-to-fit grid/flex chain collapsed to 2x2, and the video box was 0x0 (so nothing could ever be seen moving).
+
+Fix: `cq_units_as_viewport` in `engine/css/src/stylo_engine.rs` rewrites a number followed by a cq unit to the matching viewport unit before `StyloStylesheet::from_str`. This is the spec's own fallback for "no eligible container" and is exact when the container spans the viewport; inside a narrower container it over-estimates (true container-relative resolution is a follow-up). Misdiagnosis to avoid: a literal `4rem` in the rule behaves identically (the rule is dropped, an earlier rule wins) - only the `var()` form shows `width: auto`.
+
+Gate: `engine/page/tests/w7h8eaa_hero_video.rs::real_github_rules_give_video_a_box` (0x0 before the fix, 958 px wide after) and `scripts/w7h8ea-gui-video.py --pages h35 --runs 3` (3/3).

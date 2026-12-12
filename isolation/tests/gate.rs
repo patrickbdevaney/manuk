@@ -351,7 +351,9 @@ fn the_allowlist_carries_six_live_sites_through_netfetcher_and_orb_counts_real_b
     let mut ok = 0;
     for u in sites {
         match b.navigate(u, &mut f) {
-            Ok(Up::Loaded { sandboxed, title, .. }) => {
+            Ok(Up::Loaded {
+                sandboxed, title, ..
+            }) => {
                 assert!(sandboxed, "{u}: not sandboxed");
                 ok += 1;
                 println!("LIVE_SITE\t{u}\ttitle={title:?}");
@@ -365,7 +367,11 @@ fn the_allowlist_carries_six_live_sites_through_netfetcher_and_orb_counts_real_b
     }
     assert!(ok >= 4, "only {ok}/6 live sites loaded");
     for (s, r) in b.renderers.iter_mut() {
-        assert_eq!(r.call(&Down::Ping, &mut f), Ok(Up::Pong), "{s} died after load");
+        assert_eq!(
+            r.call(&Down::Ping, &mut f),
+            Ok(Up::Pong),
+            "{s} died after load"
+        );
     }
     // Real cross-site subresource requests from a renderer for another site.
     let mut r = Renderer::spawn(&exe(), "a.example").unwrap();
@@ -378,7 +384,10 @@ fn the_allowlist_carries_six_live_sites_through_netfetcher_and_orb_counts_real_b
     let html = got("https://example.com/");
     let ico = got("https://news.ycombinator.com/favicon.ico");
     println!("LIVE_ORB\tjson={json:?}\tcors_json={cors_json:?}\thtml={html:?}\tico={ico:?}");
-    assert!(cors_json.is_some(), "CORS-readable cross-site JSON must pass");
+    assert!(
+        cors_json.is_some(),
+        "CORS-readable cross-site JSON must pass"
+    );
     assert_eq!(json, None, "cross-site JSON must be withheld");
     assert_eq!(html, None, "cross-site HTML must be withheld");
     assert!(ico.is_some(), "cross-site image must pass");

@@ -203,7 +203,10 @@ mod tests {
             ])
             .status()
             .expect("spawn child test");
-        assert!(st.success(), "a never-painting stub must be rejected (child process failed)");
+        assert!(
+            st.success(),
+            "a never-painting stub must be rejected (child process failed)"
+        );
     }
 
     #[test]

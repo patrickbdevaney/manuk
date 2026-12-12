@@ -9410,7 +9410,13 @@ fn compile_stencil(
     Some(st)
 }
 
-const LEAN_UNCACHED: [&str; 5] = ["mse.js", "xpath.js", "iframe.js", "collections.js", "range.js"];
+const LEAN_UNCACHED: [&str; 5] = [
+    "mse.js",
+    "xpath.js",
+    "iframe.js",
+    "collections.js",
+    "range.js",
+];
 
 /// Compile every static prelude to a stencil on this thread (called from `prewarm`, with the
 /// document request already out). Skipped under `MANUK_NO_STENCIL=1` (the A/B arm).

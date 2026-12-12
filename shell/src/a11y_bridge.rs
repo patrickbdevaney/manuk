@@ -69,7 +69,11 @@ pub fn wrap_with_chrome(mut up: TreeUpdate, chrome: &ChromeInfo) -> TreeUpdate {
     for (i, (title, active)) in chrome.tabs.iter().enumerate() {
         let id = NodeId(TAB_BASE - i as u64);
         let mut n = Node::new(Role::Tab);
-        n.set_label(if title.is_empty() { "New Tab" } else { title.as_str() });
+        n.set_label(if title.is_empty() {
+            "New Tab"
+        } else {
+            title.as_str()
+        });
         n.set_selected(*active);
         n.add_action(Action::Click);
         extra.push((id, n));
@@ -116,9 +120,24 @@ pub fn wrap_with_chrome(mut up: TreeUpdate, chrome: &ChromeInfo) -> TreeUpdate {
     };
     for (id, n) in extra.iter_mut() {
         let r = match id.0 {
-            WINDOW_ID => accesskit::Rect { x0: 0.0, y0: 0.0, x1: chrome.win_w, y1: chrome.win_w },
-            TABLIST_ID => accesskit::Rect { x0: 0.0, y0: 0.0, x1: chrome.win_w, y1: strip * d },
-            TOOLBAR_ID => accesskit::Rect { x0: 0.0, y0: strip * d, x1: chrome.win_w, y1: (strip + band) * d },
+            WINDOW_ID => accesskit::Rect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: chrome.win_w,
+                y1: chrome.win_w,
+            },
+            TABLIST_ID => accesskit::Rect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: chrome.win_w,
+                y1: strip * d,
+            },
+            TOOLBAR_ID => accesskit::Rect {
+                x0: 0.0,
+                y0: strip * d,
+                x1: chrome.win_w,
+                y1: (strip + band) * d,
+            },
             NEWTAB_ID => rect(chrome.newtab_x, 0.0, chrome.newtab_x + 30.0, strip),
             BACK_ID => rect(0.0, strip, 30.0, strip + band),
             FORWARD_ID => rect(30.0, strip, 56.0, strip + band),
@@ -255,6 +274,9 @@ mod chrome_tests {
         assert_eq!(up.focus.0, OMNIBOX_ID);
         let omni = up.nodes.iter().find(|(i, _)| i.0 == OMNIBOX_ID).unwrap();
         assert_eq!(omni.1.value(), Some("typed"));
-        assert!(omni.1.bounds().is_some(), "AT-SPI exposes Component only for nodes with bounds");
+        assert!(
+            omni.1.bounds().is_some(),
+            "AT-SPI exposes Component only for nodes with bounds"
+        );
     }
 }

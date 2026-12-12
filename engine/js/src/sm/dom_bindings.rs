@@ -10361,19 +10361,130 @@ unsafe fn el_remove_event_listener(cx: *mut RawJSContext, argc: u32, vp: *mut Va
     true
 }
 
+thread_local! {
+    /// **Which JS global owns each document's listeners (W7.H4.b.a).** A `PageContext` keeps its document's
+    /// global alive, and every listener the document's own scripts registered lives in THAT global's
+    /// `__listeners` table. A frame's nodes are reflected into the PARENT's global too (`contentDocument`),
+    /// so `framedNode.dispatchEvent(ev)` / `.click()` ran `__dispatchEvent` in the parent's realm, looked
+    /// in the parent's empty table and silently did nothing: Speedometer's runner adds a TodoMVC item by
+    /// dispatching `change` on the framed input, got no item, and then `checkboxes[i].click()` threw on
+    /// `undefined` inside a timer, so the runner sat at step 1 forever. Keyed by the arena address, value is
+    /// the address of the context's rooted `Heap` (a stable heap cell the GC keeps current).
+    static FRAME_GLOBALS: std::cell::RefCell<std::collections::HashMap<usize, usize>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The global that owns `dom`'s listeners, when it is not the realm currently running.
+unsafe fn owning_realm_if_foreign(cx: *mut RawJSContext, dom: *mut Dom) -> Option<*mut JSObject> {
+    let cell = FRAME_GLOBALS.with(|m| m.borrow().get(&(dom as usize)).copied())?;
+    let owner = (*(cell as *const Heap<*mut JSObject>)).get();
+    let current = CurrentGlobalOrNull(&wrap_cx(cx));
+    if owner.is_null() || owner == current {
+        None
+    } else {
+        Some(owner)
+    }
+}
+
+/// Run `__dispatchEvent(node, arg)` in `owner`'s realm (the document the node belongs to) and return its
+/// result. `arg` is wrapped into that realm; an exception it throws is re-wrapped into the caller's.
+unsafe fn dispatch_in_owning_realm(
+    cx: *mut RawJSContext,
+    owner: *mut JSObject,
+    dom: *mut Dom,
+    node: NodeId,
+    arg: Value,
+) -> Option<Value> {
+    use mozjs::rust::wrappers2::{
+        JS_CallFunctionName, JS_ClearPendingException, JS_GetPendingException,
+        JS_SetPendingException, JS_WrapValue,
+    };
+    rooted!(in(cx) let owner = owner);
+    rooted!(in(cx) let mut exc = UndefinedValue());
+    rooted!(in(cx) let mut out = UndefinedValue());
+    let mut failed = false;
+    // The owner's `__nodes` is its identity cache only while ITS document is the current one (see
+    // `node_cache_for`); a node the PARENT created in the frame must be registered there, not in a
+    // `__nodes_<addr>` map `__dispatchEvent` never reads.
+    struct RestoreDom(*mut Dom);
+    impl Drop for RestoreDom {
+        fn drop(&mut self) {
+            CURRENT_DOM.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = RestoreDom(CURRENT_DOM.with(|c| c.get()));
+    CURRENT_DOM.with(|c| c.set(dom));
+    {
+        let _ar = mozjs::jsapi::JSAutoRealm::new(cx, owner.get());
+        rooted!(in(cx) let mut a = arg);
+        if !JS_WrapValue(&mut wrap_cx(cx), a.handle_mut()) {
+            return None;
+        }
+        // Idempotent: registers the node in the owner's `__nodes` so `__dispatchEvent` can resolve it.
+        let _ = new_reflector(cx, dom, node);
+        let argv: [Value; 2] = [Int32Value(node.0 as i32), a.get()];
+        let args = mozjs::jsapi::HandleValueArray {
+            length_: argv.len(),
+            elements_: argv.as_ptr(),
+        };
+        let ok = JS_CallFunctionName(
+            &mut wrap_cx(cx),
+            owner.handle(),
+            c"__dispatchEvent".as_ptr(),
+            &args,
+            out.handle_mut(),
+        );
+        if !ok {
+            failed = true;
+            if JS_GetPendingException(&mut wrap_cx(cx), exc.handle_mut()) {
+                JS_ClearPendingException(&mut wrap_cx(cx));
+            }
+        }
+    }
+    if failed {
+        if JS_WrapValue(&mut wrap_cx(cx), exc.handle_mut()) {
+            JS_SetPendingException(
+                &mut wrap_cx(cx),
+                exc.handle(),
+                mozjs::jsapi::ExceptionStackBehavior::Capture,
+            );
+        }
+        return None;
+    }
+    // Boolean results need no wrapping.
+    Some(out.get())
+}
+
 /// `element.dispatchEvent(type)` — synchronously invoke this node's listeners for
 /// `type` (each gets an `{type}` event object). Returns whether any listener ran.
 /// (Simplified: takes a type string rather than an `Event` object — no `Event`
 /// constructor yet.) Runs synchronously, but can be *called from* a `setTimeout`
 /// task, i.e. driven through the event loop.
 unsafe fn el_dispatch_event(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
-    let Some((_, node)) = this_node(vp) else {
+    let Some((dom, node)) = this_node(vp) else {
         *vp = BooleanValue(false);
         return true;
     };
     if argc == 0 {
         *vp = BooleanValue(false);
         return true;
+    }
+    // A node of ANOTHER document (a frame's): its listeners live in that document's global.
+    if let Some(owner) = owning_realm_if_foreign(cx, dom) {
+        return match dispatch_in_owning_realm(cx, owner, dom, node, *vp.add(2)) {
+            Some(v) => {
+                *vp = BooleanValue(v.is_boolean() && v.to_boolean());
+                true
+            }
+            None => {
+                if JS_IsExceptionPending(cx) {
+                    false
+                } else {
+                    *vp = BooleanValue(false);
+                    true
+                }
+            }
+        };
     }
     // The argument is an **Event object** in every real use (`dispatchEvent(new CustomEvent(...))`),
     // and coercing it to a string would throw away its `detail`, its key, its coordinates — the
@@ -10685,12 +10796,39 @@ unsafe fn reflect_document(
 /// full **activation behaviour** (toggling a checkbox, following a link, submitting a form) — that is
 /// the follow-on, and it is real work rather than a "TODO" meaning never.
 unsafe fn el_click(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
-    if let Some((_, node)) = this_node(vp) {
-        let script = format!(
-            "__dispatchEvent({}, new Event('click', {{ bubbles: true, cancelable: true }}))",
-            node.0
-        );
-        let _ = eval_in_current_global(cx, &script);
+    if let Some((dom, node)) = this_node(vp) {
+        if let Some(owner) = owning_realm_if_foreign(cx, dom) {
+            // The click Event is built in the OWNING realm so its listeners see their own `Event`.
+            rooted!(in(cx) let og = owner);
+            let ev = {
+                let _ar = mozjs::jsapi::JSAutoRealm::new(cx, og.get());
+                rooted!(in(cx) let mut rv = UndefinedValue());
+                let opts = CompileOptionsWrapper::new(&wrap_cx(cx), c"dom_event.js".to_owned(), 1);
+                let ok = evaluate_script(
+                    &mut wrap_cx(cx),
+                    og.handle(),
+                    "new Event('click', { bubbles: true, cancelable: true })",
+                    rv.handle_mut(),
+                    opts,
+                )
+                .is_ok();
+                if ok {
+                    Some(rv.get())
+                } else {
+                    None
+                }
+            };
+            if let Some(ev) = ev {
+                rooted!(in(cx) let evr = ev);
+                let _ = dispatch_in_owning_realm(cx, owner, dom, node, evr.get());
+            }
+        } else {
+            let script = format!(
+                "__dispatchEvent({}, new Event('click', {{ bubbles: true, cancelable: true }}))",
+                node.0
+            );
+            let _ = eval_in_current_global(cx, &script);
+        }
     }
     *vp = UndefinedValue();
     true
@@ -12817,7 +12955,9 @@ unsafe fn host_idb(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
         *vp = NullValue();
         return true;
     };
-    let Some(text) = manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Idb, &origin, &req) else {
+    let Some(text) =
+        manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Idb, &origin, &req)
+    else {
         *vp = NullValue();
         return true;
     };
@@ -12898,7 +13038,9 @@ unsafe fn host_caches(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool 
         *vp = NullValue();
         return true;
     };
-    let Some(text) = manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Caches, &origin, &req) else {
+    let Some(text) =
+        manuk_net::transport::storage_op(manuk_net::transport::StoreKind::Caches, &origin, &req)
+    else {
         *vp = NullValue();
         return true;
     };
@@ -14766,6 +14908,14 @@ pub struct PageContext {
     external_scripts: std::collections::HashSet<NodeId>,
 }
 
+impl Drop for PageContext {
+    fn drop(&mut self) {
+        // The document is going away: its global must stop being a dispatch target (W7.H4.b.a).
+        let cell = &*self.global as *const Heap<*mut JSObject> as usize;
+        FRAME_GLOBALS.with(|m| m.borrow_mut().retain(|_, v| *v != cell));
+    }
+}
+
 impl PageContext {
     /// Build the persistent global, install the DOM+BOM bindings and the event loop, then run
     /// the document's inline scripts (registering their listeners). Returns the context to keep
@@ -14890,6 +15040,14 @@ impl PageContext {
             ran: std::cell::RefCell::new(ran_set),
             external_scripts,
         };
+
+        // W7.H4.b.a: let a parent's `dispatchEvent`/`click` on this document's nodes find its listeners.
+        FRAME_GLOBALS.with(|m| {
+            m.borrow_mut().insert(
+                dom as *mut Dom as usize,
+                &*ctx.global as *const Heap<*mut JSObject> as usize,
+            );
+        });
 
         let mut ran = 0usize;
         for (node, src, is_module, blocks_paint) in

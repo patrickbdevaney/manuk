@@ -808,12 +808,18 @@ impl AgentBrowser {
         self.page = Some(page);
         let ws_started = std::time::Instant::now();
         self.service_websockets(SETTLE_BUDGET).await;
-        phase_log("service_websockets", ws_started.elapsed().as_secs_f64() * 1000.0);
+        phase_log(
+            "service_websockets",
+            ws_started.elapsed().as_secs_f64() * 1000.0,
+        );
         tracing::info!(
             ms = ws_started.elapsed().as_millis() as u64,
             "agent phase done: service websockets"
         );
-        phase_log("build_loaded_total", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
+        phase_log(
+            "build_loaded_total",
+            t_build_loaded.elapsed().as_secs_f64() * 1000.0,
+        );
         Ok(())
     }
 

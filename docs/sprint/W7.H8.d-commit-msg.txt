@@ -1,0 +1,10 @@
+W7.H8.d: MSE players can append fragmented H.264 High/Main and see frames; isTypeSupported/canPlayType say yes only while the confined OS decoder is bound [no-pattern]
+
+g_mse_high (inside g_mse_join): append loop over a real High fMP4 paints changing frames;
+no decoder -> its/cpt false and addSourceBuffer throws; RED by removing the 4d|64 arm and by
+forcing __mseOsDecoder false.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

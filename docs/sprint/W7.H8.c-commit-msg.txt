@@ -1,0 +1,6 @@
+W7.H8.c: 60 fps video on a jittery 60 Hz display drops 0-3/300 frames (was 13-19): VideoPlayer presents the next due frame if <=40 ms late [no-pattern]
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

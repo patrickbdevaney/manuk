@@ -52,7 +52,11 @@ fn main() {
     let mut b = AgentBackend::from_env(exe, Box::new(NetFetcher), 800, 600);
     println!(
         "backend: {}",
-        if b.is_isolated() { "isolated" } else { "in-process" }
+        if b.is_isolated() {
+            "isolated"
+        } else {
+            "in-process"
+        }
     );
     let res = if b.is_isolated() {
         poll_now(run(&mut b, reqs))

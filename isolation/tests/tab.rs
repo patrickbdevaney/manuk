@@ -66,10 +66,7 @@ fn scenario(skip_crash_page: bool) -> Result<String, String> {
         format!("http://localhost:{port}/site1"),
         format!("http://127.0.0.1:{port}/site2"),
     ];
-    let mut tabs: Vec<IsoTab> = urls
-        .iter()
-        .map(|_| IsoTab::new(exe(), fetcher()))
-        .collect();
+    let mut tabs: Vec<IsoTab> = urls.iter().map(|_| IsoTab::new(exe(), fetcher())).collect();
     for (t, u) in tabs.iter_mut().zip(&urls) {
         t.load(u, W, H).map_err(|e| format!("load {u}: {e:?}"))?;
     }
@@ -83,7 +80,11 @@ fn scenario(skip_crash_page: bool) -> Result<String, String> {
         .collect::<Result<_, _>>()?;
     // Page content is real pixels: the link strip is white, the body below it is the tab colour.
     if px(&before[1], 300, 10) != [255, 255, 255] || px(&before[1], 300, 150) == [255, 255, 255] {
-        return Err(format!("frame 1 is not the page: {:?} {:?}", px(&before[1], 300, 10), px(&before[1], 300, 150)));
+        return Err(format!(
+            "frame 1 is not the page: {:?} {:?}",
+            px(&before[1], 300, 10),
+            px(&before[1], 300, 150)
+        ));
     }
     if px(&before[0], 300, 150) == px(&before[1], 300, 150) {
         return Err("tabs 0 and 1 painted the same body colour".into());
@@ -92,7 +93,9 @@ fn scenario(skip_crash_page: bool) -> Result<String, String> {
     // Crash tab 1's renderer (a fault inside the page code), kill tab 0's from outside.
     tabs[1].skip_crash_page = skip_crash_page;
     tabs[1].crash_renderer();
-    let crashed = tabs[1].frame(W, H).map_err(|e| format!("crashed tab has no frame: {e:?}"))?;
+    let crashed = tabs[1]
+        .frame(W, H)
+        .map_err(|e| format!("crashed tab has no frame: {e:?}"))?;
     if !matches!(tabs[1].state, TabState::Crashed { .. }) {
         return Err(format!("tab 1 state {:?}", tabs[1].state));
     }
@@ -101,11 +104,15 @@ fn scenario(skip_crash_page: bool) -> Result<String, String> {
     }
     // Other tabs: same frames, still responding to input.
     for i in [0, 2] {
-        let f = tabs[i].frame(W, H).map_err(|e| format!("tab {i} frame after crash: {e:?}"))?;
+        let f = tabs[i]
+            .frame(W, H)
+            .map_err(|e| format!("tab {i} frame after crash: {e:?}"))?;
         if f != before[i] {
             return Err(format!("tab {i} frame changed after tab 1 crashed"));
         }
-        let y = tabs[i].scroll_by(100.0).map_err(|e| format!("tab {i} scroll: {e:?}"))?;
+        let y = tabs[i]
+            .scroll_by(100.0)
+            .map_err(|e| format!("tab {i} scroll: {e:?}"))?;
         if y != 100.0 {
             return Err(format!("tab {i} scrolled to {y}"));
         }
@@ -116,17 +123,26 @@ fn scenario(skip_crash_page: bool) -> Result<String, String> {
         tabs[i].scroll_by(-100.0).map_err(|e| format!("{e:?}"))?;
     }
     // Click the link in tab 0: it navigates (this tab only) to /p2.
-    tabs[0].click(20.0, 20.0, W, H).map_err(|e| format!("click: {e:?}"))?;
+    tabs[0]
+        .click(20.0, 20.0, W, H)
+        .map_err(|e| format!("click: {e:?}"))?;
     if tabs[0].title != "second" {
-        return Err(format!("click did not navigate tab 0: title {:?}", tabs[0].title));
+        return Err(format!(
+            "click did not navigate tab 0: title {:?}",
+            tabs[0].title
+        ));
     }
     // External SIGKILL of tab 2: it too becomes a crash page; tab 0 is untouched.
     tabs[2].kill_renderer();
-    let c2 = tabs[2].frame(W, H).map_err(|e| format!("killed tab has no frame: {e:?}"))?;
+    let c2 = tabs[2]
+        .frame(W, H)
+        .map_err(|e| format!("killed tab has no frame: {e:?}"))?;
     if !matches!(tabs[2].state, TabState::Crashed { .. }) || c2 == before[2] {
         return Err("tab 2 did not show a crash page".into());
     }
-    tabs[0].frame(W, H).map_err(|e| format!("tab 0 dead too: {e:?}"))?;
+    tabs[0]
+        .frame(W, H)
+        .map_err(|e| format!("tab 0 dead too: {e:?}"))?;
     // Reload respawns tab 1 with a new renderer and the original picture.
     tabs[1].reload(W, H).map_err(|e| format!("reload: {e:?}"))?;
     let new_pid = tabs[1].pid().ok_or("no pid after reload")?;
@@ -150,6 +166,9 @@ fn crashed_tab_shows_crash_page_others_keep_working_reload_respawns() {
 #[test]
 fn mutation_skip_crash_page_goes_red() {
     let r = scenario(true);
-    assert!(r.is_err(), "scenario must go red when the crash page is skipped");
+    assert!(
+        r.is_err(),
+        "scenario must go red when the crash page is skipped"
+    );
     eprintln!("red as required: {}", r.unwrap_err());
 }

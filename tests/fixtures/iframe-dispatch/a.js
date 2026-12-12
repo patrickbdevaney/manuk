@@ -1,0 +1,1 @@
+window.ranA=1

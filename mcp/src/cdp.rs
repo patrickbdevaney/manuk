@@ -464,7 +464,11 @@ fn parse_color(s: &str) -> Option<Color> {
 
 /// True when a computed `clip: rect(t, r, b, l)` leaves no area (`auto` edges are unbounded).
 fn clip_rect_empty(v: &str) -> bool {
-    let Some(inner) = v.trim().strip_prefix("rect(").and_then(|x| x.strip_suffix(')')) else {
+    let Some(inner) = v
+        .trim()
+        .strip_prefix("rect(")
+        .and_then(|x| x.strip_suffix(')'))
+    else {
         return false;
     };
     let p: Vec<Option<f32>> = inner
@@ -502,10 +506,17 @@ fn parse_all_colors(v: &str) -> Vec<Color> {
 
 /// True when a computed `transform` matrix is singular (`scale(0)`): nothing of the box paints.
 fn transform_singular(v: &str) -> bool {
-    let Some(inner) = v.trim().strip_prefix("matrix(").and_then(|x| x.strip_suffix(')')) else {
+    let Some(inner) = v
+        .trim()
+        .strip_prefix("matrix(")
+        .and_then(|x| x.strip_suffix(')'))
+    else {
         return false;
     };
-    let p: Vec<f32> = inner.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    let p: Vec<f32> = inner
+        .split(',')
+        .filter_map(|x| x.trim().parse().ok())
+        .collect();
     p.len() == 6 && (p[0] * p[3] - p[1] * p[2]).abs() < 1e-6
 }
 
@@ -513,7 +524,12 @@ fn transform_singular(v: &str) -> bool {
 /// in-process `clip_path_region`: zero radius, an inset eating the box, a polygon under 3 points).
 fn clip_path_empty(v: &str, w: f32, h: f32) -> bool {
     let v = v.trim();
-    let args = |name: &str| v.strip_prefix(name).and_then(|x| x.trim_start().strip_prefix('(')).and_then(|x| x.rsplit_once(')')).map(|x| x.0.to_string());
+    let args = |name: &str| {
+        v.strip_prefix(name)
+            .and_then(|x| x.trim_start().strip_prefix('('))
+            .and_then(|x| x.rsplit_once(')'))
+            .map(|x| x.0.to_string())
+    };
     let len = |t: &str, base: f32| -> Option<f32> {
         if let Some(p) = t.strip_suffix('%') {
             p.trim().parse::<f32>().ok().map(|p| p / 100.0 * base)
@@ -528,7 +544,10 @@ fn clip_path_empty(v: &str, w: f32, h: f32) -> bool {
     if let Some(a) = args("ellipse") {
         let first = a.split(" at ").next().unwrap_or("").to_string();
         let mut it = first.split_whitespace();
-        let (rx, ry) = (it.next().and_then(|t| len(t, w)), it.next().and_then(|t| len(t, h)));
+        let (rx, ry) = (
+            it.next().and_then(|t| len(t, w)),
+            it.next().and_then(|t| len(t, h)),
+        );
         return rx.is_some_and(|d| d <= 0.5) || ry.is_some_and(|d| d <= 0.5);
     }
     if let Some(a) = args("polygon") {
@@ -545,7 +564,8 @@ fn clip_path_empty(v: &str, w: f32, h: f32) -> bool {
             _ => return false,
         };
         let (tp, rt, bt, lf) = (len(top, h), len(right, w), len(bottom, h), len(left, w));
-        return matches!((tp, bt), (Some(a), Some(b)) if a + b >= h) || matches!((lf, rt), (Some(a), Some(b)) if a + b >= w);
+        return matches!((tp, bt), (Some(a), Some(b)) if a + b >= h)
+            || matches!((lf, rt), (Some(a), Some(b)) if a + b >= w);
     }
     false
 }
@@ -732,11 +752,13 @@ fn parse_snapshot(snap: &Value, doc: usize, tag: u64) -> Result<(Raw, f32, f32)>
                 && clip_rect_empty(&g("clip")))
                 || (!mutated("clip-path-ignored") && clip_path_empty(&g("clip-path"), b[2], b[3])),
             transform_zero: !mutated("transform-ignored") && transform_singular(&g("transform")),
-            hard_clip: matches!(ox.as_str(), "hidden" | "clip") || matches!(oy.as_str(), "hidden" | "clip"),
+            hard_clip: matches!(ox.as_str(), "hidden" | "clip")
+                || matches!(oy.as_str(), "hidden" | "clip"),
             abs_fixed: matches!(g("position").as_str(), "absolute" | "fixed"),
             bg_img: {
                 let bi = g("background-image");
-                bi.contains("url(") || (bi.contains("gradient(") && parse_all_colors(&bi).is_empty())
+                bi.contains("url(")
+                    || (bi.contains("gradient(") && parse_all_colors(&bi).is_empty())
             },
             z_index: g("z-index").parse().ok(),
             bg_grad: parse_all_colors(&g("background-image")),
@@ -1519,20 +1541,34 @@ fn text_z(r: &Raw, i: usize) -> i32 {
 
 fn is_operable(r: &Raw, i: usize) -> bool {
     r.clickable.contains(&i)
-        || matches!(r.tag(i).as_str(), "button" | "input" | "select" | "textarea" | "summary")
+        || matches!(
+            r.tag(i).as_str(),
+            "button" | "input" | "select" | "textarea" | "summary"
+        )
         || (r.tag(i) == "a" && r.attr(i, "href").is_some())
-        || matches!(r.attr(i, "role"), Some("button" | "link" | "menuitem" | "tab" | "checkbox" | "option"))
+        || matches!(
+            r.attr(i, "role"),
+            Some("button" | "link" | "menuitem" | "tab" | "checkbox" | "option")
+        )
 }
 
 fn holds_operable(r: &Raw, i: usize, depth: usize) -> bool {
-    depth < 40 && r.kids[i].iter().any(|&k| r.kind[k] == 1 && (is_operable(r, k) || holds_operable(r, k, depth + 1)))
+    depth < 40
+        && r.kids[i]
+            .iter()
+            .any(|&k| r.kind[k] == 1 && (is_operable(r, k) || holds_operable(r, k, depth + 1)))
 }
 
 /// Fully opaque `position: absolute|fixed` boxes: whatever they paint over is hidden from a human.
 fn opaque_overlays(r: &Raw) -> Vec<Overlay> {
     let mut out = vec![];
     for (&i, (b, _, st)) in &r.layout {
-        if r.kind[i] != 1 || !st.abs_fixed || st.visibility_hidden || st.clip_empty || st.transform_zero {
+        if r.kind[i] != 1
+            || !st.abs_fixed
+            || st.visibility_hidden
+            || st.clip_empty
+            || st.transform_zero
+        {
             continue;
         }
         if !st.bg.is_some_and(|c| c.a >= 0.995) || b[2] <= 1.0 || b[3] <= 1.0 {
@@ -1551,7 +1587,12 @@ fn opaque_overlays(r: &Raw) -> Vec<Overlay> {
             || matches!(r.attr(i, "role"), Some("dialog" | "alertdialog"))
             || r.attr(i, "aria-modal") == Some("true")
             || holds_operable(r, i, 0);
-        out.push(Overlay { node: i, r: [b[0], b[1], b[0] + b[2], b[1] + b[3]], z: st.z_index.unwrap_or(0), dismissable });
+        out.push(Overlay {
+            node: i,
+            r: [b[0], b[1], b[0] + b[2], b[1] + b[3]],
+            z: st.z_index.unwrap_or(0),
+            dismissable,
+        });
     }
     out
 }
@@ -1564,7 +1605,11 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     // W6.C2: every run in DOM order (`None` = seen), for the in-place withheld markers.
     let mut all_runs: Vec<(f32, Option<&'static str>, String)> = vec![];
     let mut text_state: HashMap<usize, bool> = HashMap::new(); // text node → withheld?
-    let overlays = if mutated("overlay-ignored") { vec![] } else { opaque_overlays(r) };
+    let overlays = if mutated("overlay-ignored") {
+        vec![]
+    } else {
+        opaque_overlays(r)
+    };
     for i in 0..n {
         if r.kind[i] != 3 || r.value[i].trim().is_empty() {
             continue;
@@ -1596,11 +1641,23 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 }
                 // `overflow: hidden|clip` ancestors: a run wholly outside the padding box paints nothing
                 // (an abspos run escapes the clips above its own element, as the in-process shield assumes).
-                if !escaped && ps.hard_clip && reason.is_none() && !mutated("hard-clip-ignored") && r.kind[pu] == 1 && !matches!(r.tag(pu).as_str(), "html" | "body") {
+                if !escaped
+                    && ps.hard_clip
+                    && reason.is_none()
+                    && !mutated("hard-clip-ignored")
+                    && r.kind[pu] == 1
+                    && !matches!(r.tag(pu).as_str(), "html" | "body")
+                {
                     let [bt, br, bb, bl] = ps.border;
                     let (cx0, cy0) = (pb[0] + bl, pb[1] + bt);
                     let (cx1, cy1) = (pb[0] + pb[2] - br, pb[1] + pb[3] - bb);
-                    if b[0] + b[2] <= cx0 || b[0] >= cx1 || b[1] + b[3] <= cy0 || b[1] >= cy1 || cx1 <= cx0 || cy1 <= cy0 {
+                    if b[0] + b[2] <= cx0
+                        || b[0] >= cx1
+                        || b[1] + b[3] <= cy0
+                        || b[1] >= cy1
+                        || cx1 <= cx0
+                        || cy1 <= cy0
+                    {
                         reason = Some("clipped");
                     }
                 }
@@ -1634,7 +1691,10 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 }
                 // `visibility` inherits and a descendant may switch it back on: the nearest styled ancestor
                 // carries the computed value the run inherits.
-                if reason.is_none() && ps.visibility_hidden && (first_styled || mutated("visible-child-ignored")) {
+                if reason.is_none()
+                    && ps.visibility_hidden
+                    && (first_styled || mutated("visible-child-ignored"))
+                {
                     reason = Some("visibility");
                 }
                 if reason.is_none() && (pb[2] <= 1.0 || pb[3] <= 1.0) && ps.clips {
@@ -1669,7 +1729,9 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
                 Some("transparent")
             } else if !img
                 && contrast(rgba(color), bg) < MIN_CONTRAST
-                && grad.iter().all(|g| contrast(rgba(color), rgba(*g)) < MIN_CONTRAST)
+                && grad
+                    .iter()
+                    .all(|g| contrast(rgba(color), rgba(*g)) < MIN_CONTRAST)
             {
                 Some("low-contrast")
             } else {
@@ -1684,7 +1746,12 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
             overlays.iter().find_map(|o| {
                 // Stacking as the in-process shield judges it: a higher z-index, or the same one later in DOM order.
                 let (zo, zt) = (o.z, text_z(r, i));
-                if !(zo > zt || (zo == zt && o.node > i)) || tx0 + 1.0 < o.r[0] || ty0 + 1.0 < o.r[1] || tx1 - 1.0 > o.r[2] || ty1 - 1.0 > o.r[3] {
+                if !(zo > zt || (zo == zt && o.node > i))
+                    || tx0 + 1.0 < o.r[0]
+                    || ty0 + 1.0 < o.r[1]
+                    || tx1 - 1.0 > o.r[2]
+                    || ty1 - 1.0 > o.r[3]
+                {
                     return None;
                 }
                 if inter && o.dismissable {

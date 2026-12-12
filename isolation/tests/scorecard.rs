@@ -183,7 +183,12 @@ fn run_inprocess(port: u16) -> (Vec<Arm>, u64) {
         .lines()
         .find_map(|l| l.strip_prefix("SC_CHILD_PSS_KB\t"))
         .and_then(|v| v.trim().parse().ok())
-            .unwrap_or_else(|| panic!("child PSS line missing; stdout:\n{text}\nstderr:\n{}", String::from_utf8_lossy(&out.stderr)));
+        .unwrap_or_else(|| {
+            panic!(
+                "child PSS line missing; stdout:\n{text}\nstderr:\n{}",
+                String::from_utf8_lossy(&out.stderr)
+            )
+        });
     let mut arms = vec![];
     for l in text.lines().filter(|l| l.starts_with("SC_CHILD_SITE\t")) {
         let f: Vec<&str> = l.split('\t').collect();
@@ -194,7 +199,12 @@ fn run_inprocess(port: u16) -> (Vec<Arm>, u64) {
             warm_ms: f[5].parse().unwrap(),
         });
     }
-    assert_eq!(arms.len(), SITES, "child output:\n{text}\nstderr:\n{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        arms.len(),
+        SITES,
+        "child output:\n{text}\nstderr:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     (arms, pss_kb)
 }
 
@@ -248,7 +258,8 @@ fn mean(v: &[f64]) -> f64 {
 
 #[test]
 fn paired_scorecard_in_process_vs_isolated_six_sites() {
-    let chrome = std::env::var("MANUK_CHROME_PIN").expect("MANUK_CHROME_PIN must be set (chrome_ver)");
+    let chrome =
+        std::env::var("MANUK_CHROME_PIN").expect("MANUK_CHROME_PIN must be set (chrome_ver)");
     let port = serve();
     let mut rows = vec![];
     for run in 1..=RUNS {
@@ -269,11 +280,23 @@ fn paired_scorecard_in_process_vs_isolated_six_sites() {
                 "isolated site {i} did not run its script: {:?}",
                 iso[i].title
             );
-            assert_eq!(ip[i].title, iso[i].title, "site {i} titles differ across modes");
-            assert!(ip[i].nodes > 40, "site {i} baseline too small: {}", ip[i].nodes);
+            assert_eq!(
+                ip[i].title, iso[i].title,
+                "site {i} titles differ across modes"
+            );
+            assert!(
+                ip[i].nodes > 40,
+                "site {i} baseline too small: {}",
+                ip[i].nodes
+            );
             let d = (iso[i].nodes as f64 - ip[i].nodes as f64).abs() / ip[i].nodes as f64;
             worst = worst.max(d);
-            assert!(d <= 0.02, "site {i}: a11y {} isolated vs {} in-process", iso[i].nodes, ip[i].nodes);
+            assert!(
+                d <= 0.02,
+                "site {i}: a11y {} isolated vs {} in-process",
+                iso[i].nodes,
+                ip[i].nodes
+            );
         }
 
         let ip_mb_tab = ip_pss_kb as f64 / 1024.0 / SITES as f64;
@@ -285,7 +308,9 @@ fn paired_scorecard_in_process_vs_isolated_six_sites() {
         println!(
             "SC_RUN\trun={run}\tmax_a11y_delta={worst:.4}\tin_process_mb_tab={ip_mb_tab:.1}\tisolated_mb_tab={iso_mb_tab:.1}\tin_process_warm_ms={ip_warm:.1}\tisolated_warm_ms={iso_warm:.1}\tin_process_cold_ms={ip_cold:.0}\tisolated_cold_incl_spawn_ms={iso_cold:.0}"
         );
-        rows.push((run, ip_mb_tab, iso_mb_tab, ip_warm, iso_warm, ip_cold, iso_cold));
+        rows.push((
+            run, ip_mb_tab, iso_mb_tab, ip_warm, iso_warm, ip_cold, iso_cold,
+        ));
     }
     // Two TSV rows per run (one per mode), in ISOLATION.tsv's documented shape (see ISOLATION.md).
     for (run, ipm, ism, ipw, isw, ipc, isc) in &rows {

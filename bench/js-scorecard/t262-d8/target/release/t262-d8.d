@@ -1,0 +1,1 @@
+/home/patrickd/manuk/bench/js-scorecard/t262-d8/target/release/t262-d8: /home/patrickd/manuk/bench/js-scorecard/t262-d8/src/../../../../tests/wpt/src/test262.rs /home/patrickd/manuk/bench/js-scorecard/t262-d8/src/main.rs

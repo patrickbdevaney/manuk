@@ -1,0 +1,11 @@
+W7.H5.3.a.b: DOMParser application/xml of a namespaced Atom feed is no longer a parsererror (crates.io news card)
+
+XML parses use ArenaSink::new_xml(), whose elem_name returns each element's real namespace, so xml5ever's end-tag matching works under xmlns.
+
+Gate: w7h53ab_atom_feed (red with the XML sink reverted: perr:0 not met).
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/xml-sink-must-report-the-real-namespace.md
+[no-pattern]
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

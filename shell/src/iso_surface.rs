@@ -273,10 +273,7 @@ impl IsoPane {
     /// Asks the worker for a fresh frame when something changed since the last request.
     pub fn paint(&mut self, w: u32, h: u32, top: u32) -> Canvas {
         let ph = h.saturating_sub(top).max(1);
-        let size_changed = self
-            .last
-            .as_ref()
-            .is_some_and(|f| f.w != w || f.h != ph);
+        let size_changed = self.last.as_ref().is_some_and(|f| f.w != w || f.h != ph);
         if (self.dirty || size_changed || self.last.is_none())
             && !self.frame_inflight
             && !matches!(self.state, TabState::Empty)

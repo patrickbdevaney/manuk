@@ -1,0 +1,10 @@
+W7.H8.e.a.a: github.com's hero <video> gets a real box - cq units (cqw etc.) no longer drop their declaration [no-pattern]
+
+Stylo (servo build) rejects cqw/cqi/cqh/cqb/cqmin/cqmax at parse; rewrite to the spec's no-container
+fallback (viewport units) before parsing. Fixture w7h8eaa_hero_video red (0x0) without it; gate
+w7h8ea-gui-video.py --pages h35 --runs 3 -> 3/3 PASS. Adds MANUK_MEDIA_ANCESTORS diag to media-shots.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/cq-units-do-not-parse-under-servo-stylo.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

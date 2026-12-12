@@ -3463,6 +3463,10 @@ pub struct Page {
     /// `<iframe>`s already rendered, by node → the URL they show. Prevents re-fetching an embed on
     /// every round, which is the same storm `image_by_url` exists to stop.
     iframes: std::collections::HashMap<manuk_dom::NodeId, String>,
+    /// W7.H4.b.a: the resolved `src` each `<iframe>` was last asked to load, so a script that later sets
+    /// `frame.src` is seen as a NAVIGATION. `iframes` holds the FINAL url (after redirects), which would
+    /// never equal the attribute and so cannot tell "already loaded" from "pointed somewhere else".
+    frame_requested: std::collections::HashMap<manuk_dom::NodeId, String>,
     /// **The documents inside the frames — kept, not thrown away.**
     ///
     /// They were always built (a real arena, real styles, real scripts, laid out at the frame's own
@@ -6237,6 +6241,10 @@ impl Page {
             self.eval_for_test(&format!(
                 "__timeBudget = Math.max(__timeBudget, __now) + {SLICE_MS};"
             ));
+            // W7.H4.b.a: a frame a timer or handler created or re-pointed (`frame.src = ...`) in the slice
+            // above is loaded here, not only at load: Speedometer's runner drives 58 steps through ONE
+            // iframe it navigates from script, and each navigation has to land before the next step runs.
+            self.fetch_and_load_iframes(fonts, viewport_width).await;
             self.pump_page_fetches(fonts, viewport_width, &started, budget)
                 .await;
             if started.elapsed() >= budget {
@@ -6599,9 +6607,6 @@ impl Page {
             if self.dom.tag_name(n) != Some("iframe") {
                 continue;
             }
-            if self.iframes.contains_key(&n) {
-                continue; // already rendered
-            }
             let Some(el) = self.dom.element(n) else {
                 continue;
             };
@@ -6609,6 +6614,19 @@ impl Page {
             let src = el.attr("src").unwrap_or("").trim();
             if src.is_empty() || src.starts_with("about:") || src.starts_with("javascript:") {
                 continue;
+            }
+            if let Some(shown) = self.iframes.get(&n) {
+                // Already rendered. It is a NAVIGATION only when a script has since pointed `src` somewhere
+                // else (Speedometer's runner reuses ONE frame for all 58 workloads: a second `frame.src = ...`
+                // never loaded, so its `onload` never fired and the run sat at step 2).
+                if el.attr("srcdoc").is_some() {
+                    continue;
+                }
+                let wanted = resolve_url(&self.final_url, src);
+                let prev = self.frame_requested.get(&n).unwrap_or(shown);
+                if *prev == wanted {
+                    continue;
+                }
             }
             // **A `display:none` iframe still loads.** This used to `continue` when the element had no
             // layout box, which conflates two different questions: *should this document load?* (a DOM
@@ -7150,6 +7168,9 @@ impl Page {
                 ok
             })
             .collect();
+        for (node, url, _, _) in &pending {
+            self.frame_requested.insert(*node, url.clone());
+        }
         let fetches = pending.into_iter().map(|(node, url, _w, _h)| async move {
             let (html, final_url, headers, charset) =
                 fetch_html_with_headers_named(&url).await.ok()?;
@@ -10717,6 +10738,7 @@ impl Page {
             mask_by_url: Default::default(),
             resolved_urls: Default::default(),
             iframes: frame_urls,
+            frame_requested: Default::default(),
             child_pages: frame_pages,
             last_cascade: None,
             csp,

@@ -1,0 +1,6 @@
+W7.H8.a: a long real clip now plays whole: the 52 s Sintel trailer plays 52.21 s (was ~9 s) at peak RSS 173 MB, sync + seek ok; lazy windowed OS decode [no-pattern]
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

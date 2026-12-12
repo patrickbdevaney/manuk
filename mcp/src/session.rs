@@ -3125,11 +3125,12 @@ impl<B: Backend> Session<B> {
             }
             f => bail!("unknown extract format {f:?}: use markdown, text or table"),
         };
-        let out = if self.include_hidden && scoped.is_none() && matches!(format, "text" | "markdown") {
-            out + &self.hidden_label_block()
-        } else {
-            out
-        };
+        let out =
+            if self.include_hidden && scoped.is_none() && matches!(format, "text" | "markdown") {
+                out + &self.hidden_label_block()
+            } else {
+                out
+            };
         let out = page_slice(&out, offset);
         Ok(format!("{UNTRUSTED}{}\n{out}", self.warn()))
     }

@@ -192,9 +192,8 @@ fn serve_tab(
                 Ok(resp) if resp.status < 400 => {
                     let final_url = resp.final_url.to_string();
                     let html = resp.decoded_text();
-                    let p = manuk_net::runtime().block_on(manuk_page::Page::load_async(
-                        &html, &final_url, fonts, *vw,
-                    ));
+                    let p = manuk_net::runtime()
+                        .block_on(manuk_page::Page::load_async(&html, &final_url, fonts, *vw));
                     let title = p
                         .dom()
                         .find_first("title")

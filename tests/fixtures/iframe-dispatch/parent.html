@@ -1,0 +1,11 @@
+<!doctype html><html><body><iframe id=f src=child.html></iframe><div id=out>start</div><script>
+window.onload = function () {
+  var f = document.getElementById('f'), d = f.contentDocument, o = [];
+  var n = d.getElementById('n');
+  n.dispatchEvent(new Event('change', { bubbles: true }));
+  n.dispatchEvent(new KeyboardEvent('keypress', { bubbles: true, keyCode: 13 }));
+  var li = d.createElement('li'); li.className = 'item'; d.getElementById('l').appendChild(li);
+  li.click();
+  document.getElementById('out').textContent = 'r=' + d.getElementById('r').textContent;
+};
+</script></body></html>

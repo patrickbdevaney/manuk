@@ -1,0 +1,6 @@
+W7.H4.b.a: Speedometer on the engine now advances past step 1 (1/174 -> 6/58): a parent's dispatchEvent()/click() on a frame's nodes reaches the listeners the frame's own script registered, and frame.src set from script after load navigates; the 3rd workload (web components) is the next stall [no-pattern]
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/a-frames-listeners-live-in-its-own-realm.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -1,0 +1,13 @@
+W7.T0.b.a: binding glue drops its 96-slot trampoline pool (extended-function reserved slots); the CSS/media/crypto host natives move to engine-agnostic css_host.rs [no-pattern]
+
+sm/binding_glue.rs: one generic tramp reads the NativeFn from the callee's reserved slot 0
+(NewFunctionWithReserved) and contains panics inside the extern "C" frame; no pool, no limit.
+css_host.rs (no mozjs::): __cssSupportedProps/__cssSupports/__cssSerialize/__cssLonghands/
+__matchMedia/__viewportSize/__cryptoRandomHex/__subtleDigestHex + their hooks, installed via
+BindingHost::define_global_fn. Gate: g_subtle_digest/g_crypto/g_css_supports*/g_inline_style_
+serializes/g_style_shorthand_longhands/g_viewport unchanged; RED with SHA-256 arm mutated.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: none [forced] — no mechanism change: natives re-expressed over the engine-agnostic binding layer; behaviour identical
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

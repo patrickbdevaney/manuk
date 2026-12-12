@@ -20,7 +20,9 @@ fn dict() -> &'static HashSet<&'static str> {
 
 /// `false` when the user opted out of spellchecking.
 pub fn enabled() -> bool {
-    std::env::var("MANUK_SPELLCHECK").map(|v| v != "0").unwrap_or(true)
+    std::env::var("MANUK_SPELLCHECK")
+        .map(|v| v != "0")
+        .unwrap_or(true)
 }
 
 /// Is this single word spelled correctly?
@@ -40,7 +42,10 @@ pub fn is_correct(word: &str) -> bool {
         return true;
     }
     // Possessive: "dog's" is fine when "dog" is.
-    lower.strip_suffix("'s").map(|b| dict().contains(b)).unwrap_or(false)
+    lower
+        .strip_suffix("'s")
+        .map(|b| dict().contains(b))
+        .unwrap_or(false)
 }
 
 /// Byte ranges of the *misspelled* words in `text`.
@@ -58,8 +63,14 @@ pub fn misspelled(text: &str) -> Vec<std::ops::Range<usize>> {
         // checked when the neighbour is plain punctuation we can split on.
         let glued = |c: Option<char>| matches!(c, Some('/' | '@' | ':' | '_' | '\\' | '#'));
         // The whitespace-delimited chunk holding the token: a URL / address / dotted host is not prose.
-        let cs = text[..s].rfind(char::is_whitespace).map(|i| i + 1).unwrap_or(0);
-        let ce = text[e..].find(char::is_whitespace).map(|i| e + i).unwrap_or(text.len());
+        let cs = text[..s]
+            .rfind(char::is_whitespace)
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let ce = text[e..]
+            .find(char::is_whitespace)
+            .map(|i| e + i)
+            .unwrap_or(text.len());
         let chunk = &text[cs..ce];
         let codey = chunk.contains("://") || chunk.contains('@') || chunk.starts_with("www.");
         if !codey && !glued(before) && !glued(after) && !is_correct(tok) {
@@ -87,7 +98,11 @@ pub fn misspelled(text: &str) -> Vec<std::ops::Range<usize>> {
 /// first (the commonest typo), case of the first letter preserved.
 pub fn suggest(word: &str, max: usize) -> Vec<String> {
     let lower: Vec<char> = word.to_lowercase().chars().collect();
-    let cap = word.chars().next().map(|c| c.is_uppercase()).unwrap_or(false);
+    let cap = word
+        .chars()
+        .next()
+        .map(|c| c.is_uppercase())
+        .unwrap_or(false);
     let mut cands: Vec<String> = Vec::new();
     let mut push = |v: &[char], cands: &mut Vec<String>| {
         let s: String = v.iter().collect();
@@ -189,7 +204,9 @@ mod tests {
 
     #[test]
     fn urls_and_emails_are_not_flagged() {
-        assert!(misspelled("see https://exmple.zz/qwxz and bobx@exmple.zz www.exmple.zz").is_empty());
+        assert!(
+            misspelled("see https://exmple.zz/qwxz and bobx@exmple.zz www.exmple.zz").is_empty()
+        );
         assert_eq!(misspelled("qwxz").len(), 1);
     }
 }

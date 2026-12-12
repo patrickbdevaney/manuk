@@ -112,6 +112,10 @@
   - L52 · Three details the gate pins
   - L65 · Where this leaves the plan
 
+## A frame's listeners live in the frame's own JS realm, and a frame can be navigated from script
+`docs/wiki/a-frames-listeners-live-in-its-own-realm.md`
+
+
 ## The agent's click was a second, wrong implementation of the click's activation behaviour
 `docs/wiki/agent-activation-behaviour.md`
 
@@ -167,6 +171,10 @@
   - L35 · ⚠ And the system-font path is deliberately left coarse
   - L53 · What the gates cover, and one that had to move
 
+## A GUI tab in its own renderer paints from shipped frames
+`docs/wiki/a-gui-tab-in-its-own-renderer-paints-from-shipped-frames.md`
+
+
 ## A handled rejection is not an unhandled one
 `docs/wiki/a-handled-rejection-is-not-an-unhandled-one.md`
 
@@ -221,6 +229,10 @@
   - L26 · The display: none half found a third drift on its first run
   - L44 · Measured
   - L51 · ⚠ And a harness lesson that cost most of the tick
+
+## A `mask` shorthand may carry a `var()`
+`docs/wiki/a-mask-shorthand-may-carry-a-var.md`
+
 
 ## A meta refresh is a redirect
 `docs/wiki/a-meta-refresh-is-a-redirect.md`
@@ -1337,6 +1349,10 @@
   - L57 · Reading a counter when the engine will not show you one
   - L77 · ⚠ NAMED, MEASURED, NOT BUILT — the nine accname rows this did NOT fix
 
+## `cqw`/`cqh`/`cqi`/`cqb`/`cqmin`/`cqmax` are dropped at parse time by the servo Stylo build
+`docs/wiki/cq-units-do-not-parse-under-servo-stylo.md`
+
+
 ## CSS AND THE CASCADE — Stylo realities and quirks actually encountered
 `docs/wiki/css-cascade.md`
 
@@ -2220,6 +2236,7 @@
   - L7 · Mechanism (engine/css/src/incr.rs, lib.rs cascade_incremental, stylo_engine.rs IncrCache)
   - L21 · Gotchas
   - L28 · PERF.1.2.b.a: what a pass can now reuse across (chrome_ver=145.0.7632.116)
+  - L50 · A starting transition/animation no longer aborts the incremental pass; a running one no longer turns it off (W7.H6.1.a.a.a.a)
 
 ## A document whose only JavaScript is an attribute got no JavaScript at all
 `docs/wiki/inline-handler-needs-no-script.md`
@@ -3923,5 +3940,9 @@
   - L76 · ⚠ And the TOTAL row was 268 behind its own table
   - L89 · The wall audit (due t1388)
 
+## The XML sink must report each element's real namespace
+`docs/wiki/xml-sink-must-report-the-real-namespace.md`
+
+
 ---
-3155 sections across 191 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3156 sections across 196 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

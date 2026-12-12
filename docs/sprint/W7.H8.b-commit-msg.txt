@@ -1,0 +1,6 @@
+W7.H8.b: WebM VP9/Opus and VP8/Vorbis now decode their audio: fx-vp9-opus.webm and mdn-flower.webm show acodec opus/vorbis (was undecodable), max_drift_ms 2.90 / 16.33 [no-pattern]
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
