@@ -325,11 +325,17 @@ head_ "G3 · affordance completeness (§1.8 — no dead buttons)"
 # The whole manuk-shell suite is one job now: capture it ONCE and count failures, so a regression in ANY
 # shell test surfaces (nothing masked by a `grep ok | head -1`). G_TEARDOWN/G_RUNTIME_COUNT/G_INTERACT below
 # read this same captured output.
-SHELL_OUT=$(_out shell); SHELL_FAILED=$(printf '%s' "$SHELL_OUT" | grep -c 'test result: FAILED')
-# A suite that was KILLED (OOM / starved under the parallel launch) prints no `test result` line at all, which
-# the count above reads as zero failures and never retries (the wall went RED on it 3x on 2026-11-03 while the
-# suite passed alone). No result line is a failure to re-run quietly, exactly like a FAILED one.
-printf '%s' "$SHELL_OUT" | grep -q 'test result:' || SHELL_FAILED=1
+# The suite passed only if cargo did not report a failed binary AND there is a result line. A test binary that
+# DIES (SIGSEGV, OOM) prints no `FAILED` line, and the tests it ran in child processes have already printed
+# `ok. 1 passed` — so "no FAILED line" alone read a segfaulting suite as GREEN (W7.J1.b.b). cargo's own
+# `error: test failed` line is the one thing a dead binary cannot suppress. No result line at all (killed,
+# build starved) is a failure too. Either is re-run quietly below, exactly like a FAILED one.
+_shell_failed() {
+  if printf '%s' "$1" | grep -qE 'test result: FAILED|^error: test failed'; then echo 1
+  elif printf '%s' "$1" | grep -q 'test result:'; then echo 0
+  else echo 1; fi
+}
+SHELL_OUT=$(_out shell); SHELL_FAILED=$(_shell_failed "$SHELL_OUT")
 # ── FLAKY-GATE RETRY (observer). The shell suite carries the timing gates G_INTERACT (UI-thread latency
 # <16ms) and G_RUNTIME_COUNT, which measure PERFORMANCE and false-RED under the CPU contention of the ~25
 # gate builds launched in parallel above (confirmed tick 188: the suite passed 58/58 in the per-crate run
@@ -350,11 +356,12 @@ if [ "$SHELL_FAILED" -ne 0 ]; then
       _l10=$(awk '{printf "%d",$1*10}' /proc/loadavg 2>/dev/null); [ "${_l10:-99}" -lt 25 ] && break; sleep 10
     done
     SHELL_OUT=$(cargo test -q -p manuk-shell -- --nocapture 2>&1)
-    SHELL_FAILED=$(printf '%s' "$SHELL_OUT" | grep -c 'test result: FAILED')
+    SHELL_FAILED=$(_shell_failed "$SHELL_OUT")
     [ "$SHELL_FAILED" -eq 0 ] && break
   done
 fi
-AFF=$(printf '%s' "$SHELL_OUT" | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+# The largest count, not the first line: the first is a child-process test's "1 passed".
+AFF=$(printf '%s' "$SHELL_OUT" | grep -oE 'test result: ok\. [0-9]+ passed' | sort -k4 -rn | head -1)
 if [ "$SHELL_FAILED" -eq 0 ] && [ -n "$AFF" ]; then ok "affordances (full shell suite green): $AFF"; else bad "affordance gate failed — a control may be dead, or another manuk-shell test regressed"; fi
 
 head_ "G6 · clickability (a link the browser cannot find is a link the user cannot click)"
@@ -627,8 +634,10 @@ _crate_suite() {
     return
   fi
   local R
-  R=$(echo "$out" | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
-  if [ -n "$R" ]; then ok "$c: $R"; return; fi
+  # rc, not only the text: a binary that dies leaves earlier `ok` lines behind (child-process tests, and
+  # any test binary that finished before it), so an `ok` line with a non-zero exit is NOT a pass.
+  R=$(echo "$out" | grep -oE 'test result: ok\. [0-9]+ passed' | sort -k4 -rn | head -1)
+  if [ "$rc" -eq 0 ] && [ -n "$R" ]; then ok "$c: $R"; return; fi
 
   # No verdict = the INSTRUMENT faulted (signal/OOM/build-starved), NOT the engine. And a no-verdict is
   # almost always LOAD-induced: the retry used to run immediately, but if the box was still busy from this
@@ -646,10 +655,10 @@ _crate_suite() {
     done
     printf '  %s⟳%s %s produced no verdict — re-measuring ALONE on a settled box (attempt %s/3; load %s.%s)\n' \
       "$YEL" "$OFF" "$c" "$try" "$((_l10/10))" "$((_l10%10))"
-    out=$(cargo test -q -p "$c" 2>&1)
+    out=$(cargo test -q -p "$c" 2>&1); rc=$?
     if echo "$out" | grep -q 'test result: FAILED'; then bad "$c tests FAILED (on a settled re-measure — REAL)"; return; fi
-    R=$(echo "$out" | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
-    if [ -n "$R" ]; then ok "$c: $R (instrument fault cleared on a settled re-measure — a busy box, not a red gate)"; return; fi
+    R=$(echo "$out" | grep -oE 'test result: ok\. [0-9]+ passed' | sort -k4 -rn | head -1)
+    if [ "$rc" -eq 0 ] && [ -n "$R" ]; then ok "$c: $R (instrument fault cleared on a settled re-measure — a busy box, not a red gate)"; return; fi
   done
   bad "$c: INSTRUMENT FAULT — no verdict on 4 runs incl 3 on a QUIET box (load<1.5). A REAL hang/OOM, not wall contention."
 }
