@@ -11,8 +11,8 @@
 //! Chrome arm (`scripts/ux-probe-chrome.mjs`) reads the next `requestAnimationFrame` timestamp.
 
 use anyhow::{bail, Result};
-use manuk_paint::Canvas;
 use manuk_page::Page;
+use manuk_paint::Canvas;
 use manuk_text::FontContext;
 use std::time::Instant;
 
@@ -67,24 +67,33 @@ fn pct(v: &[f64], p: f64) -> f64 {
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str)
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str)
 }
 
 fn abs_file_url(rel: &str) -> String {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(rel);
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(rel);
     format!("file://{}", p.canonicalize().unwrap_or(p).display())
 }
 
 /// One page per process: a second `Page` on the same JS thread does not run its handlers (see the
 /// follow-up on W7.H6.4), so the orchestrator (`scripts/human-ux.py`) runs this once per run.
 pub fn cmd_input_bench(args: &[String]) -> Result<()> {
-    let presses: usize = flag(args, "--presses").and_then(|s| s.parse().ok()).unwrap_or(60);
+    let presses: usize = flag(args, "--presses")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(60);
     let url = args
         .iter()
         .find(|a| !a.starts_with("--") && a.parse::<usize>().is_err())
         .cloned()
         .unwrap_or_else(|| abs_file_url(KEY_FIXTURE));
-    let Some(path) = url.strip_prefix("file://") else { bail!("input-bench: file:// fixtures only (got {url})") };
+    let Some(path) = url.strip_prefix("file://") else {
+        bail!("input-bench: file:// fixtures only (got {url})")
+    };
     let html = std::fs::read_to_string(path)?;
     let fonts = FontContext::new();
     let mut page = Page::load(&html, &url, &fonts, W as f32);
@@ -92,7 +101,9 @@ pub fn cmd_input_bench(args: &[String]) -> Result<()> {
     let Some(&target) = manuk_css::query_selector_all(page.dom(), root, "#i").first() else {
         bail!("fixture has no #i")
     };
-    let lat = key_latencies(&mut page, target, presses, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0))?;
+    let lat = key_latencies(&mut page, target, presses, &fonts, |p, f| {
+        p.paint_scrolled(f, W, H, 0.0)
+    })?;
     println!(
         "input_p50_ms={:.2} input_p95_ms={:.2} input_max_ms={:.2} presses={}",
         pct(&lat, 0.5),
@@ -108,7 +119,10 @@ pub fn cmd_warm_bench(args: &[String]) -> Result<()> {
     let pos: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let (first, second) = match pos.as_slice() {
         [a, b] => ((*a).clone(), (*b).clone()),
-        _ => (abs_file_url("tests/fixtures/scroll/light.html"), abs_file_url("tests/fixtures/scroll/heavy.html")),
+        _ => (
+            abs_file_url("tests/fixtures/scroll/light.html"),
+            abs_file_url("tests/fixtures/scroll/heavy.html"),
+        ),
     };
     let rt = manuk_net::runtime();
     let fonts = FontContext::new();
@@ -143,29 +157,76 @@ mod tests {
     fn probe_is_green_on_real_paint() {
         let exe = std::env::current_exe().expect("test binary");
         let st = std::process::Command::new(exe)
-            .args(["--exact", "ux_probe::tests::green_in_fresh_process", "--ignored", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "ux_probe::tests::green_in_fresh_process",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .status()
             .expect("spawn child test");
-        assert!(st.success(), "real paint: every keypress must change the frame (child process failed)");
+        assert!(
+            st.success(),
+            "real paint: every keypress must change the frame (child process failed)"
+        );
     }
 
     #[test]
     #[ignore]
     fn green_in_fresh_process() {
         let (mut page, t, fonts) = fixture();
-        let lat = key_latencies(&mut page, t, 8, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0))
-            .expect("real paint: every keypress must change the frame");
+        let lat = key_latencies(&mut page, t, 8, &fonts, |p, f| {
+            p.paint_scrolled(f, W, H, 0.0)
+        })
+        .expect("real paint: every keypress must change the frame");
         assert_eq!(lat.len(), 8);
         assert!(lat.iter().all(|x| *x > 0.0));
     }
 
     /// Red: a stub that never paints (the same blank canvas every time) must make the probe fail.
+    ///
+    /// Runs in a child process like its siblings: the fixture's keydown script needs the process's
+    /// ONE JS thread (SpiderMonkey is one-JS-thread-per-process), and under default-parallel libtest
+    /// this test's own thread would be a second JS thread next to `media::g_mse_join` — a SIGSEGV
+    /// (W7.H6.5.c).
     #[test]
     fn stub_that_never_paints_is_rejected() {
+        let exe = std::env::current_exe().expect("test binary");
+        let st = std::process::Command::new(exe)
+            .args([
+                "--exact",
+                "ux_probe::tests::stub_in_fresh_process",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .status()
+            .expect("spawn child test");
+        assert!(st.success(), "a never-painting stub must be rejected (child process failed)");
+    }
+
+    #[test]
+    #[ignore]
+    fn stub_in_fresh_process() {
         let (mut page, t, fonts) = fixture();
-        let blank = || Canvas::new(W, H, manuk_css::Rgba { r: 255, g: 255, b: 255, a: 255 });
+        let blank = || {
+            Canvas::new(
+                W,
+                H,
+                manuk_css::Rgba {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                    a: 255,
+                },
+            )
+        };
         let r = key_latencies(&mut page, t, 5, &fonts, |_, _| blank());
-        assert!(r.is_err(), "a never-painting stub must not produce latency numbers");
+        assert!(
+            r.is_err(),
+            "a never-painting stub must not produce latency numbers"
+        );
     }
 
     /// Two pages in one process: page A loads (and paints), then page B with a keydown handler that
@@ -179,10 +240,19 @@ mod tests {
     fn second_page_in_process_runs_keydown_and_repaints() {
         let exe = std::env::current_exe().expect("test binary");
         let st = std::process::Command::new(exe)
-            .args(["--exact", "ux_probe::tests::two_pages_one_thread", "--ignored", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "ux_probe::tests::two_pages_one_thread",
+                "--ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .status()
             .expect("spawn child test");
-        assert!(st.success(), "second page on the same thread must repaint after keydown");
+        assert!(
+            st.success(),
+            "second page on the same thread must repaint after keydown"
+        );
     }
 
     #[test]
@@ -190,12 +260,26 @@ mod tests {
     fn two_pages_one_thread() {
         let fonts = FontContext::new();
         let (mut a, at, _) = fixture();
-        key_latencies(&mut a, at, 2, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0)).expect("page a");
+        key_latencies(&mut a, at, 2, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0))
+            .expect("page a");
         let (mut page, t, fonts) = fixture();
-        let r = key_latencies(&mut page, t, 3, &fonts, |p, f| p.paint_scrolled(f, W, H, 0.0));
+        let r = key_latencies(&mut page, t, 3, &fonts, |p, f| {
+            p.paint_scrolled(f, W, H, 0.0)
+        });
         assert!(r.is_ok(), "second page: {:?}", r.err());
         // can go red: the same page against a never-painting stub is rejected
-        let blank = || Canvas::new(W, H, manuk_css::Rgba { r: 255, g: 255, b: 255, a: 255 });
+        let blank = || {
+            Canvas::new(
+                W,
+                H,
+                manuk_css::Rgba {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                    a: 255,
+                },
+            )
+        };
         assert!(key_latencies(&mut page, t, 2, &fonts, |_, _| blank()).is_err());
     }
 }
