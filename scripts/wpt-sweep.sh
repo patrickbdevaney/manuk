@@ -24,6 +24,7 @@ export WPT_DIR
 
 OUT=docs/loop/WPT-AREAS.tsv
 TMP=$(mktemp)
+trap 'rm -f "$TMP"' EXIT
 
 # Every area that is CHECKED OUT. An area that is not checked out scores zero and is invisible — which is
 # its own kind of blindness, so `wpt-setup.sh` decides what exists and this measures all of it.
@@ -70,6 +71,15 @@ batch_for() {
 
 for a in "${AREAS[@]}"; do
   RAW=$(timeout 3000 cargo run -q -p manuk-wpt --release --features spidermonkey -- wpt "$a" --batch "$(batch_for "$a")" 2>&1)
+  RC=$?
+  # The harness exits 0 whatever the score, so a nonzero status is cargo (build failed), the driver
+  # (panic) or `timeout` -- never a measurement. A harness that ran at all prints a `FILES n` line,
+  # including `FILES 0` for a truly empty area; no such line is not "empty".
+  if [ "$RC" -ne 0 ] || ! grep -qE 'FILES +[0-9]+' <<<"$RAW"; then
+    printf '\n  INSTRUMENT FAULT: %s: the harness did not run to a report (exit %s). %s not written.\n' "$a" "$RC" "$OUT" >&2
+    { grep -m5 -E '^error|panicked at' <<<"$RAW"; tail -5 <<<"$RAW"; } | sed 's/^/      /' >&2
+    exit 1
+  fi
   LINE=$(echo "$RAW" | grep -oE 'subtests [0-9]+/[0-9]+' | tail -1)
   P=$(echo "$LINE" | grep -oE '[0-9]+/' | tr -d '/')
   T=$(echo "$LINE" | grep -oE '/[0-9]+' | tr -d '/')
@@ -104,7 +114,7 @@ for a in "${AREAS[@]}"; do
   # Conflating the two is the same defect as PROCESS #46 (the wall could not tell a KILLED gate from a
   # FAILING one), and as WPT's own SHORT-vs-CRASH before it. A lesson learned in one instrument is not
   # learned until it is applied to the others -- and this is the third instrument it has needed.
-  NFILES=$(echo "$RAW" | grep -oE 'FILES +[0-9]+' | grep -oE '[0-9]+' | tail -1); NFILES=${NFILES:-0}
+  NFILES=$(echo "$RAW" | grep -oE 'FILES +[0-9]+' | grep -oE '[0-9]+' | tail -1)
   if [ "$NFILES" -eq 0 ]; then
     printf '  %-16s %7s  (no runnable testharness files -- empty, not broken)\n' "$a" "-"
     printf '%s\t0\t0\t0.0\t0\t0\n' "$a" >> "$TMP"
