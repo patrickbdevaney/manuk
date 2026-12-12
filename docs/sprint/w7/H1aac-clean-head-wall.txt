@@ -1,0 +1,35 @@
+W7.H1.a.a.c — is the wall red on a clean HEAD checkout, and is each red pre-existing?
+chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN)
+HEAD measured: c71871911 (detached worktree /tmp/h1ac-head, no diff from the main tree's WIP)
+
+1. Full wall, clean HEAD (./scripts/verify.sh, CARGO_TARGET_DIR shared with main tree):
+   exit 1. Gates that failed:
+   - G_H5_FORK: panicked at engine/html5ever/tests/oracle.rs:283:37 = read_dir(fuzz/corpus/html_parse).unwrap()
+     -> fuzz/corpus is git-ignored (.gitignore:97) and absent from a clean checkout. NOT a divergence.
+   - F2 pipeline large/mid 8.15x exceeds 7.5x (wall run). Ratio is measured on HEAD, see section 3.
+   Gates green on HEAD: B, P, G1-G3, G6, F4, G_ALLOC, G_TEARDOWN, G_LOAD, G_INTERACT (all tab ops < 1 frame),
+   SEC.DID.7 (11 of 11 allowlisted), SEC.DID.5 (20 of 20 allowlisted), T (crate tests), F1.
+
+2. G_H5_FORK with the same corpus copied into the HEAD worktree (9588 files, same bytes as the main tree):
+   cargo test -p manuk-html5ever --test oracle  -> test result: ok. 4 passed; 0 failed; 1 ignored (8.43 s)
+   Same command in the main tree (which carries unrelated WIP, but not engine/html5ever) -> ok. 4 passed (8.53 s).
+   So: no html5ever divergence reproduces today. The 61/73-input divergence in the 2026-12-10/11 notes does not
+   reproduce on HEAD with the local corpus. The wall's only G_H5_FORK red on a clean checkout is the missing input.
+
+3. F2 perf floor on HEAD (cargo run -p manuk-wpt --release -- bench --pages docs/bench/mid.html,docs/bench/large.html --runs 5):
+   run 1: large TOTAL 125.25 / mid 16.10 = 7.78x
+   run 2: large TOTAL 116.19 / mid 16.05 = 7.24x
+   run 3: large TOTAL 118.79 / mid 16.52 = 7.19x
+   wall run: 8.15x (fail). Floor 7.5x. Page size ratio large/mid = 357.2/48.4 = 7.38x, so the floor leaves
+   ~1.7% headroom over linear scaling; the measured ratio sits on the floor. Pre-existing on HEAD.
+
+Verdict for W7.H1.a.a.c: the wall is NOT green on a clean HEAD checkout. Both remaining reds are gate-infrastructure
+decisions, not engine defects that a haiku node can close honestly:
+  (a) a clean checkout cannot contain fuzz/corpus/html_parse; the gate must either get the corpus, or be changed by a
+      human to a stated, documented skip. Skipping silently is not an option under the wall's own rule.
+  (b) F2 is a near-zero-headroom ratio gate; changing 7.5 or the metric on the basis of these numbers is tuning
+      the gate to the result and needs a human decision.
+Follow-ups: W7.H1.a.a.c.a (corpus reproducibility), W7.H1.a.a.c.b (F2 noise distribution).
+
+Worktree notes: inside a git worktree .git is a file, so verify.sh prints "Not a directory" for .git/*.out writes;
+these are bookkeeping lines, not gate results.
