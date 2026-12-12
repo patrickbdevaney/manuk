@@ -14707,6 +14707,14 @@ pub unsafe fn install_inner(
     JS_DefineFunction(
         &mut wrap_cx(cx),
         global.handle(),
+        c"__postToParent".as_ptr(),
+        host_fn!(post_to_parent),
+        2,
+        0,
+    );
+    JS_DefineFunction(
+        &mut wrap_cx(cx),
+        global.handle(),
         c"__mseDemux".as_ptr(),
         host_fn!(mse_demux),
         1,
@@ -15020,6 +15028,27 @@ impl PageContext {
             );
             rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
             let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"identity.js".to_owned(), 1);
+            let _ = evaluate_script(
+                runtime.cx(),
+                global.handle(),
+                &script,
+                rval.handle_mut(),
+                opts,
+            );
+        }
+        // W7.H1.b.a.b: likewise a cross-origin frame's `parent`/`window.name` BEFORE its scripts, which is
+        // when an embedded player or payment bridge reads its configuration and announces itself.
+        if let Some((frame_id, url, name)) = PENDING_FRAME.with(|p| p.borrow_mut().take()) {
+            let origin =
+                manuk_net::webstorage::origin_of(&url).unwrap_or_else(|| "null".to_string());
+            let k = unsafe { held_key(raw_cx) };
+            FRAME_REALMS.with(|h| h.borrow_mut().insert(k, (frame_id, origin)));
+            let script = format!(
+                "globalThis.name = {};\n{FRAME_PARENT_JS}",
+                js_string_literal(&name)
+            );
+            rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
+            let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"frame.js".to_owned(), 1);
             let _ = evaluate_script(
                 runtime.cx(),
                 global.handle(),
@@ -24265,7 +24294,99 @@ unsafe fn forget_held_windows(cx: *mut RawJSContext) {
     let k = held_key(cx);
     HOST_WIN_ID.with(|h| h.borrow_mut().remove(&k));
     HELD_WINDOWS.with(|h| h.borrow_mut().remove(&k));
+    if let Some((id, _)) = FRAME_REALMS.with(|h| h.borrow_mut().remove(&k)) {
+        FRAME_MESSAGES.with(|q| q.borrow_mut().retain(|m| m.frame_id != id));
+    }
 }
+
+thread_local! {
+    /// W7.H1.b.a.b: set by the embedder just before it builds a CROSS-ORIGIN child `Page`, consumed by
+    /// that document's context: `(frame_id, url, window.name)`.
+    static PENDING_FRAME: std::cell::RefCell<Option<(u64, String, String)>> =
+        const { std::cell::RefCell::new(None) };
+    /// Realms that are cross-origin frames, keyed like [`HELD_WINDOWS`]: `(frame_id, origin)`. Host-owned,
+    /// so a frame can claim neither another frame's identity nor another origin.
+    static FRAME_REALMS: std::cell::RefCell<std::collections::HashMap<usize, (u64, String)>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    /// `parent.postMessage` sends from cross-origin frames, undrained.
+    static FRAME_MESSAGES: std::cell::RefCell<Vec<FrameMessage>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// One `parent.postMessage` from a cross-origin frame.
+pub struct FrameMessage {
+    /// The sending frame, as passed to [`set_pending_frame`].
+    pub frame_id: u64,
+    /// The structured-clone-lite (JSON) payload.
+    pub json: String,
+    /// The sender's origin, from the host's view of the frame's URL.
+    pub origin: String,
+    /// The `targetOrigin` the sender restricted delivery to (`*`, `/`, or a URL).
+    pub target_origin: String,
+}
+
+/// Mark the next document built on this thread as a cross-origin child frame.
+pub fn set_pending_frame(frame_id: u64, url: &str, name: &str) {
+    PENDING_FRAME.with(|p| *p.borrow_mut() = Some((frame_id, url.to_string(), name.to_string())));
+}
+
+/// Drop an identity no document claimed.
+pub fn clear_pending_frame() {
+    PENDING_FRAME.with(|p| *p.borrow_mut() = None);
+}
+
+/// Drain the queued messages sent by the frames in `ids`; other documents' frames keep theirs.
+pub fn take_frame_messages(ids: &[u64]) -> Vec<FrameMessage> {
+    FRAME_MESSAGES.with(|q| {
+        let (mine, rest) = std::mem::take(&mut *q.borrow_mut())
+            .into_iter()
+            .partition(|m| ids.contains(&m.frame_id));
+        *q.borrow_mut() = rest;
+        mine
+    })
+}
+
+/// `__postToParent(json, targetOrigin)`: a no-op in any realm that is not a registered frame.
+unsafe fn post_to_parent(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    let json = arg_string(cx, vp, argc, 0).unwrap_or_else(|| "null".to_string());
+    let target_origin = arg_string(cx, vp, argc, 1).unwrap_or_else(|| "/".to_string());
+    let k = held_key(cx);
+    if let Some((frame_id, origin)) = FRAME_REALMS.with(|h| h.borrow().get(&k).cloned()) {
+        FRAME_MESSAGES.with(|q| {
+            q.borrow_mut().push(FrameMessage {
+                frame_id,
+                json,
+                origin,
+                target_origin,
+            })
+        });
+    }
+    *vp = UndefinedValue();
+    true
+}
+
+/// A cross-origin frame's `window.parent`/`window.top`: the members HTML exposes across origins that
+/// pages use. `postMessage` is real; the rest are inert.
+const FRAME_PARENT_JS: &str = r#"(function (g) {
+    var post = g.__postToParent;
+    var p = {
+        closed: false, opener: null, length: 0,
+        postMessage: function (msg, target) {
+            if (target && typeof target === 'object') target = target.targetOrigin;
+            var json;
+            try { json = JSON.stringify(msg === undefined ? null : msg); } catch (e) { return; }
+            post(json, target === undefined ? '/' : String(target));
+        },
+        addEventListener: function () {}, removeEventListener: function () {},
+        focus: function () {}, blur: function () {}, close: function () {}
+    };
+    var deny = function () { throw new DOMException('Blocked a cross-origin frame.', 'SecurityError'); };
+    Object.defineProperty(p, 'document', { get: deny });
+    p.location = Object.defineProperty({ replace: function () {} }, 'href', { get: deny });
+    p.window = p.self = p.parent = p.top = p.frames = p;
+    g.parent = p;
+    g.top = p;
+})(globalThis)"#;
 
 /// Allocate the next process-unique window id (host side, for ordinary tabs).
 pub fn next_window_id() -> u64 {

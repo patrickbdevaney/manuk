@@ -75,6 +75,10 @@
   - L27 · How it presented, and how much it cost
   - L39 · The fix for a mis-measurement is a control, not an apology
 
+## A cross-origin frame has a parent and an event loop
+`docs/wiki/a-cross-origin-frame-has-a-parent-and-an-event-loop.md`
+
+
 ## `act focus` must publish the focused node into the JS world
 `docs/wiki/act-focus-publishes-active-element.md`
 
@@ -3963,4 +3967,4 @@
 
 
 ---
-3158 sections across 200 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3158 sections across 201 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

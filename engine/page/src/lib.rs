@@ -3525,6 +3525,8 @@ pub struct Page {
     /// `<iframe>`s already rendered, by node → the URL they show. Prevents re-fetching an embed on
     /// every round, which is the same storm `image_by_url` exists to stop.
     iframes: std::collections::HashMap<manuk_dom::NodeId, String>,
+    /// W7.H1.b.a.b: the id each CROSS-ORIGIN child frame sends its `parent.postMessage` under.
+    frame_ids: std::collections::HashMap<manuk_dom::NodeId, u64>,
     /// W7.H4.b.a: the resolved `src` each `<iframe>` was last asked to load, so a script that later sets
     /// `frame.src` is seen as a NAVIGATION. `iframes` holds the FINAL url (after redirects), which would
     /// never equal the attribute and so cannot tell "already loaded" from "pointed somewhere else".
@@ -6309,6 +6311,8 @@ impl Page {
             self.fetch_and_load_iframes(fonts, viewport_width).await;
             self.pump_page_fetches(fonts, viewport_width, &started, budget)
                 .await;
+            self.pump_child_frames(fonts, viewport_width, SLICE_MS, &started, budget)
+                .await;
             if started.elapsed() >= budget {
                 break;
             }
@@ -6324,6 +6328,43 @@ impl Page {
         if started.elapsed() < budget {
             self.fetch_and_apply_images(fonts, viewport_width).await;
         }
+    }
+
+    /// W7.H1.b.a.b: a frame has an event loop too. Advance each child document's virtual clock, perform
+    /// the requests it issued (in its own realm, against its own URL), then hand this document whatever
+    /// the frames posted. An embedded player fetches its metadata before it announces `apiready`; a
+    /// child that is never pumped never says so. Direct children only.
+    #[cfg(feature = "spidermonkey")]
+    async fn pump_child_frames(
+        &mut self,
+        fonts: &FontContext,
+        viewport_width: f32,
+        slice_ms: u32,
+        started: &std::time::Instant,
+        budget: std::time::Duration,
+    ) {
+        if self.child_pages.is_empty() {
+            return;
+        }
+        let rects = self.root_box.node_rects(&self.dom);
+        for (node, child) in self.child_pages.iter_mut() {
+            if started.elapsed() >= budget {
+                break;
+            }
+            let (w, h) = rects
+                .get(node)
+                .map(|r| (r.width.max(1.0), r.height.max(1.0)))
+                .unwrap_or((300.0, 150.0));
+            let _vp = ViewportScope::set(w, h);
+            child.eval_for_test(&format!(
+                "__timeBudget = Math.max(__timeBudget, __now) + {slice_ms};"
+            ));
+            child.pump_page_fetches(fonts, w, started, budget).await;
+        }
+        // A child's script round can leave the thread's frame registry pointing at the child.
+        self.publish_iframe_docs(fonts);
+        self.repaint_child_frames(fonts);
+        self.deliver_frame_messages(fonts, viewport_width);
     }
 
     #[cfg(not(feature = "spidermonkey"))]
@@ -6855,6 +6896,21 @@ impl Page {
             .get(&node)
             .is_some_and(|r| r.width >= 1.0 && r.height >= 1.0);
 
+        // W7.H1.b.a.b: a cross-origin child gets a real `window.parent.postMessage` (and the frame's
+        // `name`) before its scripts run. Same-origin and provisional documents are left as they were:
+        // their scripts reach the parent's globals directly, which a message-only `parent` would take away.
+        #[cfg(feature = "spidermonkey")]
+        if !provisional && !frame_same_origin(&self.final_url, url) {
+            let id = manuk_js::next_window_id();
+            let name = self
+                .dom
+                .element(node)
+                .and_then(|e| e.attr("name"))
+                .unwrap_or_default()
+                .to_string();
+            manuk_js::set_pending_frame(id, url, &name);
+            self.frame_ids.insert(node, id);
+        }
         // A whole page, at the iframe's own viewport width — so its media queries and its layout see the
         // size of the frame, not the size of the window. That is what makes a responsive embed responsive.
         let mut child = if let Some(p) = prepared {
@@ -6873,6 +6929,9 @@ impl Page {
         } else {
             Page::load(html, url, fonts, w as f32)
         };
+        // A document with no script never claimed the pending identity; the next one must not.
+        #[cfg(feature = "spidermonkey")]
+        manuk_js::clear_pending_frame();
         if visible {
             let canvas = child.paint(fonts, w, h);
             let img = manuk_paint::DecodedImage {
@@ -7202,11 +7261,35 @@ impl Page {
         // order to *read* it should not be made to wait on a fetch round that has nothing to do.
         self.load_inline_frames(fonts);
         let pending = self.pending_iframes();
-        if pending.is_empty() {
+        if !pending.is_empty() {
+            self.load_pending_frames(fonts, pending).await;
+        }
+        self.deliver_frame_messages(fonts, _viewport_width);
+    }
+
+    /// W7.H1.b.a.b: hand this document the `parent.postMessage` calls its cross-origin frames made.
+    /// A player, payment or login bridge announces "ready" this way, and an embedder that waits for
+    /// that message before rendering anything (dailymotion's home page) stays blank without it.
+    #[cfg(feature = "spidermonkey")]
+    fn deliver_frame_messages(&mut self, fonts: &FontContext, viewport_width: f32) {
+        if self.frame_ids.is_empty() {
             return;
         }
-        self.load_pending_frames(fonts, pending).await;
+        let ids: Vec<u64> = self.frame_ids.values().copied().collect();
+        let own = manuk_net::webstorage::origin_of(&self.final_url);
+        for m in manuk_js::take_frame_messages(&ids) {
+            // `targetOrigin` is a delivery restriction: the sender names who may read the payload.
+            // `/` is "my own origin", which a cross-origin frame's parent never is.
+            let allowed = m.target_origin == "*"
+                || (own.is_some() && manuk_net::webstorage::origin_of(&m.target_origin) == own);
+            if allowed {
+                self.deliver_message(&m.json, &m.origin, 0, fonts, viewport_width);
+            }
+        }
     }
+
+    #[cfg(not(feature = "spidermonkey"))]
+    fn deliver_frame_messages(&mut self, _fonts: &FontContext, _viewport_width: f32) {}
 
     /// The fetch-and-render half of [`Self::fetch_and_load_iframes`], taking its frame list as an
     /// argument so a gate can hand the loader a source `resolve_url` would never have produced.
@@ -10855,6 +10938,7 @@ impl Page {
             mask_by_url: Default::default(),
             resolved_urls: Default::default(),
             iframes: frame_urls,
+            frame_ids: Default::default(),
             frame_requested: Default::default(),
             child_pages: frame_pages,
             last_cascade: None,

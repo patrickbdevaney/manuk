@@ -134,6 +134,7 @@ _launch gl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_li
 _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_selector
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
+_launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
 _launch gfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_form
 _launch gdf cargo test -q -p manuk-page --features stylo,spidermonkey --test g_defer
 _launch gf cargo test -q -p manuk-page --features stylo,spidermonkey --test g_first_paint
@@ -527,6 +528,10 @@ head_ "G_IFRAME · an <iframe> has a box, shows its document, and cannot touch i
 # ZERO WIDTH — the box was gone before we ever got as far as failing to fetch its document.
 GIF=$(_out gif | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
 if [ -n "$GIF" ]; then ok "iframes: $GIF"; else bad "G_IFRAME failed — an embed does not render, blocks paint, or can reach its parent"; fi
+
+head_ "G_CROSS_ORIGIN_FRAME_MESSAGE · an embedded player/payment frame must be able to say it is ready"
+GXFM=$(_out gxfm | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+if [ -n "$GXFM" ]; then ok "cross-origin frame messages: $GXFM"; else bad "G_CROSS_ORIGIN_FRAME_MESSAGE failed — a cross-origin frame's parent.postMessage never reaches its embedder (dailymotion.com renders blank)"; fi
 
 head_ "G_FORM · the browser must be WRITABLE — submit is cancellable, and forms serialize correctly"
 # Forms are 50% of the corpus. The load-bearing assertion is that `preventDefault()` on `submit` is

@@ -1603,6 +1603,10 @@ pub fn deliver_message(
 #[cfg(feature = "_sm")]
 pub use dom_bindings::PageContext;
 
+/// W7.H1.b.a.b: cross-origin frame → parent `postMessage` (see the types in `dom_bindings`).
+#[cfg(feature = "_sm")]
+pub use dom_bindings::{clear_pending_frame, set_pending_frame, take_frame_messages, FrameMessage};
+
 /// **THE UNHANDLED-ERROR HARVEST** — every uncaught error the current document's own script
 /// produced, from all three paths that can produce one (a top-level classic `<script>`, a module
 /// evaluation, and any deferred throw: a task, a microtask, a listener, an `on*` handler).
