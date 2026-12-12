@@ -2716,6 +2716,10 @@
   - L80 · ⚠⚠⚠ How it stayed hidden for three ticks — and it was not the wall
   - L99 · How it was proven red
 
+## A finished box tree keeps its `Vec` growth slack for as long as the page lives
+`docs/wiki/layout-output-vecs-keep-their-growth-slack.md`
+
+
 ## A layout table is not a table — and the metric that measured it could not agree with itself
 `docs/wiki/layout-table-is-not-a-table.md`
 
@@ -3968,4 +3972,4 @@
 
 
 ---
-3159 sections across 201 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3159 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

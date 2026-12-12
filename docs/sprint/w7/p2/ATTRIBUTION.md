@@ -113,3 +113,15 @@ chrome_ver = 145.0.7632.116 on every row. Timeline: `CONC_TIMELINE_OUT=f python3
 Result: `/heavy` after navigate 66.0 -> 54.2 MB (2 reps x 2 invocations each, dedup off 65.8-66.4, on 53.5-54.4). AGENT-SCORECARD engine-proc-full N=5, 3 runs/arm, same binary, host load 9-11 (absolute MB differ from section 4: different build and host state; compare within this section only):
 dedup on **46.1 [43.3-48.7]** MB/agent vs off **68.7 [64.4-70.9]** (`grid-dedup1.tsv`, `grid-dedup0.tsv`), bands disjoint. Gate `python3 -I bench/conc/w7_p2aa_check.py` PASS; `--mutate` (arm off as candidate) FAIL.
 Bar (<=25.4 MB) still open. Next holders at /heavy: layout boxes (`LayoutBox` vec 3.2 + 3.2 MB per 1,500 rows), DOM node arena 3.1 MB.
+
+## 8. W7.P2.a.a.a — layout boxes: the spare `Vec` capacity, trimmed. Real, but short of the row's band
+
+chrome_ver = 145.0.7632.116 on every row. Holder at `/heavy` (livealloc, >=48 B, one process): layout boxes ~7.3 MB against the DOM arena's 3.2 MB, so the boxes were cut.
+Much of it was unused capacity: a `Vec`'s first push reserves 4 slots and a `LayoutBox` is 544 B, so a cell holding one button kept three empty boxes (one-fragment lines the same, at 176 B).
+**Cut (one attempt):** `layout_document` shrinks every child/fragment `Vec` of the finished tree; `MANUK_BOX_TRIM=0` = old behaviour.
+Tracked live heap 27.4 -> 22.2 MB; one process after `navigate /heavy` 55.1-55.4 -> 51.7-52.1 MB PSS (the freed remnants are not all returned to the OS).
+AGENT-SCORECARD engine-proc-full N=5, one binary, 3 runs x 2 invocations per arm, load 3-4 (`w7/p2aaa/grid-trim*.tsv`):
+trim on **44.4 [44.3-44.6]** MB/agent vs off **48.6 [47.3-49.5]**, disjoint. **The row's gate is NOT met:** it names 46.1 [43.3-48.7] (section 7, another build, load 9-11) and 44.4 is inside it.
+The off arm (= HEAD before this change) already reads above 46.1; why it moved is not investigated.
+Gates: `engine/layout` unit test `a_finished_box_tree_holds_no_spare_capacity` (red with `MANUK_BOX_TRIM=0`), `bench/conc/w7_p2aaa_check.py` (same-binary PASS; `--mutate` FAIL; prints the row-band verdict).
+Not tried (stop rule): trimming where each `Vec` is built, so the holes are reused during the same layout. Other holders: DOM arena 3.2 MB, MCP session snapshot map 1.3 MB.

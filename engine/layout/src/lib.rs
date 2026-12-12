@@ -2503,7 +2503,26 @@ pub fn layout_document(
     GRID_TRACKS.with(|g| *g.borrow_mut() = ctx.grid_tracks.take());
     RELATIVE_OFFSETS.with(|g| *g.borrow_mut() = ctx.relative_offsets.take());
     USED_END_MARGINS.with(|g| *g.borrow_mut() = ctx.used_end_margins.take());
+    let mut out = out;
+    if box_trim_enabled() {
+        trim_box_tree(&mut out);
+    }
     out
+}
+
+/// W7.P2.a.a.a: a finished tree is only read, so give back the spare `Vec` capacity layout grew it
+/// with. A `Vec`'s first push reserves 4 slots, and a `LayoutBox` is ~0.5 KB: a table cell holding
+/// one button kept three empty boxes, for as long as the page lived. `MANUK_BOX_TRIM=0` keeps the slack.
+fn trim_box_tree(root: &mut LayoutBox) {
+    root.walk_mut(&mut |b| match &mut b.content {
+        BoxContent::Block(kids) => kids.shrink_to_fit(),
+        BoxContent::Inline(frags) => frags.shrink_to_fit(),
+    });
+}
+
+fn box_trim_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("MANUK_BOX_TRIM").map_or(true, |v| v != "0"))
 }
 
 /// Is `node` a block-level box in its parent's formatting context?
@@ -18529,6 +18548,28 @@ mod tests {
              …)`; a test that genuinely needs a pristine context should say so in a comment and this \
              budget should be raised deliberately."
         );
+    }
+
+    /// W7.P2.a.a.a: a finished box tree holds no spare `Vec` capacity (a table cell with one child
+    /// kept room for four half-KB boxes).
+    #[test]
+    fn a_finished_box_tree_holds_no_spare_capacity() {
+        let (_dom, root) = layout_html(
+            "<table><tr><td>a</td><td><button>b</button></td></tr></table><p>c</p>",
+            "",
+            400.0,
+        );
+        let (mut vecs, mut slack) = (0, 0);
+        root.walk(&mut |b| {
+            let (len, cap) = match &b.content {
+                BoxContent::Block(k) => (k.len(), k.capacity()),
+                BoxContent::Inline(f) => (f.len(), f.capacity()),
+            };
+            vecs += 1;
+            slack += cap - len;
+        });
+        assert!(vecs > 5, "fixture built only {vecs} boxes");
+        assert_eq!(slack, 0, "unused slots in {vecs} child/fragment vecs");
     }
 
     fn layout_html(html: &str, css: &str, width: f32) -> (Dom, LayoutBox) {
