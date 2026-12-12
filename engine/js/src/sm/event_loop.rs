@@ -9388,12 +9388,11 @@ fn compile_stencil(
     use mozjs::rust::{transform_str_to_source_text, wrappers2, CompileOptionsWrapper};
     let fname = std::ffi::CString::new(file).ok()?;
     let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), fname, 1);
-    // W7.P1.a: OPT-IN (`MANUK_STENCIL_EAGER=1`) full bytecode for every inner function in the stencil.
-    // With lazy inner functions (the default) every new realm re-parses and re-compiles from source each
-    // prelude function it calls, per navigation. Eager measured p50/call 14.6-14.9 vs 16.2-16.4 ms, but
-    // +0.36 MB PSS retained per navigation while old realms are not freed (docs/sprint/w7/p1/ATTRIBUTION.md
-    // section 4), so it stays off until that retention is fixed.
-    if std::env::var_os("MANUK_STENCIL_EAGER").is_some() {
+    // W7.P1.a.a.a: full bytecode for every inner function in the stencil, on by default
+    // (`MANUK_STENCIL_EAGER=0` restores lazy inner functions). Lazy ones are re-parsed and re-compiled
+    // from source by every new realm, i.e. per navigation: 17.5 vs 14.0 ms per tiny-page navigate. The
+    // memory cost is flat since W7.P1.a.a collects dropped realms (docs/sprint/w7/p1/ATTRIBUTION.md 4.5).
+    if std::env::var_os("MANUK_STENCIL_EAGER").is_none_or(|v| v != "0") {
         unsafe {
             (*opts.ptr)._base.eagerDelazificationStrategy_ =
                 mozjs::jsapi::DelazificationOption::ParseEverythingEagerly;

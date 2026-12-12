@@ -98,7 +98,7 @@ DOM realm being built in an interpreter, one `defineProperty` at a time.
   lazy accessor would also change what a page can observe: `Object.getOwnPropertyDescriptor(window, 'MediaSource')` becomes an accessor instead
   of a writable data property, which idlharness checks.
 * **Eager delazification of the cached stencils** (`ParseEverythingEagerly`, so a new realm runs full bytecode instead of re-parsing every
-  prelude function it calls): **landed opt-in, default off** (`MANUK_STENCIL_EAGER=1`).
+  prelude function it calls): **landed opt-in, default off** (`MANUK_STENCIL_EAGER=1`); on by default since 4.5.
 
 | engine-proc-full N=1, interleaved, load ~1 | p50 ms/call | p95 ms/call | peak PSS MB |
 |---|---|---|---|
@@ -125,6 +125,23 @@ The rest is page bookkeeping, about 2.6 ms, plus ~1.7 ms of settle/fetch/finish.
 realm has to come off the critical path: build the next document's realm during the agent's idle time between calls, before the DOM exists. Today
 that is blocked by `install_inner` / the window prelude taking the DOM and URL at install time. Not filed, per the stop rule: the one follow-up goes
 to the leak in 4.3, which costs more.
+
+### 4.5 W7.P1.a.a.a: eager stencils are now the default
+
+chrome_ver = 145.0.7632.116, quiet host (load 1.3–1.8), arms interleaved, engine-proc-full N=1 x3, run after the 4.3 leak was fixed (W7.P1.a.a).
+`MANUK_STENCIL_EAGER=0` is the lazy arm. Raw: `eager-ab-preflip.tsv`, `eager-ab-flipped.tsv`, `eager-ab-mutant.tsv`.
+
+| | p50 ms/call | navigate ms (median of 195) | peak PSS MB |
+|---|---|---|---|
+| before the flip: default (lazy) | 18.7, 19.4, 20.0 | — | 64.1–64.6 |
+| before the flip: `=1` | 17.9, 19.2, 19.8 | — | 65.2 |
+| flipped: default (eager) | 17.6, 17.7, 18.7 | 14.06, 14.11, 14.24 | 64.7–64.9 |
+| flipped: `=0` (lazy) | 18.6, 19.1, 20.8 | 17.59, 17.84, 17.87 | 63.8–64.1 |
+
+The per-call bands overlap at the edges (18.7 vs 18.6), so the claim there is only "no worse"; the earlier −1.6 ms was not reproduced before the flip
+(−0.2 ms at the median). The engine-side navigate is disjoint, −3.7 ms (−21%). `w7_p1a_leak_gate.py` PASS (35.5 → 43.3 MB, ratio 1.22),
+`w7_p1_prelude_check.py` PASS (FAIL under `--mutate`), deterministic a11y digest equal for `=0` and `=1`. With the default flipped back to lazy the
+A/B gate is FAIL (navigate 17.55–17.60 vs 17.51–17.58 ms).
 
 ## 5. W7.P1.b: the fixed per-call cost outside the engine (no-op calls)
 

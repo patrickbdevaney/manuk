@@ -35,3 +35,10 @@ SpiderMonkey stencils on the JS thread while the request is in flight. `event_lo
   (rc -11, 7/7 runs) - `g_prewarm_exit` goes red on that.
 - Measured (example.com, 7 paired runs, same binary, chrome_ver=145.0.7632.116): script phase 44.3 ms (`MANUK_NO_STENCIL=1`) -> 29.7 ms.
   Bar <= 25 NOT met. Remaining: native `install` ~10 ms, prelude *execution* 3.7 ms, reflect.js 2.1 ms, the rest of the 14 evals ~2 ms.
+
+## Eager delazification is the default (W7.P1.a.a.a)
+
+A stencil compiled with lazy inner functions saves the top-level parse only: every new realm still parses and compiles each prelude
+function it calls, from source, per navigation. `compile_stencil` therefore sets `ParseEverythingEagerly`; `MANUK_STENCIL_EAGER=0`
+is the lazy A/B arm. Tiny-page navigate 17.6-17.9 -> 14.1-14.2 ms (3 interleaved runs of 200, chrome_ver=145.0.7632.116). It costs
+memory once, not per navigation, but only because dropped realms are collected (W7.P1.a.a). Gate: `bench/conc/w7_p1a_eager_ab.py`.

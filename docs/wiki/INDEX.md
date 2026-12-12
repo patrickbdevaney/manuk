@@ -2705,6 +2705,7 @@
   - L16 · Limits
   - L21 · One JS thread per process (PERF.1.4.c)
   - L27 · Prelude stencils (PERF.1.4.a)
+  - L39 · Eager delazification is the default (W7.P1.a.a.a)
 
 ## The landmark map, swept — and the one row that was wrong
 `docs/wiki/landmark-roles.md`
@@ -3967,4 +3968,4 @@
 
 
 ---
-3158 sections across 201 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3159 sections across 201 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
