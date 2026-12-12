@@ -60,3 +60,41 @@ Gate red-control: `MANUK_SC_BREAK=1` serves the pages without their script; the 
 - Cross-site iframes still render inside the parent's renderer (phase 1, as designed). No CORB/ORB in the broker.
 - Linux only. Landlock ABI<4 kernels lose the TCP rule (seccomp still blocks socket creation).
 - `SM_CVE`-style fault containment is shown with an abort, not with a real SpiderMonkey exploit.
+
+## Live sites (W7.S6.a.d.a, `isolation/tests/scorecard_live.rs`, chrome_ver=145.0.7632.116, 2026-12-12)
+Run: `MANUK_LIVE_SCORECARD=1 MANUK_CHROME_PIN=145.0.7632.116 cargo test --release -p manuk-isolation --test scorecard_live -- --nocapture`.
+Six sites over the real network: example.com, en.wikipedia.org/wiki/Main_Page, news.ycombinator.com, www.python.org,
+httpbin.org/html, www.rust-lang.org. Each arm of each run is a fresh process, so the HTTP cache starts empty in both.
+A run is rejected if any site fails in either mode or the two modes' a11y node counts differ by more than 2%. All 3
+runs were accepted on the first 3 attempts, with identical node counts per site. Per-site rows are in ISOLATION.tsv.
+
+| mode | MB/tab (PSS), min/mean/max | warm ms/nav | cold ms/nav |
+|---|---|---|---|
+| in-process (one process, six tabs) | 32.3 / 33.0 / 33.5 | 325.4 / 339.3 / 356.2 | 839 / 881 / 935 (no spawn) |
+| isolated (one renderer per site) | 41.8 / 41.9 / 42.0 | 304.4 / 314.9 / 320.3 | 1328 / 1409 / 1552 (incl. spawn) |
+
+**What the bands say.**
+- MB/tab separates: isolated is about 9 MB/tab higher. That figure sums renderers only. The broker process added
+  another 26.1-26.9 MB of PSS in total (about 4.4 MB/tab), which the in-process figure already contains.
+- Cold navigation separates: isolated is slower (it includes renderer spawn). Per site, Wikipedia is 2929-3013 ms
+  isolated against 844-990 ms in-process. The cause is not measured. One candidate is that the seam carries one request
+  at a time, so subresources cannot load in parallel (follow-up W7.S6.a.d.a.a).
+- The warm means barely separate, and **no speed claim is made**: the difference comes from python.org alone (about
+  1.2-1.5 s per load). Without it the mean is higher isolated in all 3 runs (120-124 ms against 112-118 ms).
+- Wikipedia warm is higher isolated (283.8-289.7 ms against 240.2-254.0 ms).
+
+**Changes made while measuring.**
+- `www.gnu.org` was in the first site list. It was unreachable from this box (TCP 443 timeout, IPv4 and IPv6, while
+  other hosts answered), so it was removed from both arms and replaced by www.python.org before any row was recorded.
+- python.org then failed the 2% check every time (420 nodes isolated against 494). The broker was refusing every
+  cross-site script and stylesheet (jQuery from ajax.googleapis.com), because the engine sends no initiator for them.
+  The renderer now names its own site as the initiator
+  (`seam.rs::a_sandboxed_page_runs_its_cross_site_script` is red without it).
+- The first harness kept the broker in the long-lived test process, so its cache was warm from run 2. Those numbers
+  were discarded and both arms now run in fresh processes.
+
+**Limits.** Three runs on one box; live pages and network vary. Two of the six pages are tiny (5 and 9 nodes). Prefix
+probes and streaming fetches do not cross the seam yet (W7.S6.a.a.a.a), so an isolated page may fetch less than an
+in-process one. An earlier
+attempt once saw Wikipedia at 2203 nodes isolated against 888; it was not seen in these runs and its cause is unknown.
+Mutation: `MANUK_LIVE_BREAK_SITE=1` points site 6 at `unreachable.invalid`; all 6 attempts were rejected, each naming it.

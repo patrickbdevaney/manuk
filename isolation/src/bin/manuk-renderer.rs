@@ -17,10 +17,16 @@ struct Seam {
 }
 impl Transport for Seam {
     fn call(&self, mut req: NetReq) -> NetReply {
-        if let NetReq::Streaming { initiator, .. } = &mut req {
-            if initiator.is_empty() {
+        match &mut req {
+            NetReq::Streaming { initiator, .. } if initiator.is_empty() => {
                 *initiator = format!("https://{}/", self.site);
             }
+            // The engine loads scripts and stylesheets with no initiator. Here that means "this renderer's page";
+            // without it the broker reads the TARGET as the initiator and refuses every cross-site (CDN) subresource.
+            NetReq::FetchFrom { initiator, .. } if initiator.is_none() => {
+                *initiator = Some(format!("https://{}/", self.site));
+            }
+            _ => {}
         }
         let mut g = self.chan.lock().unwrap();
         if proto::write(&mut g.1, &Up::Net(req)).is_err() {

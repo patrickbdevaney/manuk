@@ -18,6 +18,11 @@ fn body_for(path: &str, n: usize) -> (&'static str, String) {
             format!("var o=document.getElementById('out');for(var i=0;i<{n};i++){{var d=document.createElement('p');d.textContent='row '+i;o.appendChild(d);}}document.title='scripted '+o.children.length;"),
         ),
         "/s.css" => ("text/css", "h1{color:red}p{margin:2px}".into()),
+        // W7.S6.a.d.a: a page whose script comes from ANOTHER site (a CDN). `PORT` is filled in by `serve`.
+        "/cdn" => (
+            "text/html",
+            "<html><head><title>start</title></head><body><div id=out></div><script src=http://127.0.0.2:PORT/app.js></script></body></html>".into(),
+        ),
         _ => (
             "text/html",
             format!("<html><head><title>start</title><link rel=stylesheet href=/s.css></head><body><h1>site</h1><a href=/x>link</a><button>go</button><div id=out></div><script src=/app.js></script></body></html>"),
@@ -49,6 +54,7 @@ fn serve() -> u16 {
                     .and_then(|o| o.parse().ok())
                     .unwrap_or(1);
                 let (ct, body) = body_for(&path, 40 * last);
+                let body = body.replace("PORT", &port.to_string());
                 let _ = write!(
                     s,
                     "HTTP/1.1 200 OK\r\ncontent-type: {ct}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -125,6 +131,21 @@ fn sandboxed_load_async_matches_in_process_on_six_sites() {
         assert!(n0 > 40, "baseline too small to mean anything: {n0}");
     }
     println!("SEAM_WORST\t{worst:.4}");
+}
+
+/// W7.S6.a.d.a: the engine fetches scripts and stylesheets with no initiator; in a renderer that means "my page", so a
+/// cross-site (CDN) subresource must load. Found on python.org (jQuery from ajax.googleapis.com was denied).
+#[test]
+fn a_sandboxed_page_runs_its_cross_site_script() {
+    let port = serve();
+    let url = format!("http://127.0.0.1:{port}/cdn");
+    let mut r = Renderer::spawn(&exe(), "127.0.0.1").unwrap();
+    let up = r.call(&Down::Navigate { url }, &mut NetFetcher);
+    let Ok(Up::Loaded { title, .. }) = up else {
+        panic!("{up:?}")
+    };
+    // 127.0.0.2 serves a script that appends 40 * 2 rows: only a loaded cross-site script gives this title.
+    assert_eq!(title, "scripted 80", "denied: {:?}", r.denied);
 }
 
 #[test]

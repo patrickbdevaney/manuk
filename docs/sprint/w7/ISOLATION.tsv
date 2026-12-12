@@ -14,3 +14,53 @@ run3	in-process	8.8	30.5	32	145.0.7632.116	6 loopback paired sites (seam.rs shap
 run1	isolated	15.0	31.0	58	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
 run2	isolated	15.0	30.2	57	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
 run3	isolated	14.9	30.0	57	145.0.7632.116	6 loopback paired sites (seam.rs shape), 3 runs, release build
+
+live_site_run	mode	run	site_url	a11y_nodes	cold_ms	warm_ms	chrome_ver	fixture
+site0	in-process	run1	https://example.com/	9	295	28.2	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site0	isolated	run1	https://example.com/	9	505	28.1	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	in-process	run1	https://en.wikipedia.org/wiki/Main_Page	888	990	254.0	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	isolated	run1	https://en.wikipedia.org/wiki/Main_Page	888	3013	284.9	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	in-process	run1	https://news.ycombinator.com/	758	1363	179.9	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	isolated	run1	https://news.ycombinator.com/	758	997	169.1	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	in-process	run1	https://www.python.org/	494	2149	1548.5	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	isolated	run1	https://www.python.org/	494	2446	1225.6	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	in-process	run1	https://httpbin.org/html	5	285	29.5	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	isolated	run1	https://httpbin.org/html	5	294	32.1	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	in-process	run1	https://www.rust-lang.org/	198	531	97.4	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	isolated	run1	https://www.rust-lang.org/	198	821	86.7	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site0	in-process	run2	https://example.com/	9	475	26.9	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site0	isolated	run2	https://example.com/	9	490	26.8	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	in-process	run2	https://en.wikipedia.org/wiki/Main_Page	888	844	240.2	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	isolated	run2	https://en.wikipedia.org/wiki/Main_Page	888	2929	283.8	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	in-process	run2	https://news.ycombinator.com/	758	887	180.6	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	isolated	run2	https://news.ycombinator.com/	758	2167	185.6	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	in-process	run2	https://www.python.org/	494	2107	1456.9	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	isolated	run2	https://www.python.org/	494	2589	1301.5	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	in-process	run2	https://httpbin.org/html	5	250	29.2	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	isolated	run2	https://httpbin.org/html	5	288	31.8	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	in-process	run2	https://www.rust-lang.org/	198	472	84.2	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	isolated	run2	https://www.rust-lang.org/	198	849	92.5	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site0	in-process	run3	https://example.com/	9	500	31.7	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site0	isolated	run3	https://example.com/	9	516	28.0	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	in-process	run3	https://en.wikipedia.org/wiki/Main_Page	888	849	253.2	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site1	isolated	run3	https://en.wikipedia.org/wiki/Main_Page	888	2956	289.7	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	in-process	run3	https://news.ycombinator.com/	758	1001	188.7	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site2	isolated	run3	https://news.ycombinator.com/	758	945	167.3	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	in-process	run3	https://www.python.org/	494	2047	1369.7	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site3	isolated	run3	https://www.python.org/	494	2450	1316.8	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	in-process	run3	https://httpbin.org/html	5	298	30.4	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site4	isolated	run3	https://httpbin.org/html	5	277	31.1	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	in-process	run3	https://www.rust-lang.org/	198	518	79.0	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+site5	isolated	run3	https://www.rust-lang.org/	198	826	87.5	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+
+live_run	mode	mb_per_tab	warm_ms	cold_ms	broker_pss_mb	chrome_ver	fixture
+run1	in-process	33.5	356.2	935	-	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+run2	in-process	32.3	336.3	839	-	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+run3	in-process	33.3	325.4	869	-	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+run1	isolated	41.9	304.4	1346	26.1	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+run2	isolated	42.0	320.3	1552	26.4	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+run3	isolated	41.8	320.1	1328	26.9	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+
+live_mode	mb_per_tab_min	mb_per_tab_mean	mb_per_tab_max	warm_ms_min	warm_ms_mean	warm_ms_max	cold_ms_min	cold_ms_mean	cold_ms_max	runs	chrome_ver	fixture
+in-process	32.3	33.0	33.5	325.4	339.3	356.2	839	881.0	935	3	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
+isolated	41.8	41.9	42	304.4	314.9	320.3	1328	1408.7	1552	3	145.0.7632.116	6 live sites (network), 3 runs, release build, fresh process per arm per run, 2026-12-12
