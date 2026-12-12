@@ -3720,6 +3720,7 @@ dependencies = [
  "manuk-css",
  "manuk-dom",
  "manuk-html",
+ "manuk-isolation",
  "manuk-js",
  "manuk-layout",
  "manuk-mcp",

@@ -1076,6 +1076,15 @@ impl Canvas {
         Canvas { pixmap }
     }
 
+    /// A canvas over already-rasterized premultiplied RGBA8 bytes (`w*h*4`) — a frame shipped by another
+    /// process (W7.S6.a.c.a). `None` when the length does not match the size.
+    pub fn from_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Option<Self> {
+        let size = tiny_skia::IntSize::from_wh(width, height)?;
+        Some(Canvas {
+            pixmap: tiny_skia::Pixmap::from_vec(rgba, size)?,
+        })
+    }
+
     pub fn width(&self) -> u32 {
         self.pixmap.width()
     }

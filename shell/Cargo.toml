@@ -48,6 +48,8 @@ manuk-consent.workspace = true
 manuk-store = { path = "../store", features = ["os-keyring"] }
 # W6.H1: the shell's agent drives the same Hub (tool surface, act log, handoff) an MCP client does.
 manuk-mcp = { path = "../mcp" }
+# W7.S6.a.c.a: MANUK_ISOLATE=1 puts each http(s) GUI tab in its own sandboxed manuk-renderer (IsoTab).
+manuk-isolation = { path = "../isolation" }
 # The decoder lives HERE and nowhere else in the tree. `manuk-page` deliberately takes raw RGBA
 # rather than naming a media type, so the ~25 gate binaries that link it never compile openh264's
 # C — the isolation tick 236 established. The shell is a single binary and the one place a real

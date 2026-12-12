@@ -1,0 +1,10 @@
+W7.S6.a.c.a: with MANUK_ISOLATE=1 the GUI shell runs each http(s) tab in its own manuk-renderer; a SIGKILLed renderer shows the crash page in that window by itself, other tabs keep painting, reload respawns [no-pattern]
+
+App.iso (IsoTab per TabId) replaces App.page for isolated tabs: start_fetch -> iso_load, paint blits the renderer frame
+(Canvas::from_rgba), wheel/click go as TabReq, about_to_wait polls dead renderers. Gates: scripts/w7s6aca-gui-gate.sh
+(Xvfb window screenshot) and scripts/w7s6aca-gate.sh (two tabs, headless iso-probe); MANUK_ISO_SKIP_CRASH_PAGE=1 turns both red.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: docs/wiki/a-gui-tab-in-its-own-renderer-paints-from-shipped-frames.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -20,6 +20,7 @@ mod find;
 mod headless;
 mod hub_run;
 mod human_view;
+mod iso_surface;
 mod media;
 mod panel;
 mod prerender;
@@ -84,6 +85,7 @@ fn main() -> Result<()> {
         Some("frame-bench") => cmd_frame_bench(&args[1..]),
         Some("input-bench") => ux_probe::cmd_input_bench(&args[1..]),
         Some("warm-bench") => ux_probe::cmd_warm_bench(&args[1..]),
+        Some("iso-probe") => iso_surface::cmd_probe(&args[1..]),
         Some("textedit-probe") => text_probe::cmd(&args[1..]),
         Some("agent-task") => headless::cmd(&args[1..]),
         Some("vault") => vault::cmd(&args[1..]),
@@ -568,6 +570,26 @@ fn media_shots(
     }
     println!("media-stall_ms={}", stall.elapsed().as_millis());
     let rects = page.node_rects();
+    if std::env::var_os("MANUK_MEDIA_ANCESTORS").is_some() {
+        // Diagnostic: the ancestor chain of every wanted <video> with rect, display, width, aspect-ratio.
+        for (node, _) in &wanted {
+            let mut cur = Some(*node);
+            while let Some(n) = cur {
+                let el = page.dom().element(n);
+                let cls = el.and_then(|e| e.attr("class")).unwrap_or("");
+                let tag = page.dom().tag_name(n).unwrap_or("?");
+                let r = rects.get(&n);
+                let st = page.styles_of(n);
+                println!(
+                    "media-anc video={} node={} <{tag} class={:?}> rect={:?} display={:?} width={:?} ar={:?}",
+                    node.0, n.0, cls.chars().take(60).collect::<String>(),
+                    r.map(|r| (r.x, r.y, r.width, r.height)),
+                    st.map(|s| s.display), st.map(|s| s.width), st.and_then(|s| s.aspect_ratio)
+                );
+                cur = page.dom().parent(n);
+            }
+        }
+    }
     let mut prev = 0.0f64;
     for (i, &t) in times.iter().enumerate() {
         set.advance((t - prev).max(0.0), page, None);

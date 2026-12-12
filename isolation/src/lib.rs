@@ -169,6 +169,17 @@ impl Renderer {
         self.child.id()
     }
 
+    /// `Some` when the process has already exited (reaps it), without talking to it.
+    pub fn try_dead(&mut self) -> Option<RendererError> {
+        match self.child.try_wait() {
+            Ok(Some(st)) => Some(RendererError::Dead {
+                code: st.code(),
+                signal: st.signal(),
+            }),
+            _ => None,
+        }
+    }
+
     fn dead(&mut self) -> RendererError {
         match self.child.wait() {
             Ok(st) => RendererError::Dead {
@@ -769,11 +780,36 @@ impl IsoTab {
         }
     }
 
+    /// Click at viewport (x, y) and return the link target the renderer hit, WITHOUT loading it: the shell owns
+    /// history and the address bar, so it navigates (`goto`) itself.
+    pub fn click_nav(&mut self, x: f32, y: f32) -> Result<Option<String>, RendererError> {
+        match self.ask(proto::TabReq::Click { x, y })? {
+            proto::TabReply::Clicked { navigate } => Ok(navigate),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
     pub fn scroll_by(&mut self, dy: f32) -> Result<f32, RendererError> {
         match self.ask(proto::TabReq::ScrollBy { dy })? {
             proto::TabReply::Scrolled { scroll_y } => Ok(scroll_y),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
+    }
+
+    /// Notice a renderer that died while nobody was talking to it (an OOM kill of an idle or background tab):
+    /// the tab turns into its crash page now. Returns true when this call changed the tab's state.
+    pub fn poll_dead(&mut self) -> bool {
+        let Some(e) = self.renderer.as_mut().and_then(|r| r.try_dead()) else {
+            return false;
+        };
+        self.renderer = None;
+        if self.skip_crash_page {
+            return false;
+        }
+        self.state = TabState::Crashed {
+            reason: crash_reason(&e),
+        };
+        true
     }
 
     /// Test hook: make this tab's renderer fault.

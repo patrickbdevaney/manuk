@@ -320,6 +320,9 @@ struct App {
     /// the process-global pooled client actually reuse warm connections.
     rt: &'static tokio::runtime::Runtime,
     page: Option<Page>,
+    /// W7.S6.a.c.a: with `MANUK_ISOLATE=1`, http(s) tabs live in their own `manuk-renderer` (keyed by tab).
+    /// An isolated tab has no in-process `page`; the shell blits the renderer's frame.
+    iso: std::collections::HashMap<TabId, manuk_isolation::IsoTab>,
     viewport: Viewport,
     scroll_y: f32,
     /// Set when the on-screen content is stale (scroll/edit/relayout). The actual CPU paint
@@ -651,6 +654,7 @@ impl App {
             focus_value: None,
             over_link: false,
             prev_canvas: None,
+            iso: std::collections::HashMap::new(),
         }
     }
 
@@ -698,6 +702,15 @@ impl App {
                 self.handle_tab_strip_click(lcx);
             } else {
                 self.handle_chrome_click(cx);
+            }
+            return;
+        }
+        let ctop = self.chrome_top();
+        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            // The renderer hit-tests; a link target comes back and navigates THIS tab through `goto` (history).
+            match tab.click_nav(cx, cy - ctop) {
+                Ok(Some(u)) => self.goto(&u),
+                _ => self.rerender(),
             }
             return;
         }
@@ -1334,6 +1347,12 @@ impl App {
             self.rerender();
             return;
         }
+        // W7.S6.a.c.a: an http(s) tab goes to its own renderer process; everything else stays in-process.
+        if crate::iso_surface::enabled() && crate::iso_surface::isolatable(&self.url) {
+            self.iso_load();
+            return;
+        }
+        self.iso.remove(&self.tab_id);
         self.nav_gen += 1;
         // The players are keyed by NodeId into the OUTGOING DOM. Kept across a navigation they
         // would hand the next page's nodes the previous page's video.
@@ -2159,7 +2178,12 @@ impl App {
             self.needs_paint = true;
             return;
         }
+        let top = self.chrome_top() as u32;
         let mut canvas = match &self.page {
+            None if self.iso.contains_key(&self.tab_id) => {
+                let tab = self.iso.get_mut(&self.tab_id).expect("checked");
+                crate::iso_surface::paint(tab, w, h, top)
+            }
             // Route through the page's own painter so decoded <img> bitmaps are blitted.
             Some(page) => page.paint_scrolled(&self.fonts, w, h, self.scroll_y - self.chrome_top()),
             // The agent holds the page: show what it is working on, read-only, not a white window.
@@ -2264,7 +2288,12 @@ impl App {
 
     /// Red squiggle (a 1.5px red bar) under each misspelled word of the focused text field.
     fn draw_spell_underlines(&self, canvas: &mut Canvas) {
-        const RED: Rgba = Rgba { r: 217, g: 48, b: 37, a: 255 };
+        const RED: Rgba = Rgba {
+            r: 217,
+            g: 48,
+            b: 37,
+            a: 255,
+        };
         let dy = self.chrome_top() - self.scroll_y;
         for (_, _, (x, y, w, h)) in self.spell_marks() {
             canvas.fill_rect(x, y + dy, w, h, RED);
@@ -2282,13 +2311,21 @@ impl App {
         let Some((node, word, _)) = hit else { return };
         let sugg = spell::suggest(&word, 5);
         if sugg.is_empty() {
-            self.toast = Some((format!("No suggestions for \"{word}\""), std::time::Instant::now()));
+            self.toast = Some((
+                format!("No suggestions for \"{word}\""),
+                std::time::Instant::now(),
+            ));
         } else if self.spell_pending.as_deref() == Some(word.as_str()) {
             self.spell_pending = None;
             let val = self
                 .page
                 .as_ref()
-                .and_then(|p| p.dom().element(node).and_then(|e| e.attr("value")).map(String::from))
+                .and_then(|p| {
+                    p.dom()
+                        .element(node)
+                        .and_then(|e| e.attr("value"))
+                        .map(String::from)
+                })
                 .unwrap_or_default();
             if let Some(i) = val.rfind(&word) {
                 let fixed = format!("{}{}{}", &val[..i], sugg[0], &val[i + word.len()..]);
@@ -2302,7 +2339,10 @@ impl App {
             }
         } else {
             self.toast = Some((
-                format!("\"{word}\" → {} (right-click again to apply the first)", sugg.join(", ")),
+                format!(
+                    "\"{word}\" → {} (right-click again to apply the first)",
+                    sugg.join(", ")
+                ),
                 std::time::Instant::now(),
             ));
             self.spell_pending = Some(word);
@@ -3198,9 +3238,15 @@ impl App {
 
     /// W7.H9.b: open the save prompt for the login form on this page, if a human submitted it.
     fn offer_save_prompt(&mut self) {
-        let Some(page) = self.page.as_ref() else { return };
-        let Ok(store) = crate::vault::open() else { return }; // locked keyring: fail closed, no prompt
-        if let Some(p) = manuk_store::prompt::offer_save(page.dom(), &store, self.activation.as_ref()) {
+        let Some(page) = self.page.as_ref() else {
+            return;
+        };
+        let Ok(store) = crate::vault::open() else {
+            return;
+        }; // locked secret store: fail closed, no prompt
+        if let Some(p) =
+            manuk_store::prompt::offer_save(page.dom(), &store, self.activation.as_ref())
+        {
             tracing::info!(realm = %p.realm, update = p.is_update, "password manager: offering to save");
             self.pw_bar = Some(PwBar::Save(p));
         }
@@ -3208,7 +3254,9 @@ impl App {
 
     /// W7.H9.b: keys while the password bar is open. Returns true when consumed.
     fn pw_bar_key(&mut self, key: &Key) -> bool {
-        let Some(bar) = self.pw_bar.take() else { return false };
+        let Some(bar) = self.pw_bar.take() else {
+            return false;
+        };
         let width = self.viewport.width;
         match (bar, key) {
             (PwBar::Save(p), Key::Named(NamedKey::Enter)) => {
@@ -3221,7 +3269,11 @@ impl App {
                 }
             }
             (PwBar::Pick(pk), Key::Character(c)) => {
-                let idx = c.chars().next().and_then(|d| d.to_digit(10)).map(|d| d as usize);
+                let idx = c
+                    .chars()
+                    .next()
+                    .and_then(|d| d.to_digit(10))
+                    .map(|d| d as usize);
                 match (idx, self.page.as_mut()) {
                     (Some(i), Some(page)) if i >= 1 => {
                         match pk.pick(i - 1, page, self.activation.as_ref(), &self.fonts, width) {
@@ -3259,34 +3311,80 @@ impl App {
                     .take(9)
                     .map(|(i, r)| format!("{}: {} ({})", i + 1, r.realm, r.username))
                     .collect();
-                format!("Related sites: {}   (press a number, Esc = cancel)", rows.join("   "))
+                format!(
+                    "Related sites: {}   (press a number, Esc = cancel)",
+                    rows.join("   ")
+                )
             }
             PwBar::List(rows) => {
-                let r: Vec<String> = rows.iter().map(|r| format!("{} ({})", r.realm, r.username)).collect();
-                format!("Saved logins: {}   (Esc = close)", if r.is_empty() { "none".into() } else { r.join("   ") })
+                let r: Vec<String> = rows
+                    .iter()
+                    .map(|r| format!("{} ({})", r.realm, r.username))
+                    .collect();
+                format!(
+                    "Saved logins: {}   (Esc = close)",
+                    if r.is_empty() {
+                        "none".into()
+                    } else {
+                        r.join("   ")
+                    }
+                )
             }
         })
     }
 
     fn draw_pw_bar(&self, canvas: &mut Ui, w: u32, h: u32) {
-        let Some(text) = self.pw_bar_text() else { return };
-        let lift = if self.agent.is_some() || self.agent_open { AGENT_STRIP_H } else { 0.0 };
+        let Some(text) = self.pw_bar_text() else {
+            return;
+        };
+        let lift = if self.agent.is_some() || self.agent_open {
+            AGENT_STRIP_H
+        } else {
+            0.0
+        };
         let top = h as f32 - AGENT_STRIP_H - lift;
-        canvas.fill_rect(0.0, top, w as f32, AGENT_STRIP_H, Rgba { r: 48, g: 52, b: 64, a: 255 });
+        canvas.fill_rect(
+            0.0,
+            top,
+            w as f32,
+            AGENT_STRIP_H,
+            Rgba {
+                r: 48,
+                g: 52,
+                b: 64,
+                a: 255,
+            },
+        );
         let style = TextStyle {
             rtl: false,
             sideways: false,
             decoration: Default::default(),
-            font_key: FontKey { family: FontFamily::SansSerif, weight: 400, italic: false, pua_family: None },
+            font_key: FontKey {
+                family: FontFamily::SansSerif,
+                weight: 400,
+                italic: false,
+                pua_family: None,
+            },
             font_size: 13.0,
-            color: Rgba { r: 235, g: 236, b: 240, a: 255 },
+            color: Rgba {
+                r: 235,
+                g: 236,
+                b: 240,
+                a: 255,
+            },
             line_height: 16.0,
             line_height_normal: false,
             letter_spacing: 0.0,
             word_spacing: 0.0,
             shadow: None,
         };
-        canvas.draw_text(&self.fonts, 12.0, top + AGENT_STRIP_H / 2.0 + 5.0, &clip_text(&text, w as f32 - 24.0), &style);
+        canvas.draw_text(
+            &self.fonts,
+            12.0,
+            top + AGENT_STRIP_H / 2.0 + 5.0,
+            &clip_text(&text, w as f32 - 24.0),
+            &style,
+        );
     }
 
     /// W7.H9: fill the login form from the vault. The vault opens lazily (its key comes from the OS secret
@@ -3315,7 +3413,10 @@ impl App {
                 "password vault: filled the login form"
             ),
             Err(manuk_store::fill::FillError::NeedsPick(s)) => {
-                self.pw_bar = manuk_store::prompt::Picker::from_fill_error(manuk_store::fill::FillError::NeedsPick(s)).map(PwBar::Pick);
+                self.pw_bar = manuk_store::prompt::Picker::from_fill_error(
+                    manuk_store::fill::FillError::NeedsPick(s),
+                )
+                .map(PwBar::Pick);
             }
             Err(e) => tracing::info!("password vault: {e}"),
         }
@@ -4017,6 +4118,42 @@ impl App {
         self.start_fetch(); // off-thread; finish_load swaps the page in when the fetch returns
     }
 
+    /// Window size in px: (w, h).
+    fn win_px(&self) -> (u32, u32) {
+        match &self.gpu {
+            Some(g) => (g.config.width, g.config.height),
+            None => (self.width, 768),
+        }
+    }
+
+    /// W7.S6.a.c.a: load `self.url` in this tab's own renderer (spawning one if the tab has none or it died).
+    /// A reload of a crashed tab lands here too, which is what respawns it.
+    fn iso_load(&mut self) {
+        let (w, h) = self.win_px();
+        let top = self.chrome_top() as u32;
+        let url = self.url.clone();
+        self.page = None;
+        self.scroll_y = 0.0;
+        self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
+        let tab = self
+            .iso
+            .entry(self.tab_id)
+            .or_insert_with(crate::iso_surface::new_tab);
+        match tab.load(&url, w, h.saturating_sub(top).max(1)) {
+            Ok(()) => {
+                let title = tab.title.clone();
+                if let Some(win) = &self.window {
+                    win.set_title(&format!("{title} — manuk"));
+                }
+            }
+            Err(e) => {
+                tracing::warn!(%url, "isolated tab load failed: {e:?}");
+                self.toast = Some((format!("Could not load {url}"), std::time::Instant::now()));
+            }
+        }
+        self.rerender();
+    }
+
     /// R2 — move the current page into the bfcache (bounded LRU), keyed by its URL. A no-op
     /// for the blank/home page. Called before every navigation so the page we leave can be
     /// restored instantly on Back/Forward.
@@ -4161,6 +4298,13 @@ impl App {
         self.browser.focus(id);
         self.tab_id = id;
         if let Some(url) = self.browser.tab(id).map(|t| t.url.clone()) {
+            // An isolated tab keeps its renderer while in the background: just show it again.
+            if self.iso.contains_key(&id) {
+                self.page = None;
+                self.url = url;
+                self.rerender();
+                return;
+            }
             // Not a navigation (no history push); just realize the focused tab's page.
             self.goto_no_history(&url);
         }
@@ -4208,6 +4352,7 @@ impl App {
             self.win_to_tab.remove(&w);
         }
         self.tab_opener.remove(&id);
+        self.iso.remove(&id);
         if self.browser.tabs().len() <= 1 {
             self.new_tab();
             self.browser.close(id);
@@ -4254,6 +4399,7 @@ impl App {
             return;
         }
         let closing = self.tab_id;
+        self.iso.remove(&closing);
         self.browser.close(closing);
         if let Some(id) = self.browser.active() {
             self.focus_tab(id);
@@ -5326,6 +5472,19 @@ impl ApplicationHandler<NavEvent> for App {
             // One agent step per turn; Poll keeps turns coming while the run is live.
             event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
             self.pump_agent();
+        } else if !self.iso.is_empty() {
+            // W7.S6.a.c.a: a renderer can die while nobody is talking to it (OOM kill, abort in a background
+            // tab). Look every half second so that tab shows its crash page without waiting for input.
+            let mut changed = false;
+            for t in self.iso.values_mut() {
+                changed |= t.poll_dead();
+            }
+            if changed {
+                self.rerender();
+            }
+            event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(500),
+            ));
         } else {
             event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
         }
@@ -5591,6 +5750,12 @@ impl App {
                     MouseScrollDelta::LineDelta(_, y) => y * 48.0,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32,
                 };
+                if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+                    // The renderer owns the scroll offset; a dead one just keeps its crash page.
+                    let _ = tab.scroll_by(-dy);
+                    self.rerender();
+                    return;
+                }
                 self.scroll_y -= dy;
                 self.clamp_scroll();
                 // The page is told it scrolled ONCE PER FRAME, not once per wheel event. A trackpad
@@ -5892,7 +6057,11 @@ fn unwrap_redirect(u: url::Url) -> url::Url {
 /// character (its own `key`).
 /// Caret geometry `(x, top, height)` of a focused field in canvas coordinates; `dy` is the chrome band
 /// minus the scroll. Sits at the end of the value's glyphs, spanning its own line box.
-fn caret_rect(page: &manuk_page::Page, node: manuk_dom::NodeId, dy: f32) -> Option<(f32, f32, f32)> {
+fn caret_rect(
+    page: &manuk_page::Page,
+    node: manuk_dom::NodeId,
+    dy: f32,
+) -> Option<(f32, f32, f32)> {
     let rects = page.root_box.node_rects(page.dom());
     let r = rects.get(&node)?;
     Some(match page.root_box.value_run(node) {
@@ -5913,7 +6082,12 @@ fn preedit_style(h: f32, color: Rgba) -> TextStyle {
         rtl: false,
         sideways: false,
         decoration: Default::default(),
-        font_key: FontKey { family: FontFamily::SansSerif, weight: 400, italic: false, pua_family: None },
+        font_key: FontKey {
+            family: FontFamily::SansSerif,
+            weight: 400,
+            italic: false,
+            pua_family: None,
+        },
         font_size: (h * 0.8).max(8.0),
         color,
         line_height: h,
@@ -5934,7 +6108,15 @@ fn ime_cursor_area(
     let w = preedit
         .filter(|p| !p.is_empty())
         .map(|p| {
-            let st = preedit_style(h, Rgba { r: 0, g: 0, b: 0, a: 255 });
+            let st = preedit_style(
+                h,
+                Rgba {
+                    r: 0,
+                    g: 0,
+                    b: 0,
+                    a: 255,
+                },
+            );
             fonts.measure(p, st.font_key, st.font_size)
         })
         .unwrap_or(1.5);
@@ -5942,7 +6124,13 @@ fn ime_cursor_area(
 }
 
 /// W7.H9.c: paint the composition inline at the caret with an underline beneath it.
-fn draw_preedit(canvas: &mut Canvas, fonts: &FontContext, caret: (f32, f32, f32), text: &str, ink: Rgba) {
+fn draw_preedit(
+    canvas: &mut Canvas,
+    fonts: &FontContext,
+    caret: (f32, f32, f32),
+    text: &str,
+    ink: Rgba,
+) {
     let (x, top, h) = caret;
     let (_, _, w, _) = ime_cursor_area(fonts, caret, Some(text));
     let st = preedit_style(h, ink);
@@ -6062,7 +6250,10 @@ mod tests {
             shown: &'static str,
             steps: u32,
         }
-        let mut t = Tab { shown: "page", steps: 0 };
+        let mut t = Tab {
+            shown: "page",
+            steps: 0,
+        };
         super::guarded(
             &mut t,
             "dispatch",
@@ -6071,7 +6262,11 @@ mod tests {
         );
         assert_eq!(t.shown, "error page");
         super::guarded(&mut t, "relayout", |t| t.steps += 1, |t| t.shown = "bad");
-        assert_eq!((t.shown, t.steps), ("error page", 1), "shell keeps stepping");
+        assert_eq!(
+            (t.shown, t.steps),
+            ("error page", 1),
+            "shell keeps stepping"
+        );
     }
 
     /// **A `100vh` BOX MUST BE AS TALL AS THE WINDOW'S CONTENT AREA, NOT 720.**
@@ -6197,7 +6392,6 @@ mod tests {
         );
     }
 
-
     /// W7.H9.c: Preedit shows underlined at the caret, Commit replaces it with the text, and the IME
     /// cursor area is the caret rect. Red control: skip `draw_preedit` -> no underline pixels.
     #[test]
@@ -6221,12 +6415,29 @@ mod tests {
         let mut preedit: Option<String> = None;
         let mut val = String::new();
         let blank = || {
-            Canvas::new(800, 200, Rgba { r: 255, g: 255, b: 255, a: 255 })
+            Canvas::new(
+                800,
+                200,
+                Rgba {
+                    r: 255,
+                    g: 255,
+                    b: 255,
+                    a: 255,
+                },
+            )
         };
-        let ink = Rgba { r: 30, g: 30, b: 30, a: 255 };
+        let ink = Rgba {
+            r: 30,
+            g: 30,
+            b: 30,
+            a: 255,
+        };
         let dark = |c: &Canvas, x: usize, y: usize| c.rgba_bytes()[(y * 800 + x) * 4] < 128;
         let mut seen_underline = false;
-        for ev in [Ime::Preedit("にほ".into(), None), Ime::Commit("日本".into())] {
+        for ev in [
+            Ime::Preedit("にほ".into(), None),
+            Ime::Commit("日本".into()),
+        ] {
             match &ev {
                 Ime::Preedit(t, _) => preedit = Some(t.clone()),
                 _ => {}
@@ -6249,7 +6460,10 @@ mod tests {
         }
         assert!(seen_underline, "preedit must be underlined at the caret");
         assert!(preedit.is_none());
-        assert_eq!(page.dom().element(node).and_then(|e| e.attr("value")), Some("日本"));
+        assert_eq!(
+            page.dom().element(node).and_then(|e| e.attr("value")),
+            Some("日本")
+        );
         let (_, _, w, _) = super::ime_cursor_area(&fonts, caret, None);
         assert!(w < 3.0, "no composition: area is the bare caret");
     }
