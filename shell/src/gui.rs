@@ -156,6 +156,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 /// The `gen` tags the navigation it belongs to, so a result from a superseded/cancelled load
 /// is ignored (the user navigated again before it returned).
 enum NavEvent {
+    /// W7.H6.5.b — an isolated tab's worker has a reply for the UI thread.
+    IsoReady,
     /// W7.H2 — an assistive technology talked to us (initial tree request, or an action).
     Access(accesskit_winit::Event),
     /// The main document finished fetching off-thread: a rendered document or a download, or an
@@ -322,7 +324,7 @@ struct App {
     page: Option<Page>,
     /// W7.S6.a.c.a: with `MANUK_ISOLATE=1`, http(s) tabs live in their own `manuk-renderer` (keyed by tab).
     /// An isolated tab has no in-process `page`; the shell blits the renderer's frame.
-    iso: std::collections::HashMap<TabId, manuk_isolation::IsoTab>,
+    iso: std::collections::HashMap<TabId, crate::iso_surface::IsoPane>,
     viewport: Viewport,
     scroll_y: f32,
     /// Set when the on-screen content is stale (scroll/edit/relayout). The actual CPU paint
@@ -708,10 +710,9 @@ impl App {
         let ctop = self.chrome_top();
         if let Some(tab) = self.iso.get_mut(&self.tab_id) {
             // The renderer hit-tests; a link target comes back and navigates THIS tab through `goto` (history).
-            match tab.click_nav(cx, cy - ctop) {
-                Ok(Some(u)) => self.goto(&u),
-                _ => self.rerender(),
-            }
+            // The worker answers off-thread (`IsoReady`); a link target then navigates through `goto`.
+            let u = tab.click_nav(cx, cy - ctop);
+            self.apply_iso_update(u);
             return;
         }
         // Page mouse-down: begin a potential drag-selection. The click *action* (link/submit)
@@ -2182,7 +2183,7 @@ impl App {
         let mut canvas = match &self.page {
             None if self.iso.contains_key(&self.tab_id) => {
                 let tab = self.iso.get_mut(&self.tab_id).expect("checked");
-                crate::iso_surface::paint(tab, w, h, top)
+                tab.paint(w, h, top)
             }
             // Route through the page's own painter so decoded <img> bitmaps are blitted.
             Some(page) => page.paint_scrolled(&self.fonts, w, h, self.scroll_y - self.chrome_top()),
@@ -4135,23 +4136,54 @@ impl App {
         self.page = None;
         self.scroll_y = 0.0;
         self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
-        let tab = self
-            .iso
-            .entry(self.tab_id)
-            .or_insert_with(crate::iso_surface::new_tab);
-        match tab.load(&url, w, h.saturating_sub(top).max(1)) {
-            Ok(()) => {
-                let title = tab.title.clone();
-                if let Some(win) = &self.window {
-                    win.set_title(&format!("{title} — manuk"));
-                }
-            }
-            Err(e) => {
-                tracing::warn!(%url, "isolated tab load failed: {e:?}");
-                self.toast = Some((format!("Could not load {url}"), std::time::Instant::now()));
+        let proxy = self.proxy.clone();
+        let tab = self.iso.entry(self.tab_id).or_insert_with(|| {
+            crate::iso_surface::IsoPane::new(move || {
+                let _ = proxy.send_event(NavEvent::IsoReady);
+            })
+        });
+        // The load runs on the tab's worker; its result arrives as `IsoReady` and `apply_iso_update` shows it.
+        let u = tab.load(&url, w, h.saturating_sub(top).max(1));
+        self.apply_iso_update(u);
+        self.rerender();
+    }
+
+    /// W7.H6.5.b: what an isolated tab's worker reported. Only the ACTIVE tab's load result touches the window
+    /// title / toast / navigation; a background tab's reply just refreshes its own pane.
+    fn apply_iso_update(&mut self, u: crate::iso_surface::PaneUpdate) {
+        if let Some(title) = u.loaded_title {
+            if let Some(win) = &self.window {
+                win.set_title(&format!("{title} — manuk"));
             }
         }
-        self.rerender();
+        if let Some(e) = u.load_failed {
+            tracing::warn!(url = %self.url, "isolated tab load failed: {e}");
+            self.toast = Some((
+                format!("Could not load {}", self.url),
+                std::time::Instant::now(),
+            ));
+        }
+        if let Some(l) = u.navigate {
+            self.goto(&l);
+        }
+    }
+
+    /// Apply every pending worker reply (never blocks). Returns whether any pane changed.
+    fn drain_iso(&mut self) -> bool {
+        let active = self.tab_id;
+        let mut changed = false;
+        let mut mine = None;
+        for (id, t) in self.iso.iter_mut() {
+            let u = t.drain();
+            changed |= u.changed;
+            if *id == active {
+                mine = Some(u);
+            }
+        }
+        if let Some(u) = mine {
+            self.apply_iso_update(u);
+        }
+        changed
     }
 
     /// R2 — move the current page into the bfcache (bounded LRU), keyed by its URL. A no-op
@@ -5308,6 +5340,11 @@ impl App {
                     }
                 }
             }
+            NavEvent::IsoReady => {
+                if self.drain_iso() {
+                    self.rerender();
+                }
+            }
             NavEvent::Prewarmed { url, result } => self.finish_prewarm(url, result),
             NavEvent::ImagesReady { gen, tab, images } => self.finish_images(gen, tab, images),
             NavEvent::MediaReady {
@@ -5477,8 +5514,9 @@ impl ApplicationHandler<NavEvent> for App {
             // tab). Look every half second so that tab shows its crash page without waiting for input.
             let mut changed = false;
             for t in self.iso.values_mut() {
-                changed |= t.poll_dead();
+                t.poll_dead();
             }
+            changed |= self.drain_iso();
             if changed {
                 self.rerender();
             }
@@ -5752,7 +5790,8 @@ impl App {
                 };
                 if let Some(tab) = self.iso.get_mut(&self.tab_id) {
                     // The renderer owns the scroll offset; a dead one just keeps its crash page.
-                    let _ = tab.scroll_by(-dy);
+                    let u = tab.scroll_by(-dy);
+                    self.apply_iso_update(u);
                     self.rerender();
                     return;
                 }

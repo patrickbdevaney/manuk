@@ -66,6 +66,243 @@ pub fn paint(tab: &mut IsoTab, w: u32, h: u32, top: u32) -> Canvas {
     }
 }
 
+/// W7.H6.5.b: a GUI tab's handle on its renderer. The [`IsoTab`] lives on a worker thread (one per tab); the UI
+/// thread only sends commands and shows the last frame it got, so a renderer that is stopped or slow blocks that
+/// tab's worker (until the hang deadline kills it) and nothing else: the window, tab strip and other tabs stay live.
+/// `MANUK_ISO_SYNC=1` makes every command wait for its answer on the UI thread (the old behaviour; the gate's
+/// red control).
+pub struct IsoPane {
+    tx: std::sync::mpsc::Sender<Cmd>,
+    rx: std::sync::mpsc::Receiver<Ev>,
+    pub url: String,
+    pub title: String,
+    pub state: TabState,
+    pub pid: Option<u32>,
+    last: Option<Frame>,
+    pending: usize,
+    frame_inflight: bool,
+    dirty: bool,
+    sync: bool,
+}
+
+enum Cmd {
+    Load { url: String, w: u32, h: u32 },
+    Frame { w: u32, h: u32 },
+    Click { x: f32, y: f32 },
+    Scroll { dy: f32 },
+    PollDead,
+}
+
+struct Snap {
+    url: String,
+    title: String,
+    state: TabState,
+    pid: Option<u32>,
+}
+
+enum Ev {
+    Loaded(Result<(), String>, Snap),
+    Frame(Option<Frame>, Snap),
+    Click(Option<String>, Snap),
+    Scrolled(Snap),
+    Dead(bool, Snap),
+}
+
+fn snap(t: &IsoTab) -> Snap {
+    Snap {
+        url: t.url.clone(),
+        title: t.title.clone(),
+        state: t.state.clone(),
+        pid: t.pid(),
+    }
+}
+
+/// What the UI thread learned from draining a pane's replies.
+#[derive(Default)]
+pub struct PaneUpdate {
+    pub changed: bool,
+    /// A link the renderer reported for a click; the shell navigates (history) itself.
+    pub navigate: Option<String>,
+    /// A load finished: the new title.
+    pub loaded_title: Option<String>,
+    pub load_failed: Option<String>,
+}
+
+impl IsoPane {
+    /// `wake` is called from the worker after each reply so the event loop drains it promptly.
+    pub fn new(wake: impl Fn() + Send + 'static) -> IsoPane {
+        let (tx, crx) = std::sync::mpsc::channel::<Cmd>();
+        let (etx, rx) = std::sync::mpsc::channel::<Ev>();
+        std::thread::Builder::new()
+            .name("iso-tab".into())
+            .spawn(move || {
+                let mut t = new_tab();
+                while let Ok(c) = crx.recv() {
+                    let ev = match c {
+                        Cmd::Load { url, w, h } => {
+                            let r = t.load(&url, w, h).map_err(|e| format!("{e:?}"));
+                            Ev::Loaded(r, snap(&t))
+                        }
+                        Cmd::Frame { w, h } => Ev::Frame(t.frame(w, h).ok(), snap(&t)),
+                        Cmd::Click { x, y } => {
+                            let nav = t.click_nav(x, y).ok().flatten();
+                            Ev::Click(nav, snap(&t))
+                        }
+                        Cmd::Scroll { dy } => {
+                            let _ = t.scroll_by(dy);
+                            Ev::Scrolled(snap(&t))
+                        }
+                        Cmd::PollDead => Ev::Dead(t.poll_dead(), snap(&t)),
+                    };
+                    if etx.send(ev).is_err() {
+                        break;
+                    }
+                    wake();
+                }
+            })
+            .expect("spawn iso-tab worker");
+        IsoPane {
+            tx,
+            rx,
+            url: String::new(),
+            title: String::new(),
+            state: TabState::Empty,
+            pid: None,
+            last: None,
+            pending: 0,
+            frame_inflight: false,
+            dirty: true,
+            sync: std::env::var("MANUK_ISO_SYNC").is_ok_and(|v| v == "1"),
+        }
+    }
+
+    fn send(&mut self, c: Cmd) -> PaneUpdate {
+        self.pending += 1;
+        let _ = self.tx.send(c);
+        let mut u = PaneUpdate::default();
+        if self.sync {
+            while self.pending > 0 {
+                match self.rx.recv() {
+                    Ok(ev) => self.apply(ev, &mut u),
+                    Err(_) => break,
+                }
+            }
+        }
+        u
+    }
+
+    fn apply(&mut self, ev: Ev, u: &mut PaneUpdate) {
+        self.pending = self.pending.saturating_sub(1);
+        u.changed = true;
+        let s = match ev {
+            Ev::Loaded(r, s) => {
+                match r {
+                    Ok(()) => u.loaded_title = Some(s.title.clone()),
+                    Err(e) => u.load_failed = Some(e),
+                }
+                self.dirty = true;
+                s
+            }
+            Ev::Frame(f, s) => {
+                self.frame_inflight = false;
+                if f.is_some() {
+                    self.last = f;
+                }
+                s
+            }
+            Ev::Click(nav, s) => {
+                if nav.is_some() {
+                    u.navigate = nav;
+                }
+                self.dirty = true;
+                s
+            }
+            Ev::Scrolled(s) => {
+                self.dirty = true;
+                s
+            }
+            Ev::Dead(changed, s) => {
+                if changed {
+                    self.dirty = true;
+                }
+                s
+            }
+        };
+        self.url = s.url;
+        self.title = s.title;
+        self.state = s.state;
+        self.pid = s.pid;
+    }
+
+    /// Apply every reply that has arrived (never blocks).
+    pub fn drain(&mut self) -> PaneUpdate {
+        let mut u = PaneUpdate::default();
+        while let Ok(ev) = self.rx.try_recv() {
+            self.apply(ev, &mut u);
+        }
+        u
+    }
+
+    pub fn load(&mut self, url: &str, w: u32, h: u32) -> PaneUpdate {
+        self.url = url.to_string();
+        self.dirty = true;
+        self.send(Cmd::Load {
+            url: url.into(),
+            w,
+            h,
+        })
+    }
+    pub fn click_nav(&mut self, x: f32, y: f32) -> PaneUpdate {
+        self.send(Cmd::Click { x, y })
+    }
+    pub fn scroll_by(&mut self, dy: f32) -> PaneUpdate {
+        self.dirty = true;
+        self.send(Cmd::Scroll { dy })
+    }
+    pub fn poll_dead(&mut self) {
+        // One probe in flight is enough; a busy (hung) worker answers it after its deadline.
+        if self.pending == 0 {
+            self.send(Cmd::PollDead);
+        }
+    }
+    pub fn pending(&self) -> bool {
+        self.pending > 0
+    }
+
+    /// The page region as a window canvas: the newest frame the worker delivered (white before the first one).
+    /// Asks the worker for a fresh frame when something changed since the last request.
+    pub fn paint(&mut self, w: u32, h: u32, top: u32) -> Canvas {
+        let ph = h.saturating_sub(top).max(1);
+        let size_changed = self
+            .last
+            .as_ref()
+            .is_some_and(|f| f.w != w || f.h != ph);
+        if (self.dirty || size_changed || self.last.is_none())
+            && !self.frame_inflight
+            && !matches!(self.state, TabState::Empty)
+        {
+            self.dirty = false;
+            self.frame_inflight = true;
+            let mut u = PaneUpdate::default();
+            // In sync mode this blocks right here, which is the point of the control.
+            self.pending += 1;
+            let _ = self.tx.send(Cmd::Frame { w, h: ph });
+            if self.sync {
+                while self.pending > 0 {
+                    match self.rx.recv() {
+                        Ok(ev) => self.apply(ev, &mut u),
+                        Err(_) => break,
+                    }
+                }
+            }
+        }
+        match &self.last {
+            Some(f) => compose(f, w, h, top),
+            None => Canvas::new(w, h, manuk_css::Rgba::WHITE),
+        }
+    }
+}
+
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
         .position(|a| a == flag)
