@@ -939,7 +939,10 @@ mod tests {
     fn button_take_over_and_resume_tells_the_model() {
         let fonts = FontContext::new();
         let rt = rt();
-        let (mut run, seen) = start(&fonts, &[r#"{"tool":"scroll","args":{"dy":120}}"#]);
+        // Two replies (W7.R1.a.a): the call that take_over aborts may already have run on a worker and
+        // consumed one, and the change note travels with the next tool result, so one must be left.
+        let scroll = r#"{"tool":"scroll","args":{"dy":120}}"#;
+        let (mut run, seen) = start(&fonts, &[scroll, scroll]);
         // Let the opening observe finish, then take over while the model call is in flight.
         pump_until(&mut run, &rt, |r| {
             r.steps() == 0 && r.hub.is_some() && r.inflight.is_some()

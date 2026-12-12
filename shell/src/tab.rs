@@ -890,6 +890,26 @@ mod g_interact {
     fn tab_operations_defer_the_page_free_and_the_drain_actually_frees_it() {
         // Two orders of magnitude below a frame: only a page free can cross it.
         let bar = Duration::from_millis(2);
+        // Measured in this thread's CPU time, not wall time (W7.R1.a.a): a free() storm is CPU spent
+        // on the calling thread, while a preempted thread on a loaded box is not. On wall time the
+        // 2ms bar flipped red with no code change (8 of 30 suite runs under 24 busy-loops, shared
+        // with the take-over test's race).
+        #[cfg(unix)]
+        fn cpu() -> Duration {
+            let mut ts = libc::timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            // SAFETY: `ts` is a valid, writable timespec for the duration of the call.
+            let rc = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+            assert_eq!(rc, 0, "no thread CPU clock");
+            Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
+        }
+        #[cfg(not(unix))]
+        fn cpu() -> Duration {
+            static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+            T0.get_or_init(Instant::now).elapsed()
+        }
 
         let fonts = manuk_text::FontContext::new();
         let mut html = String::from("<style>.c{display:flex}.i{flex:1;padding:8px}</style><body>");
@@ -905,17 +925,17 @@ mod g_interact {
         let mut ops: Vec<(&str, Duration)> = Vec::new();
         let mut ids = Vec::new();
         for i in 0..TABS {
-            let t = Instant::now();
+            let t = cpu();
             let id = b.open(format!("https://example.com/{i}"));
-            ops.push(("open", t.elapsed()));
+            ops.push(("open", cpu() - t));
             let page = Page::load(&html, &format!("https://example.com/{i}"), &fonts, 1200.0);
             b.load(id, page, html.clone());
             ids.push(id);
         }
         for &id in &ids {
-            let t = Instant::now();
+            let t = cpu();
             b.focus(id);
-            ops.push(("focus", t.elapsed()));
+            ops.push(("focus", cpu() - t));
         }
 
         // The queue must be non-empty BEFORE the closes: 30 tabs against a 6-tab budget means the
@@ -928,9 +948,9 @@ mod g_interact {
         );
 
         for &id in &ids {
-            let t = Instant::now();
+            let t = cpu();
             b.close(id);
-            ops.push(("close", t.elapsed()));
+            ops.push(("close", cpu() - t));
         }
 
         let (name, w) = ops
