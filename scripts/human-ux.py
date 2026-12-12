@@ -150,6 +150,24 @@ def main():
     rows = []
     for rid, reach, pats in CODE:
         s, why = code_score(pats); rows.append((rid, "code", reach, s, why))
+    # W7.H6.5: crash-isolation is a behaviour row when measuring (the code regex stays the --no-measure fallback): the
+    # shell's two isolated tabs survive a SIGKILLed and a SIGSTOPped (hung) renderer — scripts/w7h65-gate.sh.
+    # Rubric target unchanged ('works', HUMAN-UX.md); the check only got stricter.
+    ci = None
+    if not a.no_measure:
+        g = subprocess.run(["bash", "scripts/w7h65-gate.sh", a.manuk], capture_output=True, text=True)
+        ci = {"pass": "CRASH_ISOLATION=pass" in g.stdout, "fails": [l[5:] for l in g.stdout.splitlines() if l.startswith("FAIL ")],
+              "hang": re.search(r"hang_wait_ms=(\d+)", g.stdout)}
+        os.makedirs("target/human-ux", exist_ok=True)
+        json.dump({"pass": ci["pass"], "fails": ci["fails"], "hang_ms": ci["hang"][1] if ci["hang"] else None}, open("target/human-ux/crash.json", "w"))
+    elif os.path.exists("target/human-ux/crash.json"):
+        j = json.load(open("target/human-ux/crash.json")); ci = {"pass": j["pass"], "fails": j["fails"], "hang": None, "hang_ms": j.get("hang_ms")}
+    if ci is not None:
+        hm = ci["hang"][1] if ci.get("hang") else ci.get("hang_ms")
+        rows = [r for r in rows if r[0] != "crash-isolation"]
+        rows.append(("crash-isolation", "probe", "matchable", "works" if ci["pass"] else "missing",
+                     ("2 isolated tabs: SIGKILL + SIGSTOP(hung, %s ms to crash page) of A's renderer, B unchanged, reload respawns (scripts/w7h65-gate.sh)" % hm)
+                     if ci["pass"] else "w7h65-gate FAIL: " + "; ".join(ci["fails"])[:300]))
     pr = None
     if not a.no_measure: pr = probe(a)
     elif os.path.exists("target/human-ux/probe.json"): pr = json.load(open("target/human-ux/probe.json"))

@@ -4,8 +4,8 @@
 //! Ctrl+R / the reload button respawns it.
 //!
 //! `manuk iso-probe <urlA> <urlB> --out DIR` drives exactly these helpers headlessly (two tabs, SIGKILL on
-//! tab A's renderer from outside, paint both, reload A) and prints the states + writes PNGs, which
-//! `scripts/w7s6aca-gate.sh` reads.
+//! tab A's renderer from outside, paint both, reload A; then SIGSTOP A's new renderer — a hung tab — paint both,
+//! reload A) and prints the states + writes PNGs, which `scripts/w7s6aca-gate.sh` and `scripts/w7h65-gate.sh` read.
 
 use anyhow::{bail, Result};
 use manuk_isolation::{Frame, IsoTab, NetFetcher, TabState};
@@ -125,6 +125,32 @@ pub fn cmd_probe(args: &[String]) -> Result<()> {
     save("a2.png", &paint(&mut a, w, h, top))?;
     println!(
         "a_state2={} a_pid2={}",
+        state_word(&a),
+        a.pid().unwrap_or(0)
+    );
+    // W7.H6.5: a HUNG tab (SIGSTOP: alive, never answers). The shell's next paint of it must come back within the
+    // hang deadline with the crash page; tab B keeps painting; reload respawns A.
+    let pid = a
+        .pid()
+        .ok_or_else(|| anyhow::anyhow!("tab A has no renderer after reload"))?;
+    // SAFETY: plain kill(2) on a child pid we spawned.
+    unsafe { libc::kill(pid as i32, libc::SIGSTOP) };
+    let t0 = std::time::Instant::now();
+    let _ = a.scroll_by(120.0);
+    save("a3.png", &paint(&mut a, w, h, top))?;
+    let hang_ms = t0.elapsed().as_millis();
+    save("b3.png", &paint(&mut b, w, h, top))?;
+    let gone = !std::path::Path::new(&format!("/proc/{pid}")).exists();
+    println!(
+        "a_state3={} b_state3={} hang_wait_ms={hang_ms} hung_pid_gone={gone}",
+        state_word(&a),
+        state_word(&b)
+    );
+    println!("b_scroll_ok3={}", b.scroll_by(60.0).is_ok());
+    a.reload(w, h - top).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    save("a4.png", &paint(&mut a, w, h, top))?;
+    println!(
+        "a_state4={} a_pid4={}",
         state_word(&a),
         a.pid().unwrap_or(0)
     );

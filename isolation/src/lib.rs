@@ -109,6 +109,11 @@ pub enum RendererError {
         code: Option<i32>,
         signal: Option<i32>,
     },
+    /// W7.H6.5: the renderer did not answer within its deadline (a hung page: an endless script, a stopped process).
+    /// The broker has already SIGKILLed it; the tab shows its crash page instead of freezing the shell.
+    Hung {
+        after_ms: u64,
+    },
     Protocol(String),
 }
 
@@ -124,6 +129,15 @@ pub struct Renderer {
     pub orb_blocked: Vec<String>,
     /// Broker-side WebSocket ids this renderer opened (it may only drive its own).
     ws_ids: std::collections::HashSet<u64>,
+    /// W7.H6.5: longest silence tolerated on the socket (read or write) before the renderer counts as hung.
+    deadline: Option<std::time::Duration>,
+}
+
+fn is_timeout(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    )
 }
 
 impl Renderer {
@@ -162,6 +176,7 @@ impl Renderer {
             denied: vec![],
             ws_ids: Default::default(),
             orb_blocked: vec![],
+            deadline: None,
         })
     }
 
@@ -190,8 +205,30 @@ impl Renderer {
         }
     }
 
+    /// W7.H6.5: bound every later socket read/write by `d` (`None` = wait forever, the pre-W7.H6.5 behaviour).
+    pub fn set_deadline(&mut self, d: Option<std::time::Duration>) {
+        if self.deadline == d {
+            return;
+        }
+        self.deadline = d;
+        let _ = self.r.get_ref().set_read_timeout(d);
+        let _ = self.w.get_ref().set_write_timeout(d);
+    }
+
+    /// A deadline ran out: the renderer is hung. Kill it (SIGKILL also ends a SIGSTOPped process) and say so.
+    fn hung(&mut self) -> RendererError {
+        self.kill();
+        RendererError::Hung {
+            after_ms: self.deadline.map(|d| d.as_millis() as u64).unwrap_or(0),
+        }
+    }
+
     pub fn send(&mut self, m: &Down) -> Result<(), RendererError> {
-        proto::write(&mut self.w, m).map_err(|_| self.dead())
+        match proto::write(&mut self.w, m) {
+            Ok(()) => Ok(()),
+            Err(e) if is_timeout(&e) => Err(self.hung()),
+            Err(_) => Err(self.dead()),
+        }
     }
 
     /// Send a request and serve the renderer's `Fetch`es until it answers with a terminal message.
@@ -200,6 +237,7 @@ impl Renderer {
         loop {
             let up: Up = match proto::read(&mut self.r) {
                 Ok(Some(u)) => u,
+                Err(e) if is_timeout(&e) => return Err(self.hung()),
                 Ok(None) | Err(_) => return Err(self.dead()),
             };
             match up {
@@ -640,7 +678,30 @@ fn crash_reason(e: &RendererError) -> String {
         RendererError::Dead { code, .. } => {
             format!("the renderer process exited (code {code:?})")
         }
+        RendererError::Hung { after_ms } => format!(
+            "the page stopped responding for {:.1} s, so its renderer process was stopped",
+            *after_ms as f64 / 1000.0
+        ),
         RendererError::Protocol(p) => format!("renderer protocol error: {p}"),
+    }
+}
+
+fn env_ms(var: &str, default: u64) -> Option<std::time::Duration> {
+    let ms = std::env::var(var)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(default);
+    (ms > 0).then(|| std::time::Duration::from_millis(ms))
+}
+
+/// W7.H6.5: how long a GUI tab's renderer may stay silent before it counts as hung and is killed. Input and frame
+/// requests: `MANUK_ISO_HANG_MS` (default 10 s); a page load (scripts run during it): `MANUK_ISO_LOAD_HANG_MS`
+/// (default 60 s). `0` disables the deadline (the gate's red control: a hung renderer then freezes the caller).
+pub fn hang_deadline(load: bool) -> Option<std::time::Duration> {
+    if load {
+        env_ms("MANUK_ISO_LOAD_HANG_MS", 60_000)
+    } else {
+        env_ms("MANUK_ISO_HANG_MS", 10_000)
     }
 }
 
@@ -673,6 +734,7 @@ impl IsoTab {
             .renderer
             .as_mut()
             .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
+        r.set_deadline(hang_deadline(matches!(req, proto::TabReq::Load { .. })));
         match r.call(&Down::Tab(req), self.fetcher.as_mut()) {
             Ok(Up::Tab(t)) => Ok(t),
             Ok(other) => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
