@@ -46,6 +46,14 @@ def classify(eng_png, ref_png, err):
     else: c = "broken"
     return c, f"D={D:.1f} ink_ratio={ratio:.2f}", D
 
+REF_RETRIES = []  # (site id, "recovered" | "failed"): one retry per missing reference, logged to summary.txt
+
+def capture_ref(chrome, url, ref, ref_mode):
+    win_h = H if ref_mode == "frozen" else H + CHROME_UI_PX
+    sh([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{win_h}", f"--screenshot={ref}", "--hide-scrollbars", "--virtual-time-budget=8000", url], 45)
+    if ref_mode == "720" and os.path.exists(ref):
+        Image.open(ref).convert("RGB").crop((0, 0, W, H)).save(ref)
+
 def sh(cmd, timeout=TIMEOUT):
     t = time.time()
     try:
@@ -60,6 +68,7 @@ def main():
     ap.add_argument("--out", default="target/human-scorecard"); ap.add_argument("--corpus", default="docs/sprint/w7/human-corpus.tsv")
     ap.add_argument("--manuk", default="target/release/manuk"); ap.add_argument("--engine-arg", default=None, help="test hook: replace the engine binary to prove the gate can go red")
     ap.add_argument("--ref-mode", choices=("frozen", "720"), default="frozen", help="frozen = --window-size=1280,720 (rubric as written); 720 = fully painted 720 px reference (measurement only)")
+    ap.add_argument("--ref-retry", action="store_true", help="W7.H5.4.d.a: retry a reference capture once when Chrome writes no PNG (logged; off = legacy behaviour)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     pin = os.environ.get("MANUK_CHROME_PIN") or open("docs/sprint/CHROME_PIN").read().strip()
@@ -70,10 +79,14 @@ def main():
     for sid, cat, url in sites:
         ref = f"{a.out}/{sid}.ref.png"
         if not os.path.exists(ref):
-            win_h = H if a.ref_mode == "frozen" else H + CHROME_UI_PX
-            sh([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{win_h}", f"--screenshot={ref}", "--hide-scrollbars", "--virtual-time-budget=8000", url], 45)
-            if a.ref_mode == "720" and os.path.exists(ref):
-                Image.open(ref).convert("RGB").crop((0, 0, W, H)).save(ref)
+            capture_ref(chrome, url, ref, a.ref_mode)
+            # W7.H5.4.d.a: Chrome sometimes writes no PNG (~13% of captures; a retry succeeds in 13-16 s). Without
+            # --ref-retry that site is scored noref; with it, one retry is made and logged in REF_RETRIES.
+            if a.ref_retry and not os.path.exists(ref):
+                capture_ref(chrome, url, ref, a.ref_mode)
+                ok = os.path.exists(ref)
+                REF_RETRIES.append((sid, "recovered" if ok else "failed"))
+                print(f"{sid} ref-retry: {'recovered' if ok else 'failed'} (no reference after first capture)", flush=True)
         for run in range(1, a.runs + 1):
             png = f"{a.out}/{sid}.r{run}.png"
             if os.path.exists(png): os.remove(png)
@@ -121,6 +134,9 @@ def summarize(rows, runs, pin, out):
         lo, hi = band(vals); L.append(f"{label}: {lo}-{hi}")
     p95s = [x["p95_ms"] for x in rows if x["p95_ms"] is not None]
     if p95s: L.append(f"scroll frame p95 ms (worst site, all runs): {max(p95s)}")
+    if REF_RETRIES:
+        rec = sum(1 for _, st in REF_RETRIES if st == "recovered")
+        L.append(f"reference retries: {len(REF_RETRIES)} attempted, {rec} recovered; " + ", ".join(f"{s}={st}" for s, st in REF_RETRIES))
     txt = "\n".join(L); print("\n" + txt)
     open(f"{out}/summary.txt", "w").write(txt + "\n")
 

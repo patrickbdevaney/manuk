@@ -334,3 +334,13 @@ engine PNGs from the 720 pass (156 site-runs per reference):
 | h51 | dev | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 | usab 0.8 / usab 0.8 / usab 0.8 |
 | h52 | shopping | nore / nore / nore | nore / nore / nore | nore / nore / nore | nore / nore / nore |
 
+
+## W7.H5.4.d.a (2026-12-11): scorecard reference capture retry (measurement tool; rubric unchanged)
+Problem: Chrome wrote no reference PNG for about 13% of captures, so those sites scored `noref` and flipped between runs (h07, h13, h24, h34 in the paired control above).
+Fix: `scripts/human-scorecard.py --ref-retry` makes one retry per missing reference and logs it (`<site> ref-retry: recovered|failed`, plus a `reference retries:` line in summary.txt). Off by default, so the legacy run is unchanged. The frozen constants (W, H, GRID, USABLE_D, DEGRADED_D, INK_LO/HI, BLANK_FRAC) are not in the diff.
+Gate: `scripts/w7h54da-gate.sh` (local fixture pages, a Chrome wrapper that writes no PNG on each site's first capture, FLAKY=1; or on every capture, FLAKY=2). Log: `HUMAN-SCORECARD-H54da-gate.txt`, chrome_ver=145.0.7632.116.
+- A, retry off: 3 of 3 flaky sites noref, 0 retries logged.
+- B, retry on, FLAKY=1: 3 of 3 scored (usable), 3 of 3 retries recovered.
+- C, retry on, FLAKY=2 (broken-input control): 3 of 3 still noref, 3 retries logged failed; the site is not silently scored.
+- Mutation (retry condition disabled): B and C go red and the gate exits 1 (`GATE RED`).
+The real corpus was not re-run here; the flip evidence above is the input to the follow-up that measures it.
