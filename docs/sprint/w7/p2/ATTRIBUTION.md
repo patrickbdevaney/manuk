@@ -129,3 +129,21 @@ Not tried (stop rule): trimming where each `Vec` is built, so the holes are reus
 **Escalated retry (same node, second lever, one attempt): give the load's freed scratch back right after `finish_loading`** (a `malloc_trim(0)` in `build_loaded`, `MANUK_TRIM_AFTER_LOAD=0` = off). NULL, reverted, not landed.
 engine-proc-full N=5, one binary (HEAD ea0ebb0e5 + the change), 3 runs x 2 invocations per arm, interleaved, load1 2.6-3.7: on 44.16/44.54/44.20/44.78/43.92/44.26 (mean 44.3) vs off 44.60/44.26/44.42/44.46/44.38/44.52 (mean 44.4) MB/agent; bands overlap, so the N=5 peak is set while a page is loading, not by garbage left behind after it.
 DOM arena checked and not cut: `/heavy` has ~9,000 nodes in one `Vec<Node>` (~200 B per node, capacity 16,384 = the 3.2 MB livealloc figure). The spare capacity is never written, so it is not resident; trimming it cannot reach the ~1.1 MB/agent still needed to leave 43.3-48.7.
+
+## 9. W7.P2.a retry — the ceiling of any decoded-image lever on the N=5 peak is zero (node BLOCKED, no product change)
+
+chrome_ver = 145.0.7632.116 on every row (`w7/p2a/img-ceiling.tsv`), one binary at HEAD 4b73a2453, load1 ~4. Instead of building a second lever (decode to the displayed box, or release far-from-viewport
+rasters), its upper bound was measured first: `MANUK_IMG_MAX_PX=1` decodes every image to one pixel (w3c page, `MANUK_IMG_LOG`: 9 decodes, 29.1 MB -> ~0).
+engine-proc-full N=5, 6 interleaved runs per arm, 40/40 traces pass in every run:
+
+| arm | MB per agent, mean [min-max] |
+|---|---|
+| default (1080p cap) | 43.6 [41.0-44.9] |
+| every image 1 px | 43.6 [42.8-44.5] |
+| control `MANUK_STYLE_DEDUP=0` | 63.6 [60.4-67.8] |
+
+The bands of the first two arms overlap completely; the control is disjoint, so the instrument does see a memory change. At the peak sample all five agents are in `heavy` (no images) in 5 of the 6 default
+runs (`mdn` in one). No image policy can do better than the 1 px arm on this gate. The row's written band (83.2 [82.4-83.6]) is already left behind, but by sections 7 and 8 (style sharing, box trim), not by images, so it is not claimed here.
+Not measured: image-heavy trace sets; that would be a different benchmark from the one the row registered. Check: `bench/conc/w7_p2a_check.py` (`--mutate` FAILs).
+
+**Found on the way (W7.P2.a.b):** the existing 1080p cap changes layout. A 2400x1600 `<img>` with no CSS size reports `naturalWidth` 1763x1175 and lays out at that size under `--agent-profile=full`; with `MANUK_IMG_MAX_PX=0` it is 2400x1600.
