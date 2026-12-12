@@ -46,3 +46,15 @@
   INCR MISMATCH this found (Alan_Turing, `li#ca-bookmark`).
 - The html-alone shortcut is in the MinimalCascade path only; the Stylo path still does a full pass when a rule that names a flipped class
   matches `<html>`.
+
+## A starting transition/animation no longer aborts the incremental pass; a running one no longer turns it off (W7.H6.1.a.a.a.a)
+
+On wikipedia Alan_Turing `--gui-path` a `<button>` transition aborted the incremental stylo pass (`abort_incr` -> full redo), and while
+any real-time transition ran `incr_on` was false, so every later pass was full too (~0.9 s each). Now: the transition/animation
+sampling runs inline in the incremental walk; a real-time transition's node is added to the next pass's `extra` (dirty roots) via
+`transition::running_realtime_nodes`, and does not make the pass `dynamic` (virtual-clock transitions still do). The published
+before-change table is `parent_cv` overlaid with `next_prev`. Forced-reflow cascade 4.46 s -> 2.32 s (docs/sprint/W7H6.1.a.a.a.a-reflow-cost.tsv,
+chrome_ver=145.0.7632.116).
+- ⚠ The abort MASKED a real incremental bug: W7.H6.1.a.a.a's `html_style_unmoved` shortcut (skip the full pass when `<html>`'s own style
+  is unmoved by a class flip) makes `INCR_VERIFY` report 28 mismatched nodes on wikipedia (display none<->block on nav/menu divs) once the
+  pass is no longer aborted. It is NOT in this change; the `<html> changed` fallback stays (2 full passes). Follow-up W7.H6.1.a.a.a.a.a.

@@ -1,0 +1,235 @@
+diff --git a/engine/css/src/stylo_engine.rs b/engine/css/src/stylo_engine.rs
+index ff7c20dea..277f943d4 100644
+--- a/engine/css/src/stylo_engine.rs
++++ b/engine/css/src/stylo_engine.rs
+@@ -803,8 +803,7 @@ pub fn cascade_via_stylo_sized(
+     let force_full = FORCE_FULL.with(|f| f.replace(false));
+     let incr_on = container_sizes.is_none()
+         && !crate::incr::env_on("MANUK_FULL_RESTYLE")
+-        && dom.all_shadow_roots().is_empty()
+-        && !crate::transition::any_running_realtime();
++        && dom.all_shadow_roots().is_empty();
+     let mut incr_base = 0u64;
+     let mut incr_html: Vec<(String, String)> = Vec::new();
+     let mut incr_sheets: Vec<Stylesheet> = Vec::new();
+@@ -831,7 +830,7 @@ pub fn cascade_via_stylo_sized(
+         let pick = crate::incr::incr_pick(&metas, dom, sheets, vw, vh);
+         drop(metas);
+         let cached = pick.map(|i| slots.remove(i));
+-        let prep = crate::incr::incr_prepare(
++        let mut prep = crate::incr::incr_prepare(
+             cached.as_ref().map(|c| crate::incr::CacheMeta {
+                 html: &c.html,
+                 base: c.base,
+@@ -845,6 +844,21 @@ pub fn cascade_via_stylo_sized(
+             vw,
+             vh,
+         );
++        // W7.H6.1.a.a.a.a: a running real-time transition is re-sampled every pass, so its node is a dirty
++        // root of this pass (it used to turn incremental restyling off until the transition ended).
++        if crate::transition::any_running_realtime() {
++            prep.extra.extend(
++                crate::transition::running_realtime_nodes()
++                    .into_iter()
++                    .filter(|&n| {
++                        let mut c = n;
++                        while let Some(p) = dom.parent(c) {
++                            c = p;
++                        }
++                        c == dom.root() && dom.is_element(n)
++                    }),
++            );
++        }
+         incr_base = prep.base;
+         incr_html = prep.html.clone();
+         (incr_sib, incr_empty) = (prep.sib, prep.empty);
+@@ -1099,11 +1113,10 @@ pub fn cascade_via_stylo_sized(
+             // elements are animating. A page with no `animation-name` anywhere pays one bool read per
+             // element and nothing else.
+             if cv.get_ui().specifies_animations() {
++                // W7.H6.1.a.a.a.a: no abort on an incremental pass. An animation can only START on a restyled
++                // node (a pass that ran one is `dynamic`, so its cache is never reused), and it is sampled
++                // here exactly as in the full walk. The abort re-ran the whole cascade (~0.9 s on wikipedia).
+                 dynamic = true;
+-                if incr {
+-                    abort_incr = true;
+-                    break 'walk;
+-                }
+                 let samples = crate::animation::samples_for(&stylist, &guard, el, node, &cv);
+                 // **One final cascade for ALL of them, not one per animation.** `animation-name` is a
+                 // list and a later entry beats an earlier one on the properties they share; cascading
+@@ -1229,11 +1242,15 @@ pub fn cascade_via_stylo_sized(
+                     };
+                     if !mixed.is_empty() {
+                         transitioning = true;
+-                        dynamic = true;
+-                        if incr {
+-                            abort_incr = true;
+-                            break 'walk;
++                        // A running real-time transition is revisited by the next incremental pass (see
++                        // `running_realtime_nodes`); the virtual-clock sampler has no such table.
++                        if crate::transition::realtime_clock_ms().is_none() {
++                            dynamic = true;
+                         }
++                        // W7.H6.1.a.a.a.a: an incremental pass no longer aborts here — a transition
++                        // starting on a restyled node is computed exactly as in the full walk, and the
++                        // before-change style is overlaid at publish time. `dynamic` keeps this pass's
++                        // cache from being reused, so the next pass is a full one either way.
+                         // The before-change style is what this element keeps remembering until the
+                         // transition ends.
+                         next_prev.insert(node, before);
+@@ -1435,12 +1452,16 @@ pub fn cascade_via_stylo_sized(
+     // The walk is over: this pass's styles become the next pass's before-change values.
+     if incr {
+         // Clean nodes keep their before-change style (== their cv); this is `next_prev` of the full walk.
+-        crate::transition::publish_pass(parent_cv.clone());
++        let mut published = parent_cv.clone();
++        for (n, c) in next_prev {
++            published.insert(n, c);
++        }
++        crate::transition::publish_pass(published);
+     } else {
+         crate::transition::publish_pass(next_prev);
+     }
+ 
+-    let keep = incr_on && !dynamic && !crate::transition::any_running_realtime();
++    let keep = incr_on && !dynamic;
+     let mut map = if keep {
+         let mut out = map.clone();
+         finish_passes(dom, sheets, &mut out, &minimal, &mut ph);
+@@ -1481,6 +1502,26 @@ pub fn cascade_via_stylo_sized(
+                     .filter(|(n, cs)| map.get(*n) != Some(*cs))
+                     .count();
+                 if n_bad > 0 || full.len() != map.len() {
++                    if crate::incr::env_on("MANUK_INCR_TRACE") {
++                        for (n, cs) in full.iter().filter(|(n, cs)| map.get(*n) != Some(*cs)).take(6) {
++                            {
++                                let (a, b) = (format!("{cs:?}"), format!("{:?}", map.get(n)));
++                                let k = a
++                                    .bytes()
++                                    .zip(b.bytes().skip(5))
++                                    .position(|(x, y)| x != y)
++                                    .unwrap_or(0);
++                                eprintln!(
++                                    "INCR MISMATCH node {:?} <{}> running={} full=..{} incr=..{}",
++                                    n,
++                                    dom.tag_name(*n).unwrap_or("#text"),
++                                    crate::transition::is_running_realtime(*n),
++                                    &a[k.saturating_sub(60)..(k + 80).min(a.len())],
++                                    &b[(k + 5).saturating_sub(60)..(k + 85).min(b.len())]
++                                );
++                            }
++                        }
++                    }
+                     INCR_MISMATCH.fetch_add(1, Relaxed);
+                     tracing::error!(
+                         nodes_differ = n_bad,
+@@ -6246,6 +6287,91 @@ mod incr_tests {
+         assert!(walked < 8, "appended sheet re-walked {walked} elements");
+     }
+ 
++    /// W7.H6.1.a.a.a.a: an `animation-name` appearing on a restyled node stays incremental and equals the
++    /// from-scratch cascade.
++    #[test]
++    fn animation_start_stays_incremental() {
++        let _g = crate::incr::TEST_LOCK
++            .lock()
++            .unwrap_or_else(|e| e.into_inner());
++        let mut dom = manuk_html::parse(
++            "<html><head><style>@keyframes spin { from { opacity: .2 } to { opacity: .8 } } \
++             #t.on { animation: spin 2s linear infinite } p { margin: 1px }</style></head><body>\
++             <div id=t>x</div><p>a</p><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p></body></html>",
++        );
++        let sheets = MinimalCascade::collect_style_elements(&dom);
++        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        let t = by_id(&dom, "t");
++        dom.set_attr(t, "class", "on");
++        check(&dom, &sheets, "animation-name added by a class flip");
++    }
++
++    /// W7.H6.1.a.a.a.a: while a real-time transition runs, the NEXT passes stay incremental too and the
++    /// transition keeps interpolating (it used to switch incremental off until the transition ended).
++    #[test]
++    fn running_transition_keeps_later_passes_incremental() {
++        let _g = crate::incr::TEST_LOCK
++            .lock()
++            .unwrap_or_else(|e| e.into_inner());
++        let mut dom = manuk_html::parse(
++            "<html><head><style>#t { background-color: rgb(0,0,0); transition: background-color 2s linear } \
++             #t.on { background-color: rgb(200,100,50) } p { margin: 1px } .q { color: red }</style></head><body>\
++             <button id=t>b</button><p id=p1>a</p><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p></body></html>",
++        );
++        let sheets = MinimalCascade::collect_style_elements(&dom);
++        crate::transition::set_realtime_clock_ms(Some(0.0));
++        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        crate::transition::set_realtime_clock_ms(Some(500.0));
++        let t = by_id(&dom, "t");
++        dom.set_attr(t, "class", "on");
++        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        // an unrelated change while the transition runs
++        crate::transition::set_realtime_clock_ms(Some(1500.0));
++        let p1 = by_id(&dom, "p1");
++        dom.set_attr(p1, "class", "q");
++        let before = crate::incr::incr_stats();
++        let m = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        let after = crate::incr::incr_stats();
++        let r = m[&t].background_color.map(|c| c.r).unwrap();
++        crate::transition::set_realtime_clock_ms(Some(2600.0));
++        let end = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        let end_r = end[&t].background_color.map(|c| c.r).unwrap();
++        crate::transition::set_realtime_clock_ms(None);
++        assert_eq!(after.0, before.0 + 1, "a running transition forced a full pass");
++        assert!((r as i32 - 100).abs() <= 2, "mid-transition red {r}");
++        assert_eq!(end_r, 200, "transition did not finish");
++    }
++
++    /// W7.H6.1.a.a.a.a: a transition STARTING on a restyled node must not abort the incremental pass
++    /// (it used to: the whole cascade was redone) and must still interpolate.
++    #[test]
++    fn transition_start_stays_incremental() {
++        let _g = crate::incr::TEST_LOCK
++            .lock()
++            .unwrap_or_else(|e| e.into_inner());
++        let mut dom = manuk_html::parse(
++            "<html><head><style>#t { background-color: rgb(0,0,0); transition: background-color 2s linear } \
++             #t.on { background-color: rgb(200,100,50) } p { margin: 1px }</style></head><body>\
++             <button id=t>b</button><p>a</p><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p></body></html>",
++        );
++        let sheets = MinimalCascade::collect_style_elements(&dom);
++        crate::transition::set_realtime_clock_ms(Some(0.0));
++        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        crate::transition::set_realtime_clock_ms(Some(500.0));
++        let t = by_id(&dom, "t");
++        dom.set_attr(t, "class", "on");
++        let before = crate::incr::incr_stats();
++        let m = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        let after = crate::incr::incr_stats();
++        assert_eq!(after.0, before.0 + 1, "transition start aborted the incremental pass");
++        assert_eq!(m[&t].background_color.map(|c| c.r), Some(0), "elapsed 0 = from value");
++        crate::transition::set_realtime_clock_ms(Some(1500.0));
++        let m = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
++        let r = m[&t].background_color.map(|c| c.r).unwrap();
++        crate::transition::set_realtime_clock_ms(None);
++        assert!((r as i32 - 100).abs() <= 2, "mid-transition red {r}");
++    }
++
+     #[test]
+     fn html_class_flip_equals_full_cascade() {
+         let _g = crate::incr::TEST_LOCK
+diff --git a/engine/css/src/transition.rs b/engine/css/src/transition.rs
+index 26fe604d1..49dfdb277 100644
+--- a/engine/css/src/transition.rs
++++ b/engine/css/src/transition.rs
+@@ -225,6 +225,12 @@ pub fn realtime_clock_ms() -> Option<f64> {
+     RT_CLOCK.with(|c| c.get())
+ }
+ 
++/// Every node with a real-time transition entry (W7.H6.1.a.a.a.a: an incremental pass re-walks these, so a
++/// running transition no longer forces every following pass to be a full one).
++pub fn running_realtime_nodes() -> Vec<NodeId> {
++    RUNNING.with(|r| r.borrow().keys().copied().collect())
++}
++
+ /// Does this node currently have a real-time transition entry?
+ pub fn is_running_realtime(node: NodeId) -> bool {
+     RUNNING.with(|r| r.borrow().contains_key(&node))

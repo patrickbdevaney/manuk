@@ -1,0 +1,11 @@
+chrome_ver=145.0.7632.116
+page=https://en.wikipedia.org/wiki/Alan_Turing --gui-path, 5 forced reflows per run, incremental ON
+arm	file	passes	forced	forced_cascade_us	forced_layout_us	forced_median_us	all_cascade_us
+before(abort on transition/animation + incr off while a transition runs, same session, run 1 only)	on1.tsv	10	5	4416205	455659	998706	8173809
+before(same)	on2.tsv	10	5	4457796	505147	1011908	8111122
+before(same)	on3.tsv	10	5	4557972	420088	1009851	8032322
+after	on1.tsv	10	5	2360177	464226	239295	5949736
+after	on2.tsv	10	5	2318289	420468	239915	5810304
+after	on3.tsv	10	5	2264146	472909	250921	5761610
+median forced_cascade_us after=2318289; vs 5.97 s in W7.H6.1.a.a.a (unlanded table): -61.2%; vs same-session before median 4457796: -48.0%
+INCR_VERIFY=1: 0 mismatches (the <html> class-flip shortcut of W7.H6.1.a.a.a was NOT taken: with it 28 nodes mismatched, see wiki)
