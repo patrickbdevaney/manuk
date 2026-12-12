@@ -260,6 +260,20 @@ pub(crate) fn build_prefetched_guarded(
     })
 }
 
+/// W7.H6.5.a.a: run one GUI dispatch / relayout / deferred-script step inside the panic boundary.
+/// A panic is contained (logged by `manuk_page::contained`) and `on_fail` — in production
+/// `show_error` — turns the dead tab into the error page; the shell and other tabs keep running.
+pub(crate) fn guarded<S>(
+    state: &mut S,
+    what: &str,
+    f: impl FnOnce(&mut S),
+    on_fail: impl FnOnce(&mut S),
+) {
+    if manuk_page::contained(what, || f(state)).is_none() {
+        on_fail(state);
+    }
+}
+
 pub fn run(url: String, width: u32, measure_frames: Option<usize>) -> Result<()> {
     // SEC.DID.3: the GUI saves a download only after a real user gesture (agent path unchanged).
     manuk_net::downloads::require_user_gesture(true);
@@ -1820,6 +1834,21 @@ impl App {
     /// window, and that is the entire point. Making the execution itself yield is a separate problem
     /// with a separate name (a cancellable long task), and it is not this one.
     fn run_deferred_scripts(&mut self) {
+        guarded(
+            self,
+            "deferred scripts",
+            |a| a.run_deferred_scripts_inner(),
+            |a| a.fail_tab("A script on this page crashed the page."),
+        );
+    }
+
+    /// Replace a tab whose event handling panicked with the error page.
+    fn fail_tab(&mut self, message: &str) {
+        let url = self.url.clone();
+        self.show_error(&url, message);
+    }
+
+    fn run_deferred_scripts_inner(&mut self) {
         let (w, _h) = match &self.gpu {
             Some(g) => (g.config.width, g.config.height),
             None => (self.width, 768),
@@ -5205,7 +5234,12 @@ impl ApplicationHandler<NavEvent> for App {
     /// R1 — off-thread navigation work landed. Discard stale results (the user navigated
     /// again), else build + swap in the page on this (UI) thread.
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: NavEvent) {
-        self.user_event_inner(event);
+        guarded(
+            self,
+            "user event",
+            |a| a.user_event_inner(event),
+            |a| a.fail_tab("Loading this page hit an internal error."),
+        );
         self.push_a11y();
     }
 
@@ -5271,7 +5305,12 @@ impl ApplicationHandler<NavEvent> for App {
         if let (Some(ad), Some(w)) = (self.a11y.as_mut(), self.window.as_ref()) {
             ad.process_event(w, &event);
         }
-        self.window_event_inner(event_loop, id, event);
+        guarded(
+            self,
+            "window event",
+            |a| a.window_event_inner(event_loop, id, event),
+            |a| a.fail_tab("This page hit an internal error while handling input."),
+        );
         self.push_a11y();
         // Consent and activation live exactly as long as the input event's dispatch.
         self.consent = None;
@@ -6012,6 +6051,27 @@ mod tests {
             "content_height {}",
             ok.content_height
         );
+    }
+
+    /// W7.H6.5.a.a: a panic in a dispatch / relayout / deferred-script step is contained and the
+    /// tab's failure handler runs (production: the error page); the next step still works.
+    /// Red control: remove the `contained` wrap in `guarded` and the forced panic unwinds out.
+    #[test]
+    fn a_panic_in_a_dispatch_step_is_contained_and_the_tab_shows_the_error_page() {
+        struct Tab {
+            shown: &'static str,
+            steps: u32,
+        }
+        let mut t = Tab { shown: "page", steps: 0 };
+        super::guarded(
+            &mut t,
+            "dispatch",
+            |_| panic!("forced dispatch panic"),
+            |t| t.shown = "error page",
+        );
+        assert_eq!(t.shown, "error page");
+        super::guarded(&mut t, "relayout", |t| t.steps += 1, |t| t.shown = "bad");
+        assert_eq!((t.shown, t.steps), ("error page", 1), "shell keeps stepping");
     }
 
     /// **A `100vh` BOX MUST BE AS TALL AS THE WINDOW'S CONTENT AREA, NOT 720.**
