@@ -693,14 +693,131 @@ struct IncrCache {
     walk: StyleMap,
     minimal: StyleMap,
     cvs: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>,
+    /// Elements whose style depends on the animation clock: re-walked (with their subtrees) every pass.
+    volatile: Vec<NodeId>,
+    /// The sized `@container` re-pass: the laid-out sizes this pass answered its queries with.
+    cq: std::collections::HashMap<NodeId, (f32, f32)>,
 }
 
 thread_local! {
     static INCR: std::cell::RefCell<Vec<IncrCache>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The sized `@container` re-pass keeps its own slots: it matches rules the unsized pass holds off,
+    /// so neither pass may reuse the other's styles.
+    static INCR_SIZED: std::cell::RefCell<Vec<IncrCache>> = const { std::cell::RefCell::new(Vec::new()) };
     static FORCE_FULL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+thread_local! {
+    /// The query containers of the last sized pass: `(node, both axes queryable)`.
+    static CONTAINERS: std::cell::RefCell<Vec<(NodeId, bool)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The rules inside `sheets`' `@container` blocks as a plain sheet. The incremental planner's matcher
+/// (`MinimalCascade`) skips those blocks, so for the sized pass — where the rules are live — it has to
+/// be shown them: for sibling/structural selectors and for what an `<html>` class flip reaches.
+fn container_rule_bodies(sheets: &[Stylesheet]) -> Option<Stylesheet> {
+    let mut bodies = String::new();
+    for sheet in sheets {
+        let src = sheet.source();
+        let mut from = 0;
+        while let Some(at) = src[from..].find("@container") {
+            let Some(open) = src[from + at..].find('{') else {
+                break;
+            };
+            let body = from + at + open + 1;
+            let mut depth = 1u32;
+            let end = src[body..]
+                .char_indices()
+                .find(|&(_, c)| {
+                    depth += (c == '{') as u32;
+                    depth -= (c == '}') as u32;
+                    depth == 0
+                })
+                .map_or(src.len(), |(i, _)| body + i);
+            bodies.push_str(&src[body..end]);
+            bodies.push('\n');
+            from = end;
+        }
+    }
+    (!bodies.is_empty()).then(|| Stylesheet::parse(&bodies))
+}
+
+/// Was every query container of the last sized pass laid out at the size that pass was told? A
+/// container answers queries on its width, and on its height only with `container-type: size`, so an
+/// `inline-size` container growing taller with its content changes nothing.
+pub fn containers_hold(
+    assumed: &std::collections::HashMap<NodeId, (f32, f32)>,
+    laid_out: &std::collections::HashMap<NodeId, (f32, f32)>,
+) -> bool {
+    CONTAINERS.with(|c| {
+        c.borrow()
+            .iter()
+            .all(|&(n, both)| same_query_size(assumed.get(&n), laid_out.get(&n), both))
+    })
+}
+
+fn same_query_size(a: Option<&(f32, f32)>, b: Option<&(f32, f32)>, both: bool) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.0 == b.0 && (!both || a.1 == b.1),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
 use crate::incr::{INCR_FULL, INCR_MISMATCH, INCR_PASSES, INCR_RESTYLED};
+
+/// Publish the root element's computed style to the device: every `rem`/`rlh`/`r*`-metric unit in the
+/// document resolves against what is set here.
+fn publish_root_style(stylist: &Stylist, cv: &ServoArc<ComputedValues>) {
+    stylist
+        .device()
+        .set_root_font_size(cv.get_font().clone_font_size().computed_size().px());
+    // **…and `rlh` is root-relative in exactly the same way, which we were not doing.**
+    //
+    // Stylo's own `matching.rs` sets these two together, four lines apart, under the comments
+    // *"Update root font size for rem units"* and *"Update root line height for rlh units"*.
+    // We had the first and not the second, so `rlh` fell back to the device's initial value
+    // and resolved against **neither** the root's line-height nor the element's.
+    //
+    // Chrome-measured, surface audit #44 (t721), root `line-height:2` on `16px` and an
+    // element `line-height:20px`: `width:5rlh` is **160** in Chrome and was **96** here —
+    // `5 x 19.2`, i.e. `5 x (16 x 1.2)`, the INITIAL `normal` line-height. Not root-relative,
+    // not element-relative: initial-relative, which is the one answer no author can predict.
+    //
+    // ⚠ The map called this capability `works` from tick 509 to tick 721 because the probe
+    // behind it tests `width:5lh` and its own receipt says `rlh` was *"not separately
+    // geometry-tested"*. The untested half was the broken half.
+    // Through the DEVICE's `calc_line_height`, not `ComputedValues`': the latter is
+    // gecko-conditional in this build, and the device method is the servo one Stylo itself
+    // calls. ⚠ It returns **0** for `line-height: normal` (`device/servo.rs`: *"TODO: compute
+    // `normal` from the font metrics"*), so a root that never states a line-height leaves
+    // `rlh` at zero rather than at the initial guess — honest, and a named residue, not a
+    // regression: the previous value was wrong for every root.
+    let root_lh = stylist
+        .device()
+        .calc_line_height(cv.get_font(), cv.writing_mode, None)
+        .0
+        .px();
+    stylist.device().set_root_line_height(root_lh);
+    // **…and the THIRD member of the set, which t722 named and did not build.**
+    //
+    // `rcap` / `rch` / `rex` / `ric` resolve against the ROOT's font METRICS, and Stylo reads
+    // those out of `device.root_style` — a field nothing here ever wrote, so every one of
+    // them was measured against the device's default style instead of the document's root.
+    // Chrome-measured, root `32px` / element `16px` sans-serif: `10rch` **178 vs 80**,
+    // `10rex` **169 vs 73**, `10rcap` **220 vs 105**, while their element-relative twins
+    // `10ch`/`10ex`/`10cap` were already **exact** (89/85/110). Every element-relative unit
+    // right and every root-relative one wrong is the signature of a root that was never
+    // published.
+    //
+    // `update_root_font_metrics` queries the font stack, which is not free — so it runs only
+    // when the document has actually used one of these units, exactly as Stylo's own
+    // `matching.rs` gates it (`used_root_font_metrics()`). A page with no `r*` unit pays a
+    // bool read.
+    stylist.device().set_root_style(&cv);
+    if stylist.device().used_root_font_metrics() {
+        stylist.device().update_root_font_metrics();
+    }
+}
 
 /// The real Stylo value cascade over `sheets`' author rules: build a `Stylist`, and for
 /// each element match rules with Stylo's selector matcher (via our `selectors::Element`),
@@ -799,12 +916,24 @@ pub fn cascade_via_stylo_sized(
     // themselves (unitless lengths, case-insensitive id/class matching, the `<font size>` table) — this
     // function was simply never telling it which mode the document was in.
     let qm = qm_of(dom);
+    // ── W7.H1.a.a.a: on a document with `@container` rules the unsized pass only exists to size the
+    // containers; the page re-cascades with those sizes right after it. It is NOT a style change event.
+    // Treated as one, every rule an `@container` query gates reads as "changed" twice per restyle, so a
+    // transition restarts on every pass, never ends, is sampled mid-flight, and (while any transition
+    // runs) holds incremental restyle off for the whole document (npr.org: 58 `.credit` spans, ~0.7 s
+    // full cascade on every forced reflow).
+    let pre_pass =
+        container_sizes.is_none() && sheets.iter().any(|s| s.source().contains("@container"));
     // ── PERF.1.2.b: may this pass reuse (and refresh) the previous pass's per-node results?
     let force_full = FORCE_FULL.with(|f| f.replace(false));
-    let incr_on = container_sizes.is_none()
-        && !crate::incr::env_on("MANUK_FULL_RESTYLE")
-        && dom.all_shadow_roots().is_empty()
-        && !crate::transition::any_running_realtime();
+    let sized = container_sizes.is_some();
+    let slot_tl = if sized { &INCR_SIZED } else { &INCR };
+    let incr_on = !crate::incr::env_on("MANUK_FULL_RESTYLE") && dom.all_shadow_roots().is_empty();
+    let mut planner_sheets: Vec<Stylesheet> = if sized && incr_on {
+        sheets.to_vec()
+    } else {
+        Vec::new()
+    };
     let mut incr_base = 0u64;
     let mut incr_html: Vec<(String, String)> = Vec::new();
     let mut incr_sheets: Vec<Stylesheet> = Vec::new();
@@ -814,7 +943,7 @@ pub fn cascade_via_stylo_sized(
     let mut slots: Vec<IncrCache> = Vec::new();
     let mut spare: Option<IncrCache> = None;
     if incr_on {
-        slots = INCR.with(|c| std::mem::take(&mut *c.borrow_mut()));
+        slots = slot_tl.with(|c| std::mem::take(&mut *c.borrow_mut()));
         if force_full {
             slots.clear();
         }
@@ -828,7 +957,11 @@ pub fn cascade_via_stylo_sized(
                 empty: c.empty,
             })
             .collect();
-        let pick = crate::incr::incr_pick(&metas, dom, sheets, vw, vh);
+        if sized {
+            planner_sheets.extend(container_rule_bodies(sheets));
+        }
+        let sheets_seen: &[Stylesheet] = if sized { &planner_sheets } else { sheets };
+        let pick = crate::incr::incr_pick(&metas, dom, sheets_seen, vw, vh);
         drop(metas);
         let cached = pick.map(|i| slots.remove(i));
         let prep = crate::incr::incr_prepare(
@@ -841,7 +974,7 @@ pub fn cascade_via_stylo_sized(
             }),
             false,
             dom,
-            sheets,
+            sheets_seen,
             vw,
             vh,
         );
@@ -851,14 +984,42 @@ pub fn cascade_via_stylo_sized(
         new_fp = crate::incr::incr_fingerprints(dom, incr_sib, incr_empty, true);
         if let Some(c) = cached {
             let planned = if prep.usable {
+                // What can move a clean element's style besides the `Dom` and the sheets: the
+                // animation/transition clock, and a query container laid out at a different size.
+                let mut extra = prep.extra.clone();
+                extra.extend(
+                    c.volatile
+                        .iter()
+                        .copied()
+                        .chain(crate::transition::running_nodes())
+                        .filter(|&n| dom.is_element(n) && dom.parent(n).is_some()),
+                );
+                if let Some(now) = &container_sizes {
+                    extra.extend(
+                        c.cvs
+                            .iter()
+                            .filter(|(n, cv)| {
+                                let t = cv.get_box().clone_container_type();
+                                !t.is_normal()
+                                    && !same_query_size(
+                                        c.cq.get(*n),
+                                        now.get(*n),
+                                        t.intersects(
+                                            stylo::values::specified::box_::ContainerType::SIZE,
+                                        ),
+                                    )
+                            })
+                            .map(|(n, _)| *n),
+                    );
+                }
                 crate::incr::incr_plan(
                     &c.fp,
                     incr_sib,
                     dom,
                     &new_fp,
-                    &prep.extra,
+                    &extra,
                     prep.ignore_html,
-                    sheets,
+                    sheets_seen,
                     None,
                 )
             } else {
@@ -883,8 +1044,14 @@ pub fn cascade_via_stylo_sized(
         incr_sheets = prep.sheets;
     }
     let incr = plan.is_some();
-    let mut dynamic = false;
-    let mut abort_incr = false;
+    // Elements this pass styled from the animation/transition clock (see `IncrCache::volatile`).
+    let mut volatile: Vec<NodeId> = Vec::new();
+    let verify_sizes = if crate::incr::env_on("MANUK_INCR_VERIFY") {
+        container_sizes.clone()
+    } else {
+        None
+    };
+    let mut cq_sizes = std::collections::HashMap::new();
     let mut walked = 0u64;
     let lock = SharedRwLock::new();
     let Ok(url) = ::url::Url::parse("about:manuk") else {
@@ -962,10 +1129,22 @@ pub fn cascade_via_stylo_sized(
     // rules are held off wholesale), so non-container pages pay nothing.
     let cq_active = container_sizes.is_some();
     if let Some(sizes) = container_sizes {
+        if incr_on {
+            cq_sizes = sizes.clone();
+        }
         store.set_container_sizes(sizes);
         for n in dom.flat_descendants(dom.root()) {
             if dom.is_element(n) {
                 store.ensure(n);
+            }
+        }
+        // An incremental walk starts below the root, so the clean ancestors a container query reads
+        // have to be published from the previous pass.
+        if let Some((c, _, _)) = &plan {
+            for (n, cv) in &c.cvs {
+                if let Some(mut d) = store.borrow_mut(*n) {
+                    d.styles.primary = Some(cv.clone());
+                }
             }
         }
     }
@@ -1021,10 +1200,23 @@ pub fn cascade_via_stylo_sized(
             walk,
             minimal: mut m,
             cvs,
+            volatile: mut was_volatile,
             ..
         } = c;
+        // Still-live volatile nodes are all in `roots` (or under one), so the walk re-records them.
+        was_volatile.clear();
         map = walk;
         parent_cv = cvs;
+        // W7.H1.a.a.a: the walk starts below `<html>`, so this pass's new device has to be told the
+        // root's font size / line height / metrics, or every `rem` in a restyled subtree resolves
+        // against 16px (npr.org's `html { font-size: 62.5% }`: 1.6x too large).
+        if let Some(cv) = dom
+            .children(dom.root())
+            .find(|&c| dom.is_element(c))
+            .and_then(|h| parent_cv.get(&h))
+        {
+            publish_root_style(&stylist, cv);
+        }
         for n in &removed {
             map.remove(n);
             m.remove(n);
@@ -1046,7 +1238,7 @@ pub fn cascade_via_stylo_sized(
     // stops being remembered in the same instant it stops being cascaded.
     let mut next_prev: std::collections::HashMap<NodeId, ServoArc<ComputedValues>> =
         std::collections::HashMap::new();
-    'walk: for walk_root in walk_roots {
+    for walk_root in walk_roots {
         let mut stack: Vec<NodeId> = vec![walk_root];
         while let Some(node) = stack.pop() {
             // Push children (reverse so we pop them in document order).
@@ -1099,11 +1291,7 @@ pub fn cascade_via_stylo_sized(
             // elements are animating. A page with no `animation-name` anywhere pays one bool read per
             // element and nothing else.
             if cv.get_ui().specifies_animations() {
-                dynamic = true;
-                if incr {
-                    abort_incr = true;
-                    break 'walk;
-                }
+                volatile.push(node);
                 let samples = crate::animation::samples_for(&stylist, &guard, el, node, &cv);
                 // **One final cascade for ALL of them, not one per animation.** `animation-name` is a
                 // list and a later entry beats an earlier one on the properties they share; cascading
@@ -1200,7 +1388,7 @@ pub fn cascade_via_stylo_sized(
             let mut transitioning = false;
             // The cheap gate every element of every page pays: is any transition-delay negative? While
             // the document clock is 0 nothing else can be running (see `crate::transition`'s guard).
-            if crate::transition::may_be_running_for(node, &cv) {
+            if !pre_pass && crate::transition::may_be_running_for(node, &cv) {
                 // CSS Transitions §starting: an element with no rendered before-change style (it was
                 // `display:none`) has nothing to transition from — it jumps to the after-change value.
                 // The same holds when the after-change style is not rendered: nothing starts.
@@ -1229,11 +1417,7 @@ pub fn cascade_via_stylo_sized(
                     };
                     if !mixed.is_empty() {
                         transitioning = true;
-                        dynamic = true;
-                        if incr {
-                            abort_incr = true;
-                            break 'walk;
-                        }
+                        volatile.push(node);
                         // The before-change style is what this element keeps remembering until the
                         // transition ends.
                         next_prev.insert(node, before);
@@ -1267,55 +1451,7 @@ pub fn cascade_via_stylo_sized(
             // the preorder walk reaches `<html>` first, and its OWN `rem` values still resolve against
             // the initial size, which is exactly what CSS specifies.
             if dom.tag_name(node) == Some("html") {
-                stylist
-                    .device()
-                    .set_root_font_size(cv.get_font().clone_font_size().computed_size().px());
-                // **…and `rlh` is root-relative in exactly the same way, which we were not doing.**
-                //
-                // Stylo's own `matching.rs` sets these two together, four lines apart, under the comments
-                // *"Update root font size for rem units"* and *"Update root line height for rlh units"*.
-                // We had the first and not the second, so `rlh` fell back to the device's initial value
-                // and resolved against **neither** the root's line-height nor the element's.
-                //
-                // Chrome-measured, surface audit #44 (t721), root `line-height:2` on `16px` and an
-                // element `line-height:20px`: `width:5rlh` is **160** in Chrome and was **96** here —
-                // `5 x 19.2`, i.e. `5 x (16 x 1.2)`, the INITIAL `normal` line-height. Not root-relative,
-                // not element-relative: initial-relative, which is the one answer no author can predict.
-                //
-                // ⚠ The map called this capability `works` from tick 509 to tick 721 because the probe
-                // behind it tests `width:5lh` and its own receipt says `rlh` was *"not separately
-                // geometry-tested"*. The untested half was the broken half.
-                // Through the DEVICE's `calc_line_height`, not `ComputedValues`': the latter is
-                // gecko-conditional in this build, and the device method is the servo one Stylo itself
-                // calls. ⚠ It returns **0** for `line-height: normal` (`device/servo.rs`: *"TODO: compute
-                // `normal` from the font metrics"*), so a root that never states a line-height leaves
-                // `rlh` at zero rather than at the initial guess — honest, and a named residue, not a
-                // regression: the previous value was wrong for every root.
-                let root_lh = stylist
-                    .device()
-                    .calc_line_height(cv.get_font(), cv.writing_mode, None)
-                    .0
-                    .px();
-                stylist.device().set_root_line_height(root_lh);
-                // **…and the THIRD member of the set, which t722 named and did not build.**
-                //
-                // `rcap` / `rch` / `rex` / `ric` resolve against the ROOT's font METRICS, and Stylo reads
-                // those out of `device.root_style` — a field nothing here ever wrote, so every one of
-                // them was measured against the device's default style instead of the document's root.
-                // Chrome-measured, root `32px` / element `16px` sans-serif: `10rch` **178 vs 80**,
-                // `10rex` **169 vs 73**, `10rcap` **220 vs 105**, while their element-relative twins
-                // `10ch`/`10ex`/`10cap` were already **exact** (89/85/110). Every element-relative unit
-                // right and every root-relative one wrong is the signature of a root that was never
-                // published.
-                //
-                // `update_root_font_metrics` queries the font stack, which is not free — so it runs only
-                // when the document has actually used one of these units, exactly as Stylo's own
-                // `matching.rs` gates it (`used_root_font_metrics()`). A page with no `r*` unit pays a
-                // bool read.
-                stylist.device().set_root_style(&cv);
-                if stylist.device().used_root_font_metrics() {
-                    stylist.device().update_root_font_metrics();
-                }
+                publish_root_style(&stylist, &cv);
             }
             let mut cs = timed(&mut ph.computed_ns, || to_computed_style(&cv));
             // `field-sizing` predates stylo 0.19, so it is recovered from MinimalCascade — and it must
@@ -1427,21 +1563,35 @@ pub fn cascade_via_stylo_sized(
             parent_cv.insert(node, cv);
         }
     }
-    if abort_incr {
-        // A node being restyled is animating/transitioning: the reuse argument does not hold.
-        FORCE_FULL.with(|f| f.set(true));
-        return cascade_via_stylo_sized(dom, sheets, vw, vh, None);
+    if sized {
+        CONTAINERS.with(|c| {
+            *c.borrow_mut() = parent_cv
+                .iter()
+                .filter_map(|(&n, cv)| {
+                    let t = cv.get_box().clone_container_type();
+                    (!t.is_normal()).then(|| {
+                        let both =
+                            t.intersects(stylo::values::specified::box_::ContainerType::SIZE);
+                        (n, both)
+                    })
+                })
+                .collect()
+        });
     }
     // The walk is over: this pass's styles become the next pass's before-change values.
-    if incr {
-        // Clean nodes keep their before-change style (== their cv); this is `next_prev` of the full walk.
-        crate::transition::publish_pass(parent_cv.clone());
+    if pre_pass {
+        // The sized pass that follows is the style change event; `PREV` stays what it was.
+    } else if incr {
+        // Clean nodes keep their before-change style (== their cv); a walked node's is what the walk
+        // recorded (a transitioning one still holds the value it is moving from).
+        let mut prev = parent_cv.clone();
+        prev.extend(next_prev);
+        crate::transition::publish_pass(prev);
     } else {
         crate::transition::publish_pass(next_prev);
     }
 
-    let keep = incr_on && !dynamic && !crate::transition::any_running_realtime();
-    let mut map = if keep {
+    let mut map = if incr_on {
         let mut out = map.clone();
         finish_passes(dom, sheets, &mut out, &minimal, &mut ph);
         slots.insert(
@@ -1456,13 +1606,15 @@ pub fn cascade_via_stylo_sized(
                 walk: map,
                 minimal,
                 cvs: parent_cv,
+                volatile,
+                cq: cq_sizes,
             },
         );
         if let Some(sp) = spare {
             slots.insert(1.min(slots.len()), sp);
         }
         slots.truncate(crate::incr::INCR_SLOTS);
-        INCR.with(|c| *c.borrow_mut() = slots);
+        slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
         finish_passes(dom, sheets, &mut map, &minimal, &mut ph);
@@ -1475,7 +1627,7 @@ pub fn cascade_via_stylo_sized(
             INCR_RESTYLED.fetch_add(walked, Relaxed);
             if crate::incr::env_on("MANUK_INCR_VERIFY") {
                 FORCE_FULL.with(|f| f.set(true));
-                let full = cascade_via_stylo_sized(dom, sheets, vw, vh, None);
+                let full = cascade_via_stylo_sized(dom, sheets, vw, vh, verify_sizes);
                 let n_bad = full
                     .iter()
                     .filter(|(n, cs)| map.get(*n) != Some(*cs))
@@ -6175,6 +6327,77 @@ mod incr_tests {
         }
         assert_eq!(after.0, before.0 + 1, "{what}: pass was not incremental");
         after.2 - before.2
+    }
+
+    /// W7.H1.a.a.a (npr.org): the sized `@container` pass is incremental too, and must equal the
+    /// full cascade: with `rem` under `html{font-size:62.5%}` (the walk starts below `<html>`), an
+    /// animating element elsewhere, a sibling rule that only exists inside `@container`, an `<html>`
+    /// class flip reaching only through `@container`, and a container that changes width.
+    const CQ_HTML: &str = "<html><head><style>\
+        html { font-size: 62.5% } #c { container-type: inline-size } .t { font-size: 2rem } \
+        @keyframes f { from { opacity: 0 } to { opacity: 1 } } #an { animation: f 1s } \
+        @container (min-width: 300px) { .m + p { margin-left: 9px } .on .t { color: red } \
+          .t { letter-spacing: 1rem } } \
+        </style></head><body><div id=an>a</div><div id=c><div id=d><span class=t>x</span></div>\
+        <div id=s></div><p>y</p></div></body></html>";
+
+    #[test]
+    fn the_sized_container_pass_is_incremental_and_equals_the_full_cascade() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut dom = manuk_html::parse(CQ_HTML);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let c = by_id(&dom, "c");
+        let sizes = |w: f32| std::collections::HashMap::from([(c, (w, 100.0f32))]);
+        let run =
+            |dom: &Dom, w: f32| cascade_via_stylo_sized(dom, &sheets, 800.0, 600.0, Some(sizes(w)));
+        let full =
+            |dom: &Dom, w: f32| std::thread::scope(|s| s.spawn(|| run(dom, w)).join().unwrap());
+        let check = |dom: &Dom, w: f32, incremental: bool, what: &str| {
+            let before = crate::incr::incr_stats();
+            let inc = run(dom, w);
+            let after = crate::incr::incr_stats();
+            for (n, cs) in &full(dom, w) {
+                assert!(
+                    inc.get(n) == Some(cs),
+                    "{what}: node {n:?} <{}> differs from the full cascade",
+                    dom.tag_name(*n).unwrap_or("#text")
+                );
+            }
+            // `full` is one full pass of its own.
+            if incremental {
+                assert_eq!(after.0, before.0 + 1, "{what}: pass was not incremental");
+            }
+        };
+        let _ = run(&dom, 400.0);
+        let d = by_id(&dom, "d");
+        let t = dom.create_text("z");
+        let span = dom.create_element("span");
+        dom.set_attr(span, "class", "t");
+        dom.append_child(span, t);
+        dom.append_child(d, span);
+        check(
+            &dom,
+            400.0,
+            true,
+            "rem in a restyled subtree, beside an animation",
+        );
+        dom.set_attr(by_id(&dom, "s"), "class", "m");
+        check(&dom, 400.0, true, "sibling rule inside @container");
+        let html = dom
+            .children(dom.root())
+            .find(|&n| dom.is_element(n))
+            .unwrap();
+        dom.set_attr(html, "class", "on");
+        check(
+            &dom,
+            400.0,
+            false,
+            "<html> class flip reaching through @container",
+        );
+        check(&dom, 200.0, true, "container narrowed");
+        check(&dom, 400.0, true, "container widened");
     }
 
     #[test]

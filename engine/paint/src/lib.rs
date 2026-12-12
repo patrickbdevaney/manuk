@@ -1101,7 +1101,19 @@ impl Canvas {
     }
     /// Encode and write the canvas to `path` as a PNG.
     pub fn save_png(&self, path: impl AsRef<std::path::Path>) -> Result<()> {
-        std::fs::write(path, self.encode_png()?)?;
+        // `Compression::Fast`: the default level spent ~1 s on a 1024x9868 page (W7.H1.a.a.a).
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, self.pixmap.width(), self.pixmap.height());
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let mut rgba = Vec::with_capacity(self.pixmap.data().len());
+        for p in self.pixmap.pixels() {
+            let c = p.demultiply();
+            rgba.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+        }
+        enc.write_header()?.write_image_data(&rgba)?;
+        std::fs::write(path, out)?;
         Ok(())
     }
 

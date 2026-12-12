@@ -1,0 +1,20 @@
+W7.H1.a.a.a: a @container page restyles incrementally; npr.org gui-path render 53-56 s -> 19-22 s
+
+npr.org ran ~32 full cascades of 11.8k nodes while loading. The unsized @container pre-pass was treated as a
+style change, so query-gated transitions restarted on every restyle (and were sampled mid-flight), and a
+running transition or any animation held incremental restyle off. Now the pre-pass publishes nothing, the
+sized pass has its own incremental cache, animating/transitioning elements are re-walked instead of aborting
+the pass, and restyle_and_layout first tries the last container sizes (kept only if the layout confirms them).
+
+Also fixed: an incremental walk resolved rem against 16px (wrong on html{font-size:62.5%} pages before this
+change), and the restyle after blocking scripts dropped the fetched external CSS. render writes PNG with fast
+compression. opt-level 3 on the cascade/layout/png crates (+2 MB binary).
+
+Gate (NOT met, node stays BLOCKED): h50 cold <= 20 s; measured 19.2/21.9/22.0 s, chrome_ver=145.0.7632.116.
+Reduced cases: g_container_restyle_is_not_a_transition, the_sized_container_pass_is_incremental_*; each fix
+mutated goes red. docs/sprint/w7/H1aaa-npr.txt.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: incremental-restyle-reuse-by-fingerprint
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

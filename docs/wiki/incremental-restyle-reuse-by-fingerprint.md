@@ -58,3 +58,20 @@ chrome_ver=145.0.7632.116).
 - ⚠ The abort MASKED a real incremental bug: W7.H6.1.a.a.a's `html_style_unmoved` shortcut (skip the full pass when `<html>`'s own style
   is unmoved by a class flip) makes `INCR_VERIFY` report 28 mismatched nodes on wikipedia (display none<->block on nav/menu divs) once the
   pass is no longer aborted. It is NOT in this change; the `<html> changed` fallback stays (2 full passes). Follow-up W7.H6.1.a.a.a.a.a.
+
+## W7.H1.a.a.a (npr.org): the `@container` page was never incremental (chrome_ver=145.0.7632.116)
+
+- **The unsized pre-pass is not a style change event.** It holds container rules off, so treating its styles as "before" restarted every
+  query-gated `transition` on each restyle (npr: 58 `span.credit`), sampled them mid-flight, and held incremental restyle off.
+- **The sized pass has its own cache** (`INCR_SIZED`), keyed also on the sizes of query containers (width only for `inline-size`).
+- **Animating and transitioning elements are `volatile`**: re-walked every pass instead of aborting it or refusing to cache.
+- **An incremental walk must be told the root style** (`publish_root_style`): its new device otherwise resolves `rem` against 16px
+  (`html { font-size: 62.5% }` pages got 1.6x text in restyled subtrees; this was wrong before this node too).
+- **The planner's matcher skips `@container` blocks**, so the sized pass hands it their rule bodies (`container_rule_bodies`).
+- **`restyle_and_layout` first guesses the last container sizes** and keeps the result only if this layout measures them the same
+  (one cascade + one layout instead of two + two); otherwise it re-passes as before.
+- **The restyle after blocking scripts keeps the fetched external CSS** (it restyled from inline `<style>` alone).
+- Gates: `stylo_engine::incr_tests::the_sized_container_pass_is_incremental_and_equals_the_full_cascade`,
+  `engine/page/tests/g_container_restyle_is_not_a_transition.rs`. Numbers: `docs/sprint/w7/H1aaa-npr.txt`.
+- Residue: a node whose only change is a neighbour (a `<script>` inserted beside `<main>`) is still re-walked with its subtree
+  (npr ~0.9 s per such pass): W7.H1.a.a.a.a.

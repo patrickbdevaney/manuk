@@ -79,12 +79,12 @@ use url::Url;
 #[track_caller]
 fn cascade_styles(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -> StyleMap {
     if !manuk_net::nettrace::enabled() {
-        return cascade_styles_inner(dom, sheets, viewport_width);
+        return cascade_styles_inner(dom, sheets, viewport_width, None);
     }
     // CPU.4: one `cascade_pass\t<us>\t<caller line>` per cascade, wherever it runs (see `layout_document`).
     let caller = std::panic::Location::caller();
     let t = std::time::Instant::now();
-    let r = cascade_styles_inner(dom, sheets, viewport_width);
+    let r = cascade_styles_inner(dom, sheets, viewport_width, None);
     manuk_net::nettrace::emit(
         "cascade_pass",
         &format!("{}\t{}", t.elapsed().as_micros(), caller.line()),
@@ -93,7 +93,13 @@ fn cascade_styles(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -> Styl
 }
 
 #[track_caller]
-fn cascade_styles_inner(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -> StyleMap {
+fn cascade_styles_inner(
+    dom: &Dom,
+    sheets: &[Stylesheet],
+    viewport_width: f32,
+    // `Some`: answer `@container` queries with these content-box sizes (stylo path only).
+    cq_sizes: Option<std::collections::HashMap<NodeId, (f32, f32)>>,
+) -> StyleMap {
     // W7.H3 cosmetic filtering: THE chokepoint every cascade path goes through (human GUI only;
     // inert unless `humanblock` is on). Appended LAST so its `!important` wins over page CSS.
     let cosmetic = cosmetic_sheet(dom, dom.document_url());
@@ -119,7 +125,13 @@ fn cascade_styles_inner(dom: &Dom, sheets: &[Stylesheet], viewport_width: f32) -
         // Stylo's DOM trait wall has provably-unreachable `unimplemented!()` paths; if a real
         // page trips one, don't crash the browser — fall back to MinimalCascade for that page.
         let cascaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            manuk_css::stylo_engine::cascade_via_stylo(dom, sheets, viewport_width, vh)
+            manuk_css::stylo_engine::cascade_via_stylo_sized(
+                dom,
+                sheets,
+                viewport_width,
+                vh,
+                cq_sizes,
+            )
         }));
         match cascaded {
             Ok(styles) => styles,
@@ -208,6 +220,35 @@ fn root_scrollbar_icb(dom: &Dom, styles: &StyleMap, viewport_width: f32) -> Opti
 /// One re-pass per frame, not a fixpoint loop: a container-gated rule can change the
 /// container's own size, and browsers converge on exactly this one-re-pass behaviour rather
 /// than iterate. Pages without `@container` return immediately — they pay one substring scan.
+thread_local! {
+    /// The container sizes the last `@container` cascade was answered with — the next restyle's first
+    /// guess. Safe across documents: a guess is only kept after the layout it produced confirms it.
+    static LAST_CQ: std::cell::RefCell<Option<std::collections::HashMap<NodeId, (f32, f32)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(feature = "stylo")]
+fn containers_hold(
+    assumed: &std::collections::HashMap<NodeId, (f32, f32)>,
+    styles: &StyleMap,
+    root_box: &LayoutBox,
+    viewport_width: f32,
+) -> bool {
+    let mut now = std::collections::HashMap::new();
+    collect_content_sizes(root_box, styles, viewport_width, &mut now);
+    manuk_css::stylo_engine::containers_hold(assumed, &now)
+}
+
+#[cfg(not(feature = "stylo"))]
+fn containers_hold(
+    _assumed: &std::collections::HashMap<NodeId, (f32, f32)>,
+    _styles: &StyleMap,
+    _root_box: &LayoutBox,
+    _viewport_width: f32,
+) -> bool {
+    false
+}
+
 #[cfg(feature = "stylo")]
 fn container_query_recascade(
     dom: &Dom,
@@ -223,6 +264,7 @@ fn container_query_recascade(
     let mut sizes: std::collections::HashMap<NodeId, (f32, f32)> = std::collections::HashMap::new();
     collect_content_sizes(root_box, styles, viewport_width, &mut sizes);
     let (_, vh) = manuk_css::values::viewport_size();
+    LAST_CQ.with(|c| *c.borrow_mut() = Some(sizes.clone()));
     let recascaded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         manuk_css::stylo_engine::cascade_via_stylo_sized(
             dom,
@@ -355,7 +397,19 @@ fn restyle_and_layout(
     let caller = std::panic::Location::caller();
     manuk_css::transition::tick_realtime();
     let t_cascade = std::time::Instant::now();
-    let mut styles = cascade_styles(dom, sheets, viewport_width);
+    // W7.H1.a.a.a: on a `@container` page, first try the sizes the containers had at the last layout.
+    // Kept only if this layout measures them the same (checked below): then one cascade and one layout
+    // give what the unsized pass plus the sized re-pass would, at half the cost per forced reflow.
+    let guess = sheets
+        .iter()
+        .any(|s| s.source().contains("@container"))
+        .then(|| LAST_CQ.with(|c| c.borrow_mut().take()))
+        .flatten();
+    let mut styles = match &guess {
+        Some(g) => cascade_styles_inner(dom, sheets, viewport_width, Some(g.clone())),
+        None => cascade_styles(dom, sheets, viewport_width),
+    };
+    let mut guessed = guess.is_some() && cfg!(feature = "stylo");
     // ⚠⚠⚠ **THE ROOT ELEMENT'S SCROLLBAR COMES OUT OF THE INITIAL CONTAINING BLOCK, AND THE ONLY
     // WAY TO KNOW IT IS THERE IS TO HAVE CASCADED FIRST.**
     //
@@ -371,6 +425,7 @@ fn restyle_and_layout(
     if let Some((icb_w, icb_h)) = root_scrollbar_icb(dom, &styles, viewport_width) {
         manuk_css::values::set_icb(icb_w, icb_h);
         styles = cascade_styles_keeping_icb(dom, sheets);
+        guessed = false;
     }
     let us_cascade = t_cascade.elapsed().as_micros() as u64;
     if manuk_net::nettrace::enabled() {
@@ -428,7 +483,14 @@ fn restyle_and_layout(
     let us_layout = t_layout.elapsed().as_micros() as u64;
     let t_cq = std::time::Instant::now();
     let mut cq_relaid = false;
-    if container_query_recascade(dom, sheets, viewport_width, &mut styles, &root_box, images) {
+    let held = guessed
+        && guess
+            .as_ref()
+            .is_some_and(|g| containers_hold(g, &styles, &root_box, viewport_width));
+    if held {
+        LAST_CQ.with(|c| *c.borrow_mut() = guess);
+    } else if container_query_recascade(dom, sheets, viewport_width, &mut styles, &root_box, images)
+    {
         root_box = layout_document(dom, &styles, fonts, viewport_width);
         cq_relaid = true;
     }
@@ -10619,7 +10681,15 @@ impl Page {
                             || std::env::var_os("MANUK_NO_SKIP_CLEAN_RESTYLE").is_some())
                     {
                         tracing::debug!(scripts = n, "executed page scripts");
-                        let sheets2: Vec<Stylesheet> = MinimalCascade::collect_style_elements(&dom);
+                        // W7.H1.a.a.a: the same sheet list as the initial cascade above. Restyling with
+                        // inline `<style>` alone threw the fetched external CSS away for one pass, so
+                        // applying it again read as a style change on every element (transitions started
+                        // by nothing, and two full cascades that could not reuse each other).
+                        let sheets2: Vec<Stylesheet> = if seeded_css.is_empty() {
+                            MinimalCascade::collect_style_elements(&dom)
+                        } else {
+                            initial_sheets_with_external(&dom, final_url, &seeded_css)
+                        };
                         (styles, root_box) = restyle_and_layout(
                             &dom,
                             &sheets2,

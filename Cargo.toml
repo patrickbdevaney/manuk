@@ -225,6 +225,30 @@ metal = { path = "third_party/metal" }
 opt-level = 3
 [profile.release.package.tiny-skia-path]
 opt-level = 3
+# W7.H1.a.a.a: a script that measures and mutates in a loop pays one cascade + one layout per read
+# (npr.org: ~30 per load). `opt-level = "s"` on these cost ~15% of its wall time; 3 adds 1.6 MB (2%).
+[profile.release.package.manuk-css]
+opt-level = 3
+[profile.release.package.manuk-layout]
+opt-level = 3
+[profile.release.package.manuk-dom]
+opt-level = 3
+[profile.release.package.manuk-page]
+opt-level = 3
+[profile.release.package.stylo]
+opt-level = 3
+[profile.release.package.selectors]
+opt-level = 3
+[profile.release.package.cssparser]
+opt-level = 3
+[profile.release.package.taffy]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
 # W7.H7.a.a: manuk-paint's own pixel loops (box blur, gradient fill, drop-shadow tint) are what make
 # the duckduckgo / gitlab / bing scroll frames slow; same reasoning as the raster crates above.
 [profile.release.package.manuk-paint]

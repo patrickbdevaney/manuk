@@ -19,6 +19,8 @@ manuk-text.workspace = true
 manuk-dom.workspace = true
 manuk-css.workspace = true
 tiny-skia.workspace = true
+# Already linked through tiny-skia; named for `save_png`'s compression level.
+png = "0.18"
 tracing.workspace = true
 
 [dev-dependencies]

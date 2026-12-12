@@ -1,0 +1,15 @@
+W7.H1.a.a.a  h50 https://www.npr.org/  (manuk render --gui-path; live site; chrome_ver=145.0.7632.116)
+
+scripts/human-scorecard.py, h50 only, 3 runs, cold = process start -> PNG written
+  before (W7.H1.a.a run, HUMAN-SCORECARD-H1aa.txt)   56.0 / 52.8 / 53.8 s   rss 882-890 MB
+  after  (this node)                                 19.2 / 21.9 / 22.0 s   rss 747-776 MB
+  gate <= 20 s: NOT MET (1 of 3 runs)
+
+Where the time went (MANUK_CASCADE_PROFILE / MANUK_RESTYLE_TRACE, same box)
+  before: ~32 full cascades of 11.8k nodes at ~0.7 s; every forced reflow ~1.7 s (two cascades + two layouts)
+  after:  a forced reflow is ~0.2-0.3 s when the incremental pass applies; still ~1.0 s when it re-walks <main>
+  fixed by budget, not by speed: settle_async 8 s (cmd_render), load-handler forced reflows (MANUK_REFLOW_BUDGET_MS 5 s)
+
+MANUK_INCR_VERIFY=1, INCR MISMATCH count: npr 0, wikipedia Rust 0, bbc.com/news 0, github servo/servo 0, MDN @container 0
+
+release binary: 71.8 MB -> 73.9 MB (opt-level 3 on css/layout/dom/page/stylo/selectors/cssparser/taffy/png/fdeflate/flate2)

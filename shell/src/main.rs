@@ -346,6 +346,9 @@ fn cmd_render(args: &[String]) -> Result<()> {
                         width as f32,
                         std::time::Duration::from_secs(8),
                     ));
+                    if diag {
+                        eprintln!("diag settle done at {:?}", t0.elapsed());
+                    }
                     p.fire_lifecycle("load", &fonts, width as f32);
                     if diag {
                         eprintln!("diag load done at {:?}", t0.elapsed());

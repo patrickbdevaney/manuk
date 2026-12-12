@@ -205,6 +205,12 @@ pub fn tick_realtime() {
     RT_CLOCK.with(|c| c.set(Some(realtime_now_ms())));
 }
 
+/// The nodes with a running real-time transition: their style moves with the clock, so an incremental
+/// restyle re-walks them on every pass.
+pub fn running_nodes() -> Vec<NodeId> {
+    RUNNING.with(|r| r.borrow().keys().copied().collect())
+}
+
 /// Is any real-time transition currently running? A cascade is NOT idempotent while this is true.
 pub fn any_running_realtime() -> bool {
     RUNNING.with(|r| !r.borrow().is_empty())

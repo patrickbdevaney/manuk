@@ -3696,6 +3696,7 @@ dependencies = [
  "manuk-html",
  "manuk-layout",
  "manuk-text",
+ "png",
  "tiny-skia",
  "tracing",
 ]
