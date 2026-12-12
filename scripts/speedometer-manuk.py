@@ -1,7 +1,8 @@
 #!/usr/bin/env python3 -I
 """W7.H4 manuk arm for Speedometer 3.1: drive the engine via manuk-mcp, poll the runner, report steps done and score.
 usage: speedometer-manuk.py [--url U] [--secs 60] [--runs 3]  -> rows appended to docs/sprint/w7/SPEEDOMETER.tsv; exit 1 if no score.
-Gate can go red: the real page stalls at step 1/58 (score none, exit 1); a fixture page that publishes #result-number goes green."""
+exit 2: refused, the run would not be an engine run (MANUK_BACKEND set to anything but engine, or a chrome.real child under manuk-mcp).
+Gate can go red: the real page stalls at step 1/58 (score none, exit 1); a fixture page that publishes a score goes green."""
 import os, re, sys, time, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "python"))
@@ -11,12 +12,41 @@ ap.add_argument("--secs", type=int, default=60); ap.add_argument("--runs", type=
 a = ap.parse_args()
 pin = os.environ.get("MANUK_CHROME_PIN") or open(os.path.join(HERE, "..", "docs/sprint/CHROME_PIN")).read().strip()
 out = os.path.join(HERE, "..", "docs/sprint/w7/SPEEDOMETER.tsv"); bad = 0
+
+def chrome_children(pid):
+    """Names of processes whose parent is pid and whose command line mentions chrome (a stale Chrome-backed manuk-mcp spawns chrome.real)."""
+    found = []
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            stat = open(f"/proc/{d}/stat").read()
+            ppid = int(stat.rsplit(")", 1)[1].split()[1])
+            if ppid != pid:
+                continue
+            cmd = open(f"/proc/{d}/cmdline").read().replace("\0", " ")
+        except OSError:
+            continue
+        if "chrome" in cmd.lower():
+            found.append(cmd.strip())
+    return found
+
+def refuse(why):
+    print(f"REFUSED: {why}; this is not an engine run, no row written", file=sys.stderr)
+    sys.exit(2)
+
+backend = os.environ.get("MANUK_BACKEND", "engine")
+if backend not in ("", "engine"):
+    refuse(f"MANUK_BACKEND={backend}")
 for run in range(1, a.runs + 1):
     steps, score, t0 = 0, None, time.time()
-    with Manuk([os.path.join(HERE, "..", "target/release/manuk-mcp")]) as m:
+    with Manuk([os.path.join(HERE, "..", "target/release/manuk-mcp"), "--backend", "engine"]) as m:
         m.call("navigate", url=a.url)
+        kids = chrome_children(m.p.pid)
+        if kids:
+            refuse(f"manuk-mcp spawned a Chrome child: {kids[0][:120]}")
         while time.time() - t0 < a.secs and score is None:
-            m.call("wait_for", ms=1000); o = m.call("observe")
+            time.sleep(1); o = m.call("observe")
             # W7.H4.a.a: the old "(\d+) / (\d+)" and 'generic "N.N"' regexes matched the runner's own
             # "3.1" version label and read as a score; the score is only the number under "# Score" on #summary.
             if "#running" in o or "#summary" in o: steps = max(steps, 1)
