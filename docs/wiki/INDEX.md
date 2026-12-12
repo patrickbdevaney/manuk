@@ -440,6 +440,10 @@
   - L57 · ⚠ Residue, named, and deliberately NOT shimmed
   - L73 · The gate
 
+## A static NodeList still has `item()`
+`docs/wiki/a-static-nodelist-still-has-item.md`
+
+
 ## A text a human cannot see is judged by where it paints, not by its CSS
 `docs/wiki/a-text-a-human-cannot-see-is-judged-by-where-it-paints-not-by-its-css.md`
 
@@ -3959,4 +3963,4 @@
 
 
 ---
-3158 sections across 199 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3158 sections across 200 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

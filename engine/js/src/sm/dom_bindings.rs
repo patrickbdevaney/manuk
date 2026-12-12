@@ -10238,6 +10238,28 @@ unsafe fn el_is_default_namespace(cx: *mut RawJSContext, argc: u32, vp: *mut Val
     true
 }
 
+/// Give a node `Array` the `item(i)` that every `NodeList` / `HTMLCollection` has.
+///
+/// The static collections (`querySelectorAll`, `document.forms`, `getElementsByName`, …) are Arrays
+/// here, and `list.item(i)` is how some libraries index them: Griffel (Fluent UI's styling runtime)
+/// calls it on a `querySelectorAll` result while inserting its first rule, so the throw unmounted the
+/// whole React tree and `login.live.com` stayed blank. The function is the one `collections_js`
+/// installs as `__nodeListItem`, defined non-enumerable so `for…in` still sees only indices.
+unsafe fn define_node_list_item(cx: *mut RawJSContext, arr: mozjs::rust::HandleObject) {
+    let global = CurrentGlobalOrNull(&wrap_cx(cx));
+    rooted!(in(cx) let g = global);
+    rooted!(in(cx) let mut item = UndefinedValue());
+    if JS_GetProperty(
+        &mut wrap_cx(cx),
+        g.handle(),
+        c"__nodeListItem".as_ptr(),
+        item.handle_mut(),
+    ) && item.is_object()
+    {
+        JS_DefineProperty(&mut wrap_cx(cx), arr, c"item".as_ptr(), item.handle(), 0);
+    }
+}
+
 /// Build a JS `Array` of element reflectors for `nodes` and store it in `*vp`.
 unsafe fn node_array(cx: *mut RawJSContext, vp: *mut Value, dom: *mut Dom, nodes: &[NodeId]) {
     let arr_ptr = NewArrayObject1(&mut wrap_cx(cx), nodes.len());
@@ -10247,6 +10269,7 @@ unsafe fn node_array(cx: *mut RawJSContext, vp: *mut Value, dom: *mut Dom, nodes
         rooted!(in(cx) let robj = refl);
         JS_SetElement1(&mut wrap_cx(cx), arr.handle(), i as u32, robj.handle());
     }
+    define_node_list_item(cx, arr.handle());
     *vp = ObjectValue(arr.get());
 }
 
@@ -10874,6 +10897,7 @@ unsafe fn doc_query_all(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> boo
         rooted!(in(cx) let robj = refl);
         JS_SetElement1(&mut wrap_cx(cx), arr.handle(), i as u32, robj.handle());
     }
+    define_node_list_item(cx, arr.handle());
     *vp = ObjectValue(arr.get());
     true
 }

@@ -53,6 +53,11 @@ pub const COLLECTIONS_JS: &str = r#"
   globalThis.HTMLCollection = HTMLCollection;
   globalThis.NodeList = NodeList;
 
+  // `item()` for the static collections, which are native Arrays — see `define_node_list_item`.
+  Object.defineProperty(globalThis, '__nodeListItem', {
+    value: function item(i) { i = i >>> 0; return i < this.length ? this[i] : null; },
+  });
+
   // A live view over `compute()`, which re-reads the tree EVERY time. That is the whole point: a
   // collection whose length is a stored number is a snapshot, and a snapshot turns
   // `while (el.children.length) el.removeChild(el.firstChild)` into an infinite loop.
