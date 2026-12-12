@@ -185,6 +185,11 @@
   - L69 · ⚠ Found by a vacuity arm, not by reading the tracker
   - L79 · The gates
 
+## An image that arrives after the script passes still fires `load`
+`docs/wiki/a-late-image-still-fires-load.md`
+
+  - L15 · The other bbc fault: height:% on a ratio-only <svg> grid item
+
 ## A Latin word needs neither bidi nor a break scan
 `docs/wiki/a-latin-word-needs-neither-bidi-nor-a-break-scan.md`
 
@@ -3954,4 +3959,4 @@
 
 
 ---
-3157 sections across 198 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3158 sections across 199 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -531,6 +531,11 @@ pub fn take_pending_image_loads() -> Vec<u64> {
     PENDING_IMG_LOAD.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
+/// Is any `load` event waiting? Asked before the host pays for a layout snapshot to deliver it.
+pub fn has_pending_image_loads() -> bool {
+    PENDING_IMG_LOAD.with(|q| !q.borrow().is_empty())
+}
+
 /// Publish a decoded image so scripts can `drawImage` it. Idempotent: re-publishing the same node at the
 /// same size is a no-op, because the host has no cheap way to know whether we already have it and a
 /// per-script-round re-upload of every image on the page would be a performance bug wearing a feature's

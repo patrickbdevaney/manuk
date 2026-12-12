@@ -238,6 +238,18 @@ pub fn take_pending_image_loads() -> Vec<u64> {
     }
 }
 
+/// Is an `<img>` `load` event waiting? Always `false` without the JS feature.
+pub fn has_pending_image_loads() -> bool {
+    #[cfg(feature = "_sm")]
+    {
+        canvas::has_pending_image_loads()
+    }
+    #[cfg(not(feature = "_sm"))]
+    {
+        false
+    }
+}
+
 /// **The mirror of [`canvas_bitmaps`]** — hand a decoded image *in*, so `ctx.drawImage(img, …)` has
 /// something to draw. Keyed by the `<img>` element's `NodeId`, non-premultiplied RGBA8.
 ///
@@ -1658,6 +1670,20 @@ pub fn run_deferred_scripts(
 ) -> Result<usize, JsError> {
     with_runtime(|rt| {
         ctx.run_deferred_scripts(rt, dom, layout, styles)
+            .map_err(|message| JsError { message })
+    })
+}
+
+/// Fire the `<img>` `load` events still queued for `ctx`'s document.
+#[cfg(feature = "_sm")]
+pub fn deliver_image_loads(
+    ctx: &PageContext,
+    dom: &mut manuk_dom::Dom,
+    layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
+    styles: &manuk_css::StyleMap,
+) -> Result<(), JsError> {
+    with_runtime(|rt| {
+        ctx.deliver_image_loads(rt, dom, layout, styles)
             .map_err(|message| JsError { message })
     })
 }

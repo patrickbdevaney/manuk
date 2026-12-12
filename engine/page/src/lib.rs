@@ -8087,8 +8087,55 @@ impl Page {
             self.images.entry(*n).or_insert_with(|| img.clone());
         }
         self.relayout(fonts, viewport_width);
+        self.deliver_image_loads(fonts, viewport_width);
         count + new_svgs
     }
+
+    /// Tell the page the images `apply_images` just bound have arrived: make them readable
+    /// (`complete`, `naturalWidth`), fire their `load`, and lay out again if a handler changed
+    /// the document.
+    #[cfg(feature = "spidermonkey")]
+    fn deliver_image_loads(&mut self, fonts: &FontContext, viewport_width: f32) {
+        if self.js.is_none() {
+            return;
+        }
+        self.publish_image_sources();
+        if !manuk_js::has_pending_image_loads() {
+            return;
+        }
+        {
+            let _reflow = ReflowScope::install(
+                &self.dom,
+                fonts,
+                viewport_width,
+                &self.images,
+                &self.final_url,
+                &self.external_css,
+                &self.scroll_offsets,
+                self.sticky_scroll_y,
+                self.has_sticky,
+            );
+            let rects: HashMap<manuk_dom::NodeId, [f32; 4]> = self
+                .root_box
+                .node_rects(&self.dom)
+                .into_iter()
+                .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
+                .collect();
+            let Some(ctx) = &self.js else { return };
+            if let Err(e) = manuk_js::deliver_image_loads(ctx, &mut self.dom, &rects, &self.styles)
+            {
+                tracing::warn!("image load events: {e}");
+            }
+        }
+        self.drain_canvases();
+        let root = self.dom.root();
+        if self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root) {
+            self.relayout(fonts, viewport_width);
+        }
+    }
+
+    #[cfg(not(feature = "spidermonkey"))]
+    fn deliver_image_loads(&mut self, _fonts: &FontContext, _viewport_width: f32) {}
 
     /// Rasterize every inline `<svg>` element not yet in the cache (the paint half of the
     /// tick-393 SVG-internals spec — geometry mapping is the other half). The subtree is

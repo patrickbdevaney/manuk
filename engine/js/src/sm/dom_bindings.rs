@@ -15197,6 +15197,30 @@ impl PageContext {
         }
     }
 
+    /// **Deliver the `<img>` `load` events of pixels that arrived after the script passes.**
+    ///
+    /// The two passes drain the queue when they end, and network images land after both: they were
+    /// painted, `complete` stayed whatever it was, and no `load` ever fired. bbc.com/news lays a grey
+    /// placeholder over every photo and removes it on `load`, so a reader saw grey boxes.
+    pub fn deliver_image_loads(
+        &self,
+        runtime: &mut Runtime,
+        dom: &mut Dom,
+        layout: &std::collections::HashMap<NodeId, [f32; 4]>,
+        styles: &manuk_css::StyleMap,
+    ) -> Result<(), String> {
+        set_view_maps(layout, styles);
+        set_current_dom(dom as *mut Dom);
+        let raw_cx = unsafe { runtime.cx().raw_cx() };
+        rooted!(&in(runtime.cx()) let global = self.global.get());
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+        crate::forkpool::reseed_if_pending(runtime, global.handle());
+        self.fire_image_loads(runtime, raw_cx, global.handle(), dom);
+        // A framework's `onLoad` only schedules its re-render; run it before the host lays out.
+        crate::event_loop::run_deferred(runtime, global.handle())?;
+        Ok(())
+    }
+
     pub fn run_deferred_scripts(
         &self,
         runtime: &mut Runtime,

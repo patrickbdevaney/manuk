@@ -1273,6 +1273,62 @@ impl<'m> TaffyDom<'m> {
             }
         }
 
+        // ── **A VIEWBOX-ONLY `<svg>` WITH `height:%` IN A ONE-ITEM GRID OF DEFINITE HEIGHT.**
+        //
+        // `h1 { display:grid; height:26px } h1 svg { width:auto; height:100% }` is bbc.com's "News"
+        // wordmark, and Chrome 145 draws it 100x26. Taffy sizes the auto column and the auto row
+        // while the percentage is still cyclic, so the ratio-only box filled the width, took its
+        // height from that (1248x324 on the live page, over the headlines) and grew the row to
+        // match. Such a box contributes nothing to its row in Chrome, so the row is the container's
+        // own height and the percentage can be resolved here, before taffy sees it.
+        //
+        // Only the measured shape: one item, no row template, no areas, container height in px. A
+        // natural-sized `<img>` behaves differently in Chrome (208x54 stays 208x54) and is left alone.
+        if container
+            && matches!(cs.display, CssDisplay::Grid | CssDisplay::InlineGrid)
+            && children.len() == 1
+            && cs.grid_template_rows.is_empty()
+            && cs.grid_template_areas.is_empty()
+            && cs.min_height == Dim::Auto
+            && cs.max_height == Dim::Auto
+        {
+            if let Dim::Px(h) = cs.height {
+                let content_h = if cs.box_sizing == BoxSizing::BorderBox {
+                    // Percentage padding resolves against the width, unknown here: treated as 0.
+                    h - cs.padding.top.resolve(0.0, 0.0)
+                        - cs.padding.bottom.resolve(0.0, 0.0)
+                        - cs.border_width.top
+                        - cs.border_width.bottom
+                } else {
+                    h
+                }
+                .max(0.0);
+                let (cdom, cps) = {
+                    let n = &self.nodes[usize::from(children[0])];
+                    (n.dom, n.pseudo)
+                };
+                let ccs = &styles[&cdom];
+                if cps.is_none()
+                    && dom.tag_name(cdom) == Some("svg")
+                    && ccs.width == Dim::Auto
+                    && !ccs.width_is_natural
+                    && !ccs.height_is_natural
+                    && ccs.aspect_ratio.is_some_and(|r| r > 0.0)
+                {
+                    if let Dim::Percent(p) = ccs.height {
+                        let n = &mut self.nodes[usize::from(children[0])];
+                        n.style.size.height = Dimension::length(content_h * p / 100.0);
+                        if cs.align_items == CssAlign::Normal && ccs.align_self.is_none() {
+                            n.style.align_self = Some(AlignItems::START);
+                        }
+                        if cs.justify_items == CssAlign::Normal && ccs.justify_self.is_none() {
+                            n.style.justify_self = Some(AlignItems::START);
+                        }
+                    }
+                }
+            }
+        }
+
         // ── `self-start` / `self-end` resolve in the ITEM's writing mode — see
         //    [`self_alignment_is_reversed`]. Done here rather than in the cascade because the
         //    resolution needs BOTH styles, and only the parent knows the pair.
