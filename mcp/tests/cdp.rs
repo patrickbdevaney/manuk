@@ -14,6 +14,8 @@ struct Client {
     tx: Option<ChildStdin>,
     rx: BufReader<ChildStdout>,
     id: u64,
+    /// `notifications/tools/list_changed` seen so far.
+    list_changed: u32,
 }
 
 impl Client {
@@ -55,6 +57,7 @@ impl Client {
             tx: Some(tx),
             rx,
             id: 0,
+            list_changed: 0,
         };
         c.rpc("initialize", json!({"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}));
         c.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
@@ -76,6 +79,9 @@ impl Client {
                 "server closed stdout"
             );
             let v: Value = serde_json::from_str(&line).unwrap();
+            if v["method"] == "notifications/tools/list_changed" {
+                self.list_changed += 1;
+            }
             if v["id"] == json!(id) {
                 return v;
             }
@@ -592,6 +598,63 @@ fn webmcp_broken_bridge_goes_red() {
         webmcp_tools(&mut c).is_empty(),
         "tools listed without a bridge"
     );
+}
+
+// ---- W7.P1.b.a.a: the post-call poll skips the bridge when the list cannot have changed ----
+
+/// `list_changed` notifications received during each step of a session whose tool list changes, or
+/// does not, in every way the fast path has to notice.
+fn webmcp_change_counts(env: &[(&str, &str)]) -> Vec<(&'static str, u32)> {
+    let mut c = Client::start_env("manuk", None, env);
+    let mut out = Vec::new();
+    for (step, page, click) in [
+        ("first form", "webmcp_form_a.html", None),
+        ("same page again", "webmcp_form_a.html", None),
+        ("other form", "webmcp_form_b.html", None),
+        ("field added by click", "", Some("Add a field")),
+        ("no form, no tool", "webmcp_register.html", None),
+        ("tool registered by click", "", Some("Register the tool")),
+        ("tool gone on navigate", "webmcp_form_a.html", None),
+    ] {
+        let before = c.list_changed;
+        match click {
+            None => {
+                let (err, o) = c.tool("navigate", json!({"url": fixture(page)}));
+                assert!(!err, "{step}: {o}");
+            }
+            Some(name) => {
+                let (_, ob) = c.tool("observe", json!({}));
+                let h = handle_of(&ob, name);
+                let (err, o) = c.tool("act", json!({"handle": h, "action": "click"}));
+                assert!(!err, "{step}: {o}");
+            }
+        }
+        out.push((step, c.list_changed - before));
+    }
+    out
+}
+
+const WEBMCP_CHANGES: [(&str, u32); 7] = [
+    ("first form", 1),
+    ("same page again", 0),
+    ("other form", 1),
+    ("field added by click", 1),
+    ("no form, no tool", 1),
+    ("tool registered by click", 1),
+    ("tool gone on navigate", 1),
+];
+
+#[test]
+fn webmcp_list_changed_is_raised_exactly_when_the_list_changes() {
+    assert_eq!(webmcp_change_counts(&[]), WEBMCP_CHANGES);
+}
+
+#[test]
+fn webmcp_list_changed_mutants_go_red() {
+    for m in ["no-poll", "stale-key", "no-marker"] {
+        let got = webmcp_change_counts(&[("MANUK_WEBMCP_MUTATE", m)]);
+        assert_ne!(got, WEBMCP_CHANGES, "mutant {m} passed");
+    }
 }
 
 fn webmcp_hidden(backend: &str, mutate: Option<&str>) -> (String, (bool, String)) {

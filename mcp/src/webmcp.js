@@ -7,7 +7,12 @@
   const reg = new Map();
   const hook = (mc) => {
     const o = { r: mc.registerTool, u: mc.unregisterTool, p: mc.provideContext, c: mc.clearContext };
-    const put = (t) => { if (t && typeof t.name === 'string') reg.set(t.name, t); };
+    // W7.P1.b.a.a: the marker tells the host this page has registry tools, so its post-call poll must run.
+    const put = (t) => {
+      if (!t || typeof t.name !== 'string') return;
+      reg.set(t.name, t);
+      try { document.documentElement.setAttribute('data-manuk-webmcp', ''); } catch (e) {}
+    };
     // W3.20.b.c.b.a: capture first, then let the native call fail soft. Chrome 149's native registerTool throws
     // synchronously (SecurityError on a non-HTTPS exposedTo), which aborted the demo's script after its first
     // registration (pizza-maker: 1 of 7 tools); the page's own polyfill rejects asynchronously instead.

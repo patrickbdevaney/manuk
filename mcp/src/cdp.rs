@@ -2015,6 +2015,12 @@ pub(crate) fn webmcp_bridge() -> String {
     if mutated("webmcp-hard-throw") {
         return format!("window.__manukHardThrow = true;\n{src}");
     }
+    if std::env::var("MANUK_WEBMCP_MUTATE").is_ok_and(|v| v == "no-marker") {
+        return src.replace(
+            "setAttribute('data-manuk-webmcp'",
+            "getAttribute('data-manuk-webmcp'",
+        );
+    }
     if mutated("webmcp-no-taint") {
         return src.replace(
             "const taintOf = (desc, hidden) => {",

@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>form b</title>
+<body>
+<button id=add onclick="addField()">Add a field</button>
+<form id=signup action="/j"><input name=email aria-label="Email"><button>Join</button></form>
+<script>function addField(){ const i = document.createElement('input'); i.name = 'nickname'; i.setAttribute('aria-label', 'Nickname'); document.getElementById('signup').appendChild(i); }</script>
+</body>

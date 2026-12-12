@@ -72,6 +72,9 @@ struct Snap {
     text: String,
 }
 
+/// W7.P1.b.a.a: the `webmcp_list` poll's reply when the list cannot have changed.
+pub(crate) const WEBMCP_UNCHANGED: &str = "unchanged";
+
 pub struct Session<B: Backend> {
     b: B,
     ids: HashMap<u64, u32>,
@@ -84,6 +87,10 @@ pub struct Session<B: Backend> {
     view_alt: Option<(String, String)>,
     /// W4.D2: values read per origin; a payload carrying one toward another origin is refused.
     taint: crate::taint::Taint,
+    /// W7.P1.b.a.a: `Backend::webmcp_key` of the tool list last handed to the server.
+    webmcp_seen: Option<u64>,
+    /// W7.P1.b.a.a: a skipped poll did not settle the page; the next call that keeps the page does.
+    settle_owed: bool,
     /// Per-call opt-out of the injection shield (`include_hidden=true`).
     include_hidden: bool,
     /// The current call is a default `observe`: it lists the page as the shield sees it, whatever an
@@ -573,6 +580,8 @@ impl<B: Backend> Session<B> {
             snap: None,
             snap_url: String::new(),
             view_alt: None,
+            webmcp_seen: None,
+            settle_owed: false,
             include_hidden: false,
             plain_observe: false,
             exposes: false,
@@ -1428,6 +1437,10 @@ impl<B: Backend> Session<B> {
         self.force = a.get("force").and_then(Value::as_bool).unwrap_or(false);
         self.b.set_force(self.force && tool == "act");
         self.confirmed = a.get("confirm").and_then(Value::as_bool).unwrap_or(false);
+        // A navigate drops the page, so settling it first would be wasted work.
+        if std::mem::take(&mut self.settle_owed) && !matches!(tool, "navigate" | "webmcp_list") {
+            self.b.settle().await;
+        }
         // Follow-up requests a handler, scroll listener or interval queued run before any read, so
         // an idle wait (observe again) sees the page the user would.
         if matches!(tool, "observe" | "extract" | "find" | "screenshot") {
@@ -1611,7 +1624,18 @@ impl<B: Backend> Session<B> {
                 )
                 .map(Output::Text),
             "page_data" => self.page_data().await.map(Output::Text),
-            "webmcp_list" => self.webmcp_list().await.map(Output::Text),
+            "webmcp_list" => {
+                let poll = a.get("poll").and_then(Value::as_bool) == Some(true);
+                let key = self.b.webmcp_key();
+                if poll && key.is_some() && key == self.webmcp_seen {
+                    self.settle_owed = true;
+                    return Ok(Output::Text(WEBMCP_UNCHANGED.into()));
+                }
+                let list = self.webmcp_list().await?;
+                // Re-read: the settle inside the listing may have changed the forms.
+                self.webmcp_seen = self.b.webmcp_key();
+                Ok(Output::Text(list))
+            }
             "webmcp_call" => self
                 .webmcp_call(
                     arg_str(a, "name").ok_or_else(|| anyhow!("webmcp_call needs `name`"))?,

@@ -103,6 +103,10 @@ pub trait Backend {
             "this backend cannot read a script's value back (WebMCP needs the chrome backend)"
         )
     }
+    /// W7.P1.b.a.a: equal values mean the page's WebMCP tool list is unchanged; `None` = cannot say.
+    fn webmcp_key(&self) -> Option<u64> {
+        None
+    }
     /// W6.C2: evaluate `js` read-only (the browser throws on any side effect) and return its value as
     /// a string (JSON for non-strings). Only a backend that can enforce read-only has it.
     async fn page_eval_readonly(&mut self, _js: &str) -> Result<String> {
@@ -261,6 +265,9 @@ impl Backend for AgentBrowser {
     }
     async fn page_eval(&mut self, js: &str) -> Result<String> {
         AgentBrowser::eval_value(self, js).await
+    }
+    fn webmcp_key(&self) -> Option<u64> {
+        AgentBrowser::webmcp_static_key(self)
     }
     async fn navigate(&mut self, url: &str) -> Result<()> {
         AgentBrowser::navigate(self, url).await

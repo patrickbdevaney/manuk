@@ -207,15 +207,23 @@ impl ManukMcp {
     }
 
     /// The page's current WebMCP tools; empty when there is no page or the backend cannot say.
-    async fn webmcp(&self) -> Vec<Value> {
-        match self.ask("webmcp_list", Map::new()).await {
+    /// With `poll`, `None` means "unchanged since the last listing" (W7.P1.b.a.a); else always `Some`.
+    async fn webmcp(&self, poll: bool) -> Option<Vec<Value>> {
+        let mut args = Map::new();
+        if poll {
+            args.insert("poll".into(), json!(true));
+        }
+        Some(match self.ask("webmcp_list", args).await {
             Ok(Ok(Output::Text(t))) => {
                 // The hub appends a `page:` footer line.
                 let body = t.lines().next().unwrap_or("[]");
+                if body == crate::session::WEBMCP_UNCHANGED {
+                    return None;
+                }
                 serde_json::from_str(body).unwrap_or_default()
             }
             _ => Vec::new(),
-        }
+        })
     }
 }
 
@@ -256,7 +264,7 @@ impl ServerHandler for ManukMcp {
             .filter(|t| t.name != "checkpoint")
             .cloned()
             .collect();
-        let dynamic = self.webmcp().await;
+        let dynamic = self.webmcp(false).await.unwrap_or_default();
         self.webmcp_sig.store(
             crate::hub::fnv(Value::Array(dynamic.clone()).to_string().as_bytes()),
             std::sync::atomic::Ordering::SeqCst,
@@ -305,14 +313,18 @@ impl ServerHandler for ManukMcp {
                 | "note"
                 | "recall"
         );
+        let mutating =
+            mutating && !std::env::var("MANUK_WEBMCP_MUTATE").is_ok_and(|v| v == "no-poll");
         if mutating {
-            let now = crate::hub::fnv(Value::Array(self.webmcp().await).to_string().as_bytes());
-            if self
-                .webmcp_sig
-                .swap(now, std::sync::atomic::Ordering::SeqCst)
-                != now
-            {
-                let _ = c.peer.notify_tool_list_changed().await;
+            if let Some(tools) = self.webmcp(true).await {
+                let now = crate::hub::fnv(Value::Array(tools).to_string().as_bytes());
+                if self
+                    .webmcp_sig
+                    .swap(now, std::sync::atomic::Ordering::SeqCst)
+                    != now
+                {
+                    let _ = c.peer.notify_tool_list_changed().await;
+                }
             }
         }
         manuk_agent::phase_log("call_total", t_call.elapsed().as_secs_f64() * 1000.0);

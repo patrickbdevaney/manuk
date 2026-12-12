@@ -1021,6 +1021,35 @@ impl AgentBrowser {
         self.init_script = Some(js);
     }
 
+    /// W7.P1.b.a.a: a fingerprint of everything the WebMCP tool list is made of on a page that registered
+    /// no tool of its own: the forms, the labels and the `form=` controls (the synthesized `fill_form_*`
+    /// tools). Equal keys mean an unchanged list, so the host can skip running the bridge. `None` when
+    /// only the bridge can answer: the page registered a tool (the `data-manuk-webmcp` marker), it has a
+    /// declared `toolname` form (page-authored text the taint walk must judge), or there is no page.
+    /// Not covered: page text becoming hidden so that it newly withholds a synthesized tool; the call
+    /// itself re-checks that.
+    pub fn webmcp_static_key(&self) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let dom = self.page.as_ref()?.dom();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        if std::env::var("MANUK_WEBMCP_MUTATE").is_ok_and(|v| v == "stale-key") {
+            return Some(0);
+        }
+        for n in dom.descendants(dom.root()) {
+            let Some(e) = dom.element(n) else { continue };
+            if e.attr("data-manuk-webmcp").is_some() {
+                return None;
+            }
+            if e.name == "form" && e.attr("toolname").is_some() {
+                return None;
+            }
+            if e.name == "form" || e.name == "label" || e.attr("form").is_some() {
+                manuk_html::serialize_outer(dom, n).hash(&mut h);
+            }
+        }
+        Some(h.finish())
+    }
+
     /// W3.20.a: evaluate `js` in the page and read its value back. A promise is awaited (the page is
     /// settled until it resolves, at most a few rounds). The engine's embedder discards eval results, so
     /// the value travels out through a `#__manuk_eval` element the script writes and this reads.

@@ -197,3 +197,31 @@ raise `tools/list_changed`. A tiny page registers none. It is 15% of the 19.9 ms
 (`pre_load`; the W7.P2 memory cut). Everything else is below 0.7 ms. Not cut here (measurement node); follow-up W7.P1.b.a.a.
 
 **Gate red case.** `--mutate=webmcp_poll` (drop one stage from the sum): gap 3.344 ms, FAIL, exit 1. `--mutate=load_async`: gap 14.145 ms, FAIL. The script refuses to run without `MANUK_CHROME_PIN`.
+
+## 7. W7.P1.b.a.a: the post-call WebMCP poll is skipped when the tool list cannot have changed
+
+chrome_ver = 145.0.7632.116 on every row. Same shared host, load1 2.6-2.8. `bench/conc/w7_p1baa_ab.py BEFORE AFTER 3 200`, two release binaries (before =
+commit 988b13a78), interleaved, phase timing off.
+
+| run | navigate p50 before | after | navigate + observe p50 before | after |
+|---|---|---|---|---|
+| 1 | 16.84 | 14.55 | 18.90 | 16.16 |
+| 2 | 16.88 | 14.51 | 17.93 | 16.28 |
+| 3 | 16.91 | 14.72 | 18.08 | 16.18 |
+
+Navigate drops by 2.13 ms worst case (lowest before minus highest after); gate bound 2.0 ms. The node's 19.9 ms baseline (section 6) predates the
+eager-compile default, so the same-day before is the fair comparison. `webmcp_poll` in the stage table (`w7_p1ba_attrib.py`, `attrib-baa-raw.tsv`) is
+0.052 ms (was 3.0), sum check PASS x3. Its `--mutate=webmcp_poll` red case no longer goes red because the stage is now below the 1 ms bound;
+`--mutate=load_async` still does.
+
+**What changed.** The list is made of (a) tools the page registered, (b) declared `toolname` forms, (c) one synthesized tool per form. On a page with neither (a)
+nor (b), the engine backend fingerprints the forms, labels and `form=` controls natively; if it equals the fingerprint of the list last sent, the poll runs no
+script. The poll's extra page settle is then paid by the next non-navigate call instead (a navigate drops the page). Pages with (a) or (b), and the chrome
+backend, poll as before.
+
+**Limits.** A tiny page has one synthesized tool, so this measures a repeated identical form; a first visit to a different form still runs the bridge. A timer that
+first registers a tool during the skipped settle is announced one state-changing call later (`tools/list` still lists it at once). Page text becoming hidden so
+that it would newly withhold a *synthesized* tool does not raise `list_changed` (the tool call re-checks).
+
+**Gate.** `mcp/tests/cdp.rs::webmcp_list_changed_is_raised_exactly_when_the_list_changes` counts notifications over seven steps;
+`webmcp_list_changed_mutants_go_red` fails it with `MANUK_WEBMCP_MUTATE=no-poll`, `stale-key` and `no-marker`.
