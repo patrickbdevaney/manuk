@@ -9247,6 +9247,26 @@ impl Ctx<'_> {
         })
     }
 
+    /// The ratio of an `<svg>` that has a `viewBox` ratio and **no size on either axis**, else `None`.
+    ///
+    /// Such a box contributes NOTHING to a flex/grid container's max-content width (`height × ratio`
+    /// once its height is decided). Measured in Chrome 145: `width:max-content > flex > svg[viewBox]`
+    /// is 0x0, and 72px wide with "Book a trip" beside the icon. [`Ctx::replaced_default_size`] answers
+    /// that question with "all the space there is" (1e6), which is right for a flex BASIS inside a
+    /// definite container and made this container 1,000,000px wide: every word of the page then sat
+    /// off-canvas, and the injection shield withheld it all from the agent (W7.A1.b.b.a).
+    fn ratio_only_svg(&self, node: NodeId) -> Option<f32> {
+        if self.dom.tag_name(node) != Some("svg") {
+            return None;
+        }
+        let s = self.style_of(node);
+        // `auto` only: a PERCENTAGE size contributes differently in Chrome and is not measured here.
+        if s.width != Dim::Auto || s.height != Dim::Auto {
+            return None;
+        }
+        s.aspect_ratio.filter(|r| *r > 0.0)
+    }
+
     fn max_content_width_uncached(&self, node: NodeId, own_definite_width_counts: bool) -> f32 {
         // ⚠⚠⚠ **A BOX WITH A DEFINITE `width` CONTRIBUTES EXACTLY THAT WIDTH — CONTENT GETS NO
         //    VOTE** (CSS Sizing §5.1: the intrinsic contributions of a box with a definite preferred
@@ -9310,7 +9330,13 @@ impl Ctx<'_> {
                     });
                     let (w, h, _) = match dps {
                         Some(ps) => self.measure_pseudo_item(dn, ps, aw),
-                        None => self.measure_intrinsic_baselined(dn, aw),
+                        None => match self.ratio_only_svg(dn).filter(|_| aw.is_none()) {
+                            Some(r) => {
+                                let h = known.height.unwrap_or(0.0);
+                                (h * r, h, None)
+                            }
+                            None => self.measure_intrinsic_baselined(dn, aw),
+                        },
                     };
                     (
                         taffy::Size {
@@ -22492,6 +22518,53 @@ mod tests {
             assert!(
                 (r.width - ew).abs() < 1.0 && (r.height - eh).abs() < 1.0,
                 "{name}: expected {ew}x{eh} (measured Chrome), got {}x{}",
+                r.width,
+                r.height
+            );
+        }
+    }
+
+    /// **A ratio-only `<svg>` adds no max-content width to a flex/grid container** (W7.A1.b.b.a).
+    ///
+    /// The udriver `/trips` page: a `width:max-content` box around a flex row of icon + label came out
+    /// 1,000,000px wide, so every text fragment sat off-canvas, the injection shield withheld the whole
+    /// page from the agent, and the "Show more trips" button left the observation. Chrome 145 measures
+    /// the icon alone at 0x0 and the box with a label at the label's width.
+    #[test]
+    fn a_ratio_only_svg_does_not_blow_up_a_max_content_flex_box() {
+        const SVG: &str = r#"<svg viewBox="0 0 24 24"></svg>"#;
+        let cases = [
+            (
+                "nested",
+                format!(
+                    r#"<div id="o" style="width:max-content"><div style="display:flex">{SVG}Book a trip</div></div>"#
+                ),
+            ),
+            (
+                "direct",
+                format!(
+                    r#"<div id="o" style="display:flex;width:max-content">{SVG}Book a trip</div>"#
+                ),
+            ),
+            (
+                "inline-block",
+                format!(
+                    r#"<div id="o" style="display:inline-block"><div style="display:flex">{SVG}Book a trip</div></div>"#
+                ),
+            ),
+        ];
+        for (name, html) in cases {
+            let dom = manuk_html::parse(&html);
+            let styles = MinimalCascade.cascade(&dom, &[]);
+            let o = dom
+                .descendants(dom.root())
+                .find(|&n| dom.element(n).and_then(|e| e.attr("id")) == Some("o"))
+                .expect("#o in the tree");
+            let root = TEST_FONTS.with(|fonts| layout_document(&dom, &styles, fonts, 800.0));
+            let r = *root.node_rects(&dom).get(&o).expect("#o has a box");
+            assert!(
+                r.width > 30.0 && r.width < 200.0,
+                "{name}: expected the label's width, got {}x{}",
                 r.width,
                 r.height
             );

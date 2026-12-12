@@ -347,6 +347,10 @@
   - L19 · W3.10.a — raw sockets and the headless executor
   - L31 · Not covered
 
+## A ratio-only `<svg>` adds nothing to a max-content width
+`docs/wiki/a-ratio-only-svg-adds-nothing-to-max-content.md`
+
+
 ## ARCHITECTURE — concurrency, process model, memory, and the REASONING
 `docs/wiki/architecture.md`
 
@@ -3949,4 +3953,4 @@
 
 
 ---
-3156 sections across 197 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3156 sections across 198 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

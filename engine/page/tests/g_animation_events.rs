@@ -67,7 +67,10 @@ fn scenario_keyframes_run_and_fire_start_iteration_end() {
 fn width_of(page: &manuk_page::Page, sel: &str) -> f32 {
     let root = page.dom().root();
     let n = manuk_css::query_selector_all(page.dom(), root, sel)[0];
-    page.node_rects().get(&n).map(|r| r.width).unwrap_or(f32::NAN)
+    page.node_rects()
+        .get(&n)
+        .map(|r| r.width)
+        .unwrap_or(f32::NAN)
 }
 
 /// Text of `#out` after the page's LOG has been written into it.
@@ -171,7 +174,10 @@ fn scenario_zero_duration_animation_fires_start_then_end() {
         got, "animationstart:grow:0.0|animationend:grow:0.0",
         "a 0s animation must fire start then end: {got}"
     );
-    assert!((w - 7.0).abs() < 0.5, "a 0s animation must not sample keyframes: width {w}");
+    assert!(
+        (w - 7.0).abs() < 0.5,
+        "a 0s animation must not sample keyframes: width {w}"
+    );
 }
 
 /// The whole W7.J1.b gate, in one test (see the module doc: one thread, one SpiderMonkey runtime).

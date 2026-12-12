@@ -1,0 +1,10 @@
+W7.A1.b.b.a: an unsized viewBox icon no longer makes its wrapper 1,000,000px wide, so manuk lists udriver's "Show more trips" (REAL udriver-7 0/3 -> 3/3)
+
+- engine/layout: an <svg> with only a ratio contributes nothing to a flex/grid max-content width (Chrome 145), instead of the 1e6 probe width.
+- The blow-up put every word off-canvas, so the injection shield withheld the page text and the button from the observation.
+- Test a_ratio_only_svg_does_not_blow_up_a_max_content_flex_box (red with the fix disabled).
+- docs: wiki topic, WEB-PATTERNS row, sprint graph + journal, the three-run TSV (chrome_ver=145.0.7632.116).
+
+WIKI: docs/wiki/a-ratio-only-svg-adds-nothing-to-max-content.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
