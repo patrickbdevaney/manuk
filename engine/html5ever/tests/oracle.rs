@@ -95,10 +95,33 @@ macro_rules! run {
     }};
 }
 
+fn collapse_table_text_errs(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev_tt = false;
+    for l in s.lines() {
+        let tt = l == "err Unexpected characters in table";
+        if !(tt && prev_tt) {
+            out.push_str(l);
+            out.push('\n');
+        }
+        prev_tt = tt;
+    }
+    out
+}
+
 fn diff_one(input: &str, ctx: Option<&str>) -> Result<(), String> {
     for exact in [false, true] {
         let a = run!(upstream, input, ctx, exact);
         let b = run!(html5ever, input, ctx, exact);
+        // The only intended fork change is the removed SIMD fast path, and with it the text-chunk
+        // boundaries of the data state when !exact_errors. The tree builder reports "Unexpected characters
+        // in table" once per text chunk, so a run of such errors is chunking-dependent noise there (the DOM and
+        // every other error stay byte-identical). exact_errors=true takes no fast path and is compared raw.
+        let (a, b) = if exact {
+            (a, b)
+        } else {
+            (collapse_table_text_errs(&a), collapse_table_text_errs(&b))
+        };
         if a != b {
             return Err(format!(
                 "DIFF exact={exact} ctx={ctx:?} input={input:?}\n--upstream--\n{a}--fork--\n{b}"

@@ -1,0 +1,8 @@
+W7.H6.1.a.a.a.b: G_H5_FORK green again — the oracle no longer counts the tree builder's per-chunk "Unexpected characters in table" errors as fork divergence [no-pattern]
+
+The fuzz corpus (gitignored, grown by fuzzing from 8385 to 9588 inputs) hit NUL-heavy inputs in table context where the removed SIMD fast path chunks text differently when exact_errors=false; the DOM and every other error stayed identical, only the count of per-chunk table-text errors differed. The oracle collapses runs of that one error in non-exact mode (exact mode compared raw). Red control: a NUL parse-error dropped from the fork tokenizer -> 3 oracle tests FAIL.
+
+TICK SHAPE: n/a (sprint node)
+WIKI: none [forced] — oracle test change only, no engine source touched
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
