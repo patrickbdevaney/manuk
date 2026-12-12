@@ -70,7 +70,11 @@ thread_local! {
 }
 
 struct AnimState {
-    start_ms: f64,
+    /// The clock at the last cascade that sampled this animation.
+    last_ms: f64,
+    /// Accumulated RUNNING time (ms): advances only while `animation-play-state` is `running`, so a
+    /// paused animation holds the position it had, and resuming continues from there.
+    run_ms: f64,
     started: bool,
     iteration: u64,
     ended: bool,
@@ -101,8 +105,26 @@ pub fn any_running_live() -> bool {
 pub fn begin_pass() {
     ANIMS.with(|a| a.borrow_mut().values_mut().for_each(|s| s.seen = false));
 }
+///
+/// An animation that was running and is forgotten here was CANCELLED (its element went
+/// `display: none`, left the tree, or dropped the `animation-name`): queue `animationcancel` for it
+/// with its active time, per CSS Animations §4.
 pub fn end_pass() {
-    ANIMS.with(|a| a.borrow_mut().retain(|_, s| s.seen));
+    let mut cancels: Vec<(manuk_dom::NodeId, String, f64)> = Vec::new();
+    ANIMS.with(|a| {
+        a.borrow_mut().retain(|k, s| {
+            if s.seen {
+                return true;
+            }
+            if s.started && !s.ended {
+                cancels.push((k.0, k.2.clone(), s.run_ms));
+            }
+            false
+        })
+    });
+    for (node, name, run_ms) in cancels {
+        crate::transition::push_event(node, "animationcancel", name, run_ms / 1000.0);
+    }
 }
 
 /// Set the animation clock the next cascade will sample. Milliseconds since the document began.
@@ -377,10 +399,16 @@ where
     E: stylo::dom::TElement + 'a,
 {
     use stylo::values::computed::{AnimationDirection, AnimationFillMode};
+    use stylo::values::specified::animation::AnimationPlayState;
 
     let ui = cv.get_ui();
     let n = ui.animation_name_count();
     let mut out = Vec::new();
+    // `display: none` cancels every animation on the element. Returning before `live_now` leaves the
+    // element unseen this pass, so `end_pass` queues `animationcancel` for the ones that were running.
+    if cv.get_box().clone_display().is_none() {
+        return out;
+    }
     let now = time_ms();
     for i in 0..n {
         let name = ui.animation_name_at(i);
@@ -420,6 +448,7 @@ where
                 ui.animation_duration_at(i).seconds(),
                 ui.animation_delay_at(i).seconds(),
                 ui.animation_iteration_count_at(i).0,
+                matches!(ui.animation_play_state_at(i), AnimationPlayState::Paused),
             )
         } else {
             now
@@ -459,27 +488,37 @@ fn live_now(
     dur_s: f32,
     delay_s: f32,
     count: f32,
+    paused: bool,
 ) -> f64 {
     let mut ev: Vec<(&'static str, f64)> = Vec::new();
     let local = ANIMS.with(|a| {
         let mut a = a.borrow_mut();
         let st = a.entry((node, idx, name.clone())).or_insert(AnimState {
-            start_ms: clock,
+            last_ms: clock,
+            run_ms: 0.0,
             started: false,
             iteration: 0,
             ended: false,
             seen: true,
         });
         st.seen = true;
-        let local = clock - st.start_ms;
+        // Running time moves only while the animation is not paused. Resuming continues from the
+        // frozen position, because the clock delta is counted only while `running`.
+        if !paused {
+            st.run_ms += (clock - st.last_ms).max(0.0);
+        }
+        st.last_ms = clock;
+        let local = st.run_ms;
         let dur = dur_s as f64 * 1000.0;
         let elapsed = local - delay_s as f64 * 1000.0;
-        if dur > 0.0 && !st.ended {
+        if !st.ended {
             if elapsed >= 0.0 && !st.started {
                 st.started = true;
                 ev.push(("animationstart", (-(delay_s as f64)).max(0.0)));
             }
             if st.started {
+                // A zero-duration animation has a zero-length active interval: it ends the moment it
+                // starts (start and end both fire, §4). An infinite count never ends.
                 let total = if count.is_infinite() {
                     f64::INFINITY
                 } else {
@@ -488,7 +527,7 @@ fn live_now(
                 if elapsed >= total {
                     st.ended = true;
                     ev.push(("animationend", total / 1000.0));
-                } else {
+                } else if dur > 0.0 {
                     let it = (elapsed / dur).floor() as u64;
                     if it > st.iteration {
                         st.iteration = it;
