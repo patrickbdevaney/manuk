@@ -1641,6 +1641,7 @@
   - L5111 · AN @importED SHEET DELIVERED ITS FONTS AND NOT ONE OF ITS RULES (t1347)
   - L5141 · A ; INSIDE url() ENDED THE AT-RULE — AND THE EXPENSIVE HALF IS NOT THE AT-RULE (t1348)
   - L5165 · Live animations (W7.J1)
+  - L5176 · END OF INPUT CLOSES AN AT-RULE BLOCK, SO THERE IS NO BRACE TO DROP (W7.S5.t.css_parse)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -3974,4 +3975,4 @@
 
 
 ---
-3161 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3162 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

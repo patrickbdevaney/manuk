@@ -96,6 +96,30 @@ on the final code: 4,907,114 execs, 0 crashes, 0 timeouts, 0 OOMs, exit 0 (2026-
 before the empty-`trun` fix: 4,159,521 execs, 0). Mutation check: restoring the CRC-32 re-seek turns `hostile.rs` red
 (hang), and lifting the sample cap aborts it on a 3.7 GB allocation.
 
+## Nightly triage, 2026-12-11 css_parse (W7.S5.t.css_parse.20261211)
+
+49 `crash-*` artifacts, one panic site, none a harness artefact: `engine/css/src/lib.rs` `parse_rules_into`, which took
+a block at-rule's body as `src[open+1 .. end-1]`. A block never closed (CSS closes it at end of input) has no `}` to
+drop. Two repros in `docs/sprint/w7/fuzz-repros/css_parse/`, replayed by `engine/css/tests/hostile.rs`.
+chrome_ver=145.0.7632.116.
+
+| n | variant | what a stylesheet did | repro | fix |
+|---|---|---|---|---|
+| 41 | `byte range starts at N+1 but ends at N` | ends right after an at-rule's `{` | `at-rule-open-brace-at-eof` | `at_block_body`: drop the last byte only if it is `}` |
+| 8 | `not a char boundary` | unterminated block ending in a multibyte character | `at-rule-unterminated-multibyte` | same |
+
+The same slice also silently dropped an ASCII last character (`@media screen{p{font-family:red` gave `re`); covered by
+`an_unterminated_at_rule_block_keeps_its_last_byte`. Originals moved to `fuzz/artifacts/css_parse-triaged-1213/`.
+
+Evidence: 49/49 failed on the pre-fix binary (built 2026-12-13 02:46), 0/49 and 0/2 repros fail on the fixed one.
+`FUZZ_RSS_MB=2048 scripts/fuzz.sh 600 css_parse` on the fixed code: 3,421,038 execs, 0 crashes, exit 0 (2026-12-13).
+Mutation check: restoring `end - 1` turns both tests red.
+
+**Found while reading next to the site, not fixed here** (row `W7.S5.t.css_parse.20261211.a`): nothing bounds CSS
+nesting depth. `manuk render` segfaults (stack overflow) on 20,000 levels of `@media`, `@layer`, rule nesting,
+`@supports (`, `calc(`, `:not(`, `:is(`, `var(`, `[` or a `style=` `calc(`; the `@media` case reached 5.4 GB RSS first.
+The fuzzer's inputs are at most 4 KiB, so it cannot find this.
+
 ## Nightly gate (W7.S5.e)
 
 <!-- nightly:begin -->

@@ -5172,3 +5172,17 @@ queues `animationstart` / `animationiteration` / `animationend` onto the same qu
 not seen by a tick's cascade are dropped (`begin_pass`/`end_pass`) so re-adding an animation restarts it.
 Not modelled: `animationcancel`, `animation-play-state: paused` while live, zero-duration animations' events.
 Gate: `engine/page/tests/g_animation_events.rs`.
+
+## END OF INPUT CLOSES AN AT-RULE BLOCK, SO THERE IS NO BRACE TO DROP (W7.S5.t.css_parse)
+
+`parse_rules_into` took an at-rule body as `src[open + 1..end - 1]`, assuming `end` (from `skip_at_rule`) was one
+past a `}`. CSS Syntax closes an unterminated block at EOF, and there `end` is the input length:
+
+- `…@media x{` panicked (`start > end`), and a multibyte last character panicked (not a char boundary). 49 of 49
+  css_parse fuzz artifacts were this one site.
+- An ASCII last character was silently eaten: `@media screen{p{font-family:red` computed `re`.
+
+`at_block_body` drops the last byte only when it is a `}`, and is the one place all four at-rules (`@font-face`,
+`@supports`, `@layer`, `@media`) take their body from. Still open: nothing bounds nesting DEPTH, here or in Stylo
+(graph row `W7.S5.t.css_parse.20261211.a`). Gate: `engine/css/tests/hostile.rs` +
+`an_unterminated_at_rule_block_keeps_its_last_byte`.

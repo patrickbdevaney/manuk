@@ -4176,6 +4176,22 @@ impl Stylesheet {
     }
 }
 
+/// The text between a block at-rule's `{` (at byte `open`) and its closing `}`.
+///
+/// `end` is what [`skip_at_rule`] returned: one past the closing brace, or the end of input when the
+/// block is never closed. CSS Syntax says EOF closes it, so there is then no brace to drop. Dropping
+/// the last byte regardless panicked the engine on `@media{` and on a multibyte last character
+/// (W7.S5.t fuzz finding), and quietly ate a letter of the last value otherwise.
+fn at_block_body(src: &str, open: usize, end: usize) -> &str {
+    let end = end.min(src.len());
+    let close = if src[..end].ends_with('}') {
+        end - 1
+    } else {
+        end
+    };
+    &src[open + 1..close]
+}
+
 /// Parse `src` into `rules`, tagging every rule with `media` (the enclosing `@media`
 /// condition, if any).
 ///
@@ -4219,7 +4235,7 @@ fn parse_rules_into(
                 |n: usize, kw: &str| rest.get(..n).is_some_and(|p| p.eq_ignore_ascii_case(kw));
             if at_kw(10, "@font-face") {
                 if let Some(open) = block_open {
-                    let block = &src[i + open + 1..end.saturating_sub(1)];
+                    let block = at_block_body(src, i + open, end);
                     if let Some(ff) = parse_font_face_block(block) {
                         font_faces.push(ff);
                     }
@@ -4231,7 +4247,7 @@ fn parse_rules_into(
                 // is a fallback the author wrote for browsers that do not support the thing.
                 if let Some(open) = block_open {
                     if supports_condition_matches(rest[9..open].trim()) {
-                        let body = &src[i + open + 1..end.saturating_sub(1)];
+                        let body = at_block_body(src, i + open, end);
                         parse_rules_into(body, media, rules, font_faces);
                     }
                 }
@@ -4242,13 +4258,13 @@ fn parse_rules_into(
                 // to delete the contents outright. `@layer a, b;` (the statement form, no block)
                 // has no rules to descend into and is skipped by the same code.
                 if let Some(open) = block_open {
-                    let body = &src[i + open + 1..end.saturating_sub(1)];
+                    let body = at_block_body(src, i + open, end);
                     parse_rules_into(body, media, rules, font_faces);
                 }
             } else if at_kw(6, "@media") {
                 if let Some(open) = block_open {
                     let prelude = rest[6..open].trim();
-                    let body = &src[i + open + 1..end.saturating_sub(1)];
+                    let body = at_block_body(src, i + open, end);
                     // Nesting is conjunction: an inner block applies only when both hold.
                     let mut inner = media.to_vec();
                     inner.push(prelude.to_string());
@@ -10321,6 +10337,29 @@ pub mod stylo_traits;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// CSS Syntax: end of input closes an open block. There is no brace to drop, so nothing is lost.
+    #[test]
+    fn an_unterminated_at_rule_block_keeps_its_last_byte() {
+        for open in ["@media screen{", "@supports (color: red){", "@layer a{"] {
+            for (value, want) in [("red", "red"), ("redé", "redé")] {
+                let src = format!("{open}p{{font-family:{value}");
+                let sheet = Stylesheet::parse(&src);
+                assert_eq!(sheet.rules.len(), 1, "{src}");
+                let text = format!("{:?}", sheet.rules[0].declarations);
+                assert!(text.contains(want), "{src} -> {text}");
+            }
+        }
+        for src in [
+            "@media{",
+            "@supports{",
+            "@layer{",
+            "@font-face{",
+            "@media \"{\\",
+        ] {
+            assert!(Stylesheet::parse(src).rules.is_empty(), "{src}");
+        }
+    }
 
     fn build_dom() -> Dom {
         let mut dom = Dom::new();
