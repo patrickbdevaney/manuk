@@ -10,8 +10,43 @@
 #   T  crate tests      touched crates
 #
 # Usage: scripts/verify.sh [--fast]     (--fast skips the perf floors, which need a page corpus)
+#        MANUK_F2_TEST_RATIOS=a,b,c scripts/verify.sh --f2-selftest
+#                                       (feeds the F2 judge three given ratios: no build, no bench, no
+#                                        receipt. A normal run ignores the variable.)
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+FAIL=0
+ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+bad()  { printf '  \033[31m✗ %s\033[0m\n' "$1"; FAIL=1; }
+
+# F2 is judged on the MEDIAN of 3 bench runs (owner 2026-12-13): single wall reads at loadavg 8-9 ran
+# 7.19-8.15x while 20 unloaded runs had a median of 6.914x (W7.H1.a.a.c.b). A noise budget, not a looser
+# floor — the floor stays 7.5x. Anything but 3 positive ratios is RED: a lost run must not count as a
+# 0.00x that drags the median down.
+f2_judge() {  # f2_judge <ratio> <ratio> <ratio>
+  local r n=0 med
+  for r in "$@"; do
+    [[ "$r" =~ ^[0-9]+(\.[0-9]+)?$ ]] && awk -v a="$r" 'BEGIN{exit !(a+0>0)}' && n=$((n + 1))
+  done
+  if [ "$#" -ne 3 ] || [ "$n" -ne 3 ]; then
+    bad "F2 pipeline large/mid: need 3 bench ratios, got ${n} usable of $# ($*)"
+    return
+  fi
+  med=$(printf '%s\n' "$@" | LC_ALL=C sort -g | sed -n 2p)
+  printf '  F2 large/mid ratios: %sx %sx %sx · median %sx\n' "$1" "$2" "$3" "$med"
+  if awk -v a="$med" 'BEGIN{exit !(a+0 <= 7.5)}'; then
+    ok "F2 pipeline large/mid median ${med}x <= 7.5x"
+  else
+    bad "F2 pipeline large/mid median ${med}x exceeds 7.5x — the pipeline is scaling superlinearly in page size"
+  fi
+}
+
+if [ "${1:-}" = "--f2-selftest" ]; then
+  IFS=, read -r -a _f2 <<< "${MANUK_F2_TEST_RATIOS:-}"
+  f2_judge ${_f2[@]+"${_f2[@]}"}
+  exit "$FAIL"
+fi
 
 # The pinned SpiderMonkey archive must be verified before any cargo step links it (see scripts/mozjs-fetch.sh).
 ./scripts/mozjs-fetch.sh >/dev/null || { echo "✗ mozjs-fetch: the SpiderMonkey archive is not the pinned one — the wall is RED" >&2; exit 1; }
@@ -145,10 +180,6 @@ _launch gc cargo test -q -p manuk-page --features stylo,spidermonkey --test g_co
 _launch grn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_get_root_node_is_the_topmost_node
 # (G_RUNTIME_COUNT + G_INTERACT are part of the single `_launch shell` above — observer tick 118)
 
-
-FAIL=0
-ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; }
-bad()  { printf '  \033[31m✗ %s\033[0m\n' "$1"; FAIL=1; }
 # head_ also records a per-section timing breakdown to `.git/manuk-wall-sections`, so the wall-time audit
 # (scripts/wall-audit.sh, on a sparse cadence) can see WHERE the wall spends its seconds and hunt bloat
 # without cutting any gate's rigor. Costs nothing on the hot path (one echo of an integer).
@@ -694,7 +725,8 @@ if [ "${1:-}" != "--fast" ]; then
   # actually hide. Floors are set from measured medians with ~20% headroom, NOT from the old numbers,
   # which referred to a page that does not exist and therefore never constrained anything.
   CORPUS="${MANUK_BENCH_CORPUS:-docs/bench/mid.html,docs/bench/large.html}"
-  BENCH=$(cargo run -q -p manuk-wpt --release -- bench --pages "$CORPUS" --runs 5 2>/dev/null)
+  _bench() { cargo run -q -p manuk-wpt --release -- bench --pages "$CORPUS" --runs 5 2>/dev/null; }
+  BENCH=$(_bench)
   echo "$BENCH" | sed -n '/nodes    parse/,/^$/p' | sed 's/^/  /'
   L_CASCADE=$(echo "$BENCH" | awk '/^large /{print $5; exit}')
   L_TOTAL=$(echo "$BENCH" | awk '/^large /{print $9; exit}')
@@ -722,7 +754,7 @@ if [ "${1:-}" != "--fast" ]; then
   # slowdown is real and must be visible over time — it just cannot be judged from one run on one machine.
   # This is the FIFTH instrument in this project to need the same lesson: **an instrument must be able to
   # distinguish its own condition from the thing it measures** (PROCESS #46).
-  RATIO=$(awk -v l="$L_TOTAL" -v m="$M_TOTAL" 'BEGIN{ printf "%.2f", (m+0>0 ? l/m : 0) }')
+  _ratio() { awk -v l="$1" -v m="$2" 'BEGIN{ printf "%.2f", (m+0>0 ? l/m : 0) }'; }
   CRATIO=$(awk -v c="$L_CASCADE" -v m="$M_TOTAL" 'BEGIN{ printf "%.2f", (m+0>0 ? c/m : 0) }')
 
   if [ -n "$L_CASCADE" ] && fl "$CRATIO" 0.55; then
@@ -730,11 +762,16 @@ if [ "${1:-}" != "--fast" ]; then
   else
     bad "F1 cascade/mid ${CRATIO:-?} exceeds 0.55 — the cascade is scaling superlinearly"
   fi
-  if [ -n "$L_TOTAL" ] && fl "$RATIO" 7.5; then
-    ok "F2 pipeline large/mid ${RATIO}x <= 7.5x   (${L_TOTAL}ms / ${M_TOTAL}ms absolute — machine-dependent, not binding)"
-  else
-    bad "F2 pipeline large/mid ${RATIO:-?}x exceeds 7.5x — the pipeline is scaling superlinearly in page size"
-  fi
+  # F2: the run above plus two more (F1 keeps reading the first, as before).
+  F2_RATIOS=()
+  for _run in 1 2 3; do
+    [ "$_run" -eq 1 ] || BENCH=$(_bench)
+    _l=$(echo "$BENCH" | awk '/^large /{print $9; exit}')
+    _m=$(echo "$BENCH" | awk '/^mid /{print $9; exit}')
+    F2_RATIOS+=("$(_ratio "$_l" "$_m")")
+    printf '  F2 run %s: %sms / %sms (absolute — machine-dependent, not binding)\n' "$_run" "${_l:-?}" "${_m:-?}"
+  done
+  f2_judge "${F2_RATIOS[@]}"
 fi
 
 printf '\n'
