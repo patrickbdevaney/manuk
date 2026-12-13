@@ -17,6 +17,7 @@ fork mode so a known crash does not starve the run; appends `docs/sprint/w7/fuzz
 | media_demux | `media::demux` (mp4/webm/...), `VttTrack::parse` | 6,884,793 | 9 timeouts | **finding W7.S5.c** (demux infinite loop) |
 | js_eval | SpiderMonkey FFI: `manuk_js::new_runtime().eval` + `gc` on arbitrary source | 3,992,844 (2026-12-09, after harness fix) | 0 | W7.S5.d resolved: harness artefact, not an engine abort (see below) |
 | media_audio | `media::decode_track` (Opus, Vorbis, AAC): packet mode and demuxed containers | 40,064 (2026-12-13) | 0 in the 600 s run | added by W7.WIP.1.a; the unbounded PCM it was built around is fixed, see below |
+| audio_stream | `media::decode_audio_stream` (MP3, FLAC, Ogg, WAV) and the two sniffers | 1,354,555 (2026-12-13) | 0 in the 600 s run after the fix | **finding W7.WIP.1.a.a** (WAV header overflow), fixed, see below |
 
 Totals: 7 targets, 21.0 M executions, 4 findings (3 confirmed by a committed minimal repro, 1 awaiting triage).
 Repros: `docs/sprint/w7/fuzz-repros/` (replay: `fuzz/target/x86_64-unknown-linux-gnu/release/<target> <file>`; css/url abort, media_demux
@@ -32,6 +33,20 @@ yet targets. Findings W7.S5.a-d and the nightly job W7.S5.e are graph rows.
 |---|---|---|
 | W7.S5.c media_demux hang | `manuk_media::demux` feeds `re_mp4` through a `BudgetReader` (reads capped at 16x input + 4 KiB; over budget -> `DemuxError::Invalid`). Root cause: every nested container loop in re_mp4 0.4 (`moof`, `traf`, `moov`, `trak`, ...) re-reads a child box declaring size 0..=7 forever. | 63/63 pre-fix timeout inputs (repro + 62 artifacts) exit 0 under `timeout 3` (were 63/63 hung); repro 32 ms; `fuzz.sh 600 media_demux` 2026-12-07: 7,516,026 execs, 0 timeouts; unit test `a_zero_size_nested_box_is_an_error_not_a_hang` red (1 s timeout) with the plain Cursor restored |
 | W7.S5.d js_eval empty-input abort | HARNESS ARTEFACT, not an engine bug. The old target kept a `Box<dyn JsRuntime>` in a plain thread-local, so `exit()` dropped it via `__call_tls_dtors`; on a run where no script had executed, mozjs's lazy thread-locals (`trace_traceables`) were already gone and `Runtime::drop` hit `mozalloc_abort`. The shipped `manuk eval ''` drops its runtime as a local and exits 0. Fix: runtime parked in a no-drop-glue TLS, a `Guard` TLS registered after the first eval drops the context then `manuk_js::shutdown()` (the engine's own TeardownGuard ordering). An atexit hook was tried and is too late (mozjs TLS already destroyed). | repro replay: old harness rc=1, fixed rc=0; `fuzz.sh 600 js_eval`: 3,992,844 execs, 0 crashes |
+
+## Raw audio streams (W7.WIP.1.a.a, 2026-12-13, chrome_ver=145.0.7632.116)
+
+- **Finding:** a WAV `fmt ` chunk computes `num_channels * (bits_per_sample / 8)` in u16 before the channel count is
+  checked (symphonia-format-riff, `wave/chunks.rs`). Builds with overflow checks (tests, fuzz) panic. The shipped release
+  profile has no overflow checks, and the product only feeds a log line, so no effect on a release build is known.
+- **Fix:** fork `third_party/symphonia-format-riff` (0.6.1, one `saturating_mul`). The engine lock moved symphonia
+  0.6.0 -> 0.6.1, the version the fuzz workspace had already resolved, so shipped and fuzzed decoders now match.
+- **Red/green:** `engine/media/tests/hostile_audio.rs` 2 of 5 tests fail with "attempt to multiply with overflow"
+  without the fork and pass with it. All 16 crash inputs replay with exit 0 (one site; smallest committed to
+  `fuzz-repros/audio_stream/`).
+- **Seed size decides what a run finds.** With whole fixtures as seeds (up to 188 KB) 600 s reached 14,239 execs and
+  0 crashes. With 4 KiB inputs the same overflow appeared in a 400 s run, and the committed seeds are now 4 KiB heads of
+  the fixtures: 1,354,555 execs in 600 s. Limit: streams longer than the seeds' `max_len` (4 KiB) are not fuzzed.
 
 ## Seeds and the nightly job (W7.S5.e, 2026-12-09)
 

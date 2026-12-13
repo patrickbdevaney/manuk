@@ -93,3 +93,40 @@ fn every_fuzz_repro_is_survived() {
     }
     assert_eq!(seen, 1, "a repro was added or lost: update this test");
 }
+
+/// W7.WIP.1.a.a: the `audio_stream` fuzz repros (raw streams, `decode_audio_stream`). Each file is a
+/// stream exactly as a server could send it. Coming back at all is the property.
+#[test]
+fn every_raw_stream_repro_is_survived() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/sprint/w7/fuzz-repros/audio_stream"
+    );
+    let mut seen = 0;
+    for entry in std::fs::read_dir(dir).expect("repro directory") {
+        let data = std::fs::read(entry.expect("repro entry").path()).expect("repro");
+        if let Ok(pcm) = manuk_media::decode_audio_stream(&data) {
+            assert!(
+                pcm.samples.len() <= 1 << 25,
+                "{} samples",
+                pcm.samples.len()
+            );
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 1, "a repro was added or lost: update this test");
+}
+
+/// A WAV `fmt ` chunk whose channel count times sample width overflows 16 bits.
+#[test]
+fn a_wav_header_with_absurd_channels_is_an_error() {
+    let mut wav = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0".to_vec();
+    wav.extend(1u16.to_le_bytes()); // PCM
+    wav.extend(u16::MAX.to_le_bytes()); // channels
+    wav.extend(48_000u32.to_le_bytes()); // sample rate
+    wav.extend(192_000u32.to_le_bytes()); // bytes per second
+    wav.extend(4u16.to_le_bytes()); // block align
+    wav.extend(32u16.to_le_bytes()); // bits per sample
+    wav.extend(b"data\0\0\0\0");
+    assert!(manuk_media::decode_audio_stream(&wav).is_err());
+}

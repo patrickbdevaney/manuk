@@ -2042,3 +2042,13 @@ next to nothing, so demux limits do not limit PCM. `engine/media/src/audio.rs` b
 twice the buffer, because a table can point every entry at the same bytes). Reaching either **cuts the track**, it does
 not fail it: at most about 46 minutes of 48 kHz stereo plays. Lifting that needs windowed audio decode, not a larger
 constant. Gates: `engine/media/tests/hostile_audio.rs`, fuzz target `media_audio`.
+
+## Raw audio streams on hostile input (W7.WIP.1.a.a, 2026-12-13)
+
+`decode_audio_stream` hands the whole fetched body to symphonia's probe, so every format reader is reachable from a
+page. Fuzz target: `audio_stream`.
+
+- **`symphonia-format-riff` is a fork** (`third_party/`, root and `fuzz/` both `[patch]` it). One change: the WAV PCM
+  `fmt ` parser multiplied an unchecked channel count in u16. A new upstream version must keep it or have fixed it.
+- **Fuzz seeds must be small.** Whole fixtures as seeds (up to 188 KB) gave 14,239 execs in 600 s and no finding; 4 KiB
+  heads of the same files gave 1,354,555 and found the header overflow. A header bug needs header-sized inputs.

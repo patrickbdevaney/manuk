@@ -1,0 +1,13 @@
+W7.WIP.1.a.a: a hostile WAV header no longer panics the raw-audio decoder's checked builds; raw streams are fuzzed [no-pattern]
+
+Adds the audio_stream fuzz target over decode_audio_stream (MP3, FLAC, Ogg, WAV). It found one site: symphonia's WAV
+`fmt ` parser multiplies the channel count by the sample width in u16 before checking the count. Test and fuzz builds
+panic; the shipped release profile has no overflow checks and only logs the product.
+
+Fix: fork third_party/symphonia-format-riff (one saturating_mul) and move the engine's symphonia 0.6.0 -> 0.6.1, the
+version the fuzz workspace had resolved. Gate: engine/media/tests/hostile_audio.rs, 2 of 5 red without the fork; the
+final 600 s run is 1,354,555 execs, 0 crash/timeout/oom. chrome_ver=145.0.7632.116.
+
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -26,6 +26,7 @@ markup5ever_rcdom = "0.39"
 [patch.crates-io]
 re_mp4 = { path = "../third_party/re_mp4" }
 matroska-demuxer = { path = "../third_party/matroska-demuxer" }
+symphonia-format-riff = { path = "../third_party/symphonia-format-riff" }
 
 # Standalone workspace: the fuzz crate is never built by the main wall.
 [workspace]
@@ -69,6 +70,12 @@ doc = false
 [[bin]]
 name = "media_audio"
 path = "fuzz_targets/media_audio.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "audio_stream"
+path = "fuzz_targets/audio_stream.rs"
 test = false
 doc = false
 

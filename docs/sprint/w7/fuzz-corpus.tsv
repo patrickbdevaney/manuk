@@ -22,3 +22,5 @@ date	target	corpus_files	corpus_bytes	seed_files
 2026-12-13	css_parse	7816	827529	4
 2026-12-13	html5_fork	6752	2990521	8
 2026-12-13	media_audio	1914	1215576	6
+2026-12-13	audio_stream	576	67709783	7
+2026-12-13	audio_stream	1360	3483943	7
