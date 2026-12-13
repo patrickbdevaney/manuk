@@ -344,3 +344,15 @@ Gate: `scripts/w7h54da-gate.sh` (local fixture pages, a Chrome wrapper that writ
 - C, retry on, FLAKY=2 (broken-input control): 3 of 3 still noref, 3 retries logged failed; the site is not silently scored.
 - Mutation (retry condition disabled): B and C go red and the gate exits 1 (`GATE RED`).
 The real corpus was not re-run here; the flip evidence above is the input to the follow-up that measures it.
+
+## W7.H5.1, revisit (2026-12-13): gate re-run with the module fix landed (W7.H5.1.a)
+3 runs per arm, same binary at HEAD 610c37d84, `MANUK_NO_DYN_MODULES=1` (off) vs default (on), chrome_ver=145.0.7632.116
+(HUMAN-SCORECARD-H51-revisit.txt). On arm: usable 41.3-44.4%, degraded 32.6-34.8%, broken **22.2-23.9%**. Off arm: usable
+42.2-44.4%, degraded 29.8-33.3%, broken 24.4-27.7%. Paired on one reference per site (n=46): broken on 21.7% x3, off 23.9-26.1%.
+Against the H5-base band (broken 41.3-43.5%) the gate is met, but **most of that drop is other landings** (the off arm already
+reads 24.4-27.7%). This fix's own share is **1 site**: startpage, blank -> real page (3/3). paypal's difference is one blank
+off-arm run out of three, not the fix. The targets (broken <=10%, degraded <=25%) are still not met.
+**The rubric misses a regression.** x.com is "degraded" in both arms (D 22.3 off, 15.8 on), but with modules on the page keeps the
+"Happening now" heading, the logo and the QR card and **loses every sign-in button and the email field**; with modules off the
+server-rendered form is all there. Deterministic (3/3 byte-identical PNG, reproduced by a separate `render --gui-path`). Filed as
+W7.H5.1.b.
