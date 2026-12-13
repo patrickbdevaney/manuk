@@ -6609,6 +6609,7 @@ impl MinimalCascade {
                 // `clone_display` returns the blockified one and the static-position rule needs the
                 // other. See `ComputedStyle::display_in_flow`.
                 s.display_in_flow = s.display;
+                float_none_when_out_of_flow(&mut s);
                 // ⭐⭐⭐ **`attr()` MEETS ITS ELEMENT HERE, BECAUSE THIS IS THE FIRST PLACE IT CAN.**
                 //
                 // `ContentPart::Text`'s own doc has always said an `attr()` *"CAN be resolved in the
@@ -6651,6 +6652,7 @@ impl MinimalCascade {
                     }
                     resolve_content_attrs(&mut ps.content, el);
                     resolve_content_attrs(&mut ps.content_alt, el);
+                    float_none_when_out_of_flow(&mut ps);
                     ps.content.as_ref()?;
                     Some(Box::new(ps))
                 }
@@ -6680,6 +6682,14 @@ impl MinimalCascade {
                 self.cascade_node(dom, child, &style, index, map);
             }
         }
+    }
+}
+
+/// CSS 2.1 §9.7: an absolutely or fixed positioned box computes `float: none`. Layout floated it as
+/// well, and a floated icon button after a 46px block came out 94px tall (RG.S1.d).
+fn float_none_when_out_of_flow(s: &mut ComputedStyle) {
+    if matches!(s.position, Position::Absolute | Position::Fixed) {
+        s.float = Float::None;
     }
 }
 
@@ -8659,11 +8669,19 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
             // The shorthand: pull out whatever we understand — a colour, an image/gradient (possibly
             // several comma-separated layers) — and ignore the rest. A page that writes
             // `background: linear-gradient(...)` (very common) otherwise gets nothing at all.
+            //
+            // ⚠ **A SHORTHAND RESETS WHAT IT DOES NOT NAME** (RG.S1.d). `background: none` on an
+            // `<input>` must remove the UA's white; leaving it made the typed value of a white-text
+            // search box white-on-white, and the shield then dropped the whole field. Reset only when
+            // every token is one we understand: an unknown colour function keeps the old colour.
             let imgs = parse_background_images(v);
-            if !imgs.is_empty() {
-                s.background_images = imgs;
-            } else if let Some(c) = values::parse_color(v) {
-                s.background_color = Some(c);
+            match background_shorthand_color(v) {
+                Some(color) => {
+                    s.background_color = color;
+                    s.background_images = imgs;
+                }
+                None if !imgs.is_empty() => s.background_images = imgs,
+                None => {}
             }
             if v.contains("no-repeat") {
                 s.background_repeat = BackgroundRepeat::NoRepeat;
@@ -9165,6 +9183,72 @@ fn parse_list_style_type_opt(v: &str) -> Option<ListStyleType> {
 
 fn parse_list_style_type(v: &str) -> ListStyleType {
     parse_list_style_type_opt(v).unwrap_or(ListStyleType::Disc)
+}
+
+/// The colour a `background` shorthand sets: `Some(None)` = it names no colour, so the colour is reset
+/// to transparent; `None` = the value holds a token we do not understand, so nothing is concluded.
+fn background_shorthand_color(v: &str) -> Option<Option<Rgba>> {
+    let v = v.trim();
+    if let Some(c) = values::parse_color(v) {
+        return Some(Some(c));
+    }
+    let mut color = None;
+    let (mut depth, mut start) = (0i32, 0usize);
+    let mut tokens = Vec::new();
+    for (i, ch) in v.char_indices().chain(std::iter::once((v.len(), ' '))) {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            c if depth <= 0 && (c.is_whitespace() || c == ',' || c == '/') => {
+                if i > start {
+                    tokens.push(&v[start..i]);
+                }
+                start = i + c.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    if tokens.is_empty() {
+        return None;
+    }
+    for t in tokens {
+        let l = t.to_ascii_lowercase();
+        let known = matches!(
+            l.as_str(),
+            "none"
+                | "initial"
+                | "unset"
+                | "repeat"
+                | "repeat-x"
+                | "repeat-y"
+                | "no-repeat"
+                | "space"
+                | "round"
+                | "scroll"
+                | "fixed"
+                | "local"
+                | "center"
+                | "top"
+                | "bottom"
+                | "left"
+                | "right"
+                | "cover"
+                | "contain"
+                | "auto"
+                | "border-box"
+                | "padding-box"
+                | "content-box"
+                | "text"
+                | "0"
+        ) || l.starts_with("url(")
+            || l.contains("gradient(")
+            || l.ends_with('%') && l.trim_end_matches('%').parse::<f32>().is_ok()
+            || values::parse_length_px(&l, 16.0).is_some();
+        if !known {
+            color = Some(values::parse_color(t)?);
+        }
+    }
+    Some(color)
 }
 
 /// `background-image` / the image part of the `background` shorthand — a comma-separated LIST of
@@ -11107,7 +11191,10 @@ mod tests {
         );
         let p = dom.find_first("p").unwrap();
         let s = &map[&p];
-        assert_eq!(s.float, Float::Right);
+        // CSS 2.1 §9.7: the absolute box computes `float: none`, as in Chrome.
+        assert_eq!(s.float, Float::None);
+        let (fdom, fmap) = styled("p { float: right }");
+        assert_eq!(fmap[&fdom.find_first("p").unwrap()].float, Float::Right);
         assert_eq!(s.clear, Clear::Both);
         assert_eq!(s.position, Position::Absolute);
         assert_eq!(s.inset.top, Dim::Px(10.0));
@@ -12416,5 +12503,30 @@ mod w7s3_clip_path_tests {
         assert_eq!(map.get(&a).unwrap().visibility, Visibility::Visible);
         assert_eq!(map.get(&b).unwrap().visibility, Visibility::Hidden);
         assert!(map.get(&b).unwrap().clip_path.is_none());
+    }
+
+    #[test]
+    fn background_shorthand_resets_colour_and_abspos_does_not_float() {
+        let mut dom = Dom::new();
+        let ids: Vec<_> = (0..4)
+            .map(|i| {
+                let n = dom.create_element("input");
+                dom.set_attr(n, "class", &format!("c{i}"));
+                dom.append_child(dom.root(), n);
+                n
+            })
+            .collect();
+        let sheets = vec![Stylesheet::parse(
+            "input{background-color:#fff}.c0{background:none}.c1{background:url(a.png) no-repeat 0 0}\
+             .c2{background:url(a.png) #f00}.c3{background:oklch(50% 0 0);float:left;position:absolute}",
+        )];
+        let map = MinimalCascade.cascade(&dom, &sheets);
+        let bg = |i: usize| map.get(&ids[i]).unwrap().background_color;
+        assert_eq!(bg(0), None);
+        assert_eq!(bg(1), None);
+        assert_eq!(bg(2), values::parse_color("#f00"));
+        // A colour we cannot read concludes nothing: the earlier value stays.
+        assert_eq!(bg(3), values::parse_color("#fff"));
+        assert_eq!(map.get(&ids[3]).unwrap().float, Float::None);
     }
 }

@@ -1,0 +1,13 @@
+RG.S1.d: a search box the agent typed into no longer vanishes behind a phantom overlay [no-pattern]
+
+Two MinimalCascade gaps, which is the cascade manuk-agent runs. background:none did not reset the UA white of an
+input, so a white-text search field measured white-on-white and the shield dropped the whole field. float stayed on
+an absolutely positioned button, which laid out 94px tall into the content row and got that row reported as a modal
+overlay.
+
+Gate: mcp/tests/search_field.rs, red on HEAD and under each mutant. gomail-8 x3 under manuk is 1/3 with no STALE or
+overlay left; follow-ups RG.S1.d.a/b. chrome_ver=145.0.7632.116.
+
+WIKI: docs/wiki/a-shorthand-resets-what-it-does-not-name.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

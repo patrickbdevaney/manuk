@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Search</title>
+<style>
+  body { margin: 0; background: #444; color: #fff }
+  #q { background: none; color: inherit; border: 0; position: relative; z-index: 3; width: 300px }
+  #backdrop { position: fixed; inset: 0; z-index: 2 }
+  #panel { position: absolute; top: 40px; left: 0; z-index: 3; background: #fff; color: #000; width: 320px }
+  [hidden] { display: none }
+</style>
+<main>
+  <input id="q" aria-label="Search box" placeholder="Search box">
+  <div id="backdrop" hidden></div>
+  <div id="panel" hidden><button>Suggested: invoices</button></div>
+  <p><button>Write</button></p>
+</main>
+<script>
+  const show = v => { backdrop.hidden = panel.hidden = !v; };
+  q.addEventListener('input', () => show(q.value !== ''));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') show(false); });
+  backdrop.addEventListener('click', () => show(false));
+</script>

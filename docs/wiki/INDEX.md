@@ -435,6 +435,10 @@
   - L49 · Bug 3, found on the way — inline fragments are not in physical coordinates
   - L58 · The gate now
 
+## A shorthand resets what it does not name (MinimalCascade: `background`, `float`)
+`docs/wiki/a-shorthand-resets-what-it-does-not-name.md`
+
+
 ## A slot knows what is assigned to it
 `docs/wiki/a-slot-knows-what-is-assigned-to-it.md`
 
@@ -3981,4 +3985,4 @@
 
 
 ---
-3168 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3168 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
