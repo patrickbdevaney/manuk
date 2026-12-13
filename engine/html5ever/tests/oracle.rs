@@ -5,7 +5,8 @@
 //!
 //! Inputs: (1) html5lib-tests tree-construction `.dat` (vendored at tests/html5lib-tests, the last
 //! revision before the suite moved to WPT) — documents AND `#document-fragment` contexts;
-//! (2) html5lib-tests tokenizer `.test` inputs, (3) the committed fuzz/corpus/html_parse corpus,
+//! (2) html5lib-tests tokenizer `.test` inputs, (3) `tests/corpus.pack`, a tracked snapshot of the fuzz
+//! corpus (records of u32-LE length + bytes), plus the git-ignored fuzz/corpus/html_parse when MANUK_H5_LOCAL_CORPUS=1,
 //! (4) optionally a directory of fetched pages: MANUK_H5_CORPUS=<dir> (scripts/h5-corpus-fetch.sh),
 //! which must hold >= MANUK_H5_MIN files when set.
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
@@ -131,8 +132,17 @@ fn diff_one(input: &str, ctx: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// The crate directory of the checkout being tested. Read at RUN time (cargo sets it for tests): the
+/// compile-time `env!` value outlives its checkout when two worktrees share a target dir, and the cached
+/// binary then fails every `read_dir` with NotFound.
+fn crate_dir() -> PathBuf {
+    std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into())
+}
+
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    crate_dir().join("../..")
 }
 
 /// Parse a tree-construction .dat file into (data, fragment-context) cases.
@@ -277,35 +287,62 @@ fn tokenizer_inputs_match_upstream() {
     eprintln!("tokenizer: {n} cases, 0 diffs");
 }
 
-fn corpus_dir(dir: &Path, min: usize) -> usize {
+/// Diff every named input, then require at least `min` of them and zero diffs.
+fn diff_all(label: &str, inputs: impl Iterator<Item = (String, Vec<u8>)>, min: usize) -> usize {
     let mut n = 0;
     let mut bad = vec![];
-    for e in std::fs::read_dir(dir).unwrap() {
-        let p = e.unwrap().path();
-        if !p.is_file() {
-            continue;
-        }
-        let bytes = std::fs::read(&p).unwrap();
+    for (name, bytes) in inputs {
         let s = String::from_utf8_lossy(&bytes).into_owned();
         n += 1;
         if let Err(e) = diff_one(&s, None) {
-            bad.push(format!("{}: {e}", p.display()));
+            bad.push(format!("{name}: {e}"));
         }
     }
-    assert!(n >= min, "{}: only {n} files (< {min})", dir.display());
+    assert!(n >= min, "{label}: only {n} inputs (< {min})");
     assert!(
         bad.is_empty(),
-        "{} of {n} diffs; first:\n{}",
+        "{label}: {} of {n} diffs; first:\n{}",
         bad.len(),
         bad[0]
     );
     n
 }
 
+fn corpus_dir(dir: &Path, min: usize) -> usize {
+    let files = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| (p.display().to_string(), std::fs::read(&p).unwrap()));
+    diff_all(&dir.display().to_string(), files, min)
+}
+
 #[test]
 fn fuzz_corpus_matches_upstream() {
-    let n = corpus_dir(&root().join("fuzz/corpus/html_parse"), 1000);
-    eprintln!("fuzz corpus: {n} inputs, 0 diffs");
+    let pack = crate_dir().join("tests/corpus.pack");
+    let bytes = std::fs::read(&pack).unwrap_or_else(|e| panic!("{}: {e}", pack.display()));
+    let mut rest = &bytes[..];
+    let records = std::iter::from_fn(|| {
+        if rest.is_empty() {
+            return None;
+        }
+        let (len, tail) = rest.split_at(4);
+        let (record, tail) = tail.split_at(u32::from_le_bytes(len.try_into().unwrap()) as usize);
+        rest = tail;
+        Some(record.to_vec())
+    });
+    let named = records
+        .enumerate()
+        .map(|(i, r)| (format!("corpus.pack[{i}]"), r));
+    let n = diff_all("corpus.pack", named, 9000);
+    eprintln!("fuzz corpus snapshot: {n} inputs, 0 diffs");
+
+    // What this box has grown since the snapshot (git-ignored). Opt-in, so the wall gives the same answer on
+    // every box and night (owner 2026-12-13); new local divergences belong to fuzz triage.
+    if std::env::var("MANUK_H5_LOCAL_CORPUS").as_deref() == Ok("1") {
+        let n = corpus_dir(&root().join("fuzz/corpus/html_parse"), 1);
+        eprintln!("local fuzz corpus: {n} inputs, 0 diffs");
+    }
 }
 
 #[test]

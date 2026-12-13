@@ -1,0 +1,15 @@
+W7.O1.a.a.a: G_H5_FORK runs on a clean checkout and survives a shared target dir [no-pattern]
+
+The html5ever oracle panicked NotFound for two reasons, both reproduced:
+ - fuzz/corpus is git-ignored, so fuzz_corpus_matches_upstream could not pass on any fresh checkout;
+ - the repo root was env!(CARGO_MANIFEST_DIR), so a test binary built from a second worktree sharing
+   target/ kept pointing at it after it was deleted (3 of 4 tests failed in 0.00s).
+
+The oracle now reads the manifest dir at run time, and diffs a tracked snapshot of the fuzz corpus
+(tests/corpus.pack, 9587 inputs; 1 left out by the secret/address scan); the git-ignored local corpus
+is opt-in (MANUK_H5_LOCAL_CORPUS=1, owner 2026-12-13). Parser unchanged. A one-line tokenizer mutant is red: 24/1792 tree-construction,
+12/34050 tokenizer, 4585/9587 snapshot diffs. verify.sh was all green on a clean clone with this diff.
+
+TICK SHAPE: instrument fix (test-only).
+WIKI: none — test harness only; the why is in engine/html5ever/tests/oracle.rs
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
