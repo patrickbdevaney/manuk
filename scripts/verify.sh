@@ -48,12 +48,19 @@ if [ "${1:-}" = "--f2-selftest" ]; then
   exit "$FAIL"
 fi
 
+# ── NO GATE MAY HANG (W7.WALL.1: gate P sat on a stuck Chrome for ~2 h). Every command below that can block runs
+# through `bounded <name>`: max(3 x its recent p95, 10 min; 30 min for --build compile steps), then the process
+# tree is killed and the gate is reported RED by name. Only wall TIME is bounded; no check is changed by it.
+# `scripts/wall-bound-test.sh` proves it (hung gate, no orphan Chrome) without a build.
+# shellcheck source=/dev/null
+. scripts/wall-bound.sh
+
 # The pinned SpiderMonkey archive must be verified before any cargo step links it (see scripts/mozjs-fetch.sh).
-./scripts/mozjs-fetch.sh >/dev/null || { echo "✗ mozjs-fetch: the SpiderMonkey archive is not the pinned one — the wall is RED" >&2; exit 1; }
+bounded --build mozjs-fetch ./scripts/mozjs-fetch.sh >/dev/null || { echo "✗ mozjs-fetch: the SpiderMonkey archive is not the pinned one — the wall is RED" >&2; exit 1; }
 
 # Snapshot the tree before doing anything. PROCESS #37: `git checkout` is a delete, and I have
 # run it on uncommitted work twice. This makes that recoverable. It is free when nothing has changed.
-./scripts/snap.sh || true
+bounded snap ./scripts/snap.sh || true
 
 # ── OOM GUARD. `ld terminated with signal 9` is the OOM killer and it looks EXACTLY like a compile
 # error — cargo returns non-zero and every wrapper reads it as "the code is broken". It has already
@@ -78,21 +85,27 @@ fi
 #     changed). They run LAST, alone, after every background job has been reaped.
 #   * **Anything that measures time.** Same reason.
 _PARDIR="$(mktemp -d)"
-declare -A _PARPID
-trap 'rm -rf "$_PARDIR"' EXIT
+declare -A _PARPID _PARNAME
+trap 'rm -rf "$_PARDIR" "$_WB_DIR"' EXIT
 
 # Cap concurrency by the same memory-derived budget as the compiler: SpiderMonkey gates are not free.
 _PARMAX="${CARGO_BUILD_JOBS:-4}"
 _launch() {  # _launch <key> <cmd...>
   while [ "$(jobs -rp | wc -l)" -ge "$_PARMAX" ]; do wait -n 2>/dev/null || break; done
   local key="$1"; shift
-  ( "$@" >"$_PARDIR/$key" 2>&1 ) &
+  local name="$key" prev="" a
+  for a in "$@"; do [ "$prev" = --test ] && name="$a"; prev="$a"; done   # g_alloc, not ga
+  case "$key" in js) name=G2.js_conformance ;; shell) name=G3.shell ;; gau) name=G_ARENA_U64 ;; gsn) name=G_STALE_NODE ;; esac
+  _PARNAME[$key]="$name"
+  ( bounded "$name" "$@" >"$_PARDIR/$key" 2>&1 ) &
   _PARPID[$key]=$!
 }
 _out() {  # _out <key> → the command's combined output, once it has finished
   local key="$1"
   [ -n "${_PARPID[$key]:-}" ] && wait "${_PARPID[$key]}" 2>/dev/null
   local out; out=$(cat "$_PARDIR/$key" 2>/dev/null)
+  # A killed gate has no verdict, whatever it printed before it stopped (child-process tests print "ok. 1 passed").
+  if was_hung "${_PARNAME[$key]}"; then printf 'HUNG'; return; fi
 
   # ── A GATE THAT COULD NOT BUILD IS NOT A GATE THAT FAILED.
   #
@@ -139,9 +152,9 @@ BLD=$'\033[1m'; YEL=$'\033[33m'; OFF=$'\033[0m'
 # truth: the prewarm list is derived from them, so a gate added below is prewarmed with no second edit.
 _PW_PAGE_TESTS=$(grep -oP '^_launch \w+ cargo test -q -p manuk-page --features stylo,spidermonkey --test \K\w+' "$0" | sort -u | sed 's/^/--test /' | tr '\n' ' ')
 # shellcheck disable=SC2086
-cargo test --no-run -q -p manuk-page --features stylo,spidermonkey --lib $_PW_PAGE_TESTS >/dev/null 2>&1 || true
+bounded --build prewarm.page cargo test --no-run -q -p manuk-page --features stylo,spidermonkey --lib $_PW_PAGE_TESTS >/dev/null 2>&1 || true
 for _pw in "manuk-shell" "manuk-dom"; do
-  cargo test --no-run -q -p $_pw >/dev/null 2>&1 || true
+  bounded --build "prewarm.$_pw" cargo test --no-run -q -p $_pw >/dev/null 2>&1 || true
 done
 _PREWARM_END=$SECONDS
 
@@ -222,7 +235,7 @@ head_() {
 # means the RAM symlinks are in place before this build AND for every iterative build after it. Cheap
 # (a `mkdir` + symlink check) and it must run BEFORE the compile (a dangling tmpfs symlink fails ENOENT).
 # The operator can activate the same setup any time with `./scripts/ramdisk.sh`.
-./scripts/ramdisk.sh >/dev/null 2>&1 || true
+bounded ramdisk ./scripts/ramdisk.sh >/dev/null 2>&1 || true
 
 # Disk hygiene is a gate, not a chore. A full disk is a build failure that looks like a code failure, and
 # this tree grows tens of gigabytes a week. RECLAIM is still conditional (it deletes the debug cache, which
@@ -230,19 +243,20 @@ head_() {
 PCT=$(df /home 2>/dev/null | awk 'NR==2 {gsub(/%/,""); print $5}')
 if [ -n "${PCT:-}" ] && [ "$PCT" -ge 88 ]; then
   head_ "D · disk (${PCT}% full — reclaiming before the build fails on ENOSPC)"
-  bash scripts/disk-hygiene.sh | sed 's/^/  /'
+  bounded D.disk bash scripts/disk-hygiene.sh | sed 's/^/  /'
 fi
 
 # SEC.DID.7: no process exec or fork from shipped Rust code outside the reviewed inventory (static, no build).
 head_ "SEC.DID.7 · exec inventory (shipped Rust spawns/forks only where reviewed)"
-if python3 -I scripts/sec-did7-exec-tripwire.py >/dev/null; then ok "exec inventory matches docs/sprint/SEC-DID7-ALLOWLIST.tsv"; else bad "new or changed process exec in shipped code — see scripts/sec-did7-exec-tripwire.py --list"; fi
+if bounded SEC.DID.7 python3 -I scripts/sec-did7-exec-tripwire.py >/dev/null; then ok "exec inventory matches docs/sprint/SEC-DID7-ALLOWLIST.tsv"; else bad "new or changed process exec in shipped code — see scripts/sec-did7-exec-tripwire.py --list"; fi
 
 # SEC.DID.5: no password manager, keyring or autofill identifier in shell/ engine/ mcp/ outside the reviewed census (static, no build).
 head_ "SEC.DID.5 · credential census (no credential store named outside docs/sprint/SEC-DID5-ALLOWLIST.tsv)"
-if OUT=$(python3 -I scripts/sec-did5-tripwire.py); then ok "credential identifiers match docs/sprint/SEC-DID5-ALLOWLIST.tsv"; else bad "new credential-store identifier in shipped code — review it (SEC.DID node), do not just add a row:"; printf '%s\n' "$OUT" | sed 's/^/      /'; fi
+if OUT=$(bounded SEC.DID.5 python3 -I scripts/sec-did5-tripwire.py); then ok "credential identifiers match docs/sprint/SEC-DID5-ALLOWLIST.tsv"; else bad "new credential-store identifier in shipped code — review it (SEC.DID node), do not just add a row:"; printf '%s\n' "$OUT" | sed 's/^/      /'; fi
 
 head_ "B · build (workspace)"
-if cargo build -q --workspace 2>&1 | grep -qE '^error'; then bad "workspace does not compile"; else ok "workspace compiles (shipping)"; fi
+_B_OUT=$(bounded --build B cargo build -q --workspace 2>&1)
+if was_hung B || grep -qE '^error' <<< "$_B_OUT"; then bad "workspace does not compile"; else ok "workspace compiles (shipping)"; fi
 # HEADLESS GATE (observer, tick 186). The `--no-default-features` lane broke CI on EVERY OS (E0433: the
 # GUI-feature type `DownloadRecord` was referenced from an always-compiled module) and the wall never built
 # headless — "headless is CI's job, not the wall's" (tick 88) — so it slipped through silently. Catch that
@@ -255,7 +269,8 @@ if cargo build -q --workspace 2>&1 | grep -qE '^error'; then bad "workspace does
 # 480-800s wall — the first was the hygiene cron pruning test bins mid-run (fixed separately).
 # A dedicated CARGO_TARGET_DIR gives the headless variant its own fingerprint space so it can never
 # touch the shipping artifacts. It is a `check` (no link), so the extra tree stays small.
-if CARGO_TARGET_DIR=target/headless cargo check -q -p manuk-shell --no-default-features 2>&1 | grep -qE '^error'; then bad "headless (--no-default-features) broken — a gui-feature item referenced from always-compiled code?"; else ok "headless compiles (--no-default-features)"; fi
+_HL_OUT=$(bounded --build B.headless env CARGO_TARGET_DIR=target/headless cargo check -q -p manuk-shell --no-default-features 2>&1)
+if was_hung B.headless || grep -qE '^error' <<< "$_HL_OUT"; then bad "headless (--no-default-features) broken — a gui-feature item referenced from always-compiled code?"; else ok "headless compiles (--no-default-features)"; fi
 # **The headless lane (`--no-default-features`) is CI's job, not the wall's.** Tick 88 added it here to
 # stop a headless-only regression (tick 84's `diag`) from passing a green wall — a real gap — but a third
 # feature configuration taxed EVERY wall ~350s via cargo cache thrash, and the wall runs every tick. CI's
@@ -275,13 +290,20 @@ head_ "P · parity (§1.1 — 72/72 vs headless Chrome)"
 #   · probes_passed < probes_run  -> REAL regression, fail immediately (no retry, no excuse)
 #   · pages short of the floor    -> the ORACLE dropped pages; retry ONCE on a settled box, and only
 #                                    fail if it persists (a reproducible shortfall IS worth failing on)
-_parity_run() { cargo run -q -p manuk-wpt --release -- parity 2>&1 | tail -1; }
+# Compile under the build bound, so P's own bound times the Chrome run and nothing else (G1/G6/F4/F reuse this binary).
+bounded --build P.build cargo build -q -p manuk-wpt --release >/dev/null 2>&1 || true
+_parity_run() { bounded P cargo run -q -p manuk-wpt --release -- parity 2>&1 | tail -1; }
 PAR=$(_parity_run)
 _par_pass=$(printf '%s' "$PAR" | grep -oE 'TOTAL: [0-9]+' | grep -oE '[0-9]+')
 _par_run=$(printf '%s' "$PAR"  | grep -oE '/[0-9]+ probes' | grep -oE '[0-9]+')
 _par_pages=$(printf '%s' "$PAR" | grep -oE 'across [0-9]+ page' | grep -oE '[0-9]+')
 PARITY_PAGE_FLOOR="${MANUK_PARITY_PAGE_FLOOR:-30}"
-if [ -n "${_par_pass:-}" ] && [ -n "${_par_run:-}" ] && [ "$_par_pass" -lt "$_par_run" ]; then
+if was_hung P; then
+  bad "parity HUNG — no verdict"
+elif [ -z "${_par_pass:-}" ] || [ -z "${_par_run:-}" ]; then
+  # No TOTAL line is no measurement. This used to fall through to `ok` and print the error as a pass.
+  bad "parity produced no verdict: ${PAR}"
+elif [ "$_par_pass" -lt "$_par_run" ]; then
   bad "$PAR — a probe is OUT OF TOLERANCE (real regression)"
 elif [ -n "${_par_pages:-}" ] && [ "$_par_pages" -lt "$PARITY_PAGE_FLOOR" ]; then
   wait 2>/dev/null || true
@@ -289,7 +311,9 @@ elif [ -n "${_par_pages:-}" ] && [ "$_par_pages" -lt "$PARITY_PAGE_FLOOR" ]; the
   _par_pass=$(printf '%s' "$PAR" | grep -oE 'TOTAL: [0-9]+' | grep -oE '[0-9]+')
   _par_run=$(printf '%s' "$PAR"  | grep -oE '/[0-9]+ probes' | grep -oE '[0-9]+')
   _par_pages=$(printf '%s' "$PAR" | grep -oE 'across [0-9]+ page' | grep -oE '[0-9]+')
-  if [ "${_par_pass:-0}" -lt "${_par_run:-1}" ]; then
+  if was_hung P; then
+    bad "parity HUNG on retry — no verdict"
+  elif [ "${_par_pass:-0}" -lt "${_par_run:-1}" ]; then
     bad "$PAR — a probe is OUT OF TOLERANCE (real regression, on retry)"
   elif [ "${_par_pages:-0}" -lt "$PARITY_PAGE_FLOOR" ]; then
     bad "$PAR — only ${_par_pages} of ${PARITY_PAGE_FLOOR} pages rendered TWICE; the shortfall reproduces, so it is real"
@@ -342,7 +366,7 @@ else
 fi
 G1FLOOR="${MANUK_FIDELITY_FLOOR:-0.75}"
 G1OUT="${MANUK_FIDELITY_OUT:-/tmp/manuk-fidelity}"
-if cargo run -q -p manuk-wpt --release -- fidelity --urls "$G1URLS" --out "$G1OUT" --floor "$G1FLOOR" >/tmp/manuk-g1.txt 2>&1; then
+if bounded G1 cargo run -q -p manuk-wpt --release -- fidelity --urls "$G1URLS" --out "$G1OUT" --floor "$G1FLOOR" >/tmp/manuk-g1.txt 2>&1; then
   ok "$(grep 'MEAN FIDELITY' /tmp/manuk-g1.txt || echo 'fidelity ok')"
   printf '    side-by-side composites in %s — LOOK at them\n' "$G1OUT"
 else
@@ -376,7 +400,9 @@ SHELL_OUT=$(_out shell); SHELL_FAILED=$(_shell_failed "$SHELL_OUT")
 # the other gates and re-run the suite ONCE, serially, alone — nothing is masked (a real regression still
 # fails the quiet re-run), and this ends the flaky-gate re-run thrash instead of teaching the loop to
 # distrust a RED.
-if [ "$SHELL_FAILED" -ne 0 ]; then
+# A hung suite is red and is NOT retried: three more runs would be three more full bounds.
+if was_hung G3.shell; then SHELL_FAILED=1; SHELL_OUT=""; fi
+if [ "$SHELL_FAILED" -ne 0 ] && ! was_hung G3.shell; then
   wait 2>/dev/null || true
   # ONE serial retry wasn't enough (observer, tick 513): the timing-ratio test still false-RED'd when
   # the box hadn't settled by retry time, and the agent burned ~33min of full-wall re-run thrash on a
@@ -387,8 +413,9 @@ if [ "$SHELL_FAILED" -ne 0 ]; then
     for _s in 1 2 3 4 5 6; do
       _l10=$(awk '{printf "%d",$1*10}' /proc/loadavg 2>/dev/null); [ "${_l10:-99}" -lt 25 ] && break; sleep 10
     done
-    SHELL_OUT=$(cargo test -q -p manuk-shell -- --nocapture 2>&1)
+    SHELL_OUT=$(bounded G3.shell cargo test -q -p manuk-shell -- --nocapture 2>&1)
     SHELL_FAILED=$(_shell_failed "$SHELL_OUT")
+    if was_hung G3.shell; then SHELL_FAILED=1; SHELL_OUT=""; break; fi
     [ "$SHELL_FAILED" -eq 0 ] && break
   done
 fi
@@ -400,7 +427,7 @@ head_ "G6 · clickability (a link the browser cannot find is a link the user can
 G6URL="${MANUK_CLICK_URL:-https://en.wikipedia.org/wiki/Terrier}"
 G6HTML="/tmp/manuk-g6.html"
 if curl -sL --max-time 30 "$G6URL" -o "$G6HTML" 2>/dev/null && [ -s "$G6HTML" ]; then
-  CLK=$(cargo run -q -p manuk-wpt --release -- hittest --html "$G6HTML" --url "$G6URL" 2>/dev/null | grep -E "CLICKABILITY|MISSED|links on page")
+  CLK=$(bounded G6 cargo run -q -p manuk-wpt --release -- hittest --html "$G6HTML" --url "$G6URL" 2>/dev/null | grep -E "CLICKABILITY|MISSED|links on page")
   MISS=$(echo "$CLK" | grep -oE 'MISSED \(unclickable\): [0-9]+' | grep -oE '[0-9]+$' || echo 0)
   PCT=$(echo "$CLK" | grep -oE 'CLICKABILITY: [0-9.]+' | grep -oE '[0-9.]+' || echo 0)
   # **The gate must have MEASURED something.** `MISSED` is 0 when the page has no links at all — so a
@@ -416,7 +443,7 @@ fi
 
 head_ "F4 · interactive latency (§1.7 — one frame; the load bench is BLIND to this)"
 if [ -s "$G6HTML" ]; then
-  cargo run -q -p manuk-wpt --release -- bench --interactive --pages "$G6HTML" --runs 5 2>/dev/null | grep -E "^manuk-g6|OVER ONE FRAME" | sed 's/^/  /'
+  bounded F4 cargo run -q -p manuk-wpt --release -- bench --interactive --pages "$G6HTML" --runs 5 2>/dev/null | grep -E "^manuk-g6|OVER ONE FRAME" | sed 's/^/  /'
   printf '  \033[33m!\033[0m scroll and click must each stay under 16ms — a browser that loads fast and\n'
   printf '    then stutters on every wheel event is not fast, and G1/G2/G3 cannot see it.\n'
 fi
@@ -622,14 +649,16 @@ head_ "G_H5_FORK · our html5ever fork parses byte-identically to upstream (W7.O
 # The fetched site corpus joins when /tmp/manuk-h5-corpus exists (scripts/h5-corpus-fetch.sh). A run with no verdict
 # is an instrument fault and is re-run (up to 3x); an explicit FAILED is never retried.
 wait
+bounded --build H5.build cargo test --no-run -q -p manuk-html5ever --test oracle >/dev/null 2>&1 || true
 H5_OUT=""
 for _t in 1 2 3; do
-  H5_OUT=$(sh -c 'if [ -d /tmp/manuk-h5-corpus ]; then export MANUK_H5_CORPUS=/tmp/manuk-h5-corpus; fi; exec cargo test -q -p manuk-html5ever --test oracle' 2>&1)
+  H5_OUT=$(bounded G_H5_FORK sh -c 'if [ -d /tmp/manuk-h5-corpus ]; then export MANUK_H5_CORPUS=/tmp/manuk-h5-corpus; fi; exec cargo test -q -p manuk-html5ever --test oracle' 2>&1)
+  if was_hung G_H5_FORK; then H5_OUT="HUNG: $H5_OUT"; break; fi
   printf '%s' "$H5_OUT" | grep -qE 'test result: (ok|FAILED)' && break
   printf '  %s⟳%s oracle produced no verdict — re-running alone (attempt %s/3)\n' "$YEL" "$OFF" "$_t"
 done
 H5_V=$(printf '%s' "$H5_OUT" | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
-if [ -n "$H5_V" ] && ! printf '%s' "$H5_OUT" | grep -q 'test result: FAILED'; then ok "fork == upstream: tree-construction, tokenizer, fuzz corpus, site corpus ($H5_V)"
+if [ -n "$H5_V" ] && ! was_hung G_H5_FORK && ! printf '%s' "$H5_OUT" | grep -q 'test result: FAILED'; then ok "fork == upstream: tree-construction, tokenizer, fuzz corpus, site corpus ($H5_V)"
 else
   # Separate the engine's verdict from the instrument's (as the crate suite does): an explicit FAILED is a
   # real divergence; no verdict at all means the oracle did not run to completion (signal, OOM, build fault).
@@ -664,7 +693,9 @@ head_ "T · crate tests"
 #     and fail — because an unmeasurable gate is not a passing one either.
 _crate_suite() {
   local c="$1" out rc
-  out=$(cargo test -q -p "$c" 2>&1); rc=$?
+  bounded --build "T.build:$c" cargo test --no-run -q -p "$c" >/dev/null 2>&1 || true
+  out=$(bounded "T:$c" cargo test -q -p "$c" 2>&1); rc=$?
+  if was_hung "T:$c"; then bad "$c tests HUNG — no verdict"; return; fi
   if echo "$out" | grep -q 'test result: FAILED'; then
     bad "$c tests FAILED"                       # a real red. Never retried, never excused.
     return
@@ -691,7 +722,8 @@ _crate_suite() {
     done
     printf '  %s⟳%s %s produced no verdict — re-measuring ALONE on a settled box (attempt %s/3; load %s.%s)\n' \
       "$YEL" "$OFF" "$c" "$try" "$((_l10/10))" "$((_l10%10))"
-    out=$(cargo test -q -p "$c" 2>&1); rc=$?
+    out=$(bounded "T:$c" cargo test -q -p "$c" 2>&1); rc=$?
+    if was_hung "T:$c"; then bad "$c tests HUNG on a re-measure — no verdict"; return; fi
     if echo "$out" | grep -q 'test result: FAILED'; then bad "$c tests FAILED (on a settled re-measure — REAL)"; return; fi
     R=$(echo "$out" | grep -oE 'test result: ok\. [0-9]+ passed' | sort -k4 -rn | head -1)
     if [ "$rc" -eq 0 ] && [ -n "$R" ]; then ok "$c: $R (instrument fault cleared on a settled re-measure — a busy box, not a red gate)"; return; fi
@@ -705,8 +737,9 @@ done
 
 # W7.H3.a.a.a: the content blocker's tests sit behind the `adblock` feature the loop above does not
 # build. They hold conformance (>=95%) and that the hash-table split decides like the full lists.
-_blk=$(cargo test -q --release -p manuk-net --features adblock --lib humanblock 2>&1)
-if echo "$_blk" | grep -q 'test result: ok\. 2 passed'; then ok "content blocker: conformance + split equals full lists"
+bounded --build T.build:adblock cargo test --no-run -q --release -p manuk-net --features adblock --lib >/dev/null 2>&1 || true
+_blk=$(bounded T:adblock cargo test -q --release -p manuk-net --features adblock --lib humanblock 2>&1)
+if ! was_hung T:adblock && echo "$_blk" | grep -q 'test result: ok\. 2 passed'; then ok "content blocker: conformance + split equals full lists"
 else bad "content blocker tests did not pass (cargo test --release -p manuk-net --features adblock --lib humanblock)"; echo "$_blk" | tail -15; fi
 
 if [ "${1:-}" != "--fast" ]; then
@@ -725,7 +758,7 @@ if [ "${1:-}" != "--fast" ]; then
   # actually hide. Floors are set from measured medians with ~20% headroom, NOT from the old numbers,
   # which referred to a page that does not exist and therefore never constrained anything.
   CORPUS="${MANUK_BENCH_CORPUS:-docs/bench/mid.html,docs/bench/large.html}"
-  _bench() { cargo run -q -p manuk-wpt --release -- bench --pages "$CORPUS" --runs 5 2>/dev/null; }
+  _bench() { bounded F.bench cargo run -q -p manuk-wpt --release -- bench --pages "$CORPUS" --runs 5 2>/dev/null; }
   BENCH=$(_bench)
   echo "$BENCH" | sed -n '/nodes    parse/,/^$/p' | sed 's/^/  /'
   L_CASCADE=$(echo "$BENCH" | awk '/^large /{print $5; exit}')
@@ -765,7 +798,7 @@ if [ "${1:-}" != "--fast" ]; then
   # F2: the run above plus two more (F1 keeps reading the first, as before).
   F2_RATIOS=()
   for _run in 1 2 3; do
-    [ "$_run" -eq 1 ] || BENCH=$(_bench)
+    if [ "$_run" -ne 1 ]; then was_hung F.bench && break; BENCH=$(_bench); fi
     _l=$(echo "$BENCH" | awk '/^large /{print $9; exit}')
     _m=$(echo "$BENCH" | awk '/^mid /{print $9; exit}')
     F2_RATIOS+=("$(_ratio "$_l" "$_m")")
@@ -773,6 +806,9 @@ if [ "${1:-}" != "--fast" ]; then
   done
   f2_judge "${F2_RATIOS[@]}"
 fi
+
+# Any gate killed at its bound turns the wall red here, by name, whatever its own block concluded.
+wall_bound_report || FAIL=1
 
 printf '\n'
 # **The receipt.** The gates having run is now a FACT the pre-commit hook checks, not a claim anyone
