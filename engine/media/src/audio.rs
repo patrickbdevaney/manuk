@@ -75,6 +75,43 @@ impl std::fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
+/// The most PCM one decode may produce, in samples (1 GiB of `f32`; ~46 min of 48 kHz stereo).
+const MAX_PCM_SAMPLES: usize = 1 << 28;
+/// What any input may expand to however small it is (128 MiB of `f32`).
+const PCM_FLOOR_SAMPLES: usize = 1 << 25;
+/// Above the floor, samples allowed per input byte. Speech-rate Opus is about 64.
+const PCM_SAMPLES_PER_BYTE: usize = 256;
+
+/// The output bound for an input of `len` bytes. A compressed packet of two bytes can stand for
+/// 120 ms of audio, and a sample table lists packets for next to nothing, so the input alone does
+/// not bound the output: without this a 2 KiB file asks for gigabytes (W7.WIP.1.a). A stream that
+/// reaches it is cut there, and what decoded still plays.
+fn pcm_budget(len: usize) -> usize {
+    len.saturating_mul(PCM_SAMPLES_PER_BYTE)
+        .clamp(PCM_FLOOR_SAMPLES, MAX_PCM_SAMPLES)
+}
+
+/// The byte ranges of a track's packets, in decode order.
+///
+/// Packets of a real file do not overlap, so together they are no longer than the buffer. A sample
+/// table may point every entry at the same bytes, which makes the work quadratic in the file; the
+/// walk ends once it has handed out twice the buffer.
+fn packets<'a>(
+    track: &'a Track,
+    len: usize,
+) -> impl Iterator<Item = (&'a crate::Sample, std::ops::Range<usize>)> {
+    let mut budget = len.saturating_mul(2).saturating_add(1 << 16);
+    track
+        .samples
+        .iter()
+        .map(|s| (s, s.byte_range()))
+        .filter(move |(_, r)| r.end <= len)
+        .map_while(move |(s, r)| {
+            budget = budget.checked_sub(r.len())?;
+            Some((s, r))
+        })
+}
+
 /// Can this track's audio be decoded here? The honest answer to `isTypeSupported`, for audio.
 ///
 /// AAC (`mp4a.*`), Opus and Vorbis (WebM tracks). FLAC and AC-3 in a container track are not wired
@@ -109,16 +146,17 @@ fn decode_opus_track(track: &Track, buffer: &[u8]) -> Result<Pcm, DecodeError> {
     let mut out: Vec<f32> = Vec::new();
     let mut frame = vec![0f32; 5760 * channels]; // 120 ms, the longest Opus packet
     let mut decoded = 0usize;
-    for s in &track.samples {
-        let range = s.byte_range();
-        if range.end > buffer.len() {
-            continue;
-        }
+    let limit = pcm_budget(buffer.len());
+    for (_, range) in packets(track, buffer.len()) {
         // The damaged-packet rule of `decode_track`: drop the packet, keep the stream.
         let Ok(n) = dec.decode(&buffer[range], 5760, &mut frame) else {
             continue;
         };
         decoded += 1;
+        if out.len() + n * channels > limit {
+            tracing::warn!("opus track cut at {limit} PCM samples");
+            break;
+        }
         out.extend_from_slice(&frame[..n * channels]);
     }
     if decoded == 0 {
@@ -178,11 +216,9 @@ pub fn decode_track(track: &Track, buffer: &[u8]) -> Result<Pcm, DecodeError> {
     let mut rate = track.sample_rate;
     let mut decoded = 0usize;
 
-    for s in &track.samples {
-        let range = s.byte_range();
-        if range.end > buffer.len() {
-            continue;
-        }
+    let limit = pcm_budget(buffer.len());
+
+    for (s, range) in packets(track, buffer.len()) {
         let packet = PacketRef::new(
             0,
             s.decode_timestamp.into(),
@@ -199,6 +235,10 @@ pub fn decode_track(track: &Track, buffer: &[u8]) -> Result<Pcm, DecodeError> {
         // mis-map channels for the whole track.
         rate = buf.spec().rate();
         channels = buf.spec().channels().count() as u16;
+        if out.len() + buf.frames() * usize::from(channels) > limit {
+            tracing::warn!("audio track cut at {limit} PCM samples");
+            break;
+        }
         interleave(&buf, &mut out);
     }
 
@@ -256,6 +296,7 @@ pub fn decode_audio_stream(bytes: &[u8]) -> Result<Pcm, DecodeError> {
     let mut channels = 0u16;
     let mut rate = 0u32;
     let mut decoded = 0usize;
+    let limit = pcm_budget(bytes.len());
     loop {
         let packet = match reader.next_packet() {
             Ok(Some(p)) => p,
@@ -271,6 +312,10 @@ pub fn decode_audio_stream(bytes: &[u8]) -> Result<Pcm, DecodeError> {
         decoded += 1;
         rate = buf.spec().rate();
         channels = buf.spec().channels().count() as u16;
+        if out.len() + buf.frames() * usize::from(channels) > limit {
+            tracing::warn!("audio stream cut at {limit} PCM samples");
+            break;
+        }
         interleave(&buf, &mut out);
     }
     if decoded == 0 {

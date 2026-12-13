@@ -1,0 +1,13 @@
+W7.WIP.1.a: a tiny hostile audio file can no longer make manuk allocate gigabytes [no-pattern]
+
+decode_track had no bound on its output. A two-byte Opus packet stands for 120 ms of stereo and a sample table lists
+packets for next to nothing, so 40 KB of input decoded to 920 MB. PCM is now capped at 256 samples per input byte
+(between 2^25 and 2^28), and a track's packets may add up to twice its buffer. A track that reaches either limit is
+cut there and what decoded still plays.
+
+Adds the media_audio fuzz target (600 s: 40,064 execs, 0 crash/timeout/oom) and the I2 dependency review of
+opus-pure. Gate: engine/media/tests/hostile_audio.rs, red with either limit removed. chrome_ver=145.0.7632.116.
+
+WIKI: docs/wiki/media-pipeline.md
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

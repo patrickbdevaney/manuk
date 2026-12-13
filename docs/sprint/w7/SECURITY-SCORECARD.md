@@ -16,6 +16,7 @@ fork mode so a known crash does not starve the run; appends `docs/sprint/w7/fuzz
 | mcp_json | `webmcp_tool`, `parse_grants`, `downloads::safe_name/sniff` on arbitrary JSON/bytes | 4,899,441 | 0 | clean |
 | media_demux | `media::demux` (mp4/webm/...), `VttTrack::parse` | 6,884,793 | 9 timeouts | **finding W7.S5.c** (demux infinite loop) |
 | js_eval | SpiderMonkey FFI: `manuk_js::new_runtime().eval` + `gc` on arbitrary source | 3,992,844 (2026-12-09, after harness fix) | 0 | W7.S5.d resolved: harness artefact, not an engine abort (see below) |
+| media_audio | `media::decode_track` (Opus, Vorbis, AAC): packet mode and demuxed containers | 40,064 (2026-12-13) | 0 in the 600 s run | added by W7.WIP.1.a; the unbounded PCM it was built around is fixed, see below |
 
 Totals: 7 targets, 21.0 M executions, 4 findings (3 confirmed by a committed minimal repro, 1 awaiting triage).
 Repros: `docs/sprint/w7/fuzz-repros/` (replay: `fuzz/target/x86_64-unknown-linux-gnu/release/<target> <file>`; css/url abort, media_demux
@@ -197,3 +198,37 @@ per file; chrome_ver=145.0.7632.116. "Before" ran the three tests in parallel, "
 | WebM, one 2 MiB `BlockGroup` frame after a 2 MiB `Void` (4.2 MB) | frame-offset search compared at every start | 45.7 s | 11 ms | `memchr::memmem` |
 
 `FUZZ_RSS_MB=2048 scripts/fuzz.sh 180 media_demux` on the fixed code: 1,223,286 execs, 0 crashes, exit 0.
+
+## Hostile audio packets (W7.WIP.1.a, 2026-12-13)
+
+**Finding, fixed.** `decode_track` had no bound on its output. A two-byte Opus packet stands for 120 ms of stereo, so a
+1.6 KB packet-mode input ran the unfixed target into libFuzzer's 20 s timeout (102,400 listed packets, about 4.7 GB of
+PCM). A sample table may also list the same bytes any number of times. Found by writing the target and reading the
+decoder, not by a fuzz run. Fix (`engine/media/src/audio.rs`): PCM is capped at 256 samples per input byte, between
+2^25 (128 MiB) and 2^28 (1 GiB), for tracks and raw streams; the packets of a track may add up to twice its buffer.
+The track is cut at the cap (about 46 min of 48 kHz stereo at most).
+
+Gate: `engine/media/tests/hostile_audio.rs`, repro `docs/sprint/w7/fuzz-repros/media_audio/`. With the PCM cap removed,
+two tests fail (230,400,000 samples from 40 KB); with the packet-byte budget removed, the third fails (2,000 decodes
+of a one-packet buffer); all 3 pass with both. chrome_ver=145.0.7632.116 (no browser driven).
+
+Fuzz: `FUZZ_RSS_MB=2048 scripts/fuzz.sh 600 media_audio` on the fixed code: 40,064 execs, 0 crash, 0 timeout, 0 oom, exit 0 (1,914 corpus files from 6 seeds).
+
+Limits: one 10-minute run from six short seeds (0.3 s of each codec). The raw-stream path (`decode_audio_stream`: MP3,
+FLAC, Ogg, WAV) has the same cap but no fuzz target and no hostile test.
+
+### Dependency review (I2): `opus-pure` 0.2.6
+
+| item | finding (source in the cargo registry; crates.io and GitHub read 2026-12-13) |
+|---|---|
+| what | Pure-Rust Opus codec, BSD-3-Clause, MSRV 1.88, no dependencies, no `build.rs`, no FFI; about 45,000 lines in `src/` |
+| lineage | fork of `rusty-opus` 0.9.1, itself a fork of `opus-rs`; a port of libopus (`ATTRIBUTION.md`) |
+| unsafe | not `forbid(unsafe_code)`: 77 `unsafe {` blocks, 55 `unsafe fn`, 0 `unsafe impl`, 9 `SAFETY` comments, in CELT and SILK SIMD kernels and their callers, decode paths included |
+| maintenance | one owner (`stephenberry`), 4 contributors (30 of 33 commits the owner's); crate first published 2026-08-27, 8 releases, last 2026-11-30; 0 open issues, 7 stars, not archived; none yanked |
+| upstream testing | states a corruption sweep and three coverage-guided fuzz targets, which found a decoder panic; not re-run here |
+| sanction | not on I2's named list, which is the FFI set; a decoder like `symphonia`, used unpatched |
+
+Verdict: **keep, on watch.** It is the only Opus decoder here and it survived the run above, but it is under four months
+old, has one maintainer and has much thinly commented `unsafe` on a path hostile bytes reach. `Cargo.lock` pins 0.2.6;
+re-review on a version bump. The download count (948,244) is far out of proportion to 7 stars and was not explained, so
+it is not counted as evidence of use.

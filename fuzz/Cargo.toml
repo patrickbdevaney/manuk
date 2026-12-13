@@ -15,7 +15,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 manuk-html = { path = "../engine/html" }
 manuk-css = { path = "../engine/css" }
 manuk-net = { path = "../engine/net" }
-manuk-media = { path = "../engine/media" }
+manuk-media = { path = "../engine/media", features = ["audio"] }
 manuk-js = { path = "../engine/js", features = ["spidermonkey"] }
 manuk-mcp = { path = "../mcp" }
 html5ever = { package = "manuk-html5ever", path = "../engine/html5ever" }
@@ -63,6 +63,12 @@ doc = false
 [[bin]]
 name = "media_demux"
 path = "fuzz_targets/media_demux.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "media_audio"
+path = "fuzz_targets/media_audio.rs"
 test = false
 doc = false
 

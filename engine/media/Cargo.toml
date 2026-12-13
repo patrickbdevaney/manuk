@@ -150,3 +150,8 @@ required-features = ["video"]
 [[test]]
 name = "av_sync"
 required-features = ["audio", "video"]
+
+# W7.WIP.1.a: audio packets through the decoders.
+[[test]]
+name = "hostile_audio"
+required-features = ["audio"]

@@ -2901,6 +2901,7 @@
   - L2002 · Frame pacing (W7.H8.c)
   - L2005 · MSE + OS-decoded H.264 High/Main (W7.H8.d)
   - L2017 · Container parsers on hostile input (W7.S5.t, 2026-12-13)
+  - L2037 · Decoded audio is bounded by the input (W7.WIP.1.a, 2026-12-13)
 
 ## `line-height` in the MinimalCascade — the property a `font-size` declaration threw away
 `docs/wiki/minimal-cascade-line-height.md`
@@ -3980,4 +3981,4 @@
 
 
 ---
-3167 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3168 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -2033,3 +2033,12 @@ Rules for anyone touching them or taking a new upstream version:
   (`slot_of` in `webm.rs`, `trex_of` and `Track::trak_index` in the `re_mp4` fork). The same holds for byte search:
   the WebM frame-offset recovery uses `memmem`, not a compare at every start. The fuzzer cannot see any of this
   (inputs <= 4 KiB); `engine/media/tests/linear.rs` builds the large files and budgets each at 2 s in release.
+
+## Decoded audio is bounded by the input (W7.WIP.1.a, 2026-12-13)
+
+A compressed packet of two bytes can stand for 120 ms of stereo (46 KB of `f32`), and a sample table lists packets for
+next to nothing, so demux limits do not limit PCM. `engine/media/src/audio.rs` bounds both decode entry points:
+`pcm_budget` (256 samples per input byte, at least 2^25, at most 2^28) and `packets` (a track's packets may add up to
+twice the buffer, because a table can point every entry at the same bytes). Reaching either **cuts the track**, it does
+not fail it: at most about 46 minutes of 48 kHz stereo plays. Lifting that needs windowed audio decode, not a larger
+constant. Gates: `engine/media/tests/hostile_audio.rs`, fuzz target `media_audio`.
