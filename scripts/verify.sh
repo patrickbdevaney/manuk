@@ -196,7 +196,7 @@ _launch grn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_g
 # head_ also records a per-section timing breakdown to `.git/manuk-wall-sections`, so the wall-time audit
 # (scripts/wall-audit.sh, on a sparse cadence) can see WHERE the wall spends its seconds and hunt bloat
 # without cutting any gate's rigor. Costs nothing on the hot path (one echo of an integer).
-_WALL_SECTIONS=".git/manuk-wall-sections"
+_WALL_SECTIONS="$(git rev-parse --git-path manuk-wall-sections)"
 : > "$_WALL_SECTIONS" 2>/dev/null || true
 _WALL_LAST=$SECONDS
 _WALL_PREV_NAME=""
@@ -665,7 +665,8 @@ else
   if printf '%s' "$H5_OUT" | grep -q 'test result: FAILED'; then bad "G_H5_FORK: the fork DIVERGES from upstream html5ever — the oracle's first diffs:"
   else bad "G_H5_FORK: INSTRUMENT FAULT — the oracle produced no verdict (killed or not built); its last output:"; fi
   # Keep the raw oracle output for the next reader (the verdict line alone cannot say why it died).
-  printf '%s' "$H5_OUT" > .git/h5-last.out
+  _H5_OUT_FILE="$(git rev-parse --git-path h5-last.out)"
+  printf '%s' "$H5_OUT" > "$_H5_OUT_FILE"
   printf '      raw oracle output: %s bytes, kept at .git/h5-last.out; last lines:\n' "$(printf '%s' "$H5_OUT" | wc -c)"
   printf '%s\n' "$H5_OUT" | grep -aE 'DIFF|panicked|diffs|FAILED|signal|SIG|error|running' | tail -12 | sed 's/^/      /'
 fi
@@ -823,7 +824,9 @@ printf '\n'
 # to. Building the tree the way `git add -A && git commit` would (in a throwaway index, so the real
 # one is untouched) makes the two sides compute the same object by construction rather than by
 # agreement.
-RECEIPT=".git/manuk-verify-receipt"
+# git-path, not a literal .git/: in a linked worktree .git is a FILE and the per-worktree git dir
+# lives elsewhere; a literal path fails with "Not a directory" after a green wall.
+RECEIPT="$(git rev-parse --git-path manuk-verify-receipt)"
 TMPIDX="$(mktemp)"
 GIT_INDEX_FILE="$TMPIDX" git read-tree HEAD 2>/dev/null
 GIT_INDEX_FILE="$TMPIDX" git add -A 2>/dev/null

@@ -192,7 +192,8 @@ if [ -n "$CAPABILITY" ]; then
   MSG=""
   [ -n "$MSG_FILE" ] && [ -f "$MSG_FILE" ] && MSG=$(cat "$MSG_FILE" 2>/dev/null)
   # git does not pass the message to pre-commit, so also read where the message is being staged.
-  [ -z "$MSG" ] && [ -f .git/COMMIT_EDITMSG ] && MSG=$(cat .git/COMMIT_EDITMSG 2>/dev/null)
+  _EDITMSG="$(git rev-parse --git-path COMMIT_EDITMSG)"
+  [ -z "$MSG" ] && [ -f "$_EDITMSG" ] && MSG=$(cat "$_EDITMSG" 2>/dev/null)
   if ! echo "$STAGED" | grep -q '^docs/loop/WEB-PATTERNS.md$' && ! echo "$MSG" | grep -q '\[no-pattern\]'; then
     red "✗ PATTERN LEDGER: this commit changes engine capability but does not touch"
     red "  docs/loop/WEB-PATTERNS.md."
@@ -231,7 +232,7 @@ if ! echo "$GATED" | grep -qvE '^(docs/|STATUS\.[Mm][Dd]$|.*\.[Mm][Dd]$|scripts/
   exit 0
 fi
 
-RECEIPT=".git/manuk-verify-receipt"
+RECEIPT="$(git rev-parse --git-path manuk-verify-receipt)"
 if [ ! -f "$RECEIPT" ]; then
   red "✗ GATES: no verify receipt. Run ./scripts/verify.sh before committing engine code."
   exit 1
