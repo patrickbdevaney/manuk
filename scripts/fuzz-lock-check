@@ -6,10 +6,18 @@ both locks, each (version, source) the fuzz lock holds must also be in Cargo.loc
 [patch] fork present in one workspace and missing from the other is drift even at the same version number.
 The shipped lock may hold extra versions of a crate (the fuzz build links a subset of the engine).
 
+With the real locks (no arguments) the fuzz lock must also be current: a dependency the engine gained that the fuzz
+lock does not list is not "shared" yet, and the next fuzz build would resolve it to the newest version, not the
+shipped one. `cargo update --workspace --offline --dry-run` names such crates and writes nothing.
+
+scripts/verify.sh runs this (W7.WIP.1.a.a.a.a). scripts/fuzz.sh does not: drift never costs a night of rows.
+
 Usage: scripts/fuzz-lock-check [SHIPPED_LOCK FUZZ_LOCK]     exit 0 = in sync, 1 = drift, 2 = cannot read
 Fix drift: cp Cargo.lock fuzz/Cargo.lock && (cd fuzz && cargo metadata --format-version 1 >/dev/null)
 """
 import os
+import re
+import subprocess
 import sys
 import tomllib
 
@@ -27,6 +35,20 @@ def show(entries):
     return ", ".join(v + (" (path)" if s == "path" else "") for v, s in sorted(entries))
 
 
+def stale(fuzz_dir):
+    """Lock entries cargo would add or change before building the fuzzers; None if cargo cannot say."""
+    cmd = ["cargo", "update", "--workspace", "--offline", "--dry-run", "--color", "never"]
+    try:
+        r = subprocess.run(cmd, cwd=fuzz_dir, capture_output=True, text=True)
+    except OSError as e:
+        print(f"fuzz-lock-check: cannot run cargo: {e}", file=sys.stderr)
+        return None
+    if r.returncode:
+        print(f"fuzz-lock-check: cargo cannot resolve fuzz/ offline:\n{r.stderr.strip()}", file=sys.stderr)
+        return None
+    return re.findall(r"^\s*(?:Adding|Updating|Downgrading) (\S+ v.*)$", r.stderr, re.M)
+
+
 def main(argv):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     paths = argv or [os.path.join(root, "Cargo.lock"), os.path.join(root, "fuzz", "Cargo.lock")]
@@ -42,8 +64,16 @@ def main(argv):
     drift = [n for n in shared if not fuzz[n] <= shipped[n]]
     for n in drift:
         print(f"DRIFT {n}: fuzzed {show(fuzz[n] - shipped[n])}, shipped {show(shipped[n])}")
-    print(f"{'RED' if drift else 'GREEN'}: {len(drift)} of {len(shared)} shared crates fuzz a version manuk does not ship")
-    return 1 if drift else 0
+    sys.stdout.flush()  # the drifted names come first even if cargo then fails
+    behind = [] if argv else stale(os.path.join(root, "fuzz"))
+    if behind is None:
+        return 1 if drift else 2
+    for line in behind:
+        print(f"STALE fuzz/Cargo.lock: the next fuzz build would take {line}")
+    red = bool(drift or behind)
+    print(f"{'RED' if red else 'GREEN'}: {len(drift)} of {len(shared)} shared crates fuzz a version manuk does not ship"
+          f"{f', {len(behind)} stale lock entries' if behind else ''}")
+    return 1 if red else 0
 
 
 if __name__ == "__main__":

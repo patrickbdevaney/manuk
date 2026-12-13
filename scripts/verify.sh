@@ -254,6 +254,10 @@ if bounded SEC.DID.7 python3 -I scripts/sec-did7-exec-tripwire.py >/dev/null; th
 head_ "SEC.DID.5 · credential census (no credential store named outside docs/sprint/SEC-DID5-ALLOWLIST.tsv)"
 if OUT=$(bounded SEC.DID.5 python3 -I scripts/sec-did5-tripwire.py); then ok "credential identifiers match docs/sprint/SEC-DID5-ALLOWLIST.tsv"; else bad "new credential-store identifier in shipped code — review it (SEC.DID node), do not just add a row:"; printf '%s\n' "$OUT" | sed 's/^/      /'; fi
 
+# W7.WIP.1.a.a.a.a: a dependency update cannot leave the fuzzers behind (static, no build).
+head_ "fuzz lock: the fuzzers test the versions manuk ships"
+if OUT=$(bounded fuzz-lock scripts/fuzz-lock-check 2>&1); then ok "${OUT##*$'\n'}"; else bad "fuzz/Cargo.lock is behind Cargo.lock — fix: cp Cargo.lock fuzz/Cargo.lock && (cd fuzz && cargo metadata --format-version 1 >/dev/null), then commit fuzz/Cargo.lock"; printf '%s\n' "$OUT" | sed 's/^/      /'; fi
+
 head_ "B · build (workspace)"
 _B_OUT=$(bounded --build B cargo build -q --workspace 2>&1)
 if was_hung B || grep -qE '^error' <<< "$_B_OUT"; then bad "workspace does not compile"; else ok "workspace compiles (shipping)"; fi

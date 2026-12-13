@@ -73,5 +73,14 @@ setup nobuild; night nobuild
 check "no durability claim for rows it did not write" "! grep -qE 'durable: (committed|commit failed)' '$LOG'"
 check "wake list NOT consumed" "[ -e '$W/.git/observer/fuzz-wake.list' ]"
 
+echo "case drift: the fuzz lock is behind the shipped lock (W7.WIP.1.a.a.a.a: the wall goes red, the night does not)"
+setup drift; cp "$ROOT/scripts/fuzz-lock-check" "$W/scripts/"
+printf '[[package]]\nname = "planted"\nversion = "1.0.0"\n' >"$W/Cargo.lock"
+printf '[[package]]\nname = "planted"\nversion = "1.0.1"\n' >"$W/fuzz/Cargo.lock"
+git -C "$W" add -A; git -C "$W" commit -qm drift; git -C "$W" push -q origin main
+check "the drift is real: fuzz-lock-check names the crate" "! '$W/scripts/fuzz-lock-check' '$W/Cargo.lock' '$W/fuzz/Cargo.lock' >'$T/drift/check.out' && grep -q 'DRIFT planted' '$T/drift/check.out'"
+night ok
+check "3 rows committed and pushed all the same" "remote_has_all drift"
+
 echo "failures: $fails"
 [ "$fails" -eq 0 ]
