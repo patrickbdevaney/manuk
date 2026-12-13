@@ -3839,9 +3839,7 @@ dependencies = [
 
 [[package]]
 name = "matroska-demuxer"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7037404c874fc7a465dd0356d7d8f9f3237b425511942eb64dbe956e6adc7c01"
+version = "0.8.1"
 
 [[package]]
 name = "memchr"
@@ -5236,8 +5234,6 @@ dependencies = [
 [[package]]
 name = "re_mp4"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02cf24563b952aa0d55031cca30e58c11f853e59806ba5ac2a28054caffc3eb5"
 dependencies = [
  "byteorder",
  "bytes",

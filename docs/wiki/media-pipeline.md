@@ -1976,3 +1976,18 @@ pipe. Things that are easy to get wrong here, and cost a lot to find again:
   `MANUK_FFMPEG` names the binary. No ffmpeg means `Unsupported`, the same refusal as before.
 - `canPlayType`/`isTypeSupported` were **not** flipped: MSE players would then pick a codec that MSE
   cannot append yet. That join is W7.H8.d.
+
+## Container parsers on hostile input (W7.S5.t, 2026-12-13)
+
+`re_mp4` and `matroska-demuxer` are forks in `third_party/` (root and `fuzz/` workspaces both `[patch]` them).
+Rules for anyone touching them or taking a new upstream version:
+
+- **Every size or count in the file is hostile.** Check it against the bytes left in the stream
+  (`ensure_available`) *before* allocating, and against `MAX_SAMPLES` before building or looping over a sample table.
+  A `trun` with no per-sample fields declares a count that costs the file nothing.
+- **A loop must consume input.** Both hangs seen so far (nested MP4 box size < 8, EBML CRC-32 re-seek) were loops that
+  re-read the same header. `BudgetReader` backstops MP4; the WebM side has no such backstop.
+- **The fuzz workspace has its own lockfile.** It had resolved a newer `matroska-demuxer` than the engine shipped.
+  After a dependency change, compare `cargo tree -i <crate>` in both.
+
+`engine/media/tests/hostile.rs` replays one input per crash site (`docs/sprint/w7/fuzz-repros/media_demux/`).

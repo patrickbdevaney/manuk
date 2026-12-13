@@ -63,6 +63,39 @@ yet targets. Findings W7.S5.a-d and the nightly job W7.S5.e are graph rows.
   on the html5lib/corpus inputs of the O1 oracle, and differ in repeat count of one error on table-text inputs under default
   options. Do not cite "errors byte-identical" without that qualifier.
 
+## Nightly triage, 2026-12-10/11 media_demux (W7.S5.t.media_demux.20261211)
+
+201 artifacts (164 crash, 34 timeout, 3 oom), grouped by distinct site. None is a harness artefact. Repros are in
+`docs/sprint/w7/fuzz-repros/media_demux/` (smallest artifact per site); `engine/media/tests/hostile.rs` replays them.
+Originals are kept, moved to `fuzz/artifacts/media_demux-triaged-1213/`. chrome_ver=145.0.7632.116.
+
+| n | site (upstream) | what a hostile file did | repro | fix |
+|---|---|---|---|---|
+| 118 | re_mp4 `avc1.rs:206` | `avcC` size smaller than its contents: subtraction underflow | `avc1-avcc-size-underflow` | checked size, then checked against the stream |
+| 34 | matroska `lib.rs:1941` `search_seek_head` | leading CRC-32 element re-read forever (hang) | `webm-seekhead-crc32-hang` | seek once, step over the CRC |
+| 19 | matroska `lib.rs:1577` | BlockGroup size overflow | `webm-blockgroup-size-overflow` | saturating add |
+| 10 | matroska `block.rs:252` | block timestamp `i16::MIN` negation | `webm-block-timestamp-negate` | `unsigned_abs`, saturating add |
+| 10 | re_mp4 `meta.rs:177` (allocation) | meta child declares up to 0x4c61766636312e21 bytes: abort or >2 GB RSS | `meta-child-alloc-bomb`, `meta-child-alloc-toobig` | every size/count-driven allocation is checked against the bytes left; 64-bit sizes capped at 2^40 |
+| 6 | re_mp4 `meta.rs:177` (underflow) | child size below its header | `meta-child-size-underflow` | box sizes 2..=7 refused at the header; checked subtraction |
+| 3 | re_mp4 `reader.rs:176` | empty `stsc`: index out of bounds | `stsc-empty-index` | sample-table indexing returns an error |
+| 1 | re_mp4 `mod.rs:340` | `skip_box` offset overflow | `skip-box-size-overflow` | 2^40 size cap |
+
+Found by reading the code next to those sites (no fuzz artifact): a `trun`/`stsz` sample count alone could build a
+table of billions of samples (now capped at 2^22 per file, test `a_four_billion_sample_run_is_refused`); a `trun`
+with no per-sample fields still looped `sample_count` times (~1.1 s for one box on the alloc-bomb input); a SeekHead
+chain that points back at itself looped, and two SeekHead references in one SeekHead panicked.
+
+Both parsers are now forks in `third_party/` (`re_mp4` 0.4.0, `matroska-demuxer` 0.8.1), patched in the root and fuzz
+workspaces; changes are marked `manuk (W7.S5.t)` or are the listed saturating/checked arithmetic. The engine had been
+locked to `matroska-demuxer` 0.8.0 while the fuzz workspace resolved 0.8.1, so the fuzzer was not testing the shipped
+reader; both now resolve the same fork.
+
+Evidence: 201/201 artifacts failed on the pre-fix binary and 0/201 fail after. The 9 repros: all fail pre-fix, all
+exit 0 after, peak RSS 34-35 MB (the alloc bomb was 2,126 MB). `FUZZ_RSS_MB=2048 scripts/fuzz.sh 600 media_demux`
+on the final code: 4,907,114 execs, 0 crashes, 0 timeouts, 0 OOMs, exit 0 (2026-12-13; an earlier run the same night,
+before the empty-`trun` fix: 4,159,521 execs, 0). Mutation check: restoring the CRC-32 re-seek turns `hostile.rs` red
+(hang), and lifting the sample cap aborts it on a 3.7 GB allocation.
+
 ## Nightly gate (W7.S5.e)
 
 <!-- nightly:begin -->

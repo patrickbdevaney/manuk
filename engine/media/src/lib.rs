@@ -172,7 +172,7 @@ pub struct Sample {
 impl Sample {
     /// Where this frame's bytes live in the buffer that was parsed.
     pub fn byte_range(&self) -> Range<usize> {
-        self.offset as usize..(self.offset + self.size) as usize
+        self.offset as usize..self.offset.saturating_add(self.size) as usize
     }
 
     pub fn presentation_start(&self) -> f64 {

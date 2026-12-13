@@ -218,6 +218,9 @@ split-debuginfo = "unpacked"
 [patch.crates-io]
 re_rav1d = { path = "third_party/re_rav1d" }
 metal = { path = "third_party/metal" }
+# W7.S5.t: the two container parsers, forked for hostile-input bounds (panics, hangs, memory bombs).
+re_mp4 = { path = "third_party/re_mp4" }
+matroska-demuxer = { path = "third_party/matroska-demuxer" }
 
 # W7.H6.3: the pixel loops (tiny-skia fills/blends/blur) are the scroll frame cost; opt-level "s" left a
 # full-viewport alpha rect at ~7 ms. Speed-optimise only the raster crates; everything else stays size-biased.

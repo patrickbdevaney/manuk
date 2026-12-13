@@ -17,3 +17,5 @@ date	target	corpus_files	corpus_bytes	seed_files
 2026-12-11	mcp_json	6743	1201029	3
 2026-12-11	media_demux	3766	2639997	3
 2026-12-11	url_policy	17633	1156267	6
+2026-12-13	media_demux	3877	2785864	3
+2026-12-13	media_demux	3936	2868955	3

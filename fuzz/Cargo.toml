@@ -22,6 +22,11 @@ html5ever = { package = "manuk-html5ever", path = "../engine/html5ever" }
 upstream_html5ever = { package = "html5ever", version = "=0.39.0" }
 markup5ever_rcdom = "0.39"
 
+# The same forks the engine links (root Cargo.toml): a standalone workspace does not inherit them.
+[patch.crates-io]
+re_mp4 = { path = "../third_party/re_mp4" }
+matroska-demuxer = { path = "../third_party/matroska-demuxer" }
+
 # Standalone workspace: the fuzz crate is never built by the main wall.
 [workspace]
 

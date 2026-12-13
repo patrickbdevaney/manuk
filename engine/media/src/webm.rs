@@ -241,7 +241,12 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
             }
             let d = idx
                 .get(n + 1)
-                .map(|&j| (raw[j].timestamp_ns - raw[i].timestamp_ns).max(0) as u64)
+                .map(|&j| {
+                    raw[j]
+                        .timestamp_ns
+                        .saturating_sub(raw[i].timestamp_ns)
+                        .max(0) as u64
+                })
                 .filter(|d| *d > 0)
                 .or(last_delta);
             raw[i].duration_ns = d;
@@ -394,6 +399,8 @@ fn map_open_error(e: matroska_demuxer::DemuxError) -> DemuxError {
         {
             DemuxError::Incomplete
         }
+        // 0.8.1 checks a declared size against the bytes that have arrived before reading them.
+        matroska_demuxer::DemuxError::ElementSizeExceedsStream { .. } => DemuxError::Incomplete,
         other => DemuxError::Invalid(other.to_string()),
     }
 }
@@ -408,6 +415,8 @@ fn map_frame_error(e: matroska_demuxer::DemuxError, frames_so_far: usize) -> Dem
         {
             DemuxError::Incomplete
         }
+        // 0.8.1 checks a declared size against the bytes that have arrived before reading them.
+        matroska_demuxer::DemuxError::ElementSizeExceedsStream { .. } => DemuxError::Incomplete,
         other => DemuxError::Invalid(format!("after {frames_so_far} frames: {other}")),
     }
 }
