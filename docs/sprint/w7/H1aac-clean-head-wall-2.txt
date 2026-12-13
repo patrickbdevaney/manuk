@@ -1,0 +1,231 @@
+  mem-guard: 54864 MB available → CARGO_BUILD_JOBS=5 (of 24 cores)
+
+D · disk (95% full — reclaiming before the build fails on ENOSPC)
+  ▶ /home is 95% full (93G free)
+    · incremental fragments (RAM-resident; flushed, not written to disk at all)
+    · build is LIVE — stem prune restricted to duplicates older than 10:37:37
+      (anything this build produced is newer than that and is untouchable; that race cost us tick 235)
+    · target/*/deps orphans — files unread by any build in >1 day (not in the current build's set)
+    · target/*/deps orphan test-binaries (old-hash duplicates; keep newest per name — the recurring bloat)
+    · target/debug — CRITICAL 95% AFTER prune: full purge to avert ENOSPC (a cold rebuild follows)
+    · banked builds beyond the newest 6 (git tags keep the source of every one)
+    · oracle snapshots older than 7 days (the next crawl refetches)
+  ▶ now 93G free (was 93G)
+  ▶ root / is 64% full (60G free) — reserve ≥45G for archipelago lanes
+    · root has ≥45G free — archipelago's lanes have headroom; no manuk root junk reclaimed
+
+SEC.DID.7 · exec inventory (shipped Rust spawns/forks only where reviewed)
+  ✓ exec inventory matches docs/sprint/SEC-DID7-ALLOWLIST.tsv
+
+SEC.DID.5 · credential census (no credential store named outside docs/sprint/SEC-DID5-ALLOWLIST.tsv)
+  ✓ credential identifiers match docs/sprint/SEC-DID5-ALLOWLIST.tsv
+
+B · build (workspace)
+  ✓ workspace compiles (shipping)
+  ✓ headless compiles (--no-default-features)
+
+P · parity (§1.1 — 72/72 vs headless Chrome)
+  ✓ TOTAL: 113/113 probes within tolerance across 32 page(s)
+
+G1 · real-site visual fidelity vs Chromium (ADR-010/011 — SHIPPING config)
+  ✓ fidelity ok
+    side-by-side composites in /tmp/manuk-fidelity — LOOK at them
+
+G2 · JS conformance (ADR-010 — the DOM/BOM surface real sites need)
+  ✓ js conformance: test result: ok. 1 passed
+
+G3 · affordance completeness (§1.8 — no dead buttons)
+  ✓ affordances (full shell suite green): test result: ok. 109 passed
+
+G6 · clickability (a link the browser cannot find is a link the user cannot click)
+  ✓ clickability 100.0% (0 unclickable of 478 links)
+
+F4 · interactive latency (§1.7 — one frame; the load bench is BLIND to this)
+  manuk-g6                    0.01        2.91
+  ! scroll and click must each stay under 16ms — a browser that loads fast and
+    then stutters on every wheel event is not fast, and G1/G2/G3 cannot see it.
+
+G_ALLOC · allocation rate per input event (METHODOLOGY 5.2 — the load bench is BLIND to this)
+  ✓ per-event allocation: test result: ok. 1 passed
+
+G_TEARDOWN · no exit path bypasses Drop (METHODOLOGY 5.3 — a hidden crash is a data-loss bug)
+  ✓ teardown: manuk-shell suite green
+
+G_LOAD · the page renders when its subresources never answer (METHODOLOGY 4.1 — the frozen tab)
+  ✓ load budget: test result: ok. 1 passed
+
+G_GLOBALS · a missing constructor is a THROWN EXCEPTION, not a missing feature
+  ✓ globals: test result: ok. 1 passed
+
+G_ARENA_U64 · the arena handle is pointer-width-INDEPENDENT (wasm + ARM)
+  ✓ arena u64: test result: ok. 1 passed
+
+G_VIEWPORT · the live viewport, and the whole lazy-load loop it unlocks
+  ✓ viewport + lazy-load: test result: ok. 1 passed
+
+G_DOM_IMPL · createHTMLDocument + pre-insertion validity (a cycle is a HANG)
+  ✓ dom impl + insertion validity: test result: ok. 1 passed
+
+G_CONTAIN_NATIVE · a panic in a JS native must kill the CALL, not the browser (Bar 0)
+  ✓ native containment: test result: ok. 1 passed
+
+G_STALE_NODE · a foreign handle must be INERT, not FATAL (Bar 0)
+  ✓ stale handles: test result: ok. 1 passed
+
+G_NO_PHANTOM_FORK · an edit that LOOKS load-bearing and is inert
+  ✓ no phantom fork: ./stylo is pristine reference-only; Stylo comes from crates.io
+
+G_CHARDATA · element.click() and CharacterData — neither existed
+  ✓ chardata+click: test result: ok. 1 passed
+
+G_DOC_COLLECTIONS - document.images/forms/links named collections + getElementsByName
+  ✓ doc collections: test result: ok. 1 passed
+
+G_LIFECYCLE · the document lifecycle, the clock, and the loop that must not die
+  ✓ lifecycle: test result: ok. 1 passed
+
+G_SELECTOR · the cascade must not silently DROP rules (CSS nesting)
+  ✓ selectors: test result: ok. 1 passed
+
+G_ANIMATION · an animated element renders its END state, not its first frame
+  ✓ animation end-state: test result: ok. 1 passed
+
+G_IFRAME · an <iframe> has a box, shows its document, and cannot touch its parent
+  ✓ iframes: test result: ok. 1 passed
+
+G_CROSS_ORIGIN_FRAME_MESSAGE · an embedded player/payment frame must be able to say it is ready
+  ✓ cross-origin frame messages: test result: ok. 1 passed
+
+G_FORM · the browser must be WRITABLE — submit is cancellable, and forms serialize correctly
+  ✓ forms: test result: ok. 1 passed
+
+G_DEFER · defer/async/module must not block paint — and must still RUN
+  ✓ defer/async: test result: ok. 1 passed
+
+G_FIRST_PAINT · the document reaches the screen without waiting for its images
+  ✓ first paint: test result: ok. 1 passed
+
+G_SILENT_FAIL · an error on the load/render/script path must never be swallowed
+  ✓ silent failure: test result: ok. 1 passed
+
+G_DEDUP · the same resource must not go to the WIRE twice for one navigation (Part 22.3)
+  ✓ dedup: test result: ok. 1 passed
+
+G_RUNAWAY · Bar 0 — a self-rescheduling timer must not hang the browser
+  ✓ runaway timer: test result: ok. 1 passed
+
+G_CONTAIN · Bar 0 — a panic kills the PAGE, not the process (Part 23.2)
+  ✓ containment: test result: ok. 3 passed
+
+G_RUNTIME_COUNT · one async runtime for the process, not one per action (Part 25.2)
+  ✓ runtime count flat (shell suite green)
+
+G_INTERACT · UI-thread cost of tab open/switch/close (the 'browser feels laggy' report)
+    open    median   0.020ms   worst   0.033ms   (one frame = 16ms)
+    switch  median   0.012ms   worst   0.023ms   (one frame = 16ms)
+    close   median   0.006ms   worst   0.016ms   (one frame = 16ms)
+  ✓ every tab operation under one frame
+
+G_H5_FORK · our html5ever fork parses byte-identically to upstream (W7.O1 — Track F independence)
+  ✓ fork == upstream: tree-construction, tokenizer, fuzz corpus, site corpus (test result: ok. 4 passed)
+
+T · crate tests
+  ✓ manuk-css: test result: ok. 63 passed
+  ✓ manuk-layout: test result: ok. 202 passed
+  ✓ manuk-paint: test result: ok. 25 passed
+  ✓ manuk-dom: test result: ok. 13 passed
+  ✓ manuk-net: test result: ok. 123 passed
+  ✓ manuk-agent: test result: ok. 133 passed
+  ✓ manuk-shell: test result: ok. 109 passed
+  ✓ content blocker: conformance + split equals full lists
+
+F · perf floors (§1.7 — EPOCH-1, binding: a regression FAILS the tick)
+  page                KB   nodes    parse  cascade   layout    dlist    paint     TOTAL
+  mid               48.4    1208     0.86     0.65    10.98     0.77     5.89     19.14
+  large            357.2    8808     6.48     4.78    86.02    11.70    13.65    122.63
+  
+  ✓ F1 cascade/mid 0.25 <= 0.55   (4.78ms absolute)
+  F2 run 1: 122.63ms / 19.14ms (absolute — machine-dependent, not binding)
+  F2 run 2: 124.98ms / 16.30ms (absolute — machine-dependent, not binding)
+  F2 run 3: 120.87ms / 15.22ms (absolute — machine-dependent, not binding)
+  F2 large/mid ratios: 6.41x 7.67x 7.94x · median 7.67x
+  ✗ F2 pipeline large/mid median 7.67x exceeds 7.5x — the pipeline is scaling superlinearly in page size
+
+per-gate seconds (gate · took · bound)
+  mozjs-fetch                                    1s / 1800s
+  snap                                           0s / 600s
+  prewarm.page                                  53s / 1800s
+  prewarm.manuk-shell                           33s / 1800s
+  prewarm.manuk-dom                              1s / 1800s
+  g_globals                                      2s / 600s
+  G_ARENA_U64                                    0s / 600s
+  g_viewport                                     1s / 600s
+  g_hidpi                                        1s / 600s
+  G2.js_conformance                              4s / 600s
+  g_dom_impl                                     0s / 600s
+  G_STALE_NODE                                   0s / 600s
+  g_contain_native                               1s / 600s
+  g_alloc                                        5s / 600s
+  g_chardata                                     1s / 600s
+  g_doc_collections                              0s / 600s
+  g_load_budget                                  6s / 600s
+  g_lifecycle                                    1s / 600s
+  g_selector                                     1s / 600s
+  g_animation                                    1s / 600s
+  g_cross_origin_frame_message                   0s / 600s
+  g_form                                         1s / 600s
+  g_defer                                        1s / 600s
+  g_iframe                                       1s / 600s
+  g_first_paint                                  1s / 600s
+  g_contain                                      1s / 600s
+  g_silent_fail                                  1s / 600s
+  ramdisk                                        0s / 600s
+  g_dedup                                        1s / 600s
+  g_get_root_node_is_the_topmost_node            0s / 600s
+  D.disk                                         1s / 600s
+  SEC.DID.7                                      1s / 600s
+  SEC.DID.5                                      1s / 600s
+  g_runaway                                      5s / 600s
+  B                                             30s / 1800s
+  G3.shell                                      48s / 600s
+  B.headless                                    70s / 1800s
+  P.build                                      176s / 1800s
+  P                                              6s / 600s
+  G1                                             5s / 600s
+  G6                                             3s / 600s
+  F4                                             1s / 600s
+  H5.build                                       2s / 1800s
+  G_H5_FORK                                      8s / 600s
+  T.build:manuk-css                              4s / 1800s
+  T:manuk-css                                    2s / 600s
+  T.build:manuk-layout                           6s / 1800s
+  T:manuk-layout                                 1s / 600s
+  T.build:manuk-paint                            5s / 1800s
+  T:manuk-paint                                  0s / 600s
+  T.build:manuk-dom                              1s / 1800s
+  T:manuk-dom                                    0s / 600s
+  T.build:manuk-net                             10s / 1800s
+  T:manuk-net                                    8s / 600s
+  T.build:manuk-agent                           56s / 1800s
+  T:manuk-agent                                 26s / 600s
+  T.build:manuk-shell                            1s / 1800s
+  T:manuk-shell                                 45s / 600s
+  T.build:adblock                               78s / 1800s
+  T:adblock                                     10s / 600s
+  F.bench                                        2s / 600s
+  F.bench                                        1s / 600s
+  F.bench                                        1s / 600s
+
+VERIFY: FAILED — the tick does not land
+EXIT=1
+
+--- W7.H1.a.a.c verdict (2026-12-13) ---
+chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN)
+Checkout: detached worktree /home/patrickd/manuk-wt-W7.H1.a.a.c at HEAD c9747ac58 (clean: no fuzz/corpus, the tracked engine/html5ever/tests/corpus.pack present).
+Command: CARGO_TARGET_DIR=/home/patrickd/manuk/target CARGO_BUILD_JOBS=5 ./scripts/verify.sh   -> EXIT=1
+Gates red: exactly one, F2 pipeline large/mid. Judged on the median of 3 bench runs (owner 2026-12-13): 6.41x 7.67x 7.94x, median 7.67x > 7.5x floor.
+Gates green on this clean HEAD: SEC.DID.7, SEC.DID.5, G_INTERACT, G_H5_FORK (the corpus pack leg, no NotFound), F4, F1, G_SILENT_FAIL, all other listed gates (45 check marks).
+Load: loadavg1 9.84 at the end of the run (other jobs on the box); the run was not tuned or retried.
+Self-test proof the F2 judge can go red / green / refuse a lost run (no bench): MANUK_F2_TEST_RATIOS=8.2,7.8,7.1 -> median 7.8x rc=1; 8.2,7.1,7.0 -> median 7.1x rc=0; 7.1,0.00,7.0 -> 'need 3 bench ratios, got 2 usable' rc=1.
+Unloaded 20-run distribution on HEAD (W7.H1.a.a.c.b, docs/sprint/w7/F2-ratio-20.txt): median 6.914x, max 7.099x. This wall run's 7.67x median is above that distribution, under load.
+Verdict: the wall is NOT green on clean HEAD. The only red is F2 at the pre-registered 7.5x floor; the floor and the metric are not changed here.
