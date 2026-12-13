@@ -28,3 +28,19 @@ date	target	seconds	execs	crashes	exit	chrome_ver
 2026-12-09	url_policy	3600	29981703	0	0	n/a (no browser)
 2026-12-09	html_parse	60	80108	0	0	chrome_ver=145.0.7632.116
 2026-12-09	mcp_json	60	333988	0	0	chrome_ver=145.0.7632.116
+2026-12-10	css_parse	3600	20779649	0	0	chrome_ver=unset
+2026-12-10	html5_fork	3600	1174268	465	1	chrome_ver=unset
+2026-12-10	html_parse	3600	2739998	0	0	chrome_ver=unset
+2026-12-10	image_decode	3600	2914914	0	0	chrome_ver=unset
+2026-12-10	js_eval	3600	17374100	0	0	chrome_ver=unset
+2026-12-10	mcp_json	3600	22644606	0	0	chrome_ver=unset
+2026-12-10	media_demux	3600	26188734	29	1	chrome_ver=unset
+2026-12-10	url_policy	3600	25097574	0	0	chrome_ver=unset
+2026-12-11	css_parse	3600	21309211	49	0	chrome_ver=unset
+2026-12-11	html5_fork	3600	1020234	1508	1	chrome_ver=unset
+2026-12-11	html_parse	3600	2677484	0	0	chrome_ver=unset
+2026-12-11	image_decode	3600	1776965	0	0	chrome_ver=unset
+2026-12-11	js_eval	3600	18905891	0	0	chrome_ver=unset
+2026-12-11	mcp_json	3600	24474479	0	0	chrome_ver=unset
+2026-12-11	media_demux	3600	15405372	201	1	chrome_ver=unset
+2026-12-11	url_policy	3600	26111747	0	0	chrome_ver=unset
