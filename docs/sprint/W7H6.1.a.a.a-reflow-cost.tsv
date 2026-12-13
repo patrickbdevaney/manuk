@@ -1,0 +1,10 @@
+chrome_ver=145.0.7632.116
+arm	file	passes	forced	forced_cascade_us	forced_layout_us	forced_median_us	all_cascade_us
+incr_on	g_on1.tsv	9	3	6092651	478994	1837551	14567829
+incr_on	g_on2.tsv	9	3	5965403	461533	2016151	14238067
+incr_on	g_on3.tsv	9	3	5919224	462942	1781208	14553685
+incr_off	g_off1.tsv	10	4	5660027	603650	1573143.5	12794792
+incr_off	g_off2.tsv	11	5	6003570	582225	1400756	12580273
+incr_off	g_off3.tsv	10	4	6190764	620466	1734072.0	13553525
+median forced_cascade_us: incr_on=5965403 incr_off=6003570 ratio_off/on=1.01
+incr fallback reasons (one incr_on run): {'N nodes after expansion of N': 1}; incremental plans: 3

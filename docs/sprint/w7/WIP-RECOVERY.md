@@ -53,3 +53,49 @@ The shared tree was never stashed, popped or checked out to the branch. The stas
 | `docs/sprint/W7.H8.d-commit-msg.txt` | LANDED-EARLIER | 5cce56300 (identical blob) | - |
 | `engine/media/tests/data/h264-high-frag.mp4` | LANDED-NOW | fixture for `g_mse_high` | `g_mse_join` includes it at compile time |
 | `scripts/w7r3b-gate.sh` | LANDED-NOW | gate for the W7.R3.b fix | itself: green, and `--mutate` exits 1 |
+
+## wip/h8a-others (stash 57fbccb31, parked 2026-12-10 12:29, base 2e4b09a65) — W7.WIP.2
+
+Parked work from W7.H6.1.a.a.a (`<html>` class flips) and CONC.3.a (Groq driver), plus bookkeeping rows.
+chrome_ver=145.0.7632.116. Gate: `python3 -I scripts/wip-recovery-check.py wip/h8a-others`.
+
+No file under `engine/` or `tests/wpt` lands, so the `W7.WIP.2` commit is a direct commit, not a `tick.sh` one.
+The shared tree was never stashed, popped or checked out to the branch. The stash and branch are kept.
+
+### The `<html>` shortcut was re-measured before it was retired
+
+`manuk render <wikipedia Alan_Turing> --gui-path` with `MANUK_INCR_VERIFY=1`, HEAD with and without the parked
+`engine/css` hunks, alternating, live page, 2026-12-13:
+
+| binary | run | incremental-vs-full mismatch | `<html> changed` full-pass fallbacks |
+|---|---|---|---|
+| HEAD | 1 | 0 | 2 |
+| HEAD + shortcut | 1 | 28 nodes | 0 |
+| HEAD | 2 | 0 | 2 |
+| HEAD + shortcut | 2 | 28 nodes | 0 |
+
+The shortcut does remove the two full passes, but leaves 28 nodes with stale style. W7.H6.1.a.a.a.a.a (TODO) owns
+the missed selector shape; the diff and its unit test stay on the branch.
+
+### Tracked diff (11 files)
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `bench/conc/layer2.py` | SUPERSEDED | 423da996e (OWNER-1213) PARKED CONC.3 and CONC.3.a; no Groq smoke ever ran. Reopening CONC.3.a can take the numbered-credential fallback from the branch | - |
+| `tests/sprint/test_conc3_drivers.sh` | SUPERSEDED | 423da996e: the offline gate of that fallback only | - |
+| `docs/sprint/LEDGER.tsv` | LANDED-NOW | 28 cost-ledger rows from 2026-12-10 appended; none was in HEAD | recovery check: 28 missing before, 0 after |
+| `docs/sprint/w7/fuzz-corpus.tsv` | LANDED-EARLIER | all 8 rows in 423da996e | recovery check |
+| `docs/sprint/w7/fuzz-results.tsv` | LANDED-EARLIER | all 8 rows in 147caf96b | recovery check |
+| `docs/wiki/INDEX.md` | SUPERSEDED | generated file; its one new entry indexes the retired wiki section | - |
+| `docs/wiki/incremental-restyle-reuse-by-fingerprint.md` | SUPERSEDED | 535b2b8ff: HEAD's section records that the shortcut is not in and why; the parked text describes it as working | - |
+| `engine/css/src/incr.rs` | SUPERSEDED | 0d5b6a723 keeps transitioning and animating nodes incremental, which exposes the shortcut's 28 stale nodes (table above); HEAD keeps the full-pass fallback | mismatch 28 with, 0 without (2/2) |
+| `engine/css/src/lib.rs` | SUPERSEDED | 0d5b6a723, as above (`html_style_unmoved`) | as above |
+| `engine/css/src/stylo_engine.rs` | SUPERSEDED | 0d5b6a723: the two "abort" trace lines belong to abort paths it removed; the walked-count trace and unit test belong to the retired shortcut | as above |
+| `engine/page/src/lib.rs` | SUPERSEDED | 607464d57 (W7.H7.a.a) profiled and fixed scroll-frame paint; this hunk is only an unconditional per-frame timing `eprintln!` | - |
+
+### Untracked third parent (2 files)
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `docs/sprint/W7H6.1.a.a.a-commit-msg.txt` | SUPERSEDED | 0d5b6a723: the message describes the shortcut retired above, so it never gets a commit | - |
+| `docs/sprint/W7H6.1.a.a.a-reflow-cost.tsv` | LANDED-NOW | the baseline W7.H6.1.a.a.a.a's gate and notes cite; it was not in HEAD | recovery check: absent before, identical blob after |
