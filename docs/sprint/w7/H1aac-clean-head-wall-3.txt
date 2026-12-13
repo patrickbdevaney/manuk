@@ -1,0 +1,21 @@
+W7.H1.a.a.c wall run 3: ./scripts/tick.sh in a fresh worktree of afa68076c, CARGO_TARGET_DIR shared, no fuzz/corpus. chrome_ver=145.0.7632.116
+start 2026-12-13T15:49:21-05:00 load=2.43 3.62 3.88; end 15:58:20 load=2.82 3.54 3.83
+tick.sh EXIT=1 on this run: wall green, then 'nothing to commit, working tree clean'. The closing commit carrying this file is the second tick.sh run.
+Earlier wall (run 2, c9747ac58) was RED on F2 at loadavg ~10: H1aac-clean-head-wall-2.txt.
+--- excerpts
+SEC.DID.7 · exec inventory (shipped Rust spawns/forks only where reviewed)
+SEC.DID.5 · credential census (no credential store named outside docs/sprint/SEC-DID5-ALLOWLIST.tsv)
+G_INTERACT · UI-thread cost of tab open/switch/close (the 'browser feels laggy' report)
+G_H5_FORK · our html5ever fork parses byte-identically to upstream (W7.O1 — Track F independence)
+  F2 run 1: 103.44ms / 15.30ms (absolute — machine-dependent, not binding)
+  F2 run 2: 108.66ms / 15.14ms (absolute — machine-dependent, not binding)
+  F2 run 3: 102.82ms / 15.27ms (absolute — machine-dependent, not binding)
+  F2 large/mid ratios: 6.76x 7.18x 6.73x · median 6.76x
+  ✓ F2 pipeline large/mid median 6.76x <= 7.5x
+VERIFY: all gates green  (gate 454s · build 79s · total 533s)
+nothing to commit, working tree clean
+✗ commit refused (read the hook's reason above)
+tick EXIT=1 end 2026-12-13T15:58:20-05:00 load=2.82 3.54 3.83
+--- F2 judge self-test (the gate can go red)
+ratios=8.2,7.8,7.1 rc=1
+ratios=8.2,7.1,7.0 rc=0
