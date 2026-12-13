@@ -59,3 +59,22 @@ cargo test -p manuk-agent -p manuk-page --features manuk-page/stylo --test <gate
 ```
 
 See also [[role-plus-name-is-not-an-address]], [[two-entrances-and-the-survey-method]].
+
+## The lean build of a crate on its own (W7.H5.2.a.a.a)
+
+`cargo test -p manuk-page` with no `--features` did not compile: 28 errors, while the wall and CI stayed
+green. Two causes, both invisible to a workspace build, where feature unification turns Stylo and
+SpiderMonkey on for everyone.
+
+- **A `#[cfg]` belongs to the next item, whatever you meant.** A function inserted between an attribute
+  (or left behind by a duplicated one) and its owner takes the gate with it. It had happened three times:
+  `script_is_nomodule_classic` and `mixed_content_blocks` were SpiderMonkey-only by accident, and
+  `settle_async`'s `cfg` had been swallowed into the end of its doc comment.
+- **A type a lean caller names cannot live in a gated module.** `SourceBits` sat in `canvas`; it is at the
+  `manuk-js` crate root now.
+
+`manuk_css::{animation, transition}` are inert stubs without Stylo, so callers carry no `cfg`. Gating the
+callers on `manuk-page/stylo` would be wrong: `cssom` (the agent) also turns `manuk-css/stylo` on.
+
+Check the lean crate by name, since only `-p` shows this: `cargo check -p manuk-page`. The integration
+tests that need JS or Stylo (68 of 662) still do not build lean.

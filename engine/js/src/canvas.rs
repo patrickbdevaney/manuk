@@ -559,10 +559,7 @@ pub fn publish_source(node: u64, w: u32, h: u32, bits: std::rc::Rc<dyn SourceBit
     PENDING_IMG_LOAD.with(|q| q.borrow_mut().push(node));
 }
 
-/// Pixels a host publishes as a `drawImage` source, shared by reference. `rgba` is **non-premultiplied**.
-pub trait SourceBits {
-    fn rgba(&self) -> &[u8];
-}
+pub use crate::SourceBits;
 
 /// The premultiplied pixmap for a published source, built on first use and cached.
 fn source_pixmap(node: u64) -> Option<Pixmap> {

@@ -74,6 +74,7 @@
   - L11 · The instance
   - L27 · How it presented, and how much it cost
   - L39 · The fix for a mis-measurement is a control, not an apology
+  - L63 · The lean build of a crate on its own (W7.H5.2.a.a.a)
 
 ## A cross-origin frame has a parent and an event loop
 `docs/wiki/a-cross-origin-frame-has-a-parent-and-an-event-loop.md`
@@ -3988,4 +3989,4 @@
 
 
 ---
-3171 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3172 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

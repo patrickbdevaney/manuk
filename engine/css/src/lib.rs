@@ -10423,6 +10423,54 @@ pub mod animation;
 #[cfg(feature = "stylo")]
 pub mod transition;
 
+/// Without Stylo nothing is ever interpolated, so hosts see an animation clock that never starts and a
+/// transition queue that stays empty. Stubs, so callers need no `cfg` of their own: a `cfg` on *their*
+/// feature would be wrong whenever another crate turns `manuk-css/stylo` on.
+#[cfg(not(feature = "stylo"))]
+pub mod animation {
+    pub fn is_live() -> bool {
+        false
+    }
+    pub fn take_saw_animation() -> bool {
+        false
+    }
+    pub fn set_live(_on: bool) {}
+    pub fn set_time_ms(_ms: f64) {}
+    pub fn any_running_live() -> bool {
+        false
+    }
+    pub fn begin_pass() {}
+    pub fn end_pass() {}
+}
+
+/// See [`animation`]'s stub above.
+#[cfg(not(feature = "stylo"))]
+pub mod transition {
+    pub struct TransitionEventRec {
+        pub node: manuk_dom::NodeId,
+        pub ty: &'static str,
+        pub property: String,
+        pub elapsed_s: f64,
+    }
+    pub fn drain_events() -> Vec<TransitionEventRec> {
+        Vec::new()
+    }
+    pub fn tick_realtime() {}
+    pub fn set_virtual_ms(_ms: f64) {}
+    pub fn has_events() -> bool {
+        false
+    }
+    pub fn any_running_realtime() -> bool {
+        false
+    }
+    pub fn realtime_now_ms() -> f64 {
+        0.0
+    }
+    pub fn realtime_clock_ms() -> Option<f64> {
+        None
+    }
+}
+
 /// D2 Step-0 probe: drive real Stylo (Device + parser + Stylist) end to end.
 #[cfg(feature = "stylo")]
 pub mod stylo_probe;

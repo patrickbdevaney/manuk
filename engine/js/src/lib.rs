@@ -162,7 +162,6 @@ pub mod bindings {
 /// JS entry point so load and later event dispatch reach the same runtime (SpiderMonkey is
 /// thread-affine; one live runtime per thread). Held in `ManuallyDrop` — leaked deliberately
 /// for the process lifetime, since tearing a runtime down mid-process is the fragile path.
-#[cfg(feature = "_sm")]
 
 /// Tear the thread's JS runtime down **before the process exits**.
 ///
@@ -250,6 +249,14 @@ pub fn has_pending_image_loads() -> bool {
     }
 }
 
+/// Pixels a host publishes as a `drawImage` source, shared by reference. `rgba` is **non-premultiplied**.
+///
+/// Lives at the crate root, not in `canvas`: hosts name it in builds without a JS engine too, where
+/// `canvas` does not exist.
+pub trait SourceBits {
+    fn rgba(&self) -> &[u8];
+}
+
 /// **The mirror of [`canvas_bitmaps`]** — hand a decoded image *in*, so `ctx.drawImage(img, …)` has
 /// something to draw. Keyed by the `<img>` element's `NodeId`, non-premultiplied RGBA8.
 ///
@@ -257,12 +264,7 @@ pub fn has_pending_image_loads() -> bool {
 /// about which ones it has already sent; re-publishing the same node at the same size is dropped inside.
 /// A no-op without the JS feature, which is correct: no scripts, nothing to draw with.
 #[allow(unused_variables)]
-pub fn publish_image_source(
-    node: u64,
-    width: u32,
-    height: u32,
-    rgba: std::rc::Rc<dyn canvas::SourceBits>,
-) {
+pub fn publish_image_source(node: u64, width: u32, height: u32, rgba: std::rc::Rc<dyn SourceBits>) {
     #[cfg(feature = "_sm")]
     {
         canvas::publish_source(node, width, height, rgba);
@@ -2140,7 +2142,6 @@ pub fn run_document_scripts(
 
 pub mod import_scan;
 
-#[cfg(feature = "_sm")]
 pub mod determinism;
 #[cfg(feature = "_sm")]
 mod sm;

@@ -1338,9 +1338,9 @@ fn decode_bitmap_uncapped(bytes: &[u8], url: &str) -> Option<manuk_paint::Decode
     }
 }
 
-/// The page's decoded image handed to JS by reference (see `manuk_js::canvas::SourceBits`).
+/// The page's decoded image handed to JS by reference (see `manuk_js::SourceBits`).
 struct SharedPixels(std::rc::Rc<manuk_paint::DecodedImage>);
-impl manuk_js::canvas::SourceBits for SharedPixels {
+impl manuk_js::SourceBits for SharedPixels {
     fn rgba(&self) -> &[u8] {
         &self.0.rgba
     }
@@ -6301,7 +6301,8 @@ impl Page {
     /// input handler (a click, a scroll event) or a timer queued, settle them, and repeat, bounded by
     /// `budget`. `finish_loading` is the only other caller of the pump, so without this every request
     /// started after `load` sat in the queue forever (R2.1.3: a cookie banner's POST, an
-    /// infinite-scroll feed's next page).     #[cfg(feature = "spidermonkey")]
+    /// infinite-scroll feed's next page).
+    #[cfg(feature = "spidermonkey")]
     pub async fn settle_async(
         &mut self,
         fonts: &FontContext,
@@ -9682,7 +9683,10 @@ impl Page {
                 ctrl: true,
                 ..KeyModifiers::default()
             };
-            if self.dispatch_key_mods(node, "keydown", "a", ctrl, fonts, viewport_width) {
+            let select_all =
+                self.dispatch_key_mods(node, "keydown", "a", ctrl, fonts, viewport_width);
+            #[cfg(feature = "spidermonkey")]
+            if select_all {
                 let sel = "(function(){var e=document.activeElement;if(e&&e.setSelectionRange){try{e.setSelectionRange(0,String(e.value||'').length)}catch(x){}}})()";
                 let reflow = ReflowScope::install(
                     &self.dom,
@@ -9697,6 +9701,8 @@ impl Page {
                 );
                 self.eval_in_scope(sel, &reflow);
             }
+            #[cfg(not(feature = "spidermonkey"))]
+            let _ = select_all;
             self.dispatch_key_mods(node, "keyup", "a", ctrl, fonts, viewport_width);
         }
         for ch in text.chars() {
@@ -14893,11 +14899,17 @@ fn sri_matches(spec: &str, bytes: &[u8]) -> bool {
     })
 }
 
+/// **Active mixed content.** An `https:` document must not load an `http:` script: anyone on the path can
+/// rewrite that response and so run code in the secure origin. Decided (SECURITY.md P15): `<script src>`
+/// (parse-time and dynamic) is blocked before the request; passive/other subresources are not touched here.
+pub fn mixed_content_blocks(doc_url: &str, sub: &Url) -> bool {
+    sub.scheme() == "http" && Url::parse(doc_url).map_or(false, |d| d.scheme() == "https")
+}
+
 /// Fetch every external `<script src>` in `dom` (resolved against `base`) and inline its
 /// content as the script node's text, dropping the `src`, so the from_dom script pass runs it.
 /// External scripts fetch sequentially in document order (the classic-script model).
-#[cfg(feature = "spidermonkey")]
-
+///
 /// Returns `(csp-authorized nodes, node -> the URL each inlined script CAME FROM)`.
 ///
 /// **The second half exists because a module's imports resolve against the MODULE's url, not the
@@ -14908,12 +14920,6 @@ fn sri_matches(spec: &str, bytes: &[u8]) -> bool {
 /// `/chunks/react.BPdhuoKc.js` (404, 414KB of HTML), which then compiled as a module:
 /// `SyntaxError: expected expression, got '<'`. Carrying the origin URL forward is what lets the
 /// graph walk ask the right question.
-/// **Active mixed content.** An `https:` document must not load an `http:` script: anyone on the path can
-/// rewrite that response and so run code in the secure origin. Decided (SECURITY.md P15): `<script src>`
-/// (parse-time and dynamic) is blocked before the request; passive/other subresources are not touched here.
-pub fn mixed_content_blocks(doc_url: &str, sub: &Url) -> bool {
-    sub.scheme() == "http" && Url::parse(doc_url).map_or(false, |d| d.scheme() == "https")
-}
 
 /// A fetched child document, parsed, with its external scripts inlined and its external stylesheets in hand.
 struct PreparedFrame {
