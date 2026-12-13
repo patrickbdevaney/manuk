@@ -345,8 +345,9 @@ pub fn oracle_probe(
         .arg("--virtual-time-budget=8000")
         .arg("--dump-dom")
         .arg(format!("file://{}", tmp.display()));
-    let out = cmd.output().context("chrome --dump-dom (oracle probe)")?;
+    let out = chrome_output(cmd, "chrome --dump-dom (oracle probe)");
     let _ = std::fs::remove_file(&tmp);
+    let out = out?;
     if !out.status.success() {
         bail!(
             "chrome --dump-dom failed: {}",
@@ -435,8 +436,9 @@ pub fn capture_boxes_interaction(
         .arg("--virtual-time-budget=8000")
         .arg("--dump-dom")
         .arg(format!("file://{}", tmp.display()));
-    let out = cmd.output().context("chrome --dump-dom (G5 probe)")?;
+    let out = chrome_output(cmd, "chrome --dump-dom (G5 probe)");
     let _ = std::fs::remove_file(&tmp);
+    let out = out?;
     if !out.status.success() {
         bail!(
             "chrome --dump-dom failed: {}",
@@ -497,10 +499,9 @@ pub fn capture_boxes_all_ids(url: &str, vw: u32, vh: u32) -> Result<HashMap<Stri
         .arg("--virtual-time-budget=6000")
         .arg("--dump-dom")
         .arg(format!("file://{}", tmp.display()));
-    let out = cmd
-        .output()
-        .context("chrome --dump-dom (structural probe)")?;
+    let out = chrome_output(cmd, "chrome --dump-dom (structural probe)");
     let _ = std::fs::remove_file(&tmp);
+    let out = out?;
     if !out.status.success() {
         bail!(
             "chrome --dump-dom failed: {}",
@@ -1159,6 +1160,74 @@ fn chrome_timeout_secs() -> u64 {
         .unwrap_or(300)
 }
 
+/// A Chrome invocation that was killed at its deadline. Typed so a caller running many captures can
+/// stop at the first one (`parity`) instead of paying the deadline once per fixture.
+#[derive(Debug)]
+pub struct ChromeTimeout {
+    pub secs: u64,
+    pub what: &'static str,
+}
+
+impl std::fmt::Display for ChromeTimeout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "TIMEOUT: {} did not finish within {}s and was killed (MANUK_CHROME_TIMEOUT_SECS)",
+            self.what, self.secs
+        )
+    }
+}
+
+impl std::error::Error for ChromeTimeout {}
+
+/// [`output_with_deadline`] for the `anyhow` callers: a deadline is a [`ChromeTimeout`], anything
+/// else (the binary would not start) says so rather than claiming a timeout.
+fn chrome_output(cmd: Command, what: &'static str) -> Result<std::process::Output> {
+    let secs = chrome_timeout_secs();
+    let started = std::time::Instant::now();
+    output_with_deadline(cmd, secs).ok_or_else(|| {
+        if started.elapsed().as_secs() >= secs {
+            anyhow::Error::new(ChromeTimeout { secs, what })
+        } else {
+            anyhow!("{what}: could not run Chrome")
+        }
+    })
+}
+
+/// SIGKILL a child **and everything it spawned**. Chrome is a process tree (and may sit behind a
+/// launcher script); killing only the root orphans the rest, which keep running and keep the output
+/// pipes open. The root is stopped first so it cannot fork between the listing and the kill.
+fn kill_tree(root: u32) {
+    let signal = |sig: &str, pids: &[u32]| {
+        let _ = Command::new("kill")
+            .arg(sig)
+            .args(pids.iter().map(u32::to_string))
+            .stderr(std::process::Stdio::null())
+            .status();
+    };
+    signal("-STOP", &[root]);
+    let parents: Vec<(u32, u32)> = std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+            let stat = std::fs::read_to_string(e.path().join("stat")).ok()?;
+            // `pid (comm) state ppid …` — comm may contain spaces, so parse from the last `)`.
+            let ppid = stat.rsplit_once(')')?.1.split_whitespace().nth(1)?;
+            Some((pid, ppid.parse().ok()?))
+        })
+        .collect();
+    let mut tree = vec![root];
+    let mut i = 0;
+    while i < tree.len() {
+        let parent = tree[i];
+        tree.extend(parents.iter().filter(|p| p.1 == parent).map(|p| p.0));
+        i += 1;
+    }
+    signal("-KILL", &tree);
+}
+
 /// **Run a child process with a deadline. `Command::output()` has none.**
 ///
 /// Every Chrome invocation in this file used `output()`, which blocks forever if the child does. The
@@ -1208,20 +1277,23 @@ fn output_with_deadline(mut cmd: Command, secs: u64) -> Option<std::process::Out
     });
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(secs);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st,
-            Ok(None) => {}
-            Err(_) => return None,
+    let mut status = None;
+    loop {
+        if status.is_none() {
+            status = child.try_wait().ok()?;
+        }
+        // Exited is not enough: a grandchild that inherited the pipes keeps the readers waiting, so
+        // the join below is only reached once they have seen EOF — and it is under the same deadline.
+        if status.is_some() && t_out.is_finished() && t_err.is_finished() {
+            break;
         }
         if std::time::Instant::now() >= deadline {
             // The kill is not optional: returning without it leaks a headless Chrome per stuck site,
-            // and the sweep's whole problem is that it runs long. Killing also closes the pipes, so
-            // the reader threads finish and can be joined rather than detached.
+            // and the sweep's whole problem is that it runs long. The reader threads are detached,
+            // never joined here: a join on a pipe some survivor still holds is the hang again.
+            kill_tree(child.id());
             let _ = child.kill();
             let _ = child.wait();
-            let _ = t_out.join();
-            let _ = t_err.join();
             tracing::warn!(
                 secs,
                 "a Chrome invocation exceeded its deadline and was killed"
@@ -1229,10 +1301,10 @@ fn output_with_deadline(mut cmd: Command, secs: u64) -> Option<std::process::Out
             return None;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
-    };
+    }
 
     Some(std::process::Output {
-        status,
+        status: status?,
         stdout: t_out.join().ok()?,
         stderr: t_err.join().ok()?,
     })
@@ -1241,6 +1313,63 @@ fn output_with_deadline(mut cmd: Command, secs: u64) -> Option<std::process::Out
 #[cfg(test)]
 mod deadline_tests {
     use super::*;
+
+    /// A launcher that spawns the real browser and waits (the shape of every distro Chrome wrapper)
+    /// must die with its child: killing only the root left the child running and holding the pipes,
+    /// so the reader join waited for it — the "deadline" returned when the child felt like it.
+    #[test]
+    fn the_deadline_kills_grandchildren_and_does_not_wait_on_their_pipes() {
+        let pidfile = std::env::temp_dir().join(format!("manuk-tree-{}.pid", std::process::id()));
+        let mut c = Command::new("sh");
+        c.args(["-c", "sleep 30 & echo $! > \"$0\"; wait"])
+            .arg(&pidfile);
+        let t0 = std::time::Instant::now();
+        assert!(output_with_deadline(c, 1).is_none());
+        assert!(t0.elapsed().as_secs() < 10, "waited {:?}", t0.elapsed());
+        let pid = std::fs::read_to_string(&pidfile).unwrap();
+        let _ = std::fs::remove_file(&pidfile);
+        // Gone, or a zombie awaiting its reaper.
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
+        assert!(
+            stat.as_deref().map_or(true, |s| s.contains(") Z ")),
+            "the grandchild survived: {stat:?}"
+        );
+    }
+
+    /// The same, when the root exits at once and only the orphan keeps the pipes open.
+    #[test]
+    fn an_orphan_holding_the_pipes_does_not_outlast_the_deadline() {
+        let mut c = Command::new("sh");
+        c.args(["-c", "sleep 5 &"]);
+        let t0 = std::time::Instant::now();
+        assert!(output_with_deadline(c, 1).is_none());
+        assert!(t0.elapsed().as_secs() < 4, "waited {:?}", t0.elapsed());
+    }
+
+    /// Every Chrome launch in this file goes through the deadline. The shim-Chrome check
+    /// (scripts/chrome-deadline-test.sh) reaches the paths `parity` takes; this covers the rest.
+    #[test]
+    fn no_chrome_invocation_uses_an_unbounded_wait() {
+        // Assembled so this test's own text is not a match.
+        let launch = ["Command::new(", "&chrome)"].concat();
+        let src = include_str!("chrome.rs");
+        let launches: Vec<_> = src.split(&launch).skip(1).collect();
+        assert!(launches.len() >= 9, "found only {}", launches.len());
+        for (n, after) in launches.iter().enumerate() {
+            let run = ["output_with_deadline(", "chrome_output("]
+                .iter()
+                .filter_map(|f| after.find(f))
+                .min()
+                .unwrap_or_else(|| panic!("launch #{n} never reaches the deadline runner"));
+            for unbounded in [".output()", ".status()", ".spawn()"] {
+                assert!(
+                    !after[..run].contains(unbounded),
+                    "Chrome launch #{n} waits with {unbounded}"
+                );
+            }
+        }
+    }
 
     /// **G_SUBPROCESS_DEADLINE — a child that never returns must be killed, not waited on forever.**
     ///
@@ -1380,20 +1509,26 @@ document.getElementById('o').textContent='VP:'+document.documentElement.clientWi
         if std::fs::write(&tmp, html).is_err() {
             return (0, 0);
         }
-        let out = Command::new(&chrome)
-            .args([
-                "--headless=new",
-                "--disable-gpu",
-                "--hide-scrollbars",
-                "--force-device-scale-factor=1",
-                "--no-sandbox",
-                &format!("--window-size={PROBE_W},{PROBE_H}"),
-                "--dump-dom",
-            ])
-            .arg(format!("file://{}", tmp.display()))
-            .output();
+        let mut cmd = Command::new(&chrome);
+        cmd.args([
+            "--headless=new",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--force-device-scale-factor=1",
+            "--no-sandbox",
+            &format!("--window-size={PROBE_W},{PROBE_H}"),
+            "--dump-dom",
+        ])
+        .arg(format!("file://{}", tmp.display()));
+        let out = chrome_output(cmd, "chrome --dump-dom (viewport probe)");
         let _ = std::fs::remove_file(&tmp);
-        let Ok(out) = out else { return (0, 0) };
+        let out = match out {
+            Ok(out) => out,
+            Err(e) => {
+                eprintln!("{e}");
+                return (0, 0);
+            }
+        };
         let text = String::from_utf8_lossy(&out.stdout);
         let Some(i) = text.find("VP:") else {
             return (0, 0);
@@ -1572,8 +1707,9 @@ pub fn capture_boxes(html: &str, vw: u32, vh: u32) -> Result<HashMap<String, Box
 
     let mut cmd = Command::new(&chrome);
     cmd.args(base_flags(vw, vh)).arg("--dump-dom").arg(&url);
-    let out = cmd.output().context("running headless Chrome --dump-dom")?;
+    let out = chrome_output(cmd, "chrome --dump-dom (parity box probe)");
     let _ = std::fs::remove_file(&tmp);
+    let out = out?;
     if !out.status.success() {
         bail!(
             "chrome --dump-dom exited with {}: {}",
@@ -1692,10 +1828,9 @@ pub fn capture_screenshot_png(html: &str, vw: u32, vh: u32, dest: &Path) -> Resu
     cmd.args(base_flags(vw, vh))
         .arg(format!("--screenshot={}", dest.display()))
         .arg(&url);
-    let out = cmd
-        .output()
-        .context("running headless Chrome --screenshot")?;
+    let out = chrome_output(cmd, "chrome --screenshot");
     let _ = std::fs::remove_file(&tmp);
+    let out = out?;
     if !out.status.success() {
         bail!(
             "chrome --screenshot exited with {}: {}",
@@ -2243,12 +2378,11 @@ mod tests {
 +document.documentElement.clientWidth+'x'+document.documentElement.clientHeight;</script></body></html>";
         std::fs::write(&tmp, html).expect("write probe");
 
-        let out = Command::new(&chrome)
-            .args(base_flags(VW, VH))
+        let mut cmd = Command::new(&chrome);
+        cmd.args(base_flags(VW, VH))
             .arg("--dump-dom")
-            .arg(format!("file://{}", tmp.display()))
-            .output()
-            .expect("run chrome");
+            .arg(format!("file://{}", tmp.display()));
+        let out = chrome_output(cmd, "chrome --dump-dom (viewport gate)").expect("run chrome");
         let dom = String::from_utf8_lossy(&out.stdout);
         let vp = dom
             .split("VP:")

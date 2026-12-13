@@ -96,6 +96,9 @@ pub struct ParityReport {
     pub pages: Vec<PageParity>,
     pub tol: i32,
     pub reference: String,
+    /// Set when a Chrome invocation was killed at its deadline; the run is then a failure, not a
+    /// run with fewer pages (a page without a reference does not fail [`Self::all_within`]).
+    pub timed_out: Option<String>,
 }
 
 impl ParityReport {
@@ -106,9 +109,11 @@ impl ParityReport {
         self.pages.iter().map(PageParity::total).sum()
     }
     pub fn all_within(&self) -> bool {
-        self.pages
-            .iter()
-            .all(|p| !p.have_reference || p.within(self.tol) == p.total())
+        self.timed_out.is_none()
+            && self
+                .pages
+                .iter()
+                .all(|p| !p.have_reference || p.within(self.tol) == p.total())
     }
 
     /// A human-readable report: per-page pass counts and the worst offenders.
@@ -271,6 +276,11 @@ pub fn run_parity(
     const CHROME_JOBS: usize = 8;
     let mut chrome_boxes: std::collections::HashMap<String, HashMap<String, Box4>> =
         std::collections::HashMap::new();
+    let mut timed_out: Option<String> = None;
+    let timeout_of = |e: &anyhow::Error| {
+        e.downcast_ref::<chrome::ChromeTimeout>()
+            .map(ToString::to_string)
+    };
     if have_chrome {
         let inputs: Vec<(String, String)> = files
             .iter()
@@ -281,22 +291,28 @@ pub fn run_parity(
             })
             .collect();
         for chunk in inputs.chunks(CHROME_JOBS) {
-            let results: Vec<(String, Option<HashMap<String, Box4>>)> =
+            let results: Vec<(String, anyhow::Result<HashMap<String, Box4>>)> =
                 std::thread::scope(|scope| {
                     let handles: Vec<_> = chunk
                         .iter()
                         .map(|(name, html)| {
-                            scope.spawn(move || {
-                                (name.clone(), chrome::capture_boxes(html, vw, vh).ok())
-                            })
+                            scope.spawn(move || (name.clone(), chrome::capture_boxes(html, vw, vh)))
                         })
                         .collect();
                     handles.into_iter().filter_map(|h| h.join().ok()).collect()
                 });
             for (name, boxes) in results {
-                if let Some(b) = boxes {
-                    chrome_boxes.insert(name, b);
+                match boxes {
+                    Ok(b) => {
+                        chrome_boxes.insert(name, b);
+                    }
+                    Err(e) => timed_out = timed_out.or_else(|| timeout_of(&e)),
                 }
+            }
+            // A Chrome that hung once is not asked again: the run has already failed, and paying
+            // the deadline for every remaining chunk turns a bounded wait into hours.
+            if timed_out.is_some() {
+                break;
             }
         }
     }
@@ -323,13 +339,15 @@ pub fn run_parity(
             let _ = page
                 .paint(fonts, vw, vh)
                 .save_png(dir.join(format!("{name}.manuk.png")));
-            if have_chrome {
-                let _ = chrome::capture_screenshot_png(
+            if have_chrome && timed_out.is_none() {
+                if let Err(e) = chrome::capture_screenshot_png(
                     &html,
                     vw,
                     vh,
                     &dir.join(format!("{name}.chrome.png")),
-                );
+                ) {
+                    timed_out = timeout_of(&e);
+                }
             }
         }
 
@@ -371,6 +389,7 @@ pub fn run_parity(
         pages,
         tol,
         reference,
+        timed_out,
     }
 }
 

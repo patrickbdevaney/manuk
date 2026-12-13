@@ -440,6 +440,10 @@ fn run_parity_cmd(args: &[String], fonts: &FontContext) {
     }
     let report = manuk_wpt::parity::run_parity(&corpus, vw, vh, tol, out.as_deref(), fonts);
     print!("{}", report.summary());
+    // Last, so that it is the line a `| tail -1` reader (the wall) sees instead of a TOTAL.
+    if let Some(timeout) = &report.timed_out {
+        eprintln!("manuk-wpt parity: {timeout}");
+    }
     if !report.all_within() {
         std::process::exit(1);
     }
