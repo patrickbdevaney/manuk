@@ -3082,6 +3082,7 @@
   - L2080 · ⚠⚠⚠ One histogram bar, two mechanisms — the rank was right and the price was wrong
   - L2102 · TLS chain completion via AIA (R0.1.a.a)
   - L2114 · Gate-mutation seam is a cargo feature, not an env var (REVIEW.1.a)
+  - L2122 · A settled fetch body needs BOTH channels — the wire bytes and the decoded text
 
 ## Nineteen of five hundred and sixty-seven
 `docs/wiki/nineteen-of-five-hundred-and-sixty-seven.md`
@@ -3987,4 +3988,4 @@
 
 
 ---
-3170 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3171 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

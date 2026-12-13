@@ -6184,7 +6184,7 @@ impl Page {
                                         .unwrap_or(false);
                                 if !allowed {
                                     tracing::info!(%url, "page fetch blocked: CORS preflight not allowed");
-                                    return (id, 0u16, String::new(), Vec::new());
+                                    return (id, 0u16, Vec::new(), String::new(), Vec::new());
                                 }
                             }
                         }
@@ -6225,12 +6225,17 @@ impl Page {
                             .await
                         };
                         match out {
-                            Ok(r) => (id, r.status, r.decoded_text(), r.headers),
+                            // W7.H5.1.b: carry the WIRE BYTES beside the text. Re-encoding the decoded
+                            // text doubled every byte above 0x7F in a binary body (X's sign-in payload).
+                            Ok(r) => {
+                                let text = r.decoded_text();
+                                (id, r.status, r.body.to_vec(), text, r.headers)
+                            }
                             // status 0 is the fetch API's "network failure" — the page's `.catch` runs, which
                             // is a path it was written for. Silence is not.
                             Err(e) => {
                                 tracing::warn!(%url, "page fetch failed: {e}");
-                                (id, 0u16, String::new(), Vec::new())
+                                (id, 0u16, Vec::new(), String::new(), Vec::new())
                             }
                         }
                     }
@@ -6264,7 +6269,7 @@ impl Page {
             // here buys a page nothing and costs it those phases. Stopping is the same promise
             // `finish_loading` already makes — *whatever has arrived is what the page gets* — applied
             // where it is actually spent.
-            for (id, status, body, headers) in results {
+            for (id, status, bytes, body, headers) in results {
                 if budget.saturating_sub(started.elapsed()).is_zero() {
                     tracing::warn!(
                         round,
@@ -6276,7 +6281,15 @@ impl Page {
                 if let Some((url, method)) = id_meta.get(&id) {
                     self.record_data(url, method, status, &body, &headers);
                 }
-                self.resolve_fetch(id, status, &body, &headers, fonts, viewport_width);
+                self.resolve_fetch_bytes_inner(
+                    id,
+                    status,
+                    &body,
+                    &bytes,
+                    &headers,
+                    fonts,
+                    viewport_width,
+                );
             }
         }
         tracing::debug!(

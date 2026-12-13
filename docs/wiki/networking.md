@@ -2118,3 +2118,18 @@ build. They are now read only through `manuk_net::scope::mutant(var)`, which is 
 non-default `gate-mutation` feature (manuk-net, forwarded by manuk-mcp) is on. Shipped builds never read the
 env vars; `mcp/tests/exfil8.rs` asserts that in a default build (`mutation_env_is_inert_in_release_seam_off_build`)
 and keeps the red-path test (`fence_mutation_turns_every_live_channel_red`) under `--features gate-mutation`.
+
+## A settled `fetch` body needs BOTH channels — the wire bytes and the decoded text
+
+A `Response` has two readings: `text()`/`json()` use the host's decoded string, while `arrayBuffer()`, `bytes()`,
+`body` and an `arraybuffer` XHR use the bytes. `pump_page_fetches` (headless load, `--gui-path`, the agent's settle)
+passed only `decoded_text()` to `resolve_fetch`, which re-encodes that text as UTF-8 for the byte channel: every byte
+above 0x7F arrived doubled (`d9 c4` -> `c3 99 c3 84`). Nothing throws. The visible symptom was on x.com: its sign-in
+column is a binary payload served as `text/plain`, so the client rendered an empty element over the server's buttons
+and email field (W7.H5.1.b). The GUI window's streaming path passed chunks as bytes and was not affected.
+
+Rule: a host that has the wire bytes calls `resolve_fetch_bytes` (or the `_inner` form with both); `resolve_fetch` is
+only for a caller whose body really is text. Gate: `engine/page/tests/w7h51b_fetch_binary_body.rs`.
+
+Tracing note: with `resp.body`, `console.error` silent and no boot error, a `Proxy` around the response and a byte
+dump of the first chunk is what showed it; X's `console.debug(Error)` lines are its own fingerprinting, not a fault.
