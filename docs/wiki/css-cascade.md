@@ -5199,5 +5199,22 @@ queries, `supports_condition`, `<img sizes>`. **A new path from page text to a C
   not a level, and a scanner that wrongly skips text under-counts, which is a bypass.
 - Our `parse_rules_into` counts braces without reading strings, so it can recurse on `@media` text inside a string
   that the tokenizer sees as flat. It has its own depth limit.
-- Not covered: a chain of custom properties builds depth at substitution time (row `…20261211.a.a`).
+- A chain of custom properties builds depth at substitution time, which no text bound sees: next section.
+- Gate: `shell/tests/w7s5t_css_nesting.rs`.
+
+## `var()` BUILDS DEPTH AT COMPUTED-VALUE TIME, SO ANALYSE THE REFERENCE GRAPH FIRST (W7.S5.t.css_parse.20261211.a.a)
+
+Forty links of `--aN: calc(… var(--a(N-1)) …)`, a hundred `calc(` each, are shallow text and overflowed the stack in
+Stylo, which parses the substituted value recursively. A plain 100,000-link chain overflowed its cycle walk.
+`engine/css/src/var_depth.rs` scans every custom-property declaration (sheets and `style=`), bounds each name's
+nesting and chain length over ALL its declarations, and rewrites a declaration past 512 levels or 1024 links to
+`initial` before the cascade. **A new source of custom properties that reaches Stylo must be fed to it** (`attr()` is
+one if its pref is ever turned on: it substitutes attribute text that nothing has bounded).
+
+- A cycle through a block (`--a: calc(var(--b))` / `--b: calc(var(--a))`) counts as unbounded: declarations on
+  alternating elements add a level per step down the tree. A self-reference is a CSS cycle and substitutes nothing.
+- A var()-bearing value costs about 3.5 KB of stack per level in release and 17 KB in debug. 500 levels fit the
+  8 MiB main stack only in release; the gate gives a debug child 32 MiB.
+- Cost (release, per cascade): 53 us median and 3.4 ms at worst (34,641 declarations) over 56 saved pages, none of
+  which had a declaration rewritten.
 - Gate: `shell/tests/w7s5t_css_nesting.rs`.

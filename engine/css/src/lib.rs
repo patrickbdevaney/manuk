@@ -21,6 +21,7 @@ use manuk_dom::{Dom, ElementData, NodeData, NodeId};
 pub mod incr;
 mod nesting;
 pub mod values;
+mod var_depth;
 pub use nesting::{bound_nesting, nests_too_deep, MAX_CSS_NESTING};
 
 /// **Selector SYNTAX validation** — a question separate from "can we match it", and the reason
@@ -3750,6 +3751,8 @@ pub struct Stylesheet {
     /// Hash of `source`, taken once at parse: the restyle paths ask for it on every pass, and the
     /// CSS of a real page is hundreds of KB.
     source_hash: u64,
+    /// The custom-property declarations of `source`, scanned on first use (see `var_depth`).
+    var_decls: std::sync::Arc<std::sync::OnceLock<Vec<var_depth::VarDecl>>>,
 }
 
 /// PERF.1.2.a: the parsed form of recently seen CSS text, so a restyle does not parse the page's
@@ -3880,6 +3883,11 @@ impl Stylesheet {
 
     pub fn source(&self) -> &str {
         &self.source
+    }
+
+    #[cfg(feature = "stylo")]
+    pub(crate) fn var_decls(&self) -> &[var_depth::VarDecl] {
+        self.var_decls.get_or_init(|| var_depth::scan(&self.source))
     }
 
     /// The `@font-face` rules this sheet declares.
@@ -4175,6 +4183,7 @@ impl Stylesheet {
             source: std::sync::Arc::new(src),
             font_faces: std::sync::Arc::new(font_faces),
             source_hash,
+            var_decls: Default::default(),
         }
     }
 }

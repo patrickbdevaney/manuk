@@ -62,6 +62,7 @@ use manuk_dom::{Dom, NodeData, NodeId};
 
 use crate::stylo_dom::{ElementDataStore, StyloElement};
 use crate::stylo_map::to_computed_style;
+use crate::var_depth::VarBound;
 use crate::{MinimalCascade, StyleEngine, StyleMap, Stylesheet};
 
 /// Stylo cascade adapter — a **real** [`StyleEngine`] backed by Stylo's cascade.
@@ -829,6 +830,49 @@ pub fn cascade_via_stylo(dom: &Dom, sheets: &[Stylesheet], vw: f32, vh: f32) -> 
     cascade_via_stylo_sized(dom, sheets, vw, vh, None)
 }
 
+/// Every declaration that can feed a `var()` comes from a sheet or a `style=` attribute, so both are
+/// analysed together (see [`crate::var_depth`]). Returns the sheets and the `style=` texts to cascade
+/// instead, where any differ from the author's.
+fn bound_var_depth(dom: &Dom, sheets: &[Stylesheet]) -> (Option<Vec<Stylesheet>>, InlineRewrites) {
+    let inline: Vec<(NodeId, std::borrow::Cow<'_, str>)> = dom
+        .flat_descendants(dom.root())
+        .into_iter()
+        .filter_map(|n| Some((n, dom.element(n)?.attr("style")?)))
+        .filter(|(_, css)| css.contains("--") || css.contains('\\'))
+        .map(|(n, css)| (n, crate::bound_nesting(css)))
+        .collect();
+    let inline_decls: Vec<_> = inline
+        .iter()
+        .map(|(_, css)| crate::var_depth::scan(css))
+        .collect();
+    let all = sheets
+        .iter()
+        .flat_map(|s| s.var_decls())
+        .chain(inline_decls.iter().flatten());
+    let Some(bound) = VarBound::new(all) else {
+        return (None, InlineRewrites::new());
+    };
+    let rewritten = sheets
+        .iter()
+        .map(|s| match bound.rewrite(s.source(), s.var_decls()) {
+            std::borrow::Cow::Borrowed(_) => s.clone(),
+            std::borrow::Cow::Owned(css) => Stylesheet::parse(&css),
+        })
+        .collect();
+    let inline = inline
+        .iter()
+        .zip(&inline_decls)
+        .filter_map(|((n, css), decls)| match bound.rewrite(css, decls) {
+            std::borrow::Cow::Borrowed(_) => None,
+            std::borrow::Cow::Owned(css) => Some((*n, css)),
+        })
+        .collect();
+    (Some(rewritten), inline)
+}
+
+/// `style=` attributes whose text the cascade replaces.
+type InlineRewrites = std::collections::HashMap<NodeId, String>;
+
 /// [`cascade_via_stylo`] with the previous layout pass's per-node **content-box** sizes, which
 /// is what makes `@container` rules live: conditions are evaluated per element against its
 /// nearest ancestor container (Stylo's own `ContainerCondition::matches`, driven through our
@@ -842,6 +886,10 @@ pub fn cascade_via_stylo_sized(
     vh: f32,
     container_sizes: Option<std::collections::HashMap<NodeId, (f32, f32)>>,
 ) -> StyleMap {
+    // W7.S5.t.css_parse.20261211.a.a: rewrite the custom-property declarations that would substitute
+    // into something deep enough to overflow Stylo's recursion, in the sheets and in `style=`.
+    let (var_safe_sheets, var_safe_inline) = bound_var_depth(dom, sheets);
+    let sheets = var_safe_sheets.as_deref().unwrap_or(sheets);
     // Stylo's `grid_enabled()` reads `layout.grid.enabled` (off by default under the `servo`
     // feature), which makes it drop `display:grid` at parse time. Flip it on once so grid
     // containers cascade. Idempotent + cheap; safe to call every cascade.
@@ -1281,6 +1329,7 @@ pub fn cascade_via_stylo_sized(
                     dom,
                     cq_active,
                     &[],
+                    &var_safe_inline,
                 )
             });
             // ── **`@keyframes`, INTERPOLATED — see `crate::animation`.**
@@ -1331,6 +1380,7 @@ pub fn cascade_via_stylo_sized(
                         dom,
                         cq_active,
                         &s.from,
+                        &var_safe_inline,
                     );
                     let b = cascade_one_element(
                         &stylist,
@@ -1347,6 +1397,7 @@ pub fn cascade_via_stylo_sized(
                         dom,
                         cq_active,
                         &s.to,
+                        &var_safe_inline,
                     );
                     // ⚠ `cv` is the element's own cascade with NO keyframe mixed in — the
                     // *underlying* value `animation-composition: add` adds to. It is the same `cv`
@@ -1370,6 +1421,7 @@ pub fn cascade_via_stylo_sized(
                         dom,
                         cq_active,
                         &mixed,
+                        &var_safe_inline,
                     );
                 }
             }
@@ -1436,6 +1488,7 @@ pub fn cascade_via_stylo_sized(
                             dom,
                             cq_active,
                             &mixed,
+                            &var_safe_inline,
                         );
                     }
                 }
@@ -4073,6 +4126,7 @@ fn cascade_one_element(
     // declarations (see `merge_ascending`), so the storage has to outlive this call — the same
     // constraint that forces `inline_block` and `hint_block` to be parsed before the merge.
     anim_decls: &[PropertyDeclaration],
+    inline_rewrites: &InlineRewrites,
 ) -> ServoArc<ComputedValues> {
     // Only the rules this element could possibly match — see `RuleIndex`. Everything below is
     // unchanged: each candidate is still fully matched by `matches_selector`, and winners are still
@@ -4148,7 +4202,10 @@ fn cascade_one_element(
         .element(node)
         .and_then(|e| e.attr("style"))
         .map(|inline| {
-            let inline = crate::bound_nesting(inline);
+            let inline = match inline_rewrites.get(&node) {
+                Some(rewritten) => std::borrow::Cow::Borrowed(rewritten.as_str()),
+                None => crate::bound_nesting(inline),
+            };
             parse_style_attribute(&inline, url_data, None, qm_of(el.dom), CssRuleType::Style)
         });
 
@@ -4960,6 +5017,41 @@ fn rewrite_parse_only(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// W7.S5.t.css_parse.20261211.a.a: the deepest substitution and the longest `var()` chain the
+    /// bound lets through. A release build cascades them in 4 MiB, half the shell's main stack; debug
+    /// frames are about four times the size and need about 12 MiB.
+    #[test]
+    fn the_largest_substitutions_allowed_fit_half_the_main_stack() {
+        std::thread::Builder::new()
+            .stack_size(if cfg!(debug_assertions) { 16 } else { 4 } << 20)
+            .spawn(largest_allowed_substitutions)
+            .expect("spawn")
+            .join()
+            .expect("cascade");
+    }
+
+    fn largest_allowed_substitutions() {
+        let (open, close) = ("calc(".repeat(126), ")".repeat(126));
+        let mut css = String::from(":root{--a0:40px;--b0:30px");
+        for i in 1..=4 {
+            css += &format!(";--a{i}:{open}var(--a{}){close}", i - 1);
+        }
+        let last = crate::var_depth::MAX_VAR_CHAIN - 1;
+        for i in 1..=last {
+            css += &format!(";--b{i}:var(--b{})", i - 1);
+        }
+        css += &format!("}}#a{{width:{open}var(--a4){close}}}#b{{width:var(--b{last})}}");
+        let dom = manuk_html::parse(&format!("<style>{css}</style><p id=a></p><p id=b></p>"));
+        let styles = cascade_via_stylo(&dom, &[Stylesheet::parse(&css)], 800.0, 600.0);
+        let widths: Vec<_> = dom
+            .flat_descendants(dom.root())
+            .into_iter()
+            .filter(|&n| dom.tag_name(n) == Some("p"))
+            .map(|n| styles[&n].width)
+            .collect();
+        assert_eq!(widths, [crate::Dim::Px(40.0), crate::Dim::Px(30.0)]);
+    }
 
     /// ⚠⚠⚠ **THE TWO UA SHEETS ARE HAND-MAINTAINED TWINS AND THEY DRIFT — SO MAKE THE DRIFT A
     /// GATE INSTEAD OF A COMMENT.**

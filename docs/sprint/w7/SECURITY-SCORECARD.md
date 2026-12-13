@@ -136,6 +136,11 @@ than 2 MB of stack for some of them.
 properties, each `calc(` x100 around `var()` of the previous one, is within the bound link by link; 40 links (25 KB)
 still overflow the stack in `manuk render`, 20 links do not.
 
+**Closed 2026-12-13** (row `W7.S5.t.css_parse.20261211.a.a`): the `var()` reference graph is bounded before the cascade
+(`engine/css/src/var_depth.rs`; Stylo unmodified). With the bound disabled the 40-link, 400-link, 100,000-plain-link,
+`style=` and across-elements pages all end in signal 11; with it all exit 0 under 500 MB and a 5-link chain still
+computes, `shell/tests/w7s5t_css_nesting.rs`, chrome_ver=145.0.7632.116.
+
 ## Nightly gate (W7.S5.e)
 
 <!-- nightly:begin -->

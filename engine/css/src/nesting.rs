@@ -11,8 +11,8 @@
 //! string, comment, escape or `url()` is not a level. The walk recurses at most `MAX_CSS_NESTING`
 //! deep, and the tokenizer skips the over-deep block without recursing.
 //!
-//! Not bounded here: depth that only appears at computed-value time, when a chain of custom
-//! properties is substituted into itself (see the follow-up row in `docs/sprint/GRAPH.tsv`).
+//! Depth that only appears at computed-value time, when a chain of custom properties is substituted
+//! into itself, is not visible here; `var_depth.rs` bounds it.
 
 use cssparser::{Parser, ParserInput, Token};
 use std::borrow::Cow;

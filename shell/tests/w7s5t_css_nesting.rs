@@ -3,8 +3,12 @@
 //! Each page nests one construct 20,000 levels deep and is rendered by the real binary, which must
 //! exit 0 with a peak RSS under 500 MB. Before the bound in `engine/css/src/nesting.rs`, most of
 //! them ended in "thread 'main' has overflowed its stack".
+//!
+//! W7.S5.t.css_parse.20261211.a.a adds chains of custom properties, deep only once substituted
+//! (`engine/css/src/var_depth.rs`).
 #![cfg(all(unix, feature = "stylo", feature = "spidermonkey"))]
 
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -133,8 +137,25 @@ fn shapes() -> Vec<(&'static str, String)> {
 fn render(dir: &Path, name: &str, html: &str) -> (Result<i32, String>, i64) {
     let page = dir.join(format!("{name}.html"));
     std::fs::write(&page, format!("<!doctype html>{html}")).expect("write page");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_manuk"));
+    // Debug frames are about four times a release build's: the 500 levels a five-link chain may
+    // substitute fit the shipped binary's 8 MiB main stack but need about 12 MiB unoptimised. An
+    // unbounded 40-link chain needs more than 32 MiB either way.
+    if cfg!(debug_assertions) {
+        // SAFETY: `setrlimit` is async-signal-safe and touches only the child.
+        unsafe {
+            command.pre_exec(|| {
+                let mut limit: libc::rlimit = std::mem::zeroed();
+                if libc::getrlimit(libc::RLIMIT_STACK, &mut limit) == 0 {
+                    limit.rlim_cur = limit.rlim_max.min(32 << 20);
+                    libc::setrlimit(libc::RLIMIT_STACK, &limit);
+                }
+                Ok(())
+            });
+        }
+    }
     #[allow(clippy::zombie_processes)] // reaped by wait4, which also reports the peak RSS
-    let child = Command::new(env!("CARGO_BIN_EXE_manuk"))
+    let child = command
         .arg("render")
         .arg(&page)
         .arg("-o")
@@ -214,5 +235,81 @@ fn five_nested_levels_still_style_the_innermost_rule() {
         [255, 255, 255],
         "calc() width not applied"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// W7.S5.t.css_parse.20261211.a.a: a chain of custom properties, `--a0` then `links` more, each the
+/// one before inside `per_link` `calc(`s. The text is shallow; substitution is not.
+fn var_chain(links: usize, per_link: usize) -> String {
+    let (open, close) = ("calc(".repeat(per_link), ")".repeat(per_link));
+    let mut css = String::from("--a0:40px");
+    for i in 1..=links {
+        css += &format!(";--a{i}:{open}var(--a{}){close}", i - 1);
+    }
+    css
+}
+
+#[test]
+fn chains_of_custom_properties_are_survived() {
+    let dir = scratch("chain");
+    let used = |links: usize, per_link| {
+        sheet(format!(
+            ":root{{{}}}#t{{width:var(--a{links})}}",
+            var_chain(links, per_link)
+        ))
+    };
+    let pages = [
+        ("40-links", used(40, 100)),
+        ("400-links", used(400, 100)),
+        ("100000-plain-links", used(100_000, 0)),
+        (
+            "style-attribute",
+            format!("<p style=\"{};width:var(--a400)\">hi</p>", var_chain(400, 100)),
+        ),
+        (
+            "across-elements",
+            format!(
+                "<style>.a{{--x:{o}var(--y,1px){c}}}.b{{--y:{o}var(--x){c}}}div{{width:var(--x)}}</style>{}",
+                "<div class=a><div class=b>".repeat(40),
+                o = "calc(".repeat(100),
+                c = ")".repeat(100),
+            ),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, html) in pages {
+        let (exit, rss) = render(&dir, name, &html);
+        if exit != Ok(0) || rss >= MAX_RSS_KB {
+            failures.push(format!("{name}: exit {exit:?}, peak RSS {rss} KiB"));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Five links of a hundred `calc(` are within the bound and keep their value; the sixth is past it and
+/// its use takes the `var()` fallback.
+#[test]
+fn a_five_link_chain_still_computes() {
+    let html = format!(
+        "<style>body{{margin:0}}:root{{{}}}div{{height:40px;background:red}}\
+         #five{{width:var(--a5)}}#six{{width:var(--a6,80px)}}</style><div id=five></div><div id=six></div>",
+        var_chain(6, 100)
+    );
+    let dir = scratch("five-link");
+    let (exit, _) = render(&dir, "chain", &html);
+    assert_eq!(exit, Ok(0));
+    let png = image::open(dir.join("chain.png"))
+        .expect("screenshot")
+        .to_rgb8();
+    let (red, white) = ([255, 0, 0], [255, 255, 255]);
+    assert_eq!(png.get_pixel(20, 20).0, red);
+    assert_eq!(
+        png.get_pixel(60, 20).0,
+        white,
+        "five links lost their value"
+    );
+    assert_eq!(png.get_pixel(60, 60).0, red, "fallback not taken");
+    assert_eq!(png.get_pixel(100, 60).0, white, "fallback not taken");
     let _ = std::fs::remove_dir_all(&dir);
 }
