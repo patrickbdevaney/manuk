@@ -3618,6 +3618,7 @@ dependencies = [
  "bytes",
  "chardetng",
  "encoding_rs",
+ "flate2",
  "futures-util",
  "http",
  "http-body-util",

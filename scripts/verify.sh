@@ -672,6 +672,12 @@ for c in manuk-css manuk-layout manuk-paint manuk-dom manuk-net manuk-agent manu
   _crate_suite "$c"
 done
 
+# W7.H3.a.a.a: the content blocker's tests sit behind the `adblock` feature the loop above does not
+# build. They hold conformance (>=95%) and that the hash-table split decides like the full lists.
+_blk=$(cargo test -q --release -p manuk-net --features adblock --lib humanblock 2>&1)
+if echo "$_blk" | grep -q 'test result: ok\. 2 passed'; then ok "content blocker: conformance + split equals full lists"
+else bad "content blocker tests did not pass (cargo test --release -p manuk-net --features adblock --lib humanblock)"; echo "$_blk" | tail -15; fi
+
 if [ "${1:-}" != "--fast" ]; then
   # Every background gate must be finished before we time anything. A benchmark sharing the machine with
   # a compile is not a benchmark.

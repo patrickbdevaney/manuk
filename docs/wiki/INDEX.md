@@ -2228,6 +2228,7 @@
   - L5 · The rule
   - L12 · What not to do
   - L17 · Measured
+  - L21 · Memory: most filter rules do not need the engine (W7.H3.a.a.a)
 
 ## The `<img>` loading state — numbers the engine had and never published
 `docs/wiki/img-loading-state.md`
@@ -3972,4 +3973,4 @@
 
 
 ---
-3159 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3160 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

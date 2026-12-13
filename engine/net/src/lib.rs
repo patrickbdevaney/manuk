@@ -84,6 +84,11 @@ pub mod blocker;
 /// W7.H3 human-mode EasyList+EasyPrivacy blocking (inert without `adblock`).
 pub mod humanblock;
 
+/// W7.H3.a.a.a: plain-host filter rules as hash tables (shared with `build.rs`).
+#[cfg(feature = "adblock")]
+#[allow(dead_code)] // the splitting half runs in build.rs; here only tests use it
+mod hostsplit;
+
 /// **Honest `User-Agent`** (F1) — truthful, never competitor mimicry (CLAUDE.md Axis
 /// F). Form: `Mozilla/5.0 (<real-os>; <real-arch>) Manuk/<ver> (+standards)`. The
 /// `Mozilla/5.0` prefix is the *universal* compatibility token (every engine + many

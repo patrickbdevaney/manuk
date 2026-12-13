@@ -17,3 +17,16 @@ thread owns it and answers over a channel. Page content stays untrusted: filter 
 ## Measured
 
 39/40 fixture conformance; same-HEAD scorecard A/B in `docs/sprint/w7/HUMAN-SCORECARD.md` (W7.H3): usable count 13-14 ON vs 14 OFF (a correctly hidden house-ad banner scores as divergence against an unblocked Chrome reference).
+
+## Memory: most filter rules do not need the engine (W7.H3.a.a.a)
+
+The `adblock` engine held every rule, at about 7 MB resident. About 94k network rules are a plain `||host^` (optionally `$third-party`) and 13k cosmetic rules a plain generic `##.class` / `###id`. Those need
+only membership, so `engine/net/build.rs` turns them into sorted tables of 64-bit hashes (`hostsplit.rs`, shared by build script and runtime) and gives the engine the rest, embedded gzipped so the text is one
+temporary allocation instead of resident pages.
+
+- The split is lossless because exceptions stay with the engine: a table hit is passed to `check_network_request_subset(req, /*previously matched*/ true, false)`, and table selectors are filtered by the page's
+  `url_cosmetic_resources().exceptions`. `split_decides_like_the_full_lists` compares against a full-list engine; skipping either exception step turns it red.
+- A list containing `$badfilter` is not split (a table cannot honour it).
+- Dead ends, measured: `no_optimize`, `malloc_trim`, and loading a pre-serialized engine (+5.3 MB against +4.8 MB parsed).
+- Gate: `scripts/blocker-mem.py` (ON/OFF resident MB per tab).
+

@@ -40,18 +40,98 @@ mod imp {
     use std::sync::mpsc::{channel, Sender};
     use std::sync::Mutex;
 
-    pub const EASYLIST: &str = include_str!("../data/easylist.txt");
-    pub const EASYPRIVACY: &str = include_str!("../data/easyprivacy.txt");
+    use crate::hostsplit::{table_has, table_has_suffix};
+    use std::io::Read;
+
+    // Written by `build.rs` from the pinned lists: plain `||host^` and `##.class` / `###id` rules as
+    // hash tables, the rest as gzipped text. Only the rest is compiled into the `adblock` engine
+    // (W7.H3.a.a.a); the inflated text is one large allocation, returned to the OS once parsed.
+    const HOSTS_ANY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hosts_any.bin"));
+    const HOSTS_THIRD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/hosts_third.bin"));
+    const GENERIC_HIDE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/generic_hide.bin"));
+    const RULES_REST_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rules_rest.gz"));
+
+    fn rules_rest() -> String {
+        let mut out = String::with_capacity(2 << 20);
+        if let Err(e) = flate2::read::GzDecoder::new(RULES_REST_GZ).read_to_string(&mut out) {
+            tracing::error!("content blocker: embedded rules unreadable: {e}");
+        }
+        out
+    }
+
+    /// The engine plus the host tables that stand in for the rules it was not given.
+    pub(super) struct Split {
+        pub(super) engine: adblock::Engine,
+        any: &'static [u8],
+        third: &'static [u8],
+        generic: &'static [u8],
+    }
+
+    impl Split {
+        /// `over` replaces the pinned lists (test seam): all of it goes to the engine, no tables.
+        pub(super) fn new(over: Option<String>) -> Self {
+            use adblock::lists::{FilterSet, ParseOptions};
+            let (text, any, third, generic) = match over {
+                Some(t) => (t, &[][..], &[][..], &[][..]),
+                None => (rules_rest(), HOSTS_ANY, HOSTS_THIRD, GENERIC_HIDE),
+            };
+            let mut fs = FilterSet::new(false);
+            fs.add_filter_list(text, ParseOptions::default());
+            Split {
+                engine: adblock::Engine::new_with_filter_set(fs),
+                any,
+                third,
+                generic,
+            }
+        }
+
+        pub(super) fn should_block(&self, url: &str, source: &str, ty: &str) -> bool {
+            let Ok(req) = adblock::request::Request::new(url, source, ty, "GET") else {
+                return false;
+            };
+            if self.engine.check_network_request(&req).should_block() {
+                return true;
+            }
+            let listed = table_has_suffix(self.any, &req.hostname)
+                || (req.is_third_party && table_has_suffix(self.third, &req.hostname));
+            // A table hit is a match like any other: the engine's exceptions still get the last word.
+            listed
+                && self
+                    .engine
+                    .check_network_request_subset(&req, true, false)
+                    .should_block()
+        }
+    }
+
+    impl Split {
+        /// The selectors to hide on the page at `url`, given its class and id tokens.
+        pub(super) fn hidden_selectors(
+            &self,
+            url: &str,
+            classes: &[String],
+            ids: &[String],
+        ) -> HashSet<String> {
+            let u = self.engine.url_cosmetic_resources(url);
+            let mut sel = u.hide_selectors;
+            if u.generichide {
+                return sel;
+            }
+            sel.extend(
+                self.engine
+                    .hidden_class_id_selectors(classes, ids, &u.exceptions),
+            );
+            let tokens = classes
+                .iter()
+                .map(|c| format!(".{c}"))
+                .chain(ids.iter().map(|i| format!("#{i}")));
+            sel.extend(tokens.filter(|s| table_has(self.generic, s) && !u.exceptions.contains(s)));
+            sel
+        }
+    }
 
     enum Q {
         Net(String, String, &'static str, Sender<bool>),
-        Cosmetic(String, Sender<(HashSet<String>, bool, HashSet<String>)>),
-        Generic(
-            Vec<String>,
-            Vec<String>,
-            HashSet<String>,
-            Sender<Vec<String>>,
-        ),
+        Cosmetic(String, Vec<String>, Vec<String>, Sender<HashSet<String>>),
     }
 
     static TX: Mutex<Option<Sender<Q>>> = Mutex::new(None);
@@ -70,32 +150,14 @@ mod imp {
             let over = OVERRIDE.lock().unwrap().clone();
             // The engine is not `Send`: one thread owns it.
             std::thread::spawn(move || {
-                use adblock::lists::{FilterSet, ParseOptions};
-                let mut fs = FilterSet::new(false);
-                match over {
-                    Some(t) => {
-                        fs.add_filter_list(t, ParseOptions::default());
-                    }
-                    None => {
-                        fs.add_filter_list(EASYLIST.to_string(), ParseOptions::default());
-                        fs.add_filter_list(EASYPRIVACY.to_string(), ParseOptions::default());
-                    }
-                }
-                let e = adblock::Engine::new_with_filter_set(fs);
+                let split = Split::new(over);
                 for q in rx {
                     match q {
                         Q::Net(url, src, ty, r) => {
-                            let b = adblock::request::Request::new(&url, &src, ty, "GET")
-                                .map(|req| e.check_network_request(&req).should_block())
-                                .unwrap_or(false);
-                            let _ = r.send(b);
+                            let _ = r.send(split.should_block(&url, &src, ty));
                         }
-                        Q::Cosmetic(url, r) => {
-                            let u = e.url_cosmetic_resources(&url);
-                            let _ = r.send((u.hide_selectors, u.generichide, u.exceptions));
-                        }
-                        Q::Generic(c, i, ex, r) => {
-                            let _ = r.send(e.hidden_class_id_selectors(&c, &i, &ex));
+                        Q::Cosmetic(url, classes, ids, r) => {
+                            let _ = r.send(split.hidden_selectors(&url, &classes, &ids));
                         }
                     }
                 }
@@ -120,23 +182,13 @@ mod imp {
     /// not void the rest of a list). `classes`/`ids` are the document's tokens for generic hiding.
     pub fn cosmetic_css(page_url: &str, classes: &[String], ids: &[String]) -> String {
         let (rtx, rrx) = channel();
-        if tx().send(Q::Cosmetic(page_url.into(), rtx)).is_err() {
+        let q = Q::Cosmetic(page_url.into(), classes.to_vec(), ids.to_vec(), rtx);
+        if tx().send(q).is_err() {
             return String::new();
         }
-        let Ok((mut sel, generichide, exc)) = rrx.recv() else {
+        let Ok(sel) = rrx.recv() else {
             return String::new();
         };
-        if !generichide {
-            let (gtx, grx) = channel();
-            if tx()
-                .send(Q::Generic(classes.to_vec(), ids.to_vec(), exc, gtx))
-                .is_ok()
-            {
-                if let Ok(g) = grx.recv() {
-                    sel.extend(g);
-                }
-            }
-        }
         let mut v: Vec<String> = sel.into_iter().filter(|s| !s.contains('{')).collect();
         v.sort();
         let mut out = String::new();
@@ -293,5 +345,116 @@ mod tests {
         assert!(cosmetic_css("https://example.org/a", &["ad-slot".into()], &[]).is_empty());
         set_list(None);
         set_enabled(false);
+    }
+
+    /// W7.H3.a.a.a: the split (host tables + reduced engine) must decide exactly like the engine
+    /// holding the full lists. Probes: every `@@` exception's own URL, and every 3rd plain host rule
+    /// (plus a subdomain of it), from both a third-party and a first-party page.
+    #[test]
+    fn split_decides_like_the_full_lists() {
+        use crate::hostsplit::plain_host_rule;
+        use adblock::lists::{FilterSet, ParseOptions};
+        let lists = [
+            include_str!("../data/easylist.txt"),
+            include_str!("../data/easyprivacy.txt"),
+        ];
+        let mut fs = FilterSet::new(false);
+        for l in lists {
+            fs.add_filter_list(l.to_string(), ParseOptions::default());
+        }
+        let full = adblock::Engine::new_with_filter_set(fs);
+        let split = imp::Split::new(None);
+
+        let mut probes: Vec<(String, String)> = Vec::new();
+        let other = "https://news-site.example/".to_string();
+        let mut plain = 0;
+        for line in lists.iter().flat_map(|l| l.lines()) {
+            if let Some((h, _)) = plain_host_rule(line) {
+                plain += 1;
+                if plain % 3 == 0 {
+                    probes.push((format!("https://{h}/a.js"), other.clone()));
+                    probes.push((format!("https://sub.{h}/p.gif"), other.clone()));
+                    probes.push((format!("https://{h}/x"), format!("https://{h}/")));
+                    probes.push((format!("https://not{h}/a.js"), other.clone()));
+                }
+            } else if let Some(body) = line.strip_prefix("@@||") {
+                let (pat, opts) = body.split_once('$').unwrap_or((body, ""));
+                let url = format!("https://{}", pat.replace(['^', '*', '|'], "/"));
+                let src = opts
+                    .split(',')
+                    .find_map(|o| o.strip_prefix("domain="))
+                    .and_then(|d| d.split('|').find(|d| !d.starts_with('~')))
+                    .map(|d| format!("https://{d}/"));
+                probes.push((url.clone(), src.unwrap_or_else(|| other.clone())));
+                probes.push((url.clone(), url));
+            }
+        }
+        assert!(plain > 50_000, "the split moved only {plain} rules");
+
+        // Cosmetic: every table selector's token, on a neutral page and on every exception's page.
+        let (mut classes, mut ids) = (Vec::new(), Vec::new());
+        let mut pages: std::collections::BTreeSet<String> = [other.clone()].into();
+        for line in lists.iter().flat_map(|l| l.lines()) {
+            if let Some(sel) = crate::hostsplit::simple_generic_rule(line) {
+                match sel.split_at(1) {
+                    (".", n) => classes.push(n.to_string()),
+                    (_, n) => ids.push(n.to_string()),
+                }
+            } else if let Some((domains, _)) = line.split_once("#@#") {
+                pages.extend(
+                    domains
+                        .split(',')
+                        .filter(|d| !d.is_empty() && !d.starts_with('~') && !d.contains('*'))
+                        .map(|d| format!("https://{d}/")),
+                );
+            } else if let Some(h) = line
+                .strip_prefix("@@||")
+                .filter(|l| l.contains("generichide"))
+                .and_then(|l| l.split(['^', '/', '$']).next())
+            {
+                pages.insert(format!("https://{h}/"));
+            }
+        }
+        assert!(classes.len() + ids.len() > 8_000);
+        let mut hidden = 0;
+        for page in &pages {
+            let u = full.url_cosmetic_resources(page);
+            let mut want = u.hide_selectors;
+            if !u.generichide {
+                want.extend(full.hidden_class_id_selectors(&classes, &ids, &u.exceptions));
+            }
+            hidden += want.len();
+            let got = split.hidden_selectors(page, &classes, &ids);
+            let diff: Vec<&String> = want.symmetric_difference(&got).take(5).collect();
+            assert!(diff.is_empty(), "{page}: selectors differ, e.g. {diff:?}");
+        }
+        eprintln!(
+            "cosmetic equivalence: {} table selectors, {} pages, {hidden} hides, 0 differ",
+            classes.len() + ids.len(),
+            pages.len()
+        );
+        let (mut blocked, mut differ) = (0usize, Vec::new());
+        for (url, src) in &probes {
+            for ty in ["script", "image", "stylesheet", "other"] {
+                let want = adblock::request::Request::new(url, src, ty, "GET")
+                    .map(|r| full.check_network_request(&r).should_block())
+                    .unwrap_or(false);
+                blocked += usize::from(want);
+                if split.should_block(url, src, ty) != want {
+                    differ.push(format!("{ty} {url} from {src}: full={want}"));
+                }
+            }
+        }
+        eprintln!(
+            "split equivalence: {plain} table rules, {} probes x4 types, {blocked} blocked, {} differ",
+            probes.len(),
+            differ.len()
+        );
+        assert!(
+            differ.is_empty(),
+            "{} differ, e.g. {:?}",
+            differ.len(),
+            &differ[..differ.len().min(10)]
+        );
     }
 }
