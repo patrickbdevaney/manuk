@@ -2111,6 +2111,7 @@ name = "manuk-media"
 version = "1.0.0"
 dependencies = [
  "matroska-demuxer",
+ "memchr",
  "re_mp4",
  "tracing",
 ]

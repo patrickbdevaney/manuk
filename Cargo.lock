@@ -3600,6 +3600,7 @@ dependencies = [
  "avif-parse",
  "libc",
  "matroska-demuxer",
+ "memchr",
  "openh264",
  "opus-pure",
  "re_mp4",

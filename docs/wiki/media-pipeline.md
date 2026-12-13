@@ -2028,3 +2028,8 @@ Rules for anyone touching them or taking a new upstream version:
   After a dependency change, compare `cargo tree -i <crate>` in both.
 
 `engine/media/tests/hostile.rs` replays one input per crash site (`docs/sprint/w7/fuzz-repros/media_demux/`).
+- **No search per item (W7.S5.t.media_demux.20261211.a).** The file chooses both the number of tracks and the number
+  of frames or fragments, so a linear `find` inside a loop over either is their product. Map the id to an index once
+  (`slot_of` in `webm.rs`, `trex_of` and `Track::trak_index` in the `re_mp4` fork). The same holds for byte search:
+  the WebM frame-offset recovery uses `memmem`, not a compare at every start. The fuzzer cannot see any of this
+  (inputs <= 4 KiB); `engine/media/tests/linear.rs` builds the large files and budgets each at 2 s in release.

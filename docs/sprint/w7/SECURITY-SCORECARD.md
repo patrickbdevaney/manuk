@@ -184,3 +184,16 @@ W7.S5.e.a. chrome_ver=145.0.7632.116.
 - Originals are kept, moved to `fuzz/artifacts/html5_fork-triaged-1213/`; the smallest is added to
   `docs/sprint/w7/fuzz-repros/html5_fork/` (12 files now).
 
+
+## Size-squared demux work (W7.S5.t.media_demux.20261211.a, 2026-12-13)
+
+Found by reading code, not by an artifact. Generated files, release build, `engine/media/tests/linear.rs`, budget 2 s
+per file; chrome_ver=145.0.7632.116. "Before" ran the three tests in parallel, "after" one at a time.
+
+| file | what was quadratic | before | after | fix |
+|---|---|---|---|---|
+| WebM, 50,000 tracks, 200,000 frames (6.4 MB) | per-frame track searches and a per-track scan of all frames | 40.1 s | 86 ms | track number mapped to an index once |
+| MP4, 50,000 traks and 50,000 `traf`s (27.6 MB) | `trak`/`trex` search per `traf`, and `Track::trak()` per track | 8.9 s | 144 ms | stored `trak` index, `trex` map (`third_party/re_mp4`) |
+| WebM, one 2 MiB `BlockGroup` frame after a 2 MiB `Void` (4.2 MB) | frame-offset search compared at every start | 45.7 s | 11 ms | `memchr::memmem` |
+
+`FUZZ_RSS_MB=2048 scripts/fuzz.sh 180 media_demux` on the fixed code: 1,223,286 execs, 0 crashes, exit 0.

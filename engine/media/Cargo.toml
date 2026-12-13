@@ -107,6 +107,8 @@ re_rav1d = { version = "0.1.3", optional = true, default-features = false, featu
 # decode: the picture goes through the same re_rav1d path as <video>).
 avif-parse = { version = "1.3", optional = true }
 tracing.workspace = true
+# Linear-time substring search for the WebM frame-offset recovery (src/webm.rs `locate`).
+memchr = "2"
 libc = { version = "0.2", optional = true }
 
 # The decode gate needs the decoder. `required-features` is what keeps `cargo test -p manuk-media`

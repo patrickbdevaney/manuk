@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
 
 use crate::{
@@ -133,7 +133,7 @@ impl Mp4 {
         let mut total_samples = 0u64;
 
         // load samples from traks
-        for trak in &self.moov.traks {
+        for (trak_index, trak) in self.moov.traks.iter().enumerate() {
             let mut sample_n = 0usize;
             let mut chunk_index = 1u64;
             let mut chunk_run_index = 0usize;
@@ -336,6 +336,7 @@ impl Mp4 {
                 trak.tkhd.track_id,
                 Track {
                     track_id: trak.tkhd.track_id,
+                    trak_index,
                     width: trak.tkhd.width.value(),
                     height: trak.tkhd.height.value(),
                     first_traf_merged: false,
@@ -356,6 +357,12 @@ impl Mp4 {
         let mut last_run_position = 0u64;
         let mut total_samples: u64 = tracks.values().map(|t| t.samples.len() as u64).sum();
 
+        // manuk (W7.S5.t): one index, not a search per `traf`; the first `trex` for an id wins.
+        let mut trex_of = HashMap::new();
+        for trex in self.moov.mvex.iter().flat_map(|m| &m.trexs) {
+            trex_of.entry(trex.track_id).or_insert(trex);
+        }
+
         for moof in &self.moofs {
             // process moof to update sample list
             for traf in &moof.trafs {
@@ -363,18 +370,12 @@ impl Mp4 {
                 let track = tracks
                     .get_mut(&track_id)
                     .ok_or(Error::TrakNotFound(track_id))?;
-                let trak = self
-                    .moov
-                    .traks
-                    .iter()
-                    .find(|trak| trak.tkhd.track_id == track_id)
-                    .ok_or(Error::TrakNotFound(track_id))?;
-                let trex = if let Some(mvex) = &self.moov.mvex {
-                    mvex.trexs
-                        .iter()
-                        .find(|trex| trex.track_id == track_id)
-                        .ok_or(Error::BoxInTrafNotFound(track_id, BoxType::TrexBox))?
-                        .clone()
+                let trak = &self.moov.traks[track.trak_index];
+                let trex = if self.moov.mvex.is_some() {
+                    (*trex_of
+                        .get(&track_id)
+                        .ok_or(Error::BoxInTrafNotFound(track_id, BoxType::TrexBox))?)
+                    .clone()
                 } else {
                     Default::default()
                 };
@@ -519,6 +520,10 @@ pub struct Track {
 
     pub track_id: u32,
 
+    /// manuk (W7.S5.t): which of `moov.traks` this track was built from, so [`Track::trak`] does
+    /// not search them all.
+    trak_index: usize,
+
     /// Timescale of the sample.
     ///
     /// One time unit is equal to `1.0 / timescale` seconds.
@@ -535,19 +540,9 @@ pub struct Track {
 
 impl Track {
     pub fn trak<'a>(&self, mp4: &'a Mp4) -> &'a TrakBox {
-        let Some(trak) = mp4
-            .moov
-            .traks
-            .iter()
-            .find(|trak| trak.tkhd.track_id == self.track_id)
-        else {
-            // `Track` structs are only constructed when we have `trak` boxes,
-            // so unless the user removes the `trak` box from the `Mp4`, it
-            // will always be present.
-            unreachable!("track with id \"{}\" not found", self.track_id);
-        };
-
-        trak
+        // `Track` structs are only constructed from `trak` boxes, so unless the user removes one
+        // from the `Mp4`, it is where it was.
+        &mp4.moov.traks[self.trak_index]
     }
 
     pub fn raw_codec_config(&self, mp4: &Mp4) -> Option<Vec<u8>> {

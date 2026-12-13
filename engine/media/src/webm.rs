@@ -90,6 +90,7 @@
 use crate::{DemuxError, Movie, Sample, Track, TrackKind};
 use matroska_demuxer::{Frame, MatroskaFile, TrackType};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 
@@ -176,9 +177,22 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
         t.duration = segment_ns;
     }
 
+    // Track number → index into `tracks` (the first entry wins). Everything per-frame goes through
+    // this: a search per frame is O(tracks × frames), and the file chooses both (W7.S5.t).
+    let mut slot_of: HashMap<u64, usize> = HashMap::with_capacity(tracks.len());
+    for (slot, t) in mkv.tracks().iter().enumerate() {
+        slot_of.entry(t.track_number().get()).or_insert(slot);
+    }
+    let default_durations: Vec<Option<u64>> = mkv
+        .tracks()
+        .iter()
+        .map(|t| t.default_duration().map(|d| d.get()))
+        .collect();
+
     // ── The frame pass. Frames arrive interleaved across tracks in storage order.
     struct Raw {
-        track: u64,
+        /// Index into `tracks`; `None` for a frame naming a track the file never declared.
+        slot: Option<usize>,
         timestamp_ns: i64,
         offset: u64,
         size: u64,
@@ -200,13 +214,10 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
         let offset = locate(bytes, &frame.data, located_end, at, raw.len())?;
         located_end = offset + frame.data.len();
 
-        let kind = tracks
-            .iter()
-            .find(|t| t.id as u64 == frame.track)
-            .map(|t| t.kind)
-            .unwrap_or(TrackKind::Other);
+        let slot = slot_of.get(&frame.track).copied();
+        let kind = slot.map_or(TrackKind::Other, |s| tracks[s].kind);
         raw.push(Raw {
-            track: frame.track,
+            slot,
             timestamp_ns: (frame.timestamp as i64).saturating_mul(scale as i64),
             offset: offset as u64,
             size: frame.data.len() as u64,
@@ -219,7 +230,9 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
             duration_ns: frame
                 .duration
                 .map(|d| d.saturating_mul(scale))
-                .or_else(|| default_duration_ns(mkv.tracks(), frame.track)),
+                // `DefaultDuration` is already in nanoseconds — the one Matroska field that is
+                // not in `TimecodeScale` units.
+                .or_else(|| slot.and_then(|s| default_durations[s])),
         });
     }
 
@@ -227,13 +240,13 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
     // Done after the pass because it needs the successor, and per track because the stream is
     // interleaved. The last frame of a track reuses the previous delta rather than reporting a zero
     // span, which `Track::buffered` would drop — losing the tail of every `buffered` range.
-    for t in &tracks {
-        let idx: Vec<usize> = raw
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r.track == t.id as u64)
-            .map(|(i, _)| i)
-            .collect();
+    let mut by_slot: Vec<Vec<usize>> = vec![Vec::new(); tracks.len()];
+    for (i, r) in raw.iter().enumerate() {
+        if let Some(s) = r.slot {
+            by_slot[s].push(i);
+        }
+    }
+    for idx in &by_slot {
         let mut last_delta: Option<u64> = None;
         for (n, &i) in idx.iter().enumerate() {
             if raw[i].duration_ns.is_some() {
@@ -256,7 +269,7 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
         }
         // The tail frame of a track that never learned a delta (a single-frame track) still needs a
         // span, or the track reports `buffered.length === 0` while holding media.
-        for &i in &idx {
+        for &i in idx {
             if raw[i].duration_ns.is_none() {
                 raw[i].duration_ns = last_delta;
             }
@@ -264,7 +277,7 @@ pub fn demux_webm(bytes: &[u8]) -> Result<Movie, DemuxError> {
     }
 
     for (n, r) in raw.iter().enumerate() {
-        if let Some(t) = tracks.iter_mut().find(|t| t.id as u64 == r.track) {
+        if let Some(t) = r.slot.map(|s| &mut tracks[s]) {
             t.samples.push(Sample {
                 id: n as u32,
                 is_sync: r.is_sync,
@@ -319,26 +332,15 @@ fn locate(
     // from the previous frame's end, bounded by where the reader now is.
     let end = hint_end.min(bytes.len());
     if end > floor && end - floor >= len {
-        let window = &bytes[floor..end];
-        for start in 0..=(window.len() - len) {
-            if &window[start..start + len] == data {
-                return Ok(floor + start);
-            }
+        // `memmem` and not a compare at every start: the file controls both the window and the
+        // frame, and the naive scan is their product (W7.S5.t).
+        if let Some(start) = memchr::memmem::find(&bytes[floor..end], data) {
+            return Ok(floor + start);
         }
     }
     Err(DemuxError::Invalid(format!(
         "frame {frame_index} ({len} bytes) could not be located in the buffer it was read from"
     )))
-}
-
-/// `DefaultDuration` is per track and already in nanoseconds — the one Matroska field that is not in
-/// `TimecodeScale` units.
-fn default_duration_ns(tracks: &[matroska_demuxer::TrackEntry], number: u64) -> Option<u64> {
-    tracks
-        .iter()
-        .find(|t| t.track_number().get() == number)
-        .and_then(|t| t.default_duration())
-        .map(|d| d.get())
 }
 
 /// A Matroska `CodecID` as the string a page compares against.
