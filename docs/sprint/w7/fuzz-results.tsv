@@ -47,3 +47,4 @@ date	target	seconds	execs	crashes	exit	chrome_ver
 2026-12-13	media_demux	600	4159521	0	0	chrome_ver=145.0.7632.116
 2026-12-13	media_demux	600	4907114	0	0	chrome_ver=145.0.7632.116
 2026-12-13	css_parse	600	3421038	0	0	chrome_ver=145.0.7632.116
+2026-12-13	html5_fork	600	188567	0	0	chrome_ver=145.0.7632.116
