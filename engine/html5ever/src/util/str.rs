@@ -10,9 +10,23 @@
 use std::fmt;
 
 pub(crate) fn to_escaped_string<T: fmt::Debug>(x: &T) -> String {
-    // FIXME: don't allocate twice
-    let string = format!("{x:?}");
-    string.chars().flat_map(|c| c.escape_default()).collect()
+    // Escape each character of the Debug output as it is written, so the
+    // intermediate `format!` String is never allocated.
+    struct EscapeDefault<'a>(&'a mut String);
+
+    impl fmt::Write for EscapeDefault<'_> {
+        fn write_str(&mut self, s: &str) -> fmt::Result {
+            for c in s.chars() {
+                self.0.extend(c.escape_default());
+            }
+            Ok(())
+        }
+    }
+
+    let mut out = String::new();
+    // Writing into a String cannot fail, and `write_str` never returns Err.
+    let _ = fmt::write(&mut EscapeDefault(&mut out), format_args!("{x:?}"));
+    out
 }
 
 /// If `c` is an ASCII letter, return the corresponding lowercase
@@ -28,7 +42,23 @@ pub(crate) fn lower_ascii_letter(c: char) -> Option<char> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod test {
-    use super::lower_ascii_letter;
+    use super::{lower_ascii_letter, to_escaped_string};
+
+    // The original two-allocation implementation, kept here as the oracle.
+    fn reference<T: std::fmt::Debug>(x: &T) -> String {
+        let string = format!("{x:?}");
+        string.chars().flat_map(|c| c.escape_default()).collect()
+    }
+
+    #[test]
+    fn escaped_string_matches_reference() {
+        let s = "tag\n\"quoted\" \\ é \u{1F600} \t";
+        assert_eq!(to_escaped_string(&s), reference(&s));
+        assert_eq!(to_escaped_string(&'\u{0}'), reference(&'\u{0}'));
+        let v = vec![Some("a"), None, Some("")];
+        assert_eq!(to_escaped_string(&v), reference(&v));
+        assert_eq!(to_escaped_string(&"plain"), "\\\"plain\\\"");
+    }
 
     #[test]
     fn lower_letter_a_is_a() {

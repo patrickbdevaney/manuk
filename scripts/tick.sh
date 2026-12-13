@@ -142,7 +142,7 @@ printf '\n%s── status + the wall (ONCE, on the final tree)%s\n' "$BLD" "$OFF
 printf '\n%s── commit + push%s\n' "$BLD" "$OFF"
 git add -A
 git commit -q -F "$MSG" || die "commit refused (read the hook's reason above)"
-git push -q origin main || die "push failed"
+git push -q origin HEAD:main || die "push failed"
 printf '  %s✓%s %s\n' "$GRN" "$OFF" "$(git log --oneline -1)"
 
 # ── THE CADENCE LEDGER. Timestamp the tick, measure the interval, record what it cost and what it bought.
@@ -166,7 +166,7 @@ printf '  %s✓%s %s\n' "$GRN" "$OFF" "$(git log --oneline -1)"
 if ! git diff --quiet docs/loop/CADENCE.tsv docs/loop/CADENCE.md 2>/dev/null; then
   git add docs/loop/CADENCE.tsv docs/loop/CADENCE.md
   git commit -q --amend --no-edit --no-verify
-  git push -qf origin main
+  git push -qf origin HEAD:main
 fi
 
 printf '\n%sTick %s landed.%s CI runs asynchronously — read it at the START of the next tick, do not wait on it.\n' \
