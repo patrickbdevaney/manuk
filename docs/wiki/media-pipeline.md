@@ -2052,3 +2052,12 @@ page. Fuzz target: `audio_stream`.
   `fmt ` parser multiplied an unchecked channel count in u16. A new upstream version must keep it or have fixed it.
 - **Fuzz seeds must be small.** Whole fixtures as seeds (up to 188 KB) gave 14,239 execs in 600 s and no finding; 4 KiB
   heads of the same files gave 1,354,555 and found the header overflow. A header bug needs header-sized inputs.
+
+## Container audio fuzzing and the Vorbis codebook (W7.WIP.1.a.a.c, 2026-12-13)
+
+- **`symphonia-codec-vorbis` is a fork** (`third_party/`, root and `fuzz/` both `[patch]` it). One change: a
+  length-ordered codebook may not count past 32-bit codewords (upstream 0.6.1 panicked, release builds too). A new
+  upstream version must keep it or have fixed it.
+- **A decoder fuzz harness must bound work per input, not only input size.** Two bytes of Opus are 120 ms of audio, so
+  a 4 KiB input still cost seconds. `fuzz/fuzz_targets/media_audio.rs` cuts a track to 16 packets and 60 ms of Opus;
+  the engine's PCM bounds are tested by `hostile_audio.rs` instead.

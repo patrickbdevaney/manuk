@@ -51,3 +51,6 @@ date	target	seconds	execs	crashes	exit	chrome_ver
 2026-12-13	media_audio	600	40064	0	0	chrome_ver=145.0.7632.116
 2026-12-13	audio_stream	600	14239	0	0	chrome_ver=145.0.7632.116
 2026-12-13	audio_stream	600	1354555	0	0	chrome_ver=145.0.7632.116
+2026-12-13	media_audio	600	376715	0	0	chrome_ver=145.0.7632.116
+2026-12-13	media_audio	600	552204	1	0	chrome_ver=145.0.7632.116
+2026-12-13	media_audio	600	622154	0	0	chrome_ver=145.0.7632.116

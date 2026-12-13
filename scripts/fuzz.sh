@@ -56,7 +56,10 @@ for t in "${TARGETS[@]}"; do
   # leak-by-design until process exit, so a leak report there is noise (real memory growth is caught by -rss_limit_mb).
   # bounded parallelism: wait for a slot when FUZZ_JOBS targets are already running
   if [ "$JOBS" -gt 0 ]; then while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done; fi
-  ( ASAN_OPTIONS=detect_leaks=0 cargo +nightly fuzz run "$t" -- -fork=1 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 \
+  # W7.WIP.1.a.a.c: media_audio is held to 4 KiB inputs (its seeds are all smaller); a decoder run over a long
+  # input costs milliseconds under ASan, and libFuzzer would otherwise take its limit from the largest corpus file.
+  lim=(); [ "$t" = media_audio ] && lim=(-max_len=4096)
+  ( ASAN_OPTIONS=detect_leaks=0 cargo +nightly fuzz run "$t" -- -fork=1 ${lim[@]+"${lim[@]}"} -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 \
       -max_total_time="$SECS" -rss_limit_mb="$RSS_MB" -timeout=20 -artifact_prefix="artifacts/$t/" \
       >"$LOG/$t.log" 2>&1; row_out "$t" $? ) &
 done

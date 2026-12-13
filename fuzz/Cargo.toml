@@ -27,6 +27,7 @@ markup5ever_rcdom = "0.39"
 re_mp4 = { path = "../third_party/re_mp4" }
 matroska-demuxer = { path = "../third_party/matroska-demuxer" }
 symphonia-format-riff = { path = "../third_party/symphonia-format-riff" }
+symphonia-codec-vorbis = { path = "../third_party/symphonia-codec-vorbis" }
 
 # Standalone workspace: the fuzz crate is never built by the main wall.
 [workspace]

@@ -5,9 +5,52 @@
 //! * 1 Opus, 2 Vorbis, 3 AAC: the rest is `[channels u8][rate u8][repeat u8][config_len u16le][config]`
 //!   then packets `[len u16le][bytes]`. No container in the way, so mutation reaches the codecs.
 //!   `repeat` lists every packet that many extra times, as a sample table pointing at the same bytes can.
+//!
+//! W7.WIP.1.a.a.c: a track is cut to `MAX_PACKETS` packets, and Opus also to `MAX_OPUS_AUDIO` of
+//! audio. Without that a two-byte packet stands for 120 ms of stereo, one input decodes up to 128 MiB
+//! of PCM, and the run spends its time there. The PCM and packet-byte bounds that long tables reach
+//! are tested in `engine/media/tests/hostile_audio.rs`, not here.
 #![no_main]
 use libfuzzer_sys::fuzz_target;
 use manuk_media::{Sample, Track, TrackKind};
+
+const MAX_PACKETS: usize = 16;
+/// In units of 2.5 ms: 60 ms, three ordinary 20 ms packets. A longer single packet is still decoded.
+const MAX_OPUS_AUDIO: u32 = 24;
+
+/// Cuts the sample table to what one run can afford.
+fn cut(track: &mut Track, buffer: &[u8]) {
+    track.samples.truncate(MAX_PACKETS);
+    if track.codec.as_deref() != Some("opus") {
+        return;
+    }
+    let mut audio = 0;
+    let fits = track.samples.iter().take_while(|s| {
+        audio += buffer.get(s.byte_range()).map_or(0, opus_duration);
+        audio <= MAX_OPUS_AUDIO
+    });
+    let fits = fits.count().max(1);
+    track.samples.truncate(fits);
+}
+
+/// What an Opus packet's TOC says it lasts (RFC 6716 3.1), in units of 2.5 ms.
+fn opus_duration(packet: &[u8]) -> u32 {
+    let Some(&toc) = packet.first() else {
+        return MAX_OPUS_AUDIO; // an empty packet is concealed for as long as is asked: it fills the budget
+    };
+    let config = usize::from(toc >> 3);
+    let frame = match config {
+        0..=11 => [4, 8, 16, 24][config % 4],
+        12..=15 => [4, 8][config % 2],
+        _ => [1, 2, 4, 8][config % 4],
+    };
+    let frames = match toc & 3 {
+        0 => 1,
+        1 | 2 => 2,
+        _ => packet.get(1).map_or(0, |b| u32::from(b & 63)),
+    };
+    (frame * frames).min(MAX_OPUS_AUDIO)
+}
 
 fuzz_target!(|data: &[u8]| {
     let Some((&mode, rest)) = data.split_first() else {
@@ -16,8 +59,9 @@ fuzz_target!(|data: &[u8]| {
     let codec = match mode & 3 {
         0 => {
             if let Ok(movie) = manuk_media::demux(rest) {
-                for t in movie.tracks.iter().filter(|t| t.kind == TrackKind::Audio) {
-                    check(manuk_media::decode_track(t, rest));
+                for mut t in movie.tracks.into_iter().filter(|t| t.kind == TrackKind::Audio) {
+                    cut(&mut t, rest);
+                    check(manuk_media::decode_track(&t, rest));
                 }
             }
             return;
@@ -55,8 +99,11 @@ fuzz_target!(|data: &[u8]| {
             });
         }
         at += len;
+        if samples.len() >= MAX_PACKETS {
+            break;
+        }
     }
-    let track = Track {
+    let mut track = Track {
         id: 1,
         kind: TrackKind::Audio,
         codec: Some(codec.into()),
@@ -69,6 +116,7 @@ fuzz_target!(|data: &[u8]| {
         codec_config: (config_len > 0).then(|| config.to_vec()),
         samples,
     };
+    cut(&mut track, packets);
     check(manuk_media::decode_track(&track, packets));
 });
 

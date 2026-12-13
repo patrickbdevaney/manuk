@@ -76,22 +76,42 @@ fn every_fuzz_repro_is_survived() {
     let mut seen = 0;
     for entry in std::fs::read_dir(dir).expect("repro directory") {
         let data = std::fs::read(entry.expect("repro entry").path()).expect("repro");
-        // Packet mode of the fuzz target: mode 1 (Opus), channels, rate, repeat, empty config.
-        assert_eq!((data[0] & 3, data[3..6].to_vec()), (1, vec![255, 0, 0]));
-        let packets = &data[6..];
-        let mut table = Vec::new();
-        for at in (0..packets.len()).step_by(4) {
-            table.extend([(at as u64 + 2, 2u64); 256]);
+        // Packet mode of the fuzz target: mode, channels, rate, repeat, config length, rest.
+        match data[0] & 3 {
+            1 => opus_bomb(&data),
+            2 => vorbis_setup(&data),
+            mode => panic!("no replay for mode {mode}"),
         }
-        let pcm = decode_track(&opus_track(table.into_iter()), packets).expect("valid packets");
-        assert!(
-            pcm.samples.len() <= 1 << 25,
-            "{} samples",
-            pcm.samples.len()
-        );
         seen += 1;
     }
-    assert_eq!(seen, 1, "a repro was added or lost: update this test");
+    assert_eq!(seen, 2, "a repro was added or lost: update this test");
+}
+
+fn opus_bomb(data: &[u8]) {
+    assert_eq!(data[3..6], [255, 0, 0]); // repeat 255, no config
+    let packets = &data[6..];
+    let mut table = Vec::new();
+    for at in (0..packets.len()).step_by(4) {
+        table.extend([(at as u64 + 2, 2u64); 256]);
+    }
+    let pcm = decode_track(&opus_track(table.into_iter()), packets).expect("valid packets");
+    assert!(
+        pcm.samples.len() <= 1 << 25,
+        "{} samples",
+        pcm.samples.len()
+    );
+}
+
+/// W7.WIP.1.a.a.c: a length-ordered Vorbis codebook that counts past 32-bit codewords. The setup
+/// header is all there is (the fuzzer's config length runs past the end of the file, and there are
+/// no packets), so the panic was in building the decoder.
+fn vorbis_setup(data: &[u8]) {
+    let mut track = opus_track(std::iter::empty());
+    track.codec = Some("vorbis".into());
+    track.channels = 1;
+    track.sample_rate = 8_000;
+    track.codec_config = Some(data[6..].to_vec());
+    assert!(decode_track(&track, &[]).is_err());
 }
 
 /// W7.WIP.1.a.a: the `audio_stream` fuzz repros (raw streams, `decode_audio_stream`). Each file is a

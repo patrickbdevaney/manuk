@@ -16,7 +16,7 @@ fork mode so a known crash does not starve the run; appends `docs/sprint/w7/fuzz
 | mcp_json | `webmcp_tool`, `parse_grants`, `downloads::safe_name/sniff` on arbitrary JSON/bytes | 4,899,441 | 0 | clean |
 | media_demux | `media::demux` (mp4/webm/...), `VttTrack::parse` | 6,884,793 | 9 timeouts | **finding W7.S5.c** (demux infinite loop) |
 | js_eval | SpiderMonkey FFI: `manuk_js::new_runtime().eval` + `gc` on arbitrary source | 3,992,844 (2026-12-09, after harness fix) | 0 | W7.S5.d resolved: harness artefact, not an engine abort (see below) |
-| media_audio | `media::decode_track` (Opus, Vorbis, AAC): packet mode and demuxed containers | 40,064 (2026-12-13) | 0 in the 600 s run | added by W7.WIP.1.a; the unbounded PCM it was built around is fixed, see below |
+| media_audio | `media::decode_track` (Opus, Vorbis, AAC): packet mode and demuxed containers, inputs <= 4 KiB, <= 16 packets per track | 622,154 (2026-12-13) | 0 in the 600 s run after the fix | added by W7.WIP.1.a; **finding W7.WIP.1.a.a.c** (Vorbis codeword length), fixed, see below |
 | audio_stream | `media::decode_audio_stream` (MP3, FLAC, Ogg, WAV) and the two sniffers | 1,354,555 (2026-12-13) | 0 in the 600 s run after the fix | **finding W7.WIP.1.a.a** (WAV header overflow), fixed, see below |
 
 Totals: 7 targets, 21.0 M executions, 4 findings (3 confirmed by a committed minimal repro, 1 awaiting triage).
@@ -47,6 +47,33 @@ yet targets. Findings W7.S5.a-d and the nightly job W7.S5.e are graph rows.
 - **Seed size decides what a run finds.** With whole fixtures as seeds (up to 188 KB) 600 s reached 14,239 execs and
   0 crashes. With 4 KiB inputs the same overflow appeared in a 400 s run, and the committed seeds are now 4 KiB heads of
   the fixtures: 1,354,555 execs in 600 s. Limit: streams longer than the seeds' `max_len` (4 KiB) are not fuzzed.
+
+## Container audio tracks at full speed (W7.WIP.1.a.a.c, 2026-12-13, chrome_ver=145.0.7632.116)
+
+- **Why it was slow:** one input could decode up to 128 MiB of PCM (a two-byte Opus packet stands for 120 ms of stereo,
+  and the harness could list it thousands of times). `-max_len=4096` alone gave 237 execs/s in a 62 s run.
+- **Now:** the harness decodes at most 16 packets of a track, and for Opus at most 60 ms of audio (read from each
+  packet's TOC; a longer single packet is still decoded). `scripts/fuzz.sh` passes `-max_len=4096` for this target.
+  The two Vorbis seeds were over 4 KiB (the container one was cut before its first cluster) and were regenerated at
+  8 kHz mono; all six seeds decode to PCM. The engine's bounds are unchanged.
+- **Finding:** a length-ordered Vorbis codebook could assign codeword lengths over 32, and symphonia-codec-vorbis
+  0.6.1 indexes a 33-entry table with the length. `decode_track` panicked in debug builds (`len <= 32`) and in release
+  builds (index out of bounds). A setup header of about 140 bytes is enough (repro: 150 bytes). The same codec serves
+  raw Ogg Vorbis; that path was not reproduced separately.
+- **Fix:** fork `third_party/symphonia-codec-vorbis` (0.6.1, one length check that returns a decode error).
+- **Red/green:** `engine/media/tests/hostile_audio.rs` (`every_fuzz_repro_is_survived`) fails without the fork in both
+  profiles and passes with it.
+
+`FUZZ_RSS_MB=2048 scripts/fuzz.sh 600 media_audio`, in order:
+
+| run | corpus at start | execs | artifacts |
+|---|---|---|---|
+| bounded harness, unfixed decoder | 1,914 files kept from the old harness | 376,715 (under the 500,000 bar) | 0 |
+| bounded harness, unfixed decoder | the 6 committed seeds | 552,204 | 1 (the finding) |
+| bounded harness, fixed decoder | the 6 committed seeds | **622,154** | 0 crash, 0 timeout, 0 oom |
+
+Limits: the rate depends on the corpus, as the first row shows. The fuzzer no longer reaches long sample tables, so the
+PCM and packet-byte bounds rest on the `hostile_audio.rs` tests. Inputs over 4 KiB are not fuzzed.
 
 ## Seeds and the nightly job (W7.S5.e, 2026-12-09)
 
