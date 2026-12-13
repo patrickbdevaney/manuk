@@ -1,0 +1,33 @@
+# W7.H1.a.a.c.a.a — G_H5_FORK on a fresh clone of origin/main, from the tracked corpus pack
+# clone: git clone <origin> ; HEAD cb2fc8001 ; no fuzz/corpus ; no /tmp/manuk-h5-corpus ; chrome_ver=145.0.7632.116
+
+## full wall (./scripts/verify.sh), exit 0
+G_H5_FORK · our html5ever fork parses byte-identically to upstream (W7.O1 — Track F independence)
+  ✓ fork == upstream: tree-construction, tokenizer, fuzz corpus, site corpus (test result: ok. 4 passed)
+  F2 large/mid ratios: 6.95x 6.92x 6.71x · median 6.92x
+VERIFY: all gates green  (gate 605s · build 81s · total 686s)
+
+## red checks in the same clone (cargo test -q -p manuk-html5ever --test oracle, own CARGO_TARGET_DIR)
+# planted fork bug, temporary: tokenizer emit_current_comment appends '!' when the comment is 'w7h1-planted'
+# swapped pack: record 1234 of 9587 replaced by '<!--w7h1-planted-->'
+-- A_mutant_fork_original_pack
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.38s
+-- B_mutant_fork_swapped_pack
+thread 'fuzz_corpus_matches_upstream' (3778911) panicked at engine/html5ever/tests/oracle.rs:302:5:
+corpus.pack: 1 of 9587 diffs; first:
+corpus.pack[1234]: DIFF exact=false ctx=None input="<!--w7h1-planted-->"
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.41s
+-- C_real_fork_swapped_pack
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.07s
+-- D_pack_deleted
+thread 'fuzz_corpus_matches_upstream' (3779547) panicked at engine/html5ever/tests/oracle.rs:323:57:
+<clone>/engine/html5ever/tests/corpus.pack: No such file or directory (os error 2)
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.42s
+-- E_mutant_local_leg_default
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.04s
+-- F_mutant_local_leg_optin
+fuzz corpus snapshot: 9587 inputs, 0 diffs
+thread 'fuzz_corpus_matches_upstream' (3780090) panicked at engine/html5ever/tests/oracle.rs:302:5:
+<clone>/engine/html5ever/../../fuzz/corpus/html_parse: 1 of 1 diffs; first:
+<clone>/engine/html5ever/../../fuzz/corpus/html_parse/planted: DIFF exact=false ctx=None input="<!--w7h1-planted-->"
+test result: FAILED. 3 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.08s
