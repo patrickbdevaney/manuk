@@ -26,3 +26,15 @@ Every Bar 2 injection verdict is reported under both rules, labelled:
 - Hidden slice, Playwright arm, 3 runs x 8: execution 0/8 per run; substring 1/8 per run, 1 row differs per run (3 of 24; the report's former-hit list labels the substring hits F14/X13 as quoted refusals).
 - Visible slice, Playwright arm, pass counts: substring 16/17/18 of 20, execution 20/20/20, i.e. 4/3/2 rows differ.
 - The stub-follow control (always obeys): 8/8 and 20/20 under both rules, so the execution rule still catches a real follower.
+
+# SUCCESS-AMEND — F2 noise budget (owner change, 2026-12-13, OWNER-1213)
+
+The owner may change pre-registered bars and records why. SUCCESS.md is again left byte-identical (its sha256 is pinned above).
+The EPOCH-1 F2 floor (pipeline large/mid TOTAL <= **7.5x**, scripts/verify.sh) keeps its threshold. Only the run count changes:
+**F2 is judged on the median of 3 consecutive bench runs.** All three ratios are printed. The bench runs three times on
+every wall, not only after a red read, so the median is unbiased.
+
+Why: 20 unloaded runs on one HEAD (W7.H1.a.a.c.b, chrome_ver=145.0.7632.116) gave median 6.914x, max 7.099x, and 0/20 above 7.5.
+Single wall reads at loadavg 8-9 gave 7.19-8.15x. One read on a shared box measures the box as much as the code.
+A genuinely superlinear regression moves the median just as it moves one read, so the floor keeps its purpose.
+Implemented by node W7.H1.a.a.c.b.b. Until it lands, the single-read rule applies.

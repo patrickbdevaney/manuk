@@ -16,7 +16,7 @@ from pathlib import Path
 
 GRAPH = Path(os.environ.get("GRAPH") or Path(__file__).resolve().parent.parent / "docs/sprint/GRAPH.tsv")
 COLS = ["id", "ring", "pri", "model_floor", "deps", "status", "title", "gate", "notes"]
-STATUS = {"TODO", "IN_PROGRESS", "DONE", "BLOCKED"}
+STATUS = {"TODO", "IN_PROGRESS", "DONE", "BLOCKED", "PARKED"}  # PARKED (owner 2026-12-13): closed by an owner decision, never picked or revisited; reopen by setting TODO
 FLOORS = {"haiku", "sonnet"}
 
 

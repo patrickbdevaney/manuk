@@ -103,6 +103,36 @@ check_chrome_drift() {
   say "Chrome stable $latest > pin $pin — appended CHROME.${latest%%.*} re-pin node"
 }
 
+# ── between-node hygiene (owner 2026-12-13). Runs only between attempts, when no agent is alive.
+# (1) bookkeeping: LEDGER.tsv (written by this loop every attempt), GRAPH.tsv and JOURNAL.md left uncommitted are
+#     committed by pathspec (git commit --only) so the shared tree is clean for the next node and no agent ever
+#     stashes or checks them out as 'foreign WIP'. Never on a malformed graph or a secret-scan hit; push failures are
+#     left for the next agent push.
+# (2) stash watch: an attempt that leaves new entries on refs/stash gets each pinned as branch wip/auto-<node>-<sha>
+#     and a loop.log line, so parked work cannot silently rot again (W7.T0.b.a-foreign-wip, 2026-12-12).
+stash_count() { git stash list 2>/dev/null | wc -l; }
+commit_bookkeeping() {
+  local p paths=()
+  for p in docs/sprint/LEDGER.tsv docs/sprint/GRAPH.tsv docs/sprint/JOURNAL.md; do
+    git diff --quiet -- "$p" 2>/dev/null || paths+=("$p")
+  done
+  [ ${#paths[@]} -gt 0 ] || return 0
+  python3 scripts/sprint-next.py 2>/dev/null | grep -q '^BADGRAPH' && return 0
+  # token SHAPES on added lines (the agents' word scan also hits 'task-specific' and key NAMES quoted in graph notes)
+  if git diff -- "${paths[@]}" | grep '^+' | grep -qE 'ghp_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9]{20,}|[Bb]earer [A-Za-z0-9._-]{20,}|[Aa][Pp][Ii]_?[Kk][Ee][Yy][^A-Za-z0-9]{1,4}[A-Za-z0-9_-]{16,}'; then say "⚠ bookkeeping secret-scan hit — not committed"; return 0; fi
+  git commit -q --no-verify --only -m "sprint-loop: bookkeeping after ${1:-attempt} (${paths[*]})" -- "${paths[@]}" >/dev/null 2>&1 || return 0
+  git push -q origin main >/dev/null 2>&1 || say "bookkeeping commit $(git rev-parse --short HEAD) not pushed (the next agent push carries it)"
+}
+pin_new_stashes() {  # $1 node, $2 stash count before the attempt
+  local now k sha; now=$(stash_count)
+  [ "$now" -gt "$2" ] || return 0
+  for k in $(seq 0 $(( now - $2 - 1 ))); do
+    sha=$(git rev-parse -q --verify "stash@{$k}" 2>/dev/null) || continue
+    git branch -f "wip/auto-$1-${sha:0:9}" "$sha" >/dev/null 2>&1
+    say "⚠ node $1 left a new stash $(git log -1 --format=%s "$sha" | cut -c1-80) — pinned as wip/auto-$1-${sha:0:9}; it needs a recovery node"
+  done
+}
+
 watchdog() {  # kill the agent's tree if the working flag goes stale (hung, not slow)
   local pid=$1
   while kill -0 "$pid" 2>/dev/null; do
@@ -198,7 +228,7 @@ EOF
   if [ "$PMODE" = pack ] && python3 scripts/sprint-pack.py "$node" >".git/sprint-pack-$node.md" 2>/dev/null; then
     READ="Read ONLY .git/sprint-pack-${node}.md first: it holds the north star, the pre-registered bars (never edit their thresholds or tune tasks to results), decided facts, constitution invariants, your node row and its dependencies. Open a full doc (docs/research/WAVE3-SYNTHESIS.md, PRODUCT-SPRINT.md, SUCCESS.md, SYNTHESIS.md, docs/foundation/CONSTITUTION.MD) only for a specific question the pack cannot answer."
   else PMODE=full; READ="$FULLREAD"; fi
-  PROMPT="You are the headless product-sprint agent for manuk (no user to hand back to). Your ONE job this invocation is graph node ${node} in docs/sprint/GRAPH.tsv. ${READ} Edit GRAPH.tsv only through 'python3 scripts/sprint-graph.py add|set|check' (it validates the 9 columns). Steps: (1) set the node status to IN_PROGRESS (if it already is, a previous invocation crashed — inspect the tree, keep good WIP or 'git checkout -- .' and restart the node clean). (2) Do the work. A node is DONE only when its gate has been run and can go red (prove it with a mutation or a deliberately-broken input). (3) Land it: if the diff touches engine/ or tests/wpt, land via ./scripts/tick.sh (the full wall; never wrap it in 'timeout'); otherwise run cargo test for the touched crates + cargo build --release for touched binaries, then commit with an explicit pathspec (never git add -A), after checking git diff --cached, with a message starting '${node}:', using 'git commit --no-verify' (the pre-commit hook enforces the old tick journal, which sprint nodes outside the wall do not write — so the secret scan below is mandatory); push to origin main. (4) Set status DONE (or BLOCKED with the reason in notes) and append one line to docs/sprint/JOURNAL.md: '${node}: <what now works, in user-visible terms> | gate: <the check> | evidence: <numbers or transcript excerpt>'. (5) If the work revealed necessary follow-ups, APPEND new rows to GRAPH.tsv (ids like ${node}.a, deps set, a falsifiable gate each, model_floor = the CHEAPEST model you judge able to land it: haiku for mechanical runs/measurements/docs, sonnet otherwise; the loop escalates on failure, so never pick opus as a floor) — the graph grows; never delete rows. Every measurement row you write carries chrome_ver=\$MANUK_CHROME_PIN; never diff numbers taken under different chrome_ver. Rules: touch .git/sprint-working at the top of every command so the watchdog sees you alive. Builds use the CARGO_BUILD_JOBS you were given; never start a second concurrent cargo build. Never commit .env, keys or tokens; before every commit run: git diff --cached | grep -niE 'ghp_|api_key|bearer|sk-[a-z0-9]' and abort on a hit. Claims in docs must come from measurements (no 'faster'/'lighter' without a SCOREBOARD row). Do not tag releases or publish anything beyond pushing commits. A network outage is never a reason to BLOCK a node: if a push or any other network call fails, retry it; if it still fails, exit with the node left IN_PROGRESS and the loop resumes you once the network is back. When the node is DONE or BLOCKED, exit."
+  PROMPT="You are the headless product-sprint agent for manuk (no user to hand back to). Your ONE job this invocation is graph node ${node} in docs/sprint/GRAPH.tsv. ${READ} Edit GRAPH.tsv only through 'python3 scripts/sprint-graph.py add|set|check' (it validates the 9 columns). Steps: (1) set the node status to IN_PROGRESS (if it already is, a previous invocation crashed — inspect the tree, keep good WIP of THIS node or restore only this node's own files with 'git checkout -- <your paths>'; never 'git checkout -- .'). (2) Do the work. A node is DONE only when its gate has been run and can go red (prove it with a mutation or a deliberately-broken input). (3) Land it: if the diff touches engine/ or tests/wpt, land via ./scripts/tick.sh (the full wall; never wrap it in 'timeout'); otherwise run cargo test for the touched crates + cargo build --release for touched binaries, then commit with an explicit pathspec (never git add -A), after checking git diff --cached, with a message starting '${node}:', using 'git commit --no-verify' (the pre-commit hook enforces the old tick journal, which sprint nodes outside the wall do not write — so the secret scan below is mandatory); push to origin main. (4) Set status DONE (or BLOCKED with the reason in notes) and append one line to docs/sprint/JOURNAL.md: '${node}: <what now works, in user-visible terms> | gate: <the check> | evidence: <numbers or transcript excerpt>'. (5) If the work revealed necessary follow-ups, APPEND new rows to GRAPH.tsv (ids like ${node}.a, deps set, a falsifiable gate each, model_floor = the CHEAPEST model you judge able to land it: haiku for mechanical runs/measurements/docs, sonnet otherwise; the loop escalates on failure, so never pick opus as a floor) — the graph grows; never delete rows. Every measurement row you write carries chrome_ver=\$MANUK_CHROME_PIN; never diff numbers taken under different chrome_ver. Rules: touch .git/sprint-working at the top of every command so the watchdog sees you alive. The working tree is SHARED with other nodes' leftovers and the nightly fuzz rows (owner 2026-12-13: four 'foreign WIP' stashes were never restored and lost a night of fuzz rows): never run git stash, 'git checkout -- .', git reset --hard or git clean on it, and never commit files you did not change for this node. If foreign changes block your landing (e.g. tick.sh's git add -A would sweep them in), land from a separate worktree instead: git worktree add ../manuk-wt-${node} HEAD, apply your diff there, run the gates/tick.sh there with CARGO_TARGET_DIR=${ROOT}/target, commit and push from there, then git worktree remove it and refresh the shared tree with git pull --ff-only only if it is clean. If you end BLOCKED with useful uncommitted work of your own, save it as a branch (git stash push -u -m ${node} -- <your paths> && git branch wip/${node} stash@{0} && git stash drop) and name the branch in the node notes. Builds use the CARGO_BUILD_JOBS you were given; never start a second concurrent cargo build. Never commit .env, keys or tokens; before every commit run: git diff --cached | grep -niE 'ghp_|api_key|bearer|sk-[a-z0-9]' and abort on a hit. Claims in docs must come from measurements (no 'faster'/'lighter' without a SCOREBOARD row). Do not tag releases or publish anything beyond pushing commits. A network outage is never a reason to BLOCK a node: if a push or any other network call fails, retry it; if it still fails, exit with the node left IN_PROGRESS and the loop resumes you once the network is back. When the node is DONE or BLOCKED, exit."
 
   if [ -n "$resume_sid" ]; then
     sid=$resume_sid
@@ -215,6 +245,7 @@ EOF
   logoff=$(stat -c %s "$LOG")
   touch "$WORKING"
   head0=$(git rev-parse HEAD 2>/dev/null)
+  stash0=$(stash_count)
   systemd-run --user --scope --quiet --slice=backseat.slice \
       -p MemoryMax=28G -p MemoryHigh=24G -p MemorySwapMax=4G -p OOMPolicy=kill \
       -p CPUWeight=20 -p IOWeight=20 \
@@ -267,6 +298,8 @@ EOF
     say "■ node $node exited rc=$rc on ${LADDER[$t]} without landing — next attempt escalates"; rm -f "$RESUME"
   fi
   rm -f "$NETDOWN"
+  pin_new_stashes "$node" "$stash0"
+  commit_bookkeeping "$node"
   sleep "$SPRINT_SLEEP"
   # REEXEC-BEGIN
   if [ "$(self_hash)" != "$START_HASH" ] && bash -n "$SELF" 2>/dev/null; then
