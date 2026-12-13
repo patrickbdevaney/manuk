@@ -2,6 +2,9 @@
 """Gate for W7.WIP.*: every file of a parked stash branch has one disposition in WIP-RECOVERY.md, and the
 rows/blobs recorded as LANDED are really in the tree.
 
+A PARKED-OWNER row is a file that is not landed here and whose fix is owned by a named graph node (the
+disposition names it); the file stays on the branch until that node lands it. It is checked like SUPERSEDED.
+
 usage: python3 -I scripts/wip-recovery-check.py <branch> [doc]      (exit 1 = red)
 """
 import collections
@@ -34,7 +37,7 @@ for line in open(doc, encoding="utf-8"):
 
 rows = collections.defaultdict(list)
 for line in section:
-    m = re.match(r"\| `([^`]+)` \| (LANDED-EARLIER|SUPERSEDED|LANDED-NOW) \| (.+) \|", line)
+    m = re.match(r"\| `([^`]+)` \| (LANDED-EARLIER|SUPERSEDED|LANDED-NOW|PARKED-OWNER) \| (.+) \|", line)
     if m:
         rows[m[1]].append(m[2])
 
@@ -42,7 +45,7 @@ red = [f"{f}: {len(rows[f])} disposition rows, want 1" for f in tracked + untrac
 red += [f"{f}: listed but not in the stash" for f in rows if rows[f] and f not in tracked + untracked]
 
 for f in tracked + untracked:
-    if len(rows[f]) != 1 or rows[f][0] == "SUPERSEDED":
+    if len(rows[f]) != 1 or rows[f][0] in ("SUPERSEDED", "PARKED-OWNER"):
         continue
     try:
         have = open(f, "rb").read()

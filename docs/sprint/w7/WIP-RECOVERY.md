@@ -128,3 +128,49 @@ The shared tree was never stashed, popped or checked out to the branch. The stas
 | `shell/src/ux_probe.rs` | LANDED-EARLIER | 5cce56300; 828c394e4 (W7.H6.5.c) then added to it | recovery check: 0 of 80 stash lines missing |
 | `store/src/prompt.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |
 | `store/tests/w7h9b_prompt.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |
+
+## wip/W7.T0.b.a-foreign-wip (stash 8e5f2f88d, parked 2026-12-12 08:06 by W7.H1.b.a.b, base 4f091db3c) — W7.WIP.4
+
+Parked by W7.H1.b.a.b and never restored (OWNER-1213). The tracked diff is the W7.T0.b.a port of `dom_bindings.rs`
+and its companions; the untracked third parent (8e5f2f88d^3) holds the W7.T0.b.a.a `css_host.rs` and five more files.
+Nothing from this branch is in HEAD except the two files recorded LANDED-EARLIER. Those two were landed by W7.WIP.1
+(dec15ddc5) with identical blobs; the rest is parked and the owner lands it.
+
+Disposition meaning: **PARKED-OWNER** = not landed here, the stash keeps it (the branch is the durable copy), and the
+named graph node lands it with its own gate. The shared working tree was never stashed, popped or checked out to the
+branch. The stash and branch are kept. chrome_ver=145.0.7632.116.
+
+Gate: `python3 -I scripts/wip-recovery-check.py wip/W7.T0.b.a-foreign-wip`.
+
+### Untracked third parent (6 files)
+
+Red-on-HEAD evidence was taken in a clean worktree at HEAD 62cbaca47 (`cargo test --no-fail-fast -p manuk-page
+--features stylo,spidermonkey --test ...`, chrome_ver=145.0.7632.116). The three tests are not run by the wall
+from the tree (they are not in it); the numbers say what the owners must turn green.
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `engine/js/src/css_host.rs` | PARKED-OWNER | W7.T0.b.a.a: the new `css_host.rs` (0 `mozjs::`) that the parked `dom_bindings.rs` hunk re-exports; needs the tracked W7.T0.b.a diff | - |
+| `engine/media/tests/data/h264-high-frag.mp4` | LANDED-EARLIER | dec15ddc5 (W7.WIP.1), identical blob df83cf30 | recovery check: in tree equals the stash copy |
+| `engine/page/tests/w7h53aa_mask_var.rs` | PARKED-OWNER | W7.H5.3.a.a: `mask: var(--un-icon)` test. On HEAD 2 of 3 pass; `var_mask_shorthand_is_applied` RED (`left: 0, right: 1`). The fix is in the stash's `engine/css` tracked diff | - |
+| `engine/page/tests/w7h53ab_atom_feed.rs` | PARKED-OWNER | W7.H5.3.a.b.a: namespaced Atom feed through DOMParser. On HEAD RED (`expected perr:0, got: -`). The fix is the XML sink hunk in the stash's `engine/html` tracked diff | - |
+| `engine/page/tests/w7h8eaa_hero_video.rs` | PARKED-OWNER | W7.H8.e.a.a.b: github hero `<video>`. On HEAD 4 of 5 pass; `real_github_rules_give_video_a_box` RED (`got 0x0`). The fix (`cq_units_as_viewport`) is in the stash's `engine/css/src/stylo_engine.rs` | - |
+| `scripts/w7r3b-gate.sh` | LANDED-EARLIER | dec15ddc5 (W7.WIP.1), identical blob 0231b18a | recovery check: in tree equals the stash copy |
+
+### Tracked diff (10 files)
+
+Every tracked file of the stash is the W7.T0.b.a working-tree diff (plus the rustfmt-only `fuzz/Cargo.lock`), so each
+is PARKED-OWNER to W7.T0.b.a until that node lands it from this branch.
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `docs/sprint/LEDGER.tsv` | PARKED-OWNER | W7.T0.b.a: cost-ledger rows in the stash | - |
+| `engine/css/src/lib.rs` | PARKED-OWNER | W7.T0.b.a, and carries the W7.H5.3.a.a and W7.H8.e.a.a fixes | - |
+| `engine/css/src/stylo_engine.rs` | PARKED-OWNER | W7.T0.b.a, and carries the W7.H5.3.a.a and W7.H8.e.a.a fixes | - |
+| `engine/css/src/transition.rs` | PARKED-OWNER | W7.T0.b.a | - |
+| `engine/html/src/lib.rs` | PARKED-OWNER | W7.T0.b.a, and carries the W7.H5.3.a.b XML sink hunk | - |
+| `engine/html/src/sink.rs` | PARKED-OWNER | W7.T0.b.a, and carries the W7.H5.3.a.b XML sink hunk | - |
+| `engine/js/src/lib.rs` | PARKED-OWNER | W7.T0.b.a | - |
+| `engine/js/src/sm/binding_glue.rs` | PARKED-OWNER | W7.T0.b.a: 96-slot pool replaced by one generic trampoline | - |
+| `engine/js/src/sm/dom_bindings.rs` | PARKED-OWNER | W7.T0.b.a: removes the css/crypto/viewport hooks (-390 lines) | - |
+| `fuzz/Cargo.lock` | PARKED-OWNER | W7.T0.b.a: rustfmt/lock churn | - |
