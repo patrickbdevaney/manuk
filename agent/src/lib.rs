@@ -805,6 +805,9 @@ impl AgentBrowser {
         self.ws_send.clear();
         self.ws_gen += 1;
         self.routed_url = None;
+        // The shield cache is keyed on DOM mutation count and box geometry, which two different documents
+        // can share (REVIEW.2.a.a.a: `extract` answered with the previous page's text). It dies with its page.
+        self.shield_cache.take();
         self.page = Some(page);
         let ws_started = std::time::Instant::now();
         self.service_websockets(SETTLE_BUDGET).await;
@@ -1242,6 +1245,7 @@ impl AgentBrowser {
             scroll_y,
             history,
         } = handoff;
+        self.shield_cache.take();
         self.page = Some(page);
         self.scroll_y = scroll_y;
         for url in history {
@@ -3546,6 +3550,23 @@ mod tests {
         let mut b = AgentBrowser::new(800, 600);
         b.navigate(&data_url(html)).await.unwrap();
         b
+    }
+
+    /// REVIEW.2.a.a.a: two documents with the same node ids, mutation count and box geometry must not
+    /// share a shield, or the second reads as the first (across origins too).
+    #[tokio::test]
+    async fn shield_cache_does_not_outlive_its_page() {
+        let _serial = crate::PAGE_LOADS.lock().await;
+        let mut b = browser_with("<body><p>firstpage</p></body>").await;
+        assert!(b.shield().unwrap().text.contains("firstpage"));
+        b.navigate(&data_url("<body><p>otherpage</p></body>"))
+            .await
+            .unwrap();
+        let text = b.shield().unwrap().text;
+        assert!(
+            text.contains("otherpage") && !text.contains("firstpage"),
+            "{text}"
+        );
     }
 
     /// R1.4.a.a: white text on an inline element's own background (a tag pill) is readable, so

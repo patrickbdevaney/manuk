@@ -114,6 +114,9 @@ pub struct Session<B: Backend> {
     /// Nodes the shield withheld from a default observation but an `include_hidden` call listed (and
     /// so handed a handle): a later act on that handle still finds them.
     exposed: RefCell<HashSet<NodeId>>,
+    /// The element the running `act` was handed, until dispatch. A cover does not remove it from the
+    /// tree: the hit test and the ladder decide, else the act answers STALE for an element that is there.
+    acting: Option<NodeId>,
     /// W4.A4: handle → `role|name|context` it was issued for, to re-find it after a re-mount.
     keys: HashMap<u32, String>,
     /// W5.G1.a: handle → its (position, group size) at issue time, see `grp`.
@@ -504,9 +507,9 @@ fn remove_run(s: &str, run: &str) -> String {
 }
 
 /// Remove each withheld text run from the accessible names (and values) in `n`'s subtree.
-fn scrub_names(n: &mut A11yNode, runs: &[String]) {
+fn scrub_names(n: &mut A11yNode, runs: &[String], keep: Option<NodeId>) {
     for field in [&mut n.name] {
-        if runs.iter().any(|r| field.contains(r.as_str())) {
+        if keep != Some(n.node) && runs.iter().any(|r| field.contains(r.as_str())) {
             let mut v = field.clone();
             for r in runs {
                 v = remove_run(&v, r);
@@ -515,7 +518,7 @@ fn scrub_names(n: &mut A11yNode, runs: &[String]) {
         }
     }
     for k in &mut n.children {
-        scrub_names(k, runs);
+        scrub_names(k, runs, keep);
     }
 }
 
@@ -594,6 +597,7 @@ impl<B: Backend> Session<B> {
             grp: Default::default(),
             grp_of: HashMap::new(),
             exposed: Default::default(),
+            acting: None,
             keys: HashMap::new(),
             rebound: Vec::new(),
             doc: 0,
@@ -675,6 +679,7 @@ impl<B: Backend> Session<B> {
                     .nodes
                     .iter()
                     .filter(|(k, _)| !exposed.contains(k))
+                    .filter(|(k, v)| !(Some(**k) == self.acting && **v == "covered"))
                     .map(|(k, v)| (*k, *v))
                     .collect();
                 tree = prune(&tree, &hide).unwrap_or(tree);
@@ -691,7 +696,8 @@ impl<B: Backend> Session<B> {
                     .map(|(_, t)| t.split_whitespace().collect::<Vec<_>>().join(" "))
                     .filter(|t| t.chars().count() >= 2)
                     .collect();
-                scrub_names(&mut tree, &runs);
+                // The act's own target keeps its name: the grant policy judges the click by it.
+                scrub_names(&mut tree, &runs, self.acting);
             }
         }
         // A `div` with a click listener is a button to the page: say so, and name it from its text.
@@ -1432,6 +1438,7 @@ impl<B: Backend> Session<B> {
             .get("include_hidden")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        self.acting = None; // an act that bailed before dispatch leaves it set
         self.plain_observe = tool == "observe" && !self.include_hidden;
         self.exposes = tool != "extract";
         self.force = a.get("force").and_then(Value::as_bool).unwrap_or(false);
@@ -2357,6 +2364,10 @@ impl<B: Backend> Session<B> {
 
     async fn act_inner(&mut self, hs: &str, action: &str, value: Option<&str>) -> Result<String> {
         let t_act = std::time::Instant::now();
+        // Only a handle already given to the agent: its name is nothing the page is newly telling it.
+        self.acting = Self::parse_handle(hs)
+            .ok()
+            .and_then(|h| self.rev.get(&h).copied());
         let tree = self.tree()?;
         Self::act_trace("tree+resolve", t_act);
         let (h, n) = self.resolve(&tree, hs)?;
@@ -2427,6 +2438,7 @@ impl<B: Backend> Session<B> {
             }
             a => bail!("unknown action {a:?}: use click, check, select, focus, hover"),
         };
+        self.acting = None;
         // The result waits for the act's own consequences, then says what is still pending.
         Self::act_trace("dispatch", t_act);
         let settle = self.settled().await;

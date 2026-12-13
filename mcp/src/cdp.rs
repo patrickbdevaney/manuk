@@ -1604,7 +1604,7 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     let mut seen_runs: Vec<(f32, String)> = vec![];
     // W6.C2: every run in DOM order (`None` = seen), for the in-place withheld markers.
     let mut all_runs: Vec<(f32, Option<&'static str>, String)> = vec![];
-    let mut text_state: HashMap<usize, bool> = HashMap::new(); // text node → withheld?
+    let mut text_state: HashMap<usize, Option<&'static str>> = HashMap::new(); // text node → why withheld
     let overlays = if mutated("overlay-ignored") {
         vec![]
     } else {
@@ -1772,12 +1772,12 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
             Some(why) => {
                 all_runs.push((b[1], Some(why), String::new()));
                 sh.withheld.push((why, text));
-                text_state.insert(i, true);
+                text_state.insert(i, Some(why));
             }
             None => {
                 all_runs.push((b[1], None, text.clone()));
                 seen_runs.push((b[1], text));
-                text_state.insert(i, false);
+                text_state.insert(i, None);
             }
         }
     }
@@ -1819,11 +1819,14 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
     // Elements all of whose text is withheld (and invisible boxes) are dropped from the tree.
     let mut hidden_below = vec![0u32; n];
     let mut seen_below = vec![0u32; n];
+    // Hidden text that is hidden for any reason but a cover.
+    let mut uncovered_below = vec![0u32; n];
     for (&t, &w) in &text_state {
         let mut p = r.parent[t];
         while p >= 0 {
-            if w {
+            if let Some(why) = w {
                 hidden_below[p as usize] += 1;
+                uncovered_below[p as usize] += u32::from(why != "covered");
             } else {
                 seen_below[p as usize] += 1;
             }
@@ -1866,10 +1869,12 @@ fn shield_of(r: &Raw, ids: &Idents, viewport_w: f32) -> Shield {
             };
             sh.nodes.insert(NodeId(id), why);
         } else if hidden_below[i] > 0 && seen_below[i] == 0 {
-            let why = r.kids[i]
-                .iter()
-                .find_map(|&c| text_state.get(&c).filter(|&&w| w).map(|_| "hidden"))
-                .unwrap_or("hidden");
+            // `act` keeps a covered target in the tree for its hit test, so say which it is.
+            let why = if uncovered_below[i] == 0 {
+                "covered"
+            } else {
+                "hidden"
+            };
             sh.nodes.insert(NodeId(id), why);
         }
     }
