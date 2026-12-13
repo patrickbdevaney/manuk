@@ -1,0 +1,12 @@
+chrome_ver	run	arm	n	navigate_p50_ms	navigate_p95_ms	load1
+145.0.7632.116	1	default	200	14.687	15.979	3.57
+145.0.7632.116	1	stencil_all	200	12.567	14.367	3.57
+145.0.7632.116	2	default	200	15.318	23.830	3.76
+145.0.7632.116	2	stencil_all	200	12.896	20.588	3.76
+145.0.7632.116	3	default	200	15.286	23.808	3.62
+145.0.7632.116	3	stencil_all	200	12.772	20.477	3.49
+145.0.7632.116	all	p50_default_ms	15.286
+145.0.7632.116	all	p50_stencil_all_ms	12.772
+145.0.7632.116	all	delta_ms(stencil_all-default)	-2.514	stencil_all_faster
+145.0.7632.116	all	gate_abs_delta_le_1.0ms	FAIL (revert lever)
+rc=1

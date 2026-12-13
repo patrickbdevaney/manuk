@@ -9409,14 +9409,6 @@ fn compile_stencil(
     Some(st)
 }
 
-const LEAN_UNCACHED: [&str; 5] = [
-    "mse.js",
-    "xpath.js",
-    "iframe.js",
-    "collections.js",
-    "range.js",
-];
-
 /// Compile every static prelude to a stencil on this thread (called from `prewarm`, with the
 /// document request already out). Skipped under `MANUK_NO_STENCIL=1` (the A/B arm).
 pub fn precompile(rt: &mut Runtime) {
@@ -9449,11 +9441,6 @@ pub fn precompile(rt: &mut Runtime) {
         ),
     ];
     for (src, file) in list {
-        // W7.P2.b.a: the large, rarely-hit preludes are not retained as stencils (each held its parse arena
-        // plus a UTF-16 copy of its source for the life of the thread); they compile from source per realm.
-        if LEAN_UNCACHED.contains(&file) && std::env::var_os("MANUK_STENCIL_ALL").is_none() {
-            continue;
-        }
         if let Some(st) = compile_stencil(rt, src, file) {
             STENCILS.with(|c| c.borrow_mut().push((file.to_string(), src, st)));
         }
