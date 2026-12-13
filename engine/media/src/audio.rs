@@ -77,14 +77,61 @@ impl std::error::Error for DecodeError {}
 
 /// Can this track's audio be decoded here? The honest answer to `isTypeSupported`, for audio.
 ///
-/// Only AAC. MP3, Opus, Vorbis, FLAC and AC-3 all appear on the web and none of them are wired up,
-/// so they must answer `false` rather than being accepted and then failing mid-stream.
+/// AAC (`mp4a.*`), Opus and Vorbis (WebM tracks). FLAC and AC-3 in a container track are not wired
+/// up, so they answer `false` rather than being accepted and then failing mid-stream.
 pub fn can_decode(track: &Track) -> bool {
     track.kind == TrackKind::Audio
         && track
             .codec
             .as_deref()
-            .is_some_and(|c| c.starts_with("mp4a."))
+            .is_some_and(|c| c.starts_with("mp4a.") || c == "opus" || c == "vorbis")
+}
+
+/// Opus track: each sample is one raw Opus packet. `CodecPrivate` is an `OpusHead` (RFC 7845 §5.1):
+/// channel count at byte 9, pre-skip (48 kHz samples, LE u16) at bytes 10..12. Opus always decodes
+/// at 48 kHz here. Pre-skip is trimmed off the front; the encoder delay is not audible signal.
+fn decode_opus_track(track: &Track, buffer: &[u8]) -> Result<Pcm, DecodeError> {
+    const RATE: i32 = 48_000;
+    let (mut channels, mut pre_skip) = (track.channels as usize, 0usize);
+    if let Some(h) = track.codec_config.as_deref() {
+        if h.len() >= 12 && &h[..8] == b"OpusHead" {
+            channels = h[9] as usize;
+            pre_skip = u16::from_le_bytes([h[10], h[11]]) as usize;
+        }
+    }
+    if !(1..=2).contains(&channels) {
+        return Err(DecodeError::Unsupported(format!(
+            "opus with {channels} channels"
+        )));
+    }
+    let mut dec = opus_pure::OpusDecoder::new(RATE, channels)
+        .map_err(|e| DecodeError::Failed(format!("{e:?}")))?;
+    let mut out: Vec<f32> = Vec::new();
+    let mut frame = vec![0f32; 5760 * channels]; // 120 ms, the longest Opus packet
+    let mut decoded = 0usize;
+    for s in &track.samples {
+        let range = s.byte_range();
+        if range.end > buffer.len() {
+            continue;
+        }
+        // The damaged-packet rule of `decode_track`: drop the packet, keep the stream.
+        let Ok(n) = dec.decode(&buffer[range], 5760, &mut frame) else {
+            continue;
+        };
+        decoded += 1;
+        out.extend_from_slice(&frame[..n * channels]);
+    }
+    if decoded == 0 {
+        return Err(DecodeError::Failed(
+            "no packet in the track could be decoded".into(),
+        ));
+    }
+    out.drain(..(pre_skip * channels).min(out.len()));
+    Ok(Pcm {
+        samples: out,
+        channels: channels as u16,
+        sample_rate: RATE as u32,
+    })
 }
 
 /// Decode every sample of an audio track into interleaved PCM.
@@ -102,13 +149,22 @@ pub fn decode_track(track: &Track, buffer: &[u8]) -> Result<Pcm, DecodeError> {
             track.codec.clone().unwrap_or_else(|| "unknown".into()),
         ));
     }
+    if track.codec.as_deref() == Some("opus") {
+        return decode_opus_track(track, buffer);
+    }
     let config = track
         .codec_config
         .as_ref()
         .ok_or(DecodeError::MissingConfig)?;
 
     let mut params = AudioCodecParameters::new();
-    params.codec = symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
+    // `vorbis`: WebM's `CodecPrivate` is the Xiph-laced ident+comment+setup, which symphonia's
+    // Vorbis decoder accepts as extra data directly.
+    params.codec = if track.codec.as_deref() == Some("vorbis") {
+        symphonia::core::codecs::audio::well_known::CODEC_ID_VORBIS
+    } else {
+        symphonia::core::codecs::audio::well_known::CODEC_ID_AAC
+    };
     params
         .with_sample_rate(track.sample_rate)
         .with_extra_data(config.clone().into_boxed_slice());

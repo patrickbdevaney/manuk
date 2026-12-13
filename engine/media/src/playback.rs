@@ -64,10 +64,32 @@ fn decoder_for(track: &Track) -> Result<Box<dyn VideoDecoder>, VideoError> {
 /// `SourceBuffer` already implements one layer up.
 #[derive(Debug, Clone)]
 pub struct FrameTimeline {
-    /// Sorted by `presentation_time`, ascending.
+    /// Sorted by `presentation_time`, ascending. For a lazy timeline this is only the resident
+    /// window: frames `win_start .. win_start + frames.len()` of `times`.
     frames: Vec<Frame>,
+    /// Presentation time of every frame in the clip, ascending (always complete).
+    times: Vec<f64>,
+    win_start: usize,
+    /// Set when the clip exceeds the eager RGBA budget (W7.H8.a): frames are decoded a window at a
+    /// time by [`FrameTimeline::prepare`] instead of all up front.
+    lazy: Option<Lazy>,
     duration: f64,
 }
+
+#[cfg(all(feature = "osdec", unix))]
+#[derive(Debug, Clone)]
+struct Lazy {
+    track: Track,
+    buffer: Vec<u8>,
+    window: usize,
+}
+#[cfg(not(all(feature = "osdec", unix)))]
+#[derive(Debug, Clone)]
+struct Lazy;
+
+/// RGBA bytes kept resident per lazy window (about 2 s of 640x360 at 24 fps).
+#[cfg(all(feature = "osdec", unix))]
+const WINDOW_BYTES: usize = 48 * 1024 * 1024;
 
 impl FrameTimeline {
     /// Build a timeline from frames decoded elsewhere (a measurement harness, a future sandboxed
@@ -82,8 +104,12 @@ impl FrameTimeline {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         let last = frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
+        let times = frames.iter().map(|f| f.presentation_time).collect();
         Ok(Self {
             frames,
+            times,
+            win_start: 0,
+            lazy: None,
             duration: duration.max(last),
         })
     }
@@ -116,6 +142,10 @@ impl FrameTimeline {
             // No in-process decoder for this codec: ask the OS (confined child, see `osdec`).
             #[cfg(all(feature = "osdec", unix))]
             Err(VideoError::Unsupported(_)) if crate::osdec::available() => {
+                // A clip longer than the eager budget is decoded a window at a time.
+                if track.samples.len() > crate::osdec::eager_capacity(track) {
+                    return Self::lazy(track, buffer);
+                }
                 let (frames, truncated) = crate::osdec::decode(track, buffer)?;
                 let declared = track.duration as f64 / track.timescale.max(1) as f64;
                 let last = frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
@@ -170,7 +200,91 @@ impl FrameTimeline {
         let last_start = frames.last().map(|f| f.presentation_time).unwrap_or(0.0);
         let duration = declared.max(last_start);
 
-        Ok(Self { frames, duration })
+        let times = frames.iter().map(|f| f.presentation_time).collect();
+        Ok(Self {
+            frames,
+            times,
+            win_start: 0,
+            lazy: None,
+            duration,
+        })
+    }
+
+    #[cfg(all(feature = "osdec", unix))]
+    fn lazy(track: &Track, buffer: &[u8]) -> Result<Self, VideoError> {
+        let mut times: Vec<f64> = track
+            .samples
+            .iter()
+            .map(|s| s.presentation_start())
+            .collect();
+        times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let (w, h) = (
+            track.width.min(crate::osdec::MAX_WIDTH).max(2),
+            track.height.max(2),
+        );
+        let per = (w as usize * (h as usize * w as usize / track.width.max(1) as usize)).max(1) * 4;
+        let window = (WINDOW_BYTES / per).max(2);
+        let declared = track.duration as f64 / track.timescale.max(1) as f64;
+        let last = times.last().copied().unwrap_or(0.0);
+        let mut tl = Self {
+            frames: Vec::new(),
+            times,
+            win_start: 0,
+            lazy: Some(Lazy {
+                track: track.clone(),
+                buffer: buffer.to_vec(),
+                window,
+            }),
+            duration: declared.max(last),
+        };
+        tl.load(0)?;
+        Ok(tl)
+    }
+
+    #[cfg(not(all(feature = "osdec", unix)))]
+    fn lazy(_: &Track, _: &[u8]) -> Result<Self, VideoError> {
+        Err(VideoError::Unsupported("lazy decode needs osdec".into()))
+    }
+
+    #[cfg(all(feature = "osdec", unix))]
+    fn load(&mut self, first: usize) -> Result<(), VideoError> {
+        let Some(l) = &self.lazy else { return Ok(()) };
+        let (frames, _) = crate::osdec::decode_window(&l.track, &l.buffer, first, l.window)?;
+        self.frames = frames;
+        self.win_start = first;
+        Ok(())
+    }
+    #[cfg(not(all(feature = "osdec", unix)))]
+    fn load(&mut self, _: usize) -> Result<(), VideoError> {
+        Ok(())
+    }
+
+    /// Make the frame due at `t` resident. A no-op for an eager timeline; for a lazy one it decodes
+    /// the window starting at that frame when `t` has left the resident window. A failed decode keeps
+    /// the old window (the picture then holds rather than the player erroring mid-playback).
+    pub fn prepare(&mut self, t: f64) {
+        if self.lazy.is_none() {
+            return;
+        }
+        let due = self.times.partition_point(|&x| x <= t);
+        if due == 0 {
+            return;
+        }
+        let idx = due - 1;
+        if idx >= self.win_start && idx < self.win_start + self.frames.len() {
+            return;
+        }
+        let _ = self.load(idx);
+    }
+
+    /// Presentation time of every frame in the clip (the complete index, resident or not).
+    pub fn frame_times(&self) -> &[f64] {
+        &self.times
+    }
+
+    /// Frames currently held in memory (all of them unless the timeline is lazy).
+    pub fn resident(&self) -> usize {
+        self.frames.len()
     }
 
     /// The frame on screen at `t` seconds — the **last** frame due at or before `t`.
@@ -183,12 +297,27 @@ impl FrameTimeline {
         // `partition_point` gives the count of frames due at or before `t`; the last of them is the
         // one being held. Binary search rather than a scan because this is called once per painted
         // frame, forever.
-        let due = self.frames.partition_point(|f| f.presentation_time <= t);
+        let due = self.times.partition_point(|&x| x <= t);
         if due == 0 {
             None
         } else {
-            self.frames.get(due - 1)
+            self.frames.get((due - 1).checked_sub(self.win_start)?)
         }
+    }
+
+    /// Index of the last frame due at or before `t` (`None` before the first one).
+    pub fn index_at(&self, t: f64) -> Option<usize> {
+        self.times.partition_point(|&x| x <= t).checked_sub(1)
+    }
+
+    /// Presentation time of frame `i`.
+    pub fn time_of(&self, i: usize) -> Option<f64> {
+        self.times.get(i).copied()
+    }
+
+    /// The frame with index `i`, if resident.
+    pub fn frame_idx(&self, i: usize) -> Option<&Frame> {
+        self.frames.get(i.checked_sub(self.win_start)?)
     }
 
     /// Total presentation length, in seconds.
@@ -198,11 +327,11 @@ impl FrameTimeline {
 
     /// How many frames decoded.
     pub fn len(&self) -> usize {
-        self.frames.len()
+        self.times.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.frames.is_empty()
+        self.times.is_empty()
     }
 
     /// Every frame, in presentation order.
@@ -415,7 +544,13 @@ impl Transport {
 pub struct VideoPlayer {
     timeline: FrameTimeline,
     transport: Transport,
+    /// Index of the frame on screen, set by the pacing policy in [`VideoPlayer::tick`].
+    shown: Option<usize>,
 }
+
+/// Longest a frame may be presented after its due time to avoid skipping it (inside the lip-sync
+/// tolerance of ITU-R BT.1359, which allows 45 ms of video lead / 125 ms lag).
+const PACE_MAX_LATE: f64 = 0.040;
 
 impl VideoPlayer {
     /// Decode a track's frames and arm the transport against the real decoded duration.
@@ -434,21 +569,28 @@ impl VideoPlayer {
         buffer: &[u8],
         budget: Option<std::time::Duration>,
     ) -> Result<Self, VideoError> {
-        let timeline = FrameTimeline::decode_budgeted(track, buffer, budget)?;
+        let mut timeline = FrameTimeline::decode_budgeted(track, buffer, budget)?;
+        timeline.prepare(0.0);
         let transport = Transport::new(timeline.duration());
-        Ok(Self {
+        let mut p = Self {
             timeline,
             transport,
-        })
+            shown: None,
+        };
+        p.pace();
+        Ok(p)
     }
 
     /// A player over an already-built timeline (see [`FrameTimeline::from_frames`]).
     pub fn from_timeline(timeline: FrameTimeline) -> Self {
         let transport = Transport::new(timeline.duration());
-        Self {
+        let mut p = Self {
             timeline,
             transport,
-        }
+            shown: None,
+        };
+        p.pace();
+        p
     }
 
     /// Advance playback. Pass the device clock when the stream has audio; `None` slaves the position
@@ -458,11 +600,38 @@ impl VideoPlayer {
             Some(clock) if self.transport.is_playing() => self.transport.sync_to_audio(clock),
             _ => self.transport.advance(dt),
         }
+        self.pace();
+    }
+
+    /// **Frame pacing.** The latest due frame is shown, except that a frame is never skipped if it
+    /// can still be presented within [`PACE_MAX_LATE`] of its due time: when a jittery vsync lets two
+    /// frames fall due in one interval, show the older now and the newer on the next vsync (a later
+    /// short interval absorbs the backlog) instead of dropping it.
+    fn pace(&mut self) {
+        let pos = self.transport.position();
+        let latest = self.timeline.index_at(pos);
+        let next = match (self.shown, latest) {
+            (Some(s), Some(l)) if self.transport.is_playing() && l > s + 1 => {
+                let due = self.timeline.time_of(s + 1).unwrap_or(pos);
+                if pos - due <= PACE_MAX_LATE {
+                    Some(s + 1)
+                } else {
+                    Some(l)
+                }
+            }
+            (_, l) => l,
+        };
+        self.shown = next;
+        if let Some(i) = next {
+            if let Some(t) = self.timeline.time_of(i) {
+                self.timeline.prepare(t);
+            }
+        }
     }
 
     /// The picture on screen now — `None` only before the first frame is due.
     pub fn frame(&self) -> Option<&Frame> {
-        self.timeline.frame_at(self.transport.position())
+        self.timeline.frame_idx(self.shown?)
     }
 
     pub fn play(&mut self) {
@@ -475,6 +644,8 @@ impl VideoPlayer {
 
     pub fn seek(&mut self, t: f64) {
         self.transport.seek(t);
+        self.shown = None;
+        self.pace();
     }
 
     pub fn set_rate(&mut self, rate: f64) {

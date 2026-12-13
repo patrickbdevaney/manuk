@@ -1976,6 +1976,43 @@ pipe. Things that are easy to get wrong here, and cost a lot to find again:
   `MANUK_FFMPEG` names the binary. No ffmpeg means `Unsupported`, the same refusal as before.
 - `canPlayType`/`isTypeSupported` were **not** flipped: MSE players would then pick a codec that MSE
   cannot append yet. That join is W7.H8.d.
+- **Long clips decode a window at a time (W7.H8.a).** Eager RGBA is capped at 192 MB, which cut the 52 s Sintel
+  trailer to ~9 s. When a clip's sample count exceeds `osdec::eager_capacity`, `FrameTimeline` keeps the complete
+  list of presentation times (`frame_times()`) but only a 48 MB window of frames; `prepare(t)` (called by
+  `VideoPlayer::tick`/`seek`) re-spawns the confined child with `-ss` (midpoint between frames `first-1` and
+  `first`, so index alignment survives timestamp rounding) and `-frames:v`. Frames are indexed by position in
+  the sorted time list, never by ffmpeg's pts. `frame_at` returns `None` outside the window until `prepare`
+  runs, so a caller driving `FrameTimeline` directly must call it. Measured: 52.21 s, 1253 frames, peak RSS
+  173 MB (`scripts/media-bench.py --long`); without the lazy path the same gate reads 219 frames, seek FAIL, 390 MB.
+  Window reload is synchronous (a respawn at each ~2 s boundary); background prefetch is a follow-up.
+
+## W7.H8.b: Opus and WebM-Vorbis audio decode
+
+- `audio::can_decode`/`decode_track` now accept container tracks with codec `opus` and `vorbis` (WebM).
+  Opus runs through `opus-pure` (pure Rust, no dependencies, BSD-3, royalty-free; symphonia 0.6 has no
+  Opus decoder). Each WebM block is one raw Opus packet; output is always 48 kHz, channels and pre-skip
+  come from the `OpusHead` in `CodecPrivate`, and pre-skip is trimmed from the front. Vorbis uses
+  symphonia's decoder, which takes the Xiph-laced `CodecPrivate` as extra data directly.
+- The damaged-packet rule is the AAC one: drop the packet, keep the stream, error only if nothing decodes.
+- Measured in `scripts/media-bench.py` (chrome_ver=145.0.7632.116): `fx-vp9-opus.webm` acodec `opus`,
+  max_drift_ms 2.90; `mdn-flower.webm` acodec `vorbis`, max_drift_ms 16.33 (bars: no `(undecodable)`, <= 45).
+- Gate: `engine/media/tests/audio_decode.rs` (`a_webm_opus_track_decodes_...`); reverting the `can_decode`
+  change turns it red.
+
+## Frame pacing (W7.H8.c)
+`VideoPlayer::pace` shows the next due frame instead of the latest when that frame is at most 40 ms late (`PACE_MAX_LATE`), so a jittery vsync that makes two frames due at once no longer drops one; a later short interval absorbs the backlog. Measured: 60 fps fixture dropped band 13-19 -> 0-3 of 300 (docs/sprint/MEDIA-H8.tsv).
+
+## MSE + OS-decoded H.264 High/Main (W7.H8.d)
+
+`MediaSource.isTypeSupported`, `canPlayType` and `mediaCapabilities` read one `canDecode`; it now
+answers yes for `avc1.4d…`/`avc1.64…` (Main/High) **only while the shell has bound the confined OS
+decoder** (`manuk_page::set_os_video_codecs(true)` → `manuk_js::set_os_video_decoder` → the
+`__mseOsDecoder()` native). Without it the answer stays NO and `addSourceBuffer` throws, so a player
+takes its fallback instead of appending into a buffer nothing decodes. High-10 (`avc1.6e`) stays NO.
+Gate: `g_mse_high` (called from `g_mse_join` — one JS test per binary): an hls.js-style loop appends
+an init segment then one `moof+mdat` per `updateend` of a real High fMP4
+(`engine/media/tests/data/h264-high-frag.mp4`), and the painted frame changes. Verified RED by
+disabling the `4d|64` arm and by forcing `__mseOsDecoder` false.
 
 ## Container parsers on hostile input (W7.S5.t, 2026-12-13)
 

@@ -60,9 +60,26 @@ def run(files, seed, os_dec=False):
     r = subprocess.run([str(BIN), *map(str, files)], capture_output=True, text=True, env=env)
     lines = [l.split("\t") for l in r.stdout.strip().splitlines()]
     return lines[0], lines[1:]
+def long_clip(name="w3c-sintel-trailer.mp4", min_dur=50.0, max_rss=300):
+    """W7.H8.a gate: a long real clip plays WHOLE (dur_s >= min_dur) within a peak-RSS budget, sync+seek ok.
+    Runs the clip alone in its own process so VmHWM is that clip's."""
+    p = fetch(name, REAL[name])
+    if not p: print("long-clip: UNREACHABLE"); return False
+    env = dict(os.environ, MEDIA_BENCH_SEED="1"); env.pop("MANUK_NO_OS_DECODER", None)
+    r = subprocess.run([str(BIN), str(p)], capture_output=True, text=True, env=env)
+    rows = [l.split("\t") for l in r.stdout.strip().splitlines()]
+    hdr, row = rows[0], rows[1]; d = dict(zip(hdr, row))
+    rss = next((int(l.split("\t")[1]) for l in r.stderr.splitlines() if l.startswith("peak_rss_mb")), 10**9)
+    dur = float(d.get("dur_s", 0) or 0)
+    ok = dur >= min_dur and rss <= max_rss and d["sync"] == "ok" and d["seek"] == "ok" and d["verdict"] == "PLAYS"
+    line = "\t".join(map(str, [name, d["wxh"], d["frames"], dur, rss, d["sync"], d["seek"], d["verdict"], PIN]))
+    (ROOT/"docs/sprint/MEDIA-H8-long.tsv").write_text("name\twxh\tframes\tdur_s\tpeak_rss_mb\tsync\tseek\tverdict\tchrome_ver\n"+line+"\n")
+    print("long-clip:", line, "->", "GREEN" if ok else "RED")
+    return ok
 def main():
     subprocess.run(["cargo","build","--release","-p","manuk-media","--example","media_bench","--features","audio av1 osdec"], cwd=ROOT, check=True, capture_output=True)
     if "--selftest" in sys.argv: return selftest()
+    if "--long" in sys.argv: sys.exit(0 if long_clip() else 1)
     real = {n: fetch(n, u) for n, u in REAL.items()}
     fx = fixtures()
     rows = []

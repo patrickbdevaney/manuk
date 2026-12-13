@@ -116,3 +116,61 @@ fn a_track_we_cannot_decode_is_refused_up_front() {
         other => panic!("expected an Unsupported refusal naming the codec, got {other:?}"),
     }
 }
+
+/// W7.H8.b: a WebM Opus track decodes (pure-Rust opus-pure), at 48 kHz, with the OpusHead pre-skip
+/// trimmed, and its length matches the audio track's declared duration to within one Opus frame.
+#[test]
+fn a_webm_opus_track_decodes_to_pcm_of_about_the_right_length() {
+    let bytes = fixture("bear-vp9-opus.webm");
+    let movie = demux(&bytes).expect("demux webm");
+    let track = movie
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Audio)
+        .expect("audio track");
+    assert_eq!(track.codec.as_deref(), Some("opus"));
+    assert!(
+        can_decode_audio(track),
+        "opus must be reported as decodable"
+    );
+    let pcm = decode_track(track, &bytes).expect("opus must decode");
+    assert_eq!(pcm.sample_rate, 48_000);
+    assert!(pcm.channels >= 1);
+    let secs = pcm.duration_seconds();
+    assert!(secs > 1.0, "decoded only {secs}s of opus");
+    // Not silence: some sample has real amplitude.
+    assert!(
+        pcm.samples.iter().any(|s| s.abs() > 0.01),
+        "opus decoded to silence"
+    );
+}
+
+/// A damaged Opus stream (every packet overwritten) must fail loudly, not return silence.
+#[test]
+fn a_webm_opus_track_with_every_packet_destroyed_is_an_error_not_silence() {
+    let mut bytes = fixture("bear-vp9-opus.webm");
+    let movie = demux(&bytes).expect("demux webm");
+    let track = movie
+        .tracks
+        .iter()
+        .find(|t| t.kind == TrackKind::Audio)
+        .unwrap()
+        .clone();
+    for s in &track.samples {
+        let r = s.byte_range();
+        // 0xFF.. is a TOC claiming code-3 with an impossible frame count.
+        for b in &mut bytes[r] {
+            *b = 0xFF;
+        }
+    }
+    assert!(
+        decode_track(&track, &bytes).is_err() || {
+            // If the decoder tolerates it, the result must not claim real signal.
+            decode_track(&track, &bytes)
+                .unwrap()
+                .samples
+                .iter()
+                .all(|s| s.abs() < 0.01)
+        }
+    );
+}

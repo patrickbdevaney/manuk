@@ -878,6 +878,151 @@ mod tests {
             "the grown stream MUST be retried — remembering the prefix as dead kills every \
              real MSE session at its first append"
         );
+
+        g_mse_high();
+    }
+
+    /// # G_MSE_HIGH — an hls.js-style append loop of fragmented H.264 **High** plays (W7.H8.d)
+    ///
+    /// The page appends an init segment and then one `moof+mdat` fragment per `updateend`, the
+    /// loop every adaptive player runs, and the frames reach the SCREEN through the confined OS
+    /// decoder. The honesty half: with no OS decoder bound, `isTypeSupported` / `canPlayType` say
+    /// NO for the same type and `addSourceBuffer` throws — the answer follows the decoder.
+    ///
+    /// RED edits (each run): delete the `4d|64` arm in `mse_js.rs` `canDecode` (`its-high:false`,
+    /// `open:true` missing); make `__mseOsDecoder` return false (same); drop the `moof` split so
+    /// nothing is appended (`appended` count claim); break `load_mse`'s osdec fall-through (the
+    /// decode assert).
+    ///
+    /// Not its own `#[test]`: ONE JS test per binary (see `g_mse_join`), which calls this last.
+    #[cfg(feature = "_sm")]
+    fn g_mse_high() {
+        const HIGH: &[u8] = include_bytes!("../../engine/media/tests/data/h264-high-frag.mp4");
+        assert!(
+            manuk_media::osdec::available(),
+            "this gate needs the system ffmpeg (the H8.e confined decoder)"
+        );
+        // Top-level box scan: init = everything before the first moof; then moof+mdat pairs.
+        let mut cuts = vec![0usize];
+        let mut at = 0usize;
+        while at + 8 <= HIGH.len() {
+            let sz = u32::from_be_bytes(HIGH[at..at + 4].try_into().unwrap()) as usize;
+            if &HIGH[at + 4..at + 8] == b"moof" {
+                cuts.push(at);
+            }
+            assert!(sz >= 8);
+            at += sz;
+        }
+        cuts.push(HIGH.len());
+        let segs: Vec<String> = cuts
+            .windows(2)
+            .map(|w| {
+                let b: Vec<String> = HIGH[w[0]..w[1]].iter().map(|x| x.to_string()).collect();
+                format!("[{}]", b.join(","))
+            })
+            .collect();
+        let nsegs = segs.len();
+        assert!(
+            nsegs >= 3,
+            "fixture must be init + >=2 fragments, got {nsegs}"
+        );
+        let html = format!(
+            r##"<!doctype html><html><body>
+  <video id="v" width="320" height="180"></video><div id="out">-</div>
+  <script>
+    var R = []; function push(s) {{ R.push(s); document.getElementById('out').textContent = R.join(' '); }}
+    var TYPE = 'video/mp4; codecs="avc1.640015"';
+    var SEGS = [{segs}];
+    var v = document.getElementById('v');
+    push('its-high:' + MediaSource.isTypeSupported(TYPE));
+    push('cpt-high:' + (v.canPlayType(TYPE) === 'probably'));
+    push('its-high10:' + MediaSource.isTypeSupported('video/mp4; codecs="avc1.6e0015"'));
+    var ms = new MediaSource();
+    ms.addEventListener('sourceopen', function () {{
+      var sb;
+      try {{ sb = ms.addSourceBuffer(TYPE); push('open:true'); }}
+      catch (e) {{ push('open:' + e.name); return; }}
+      var i = 0, n = 0;
+      sb.addEventListener('updateend', function () {{
+        n++;
+        if (i < SEGS.length) {{ sb.appendBuffer(new Uint8Array(SEGS[i++]).buffer); }}
+        else if (n === SEGS.length) {{ push('appended:' + SEGS.length + ' buffered:' + (sb.buffered.length > 0)); }}
+      }});
+      sb.appendBuffer(new Uint8Array(SEGS[i++]).buffer);
+    }});
+    v.src = URL.createObjectURL(ms);
+  </script></body></html>"##,
+            segs = segs.join(",")
+        );
+        let fonts = manuk_text::FontContext::new();
+        let record_of = |page: &manuk_page::Page| {
+            let root = page.dom().root();
+            let out = manuk_css::query_selector_all(page.dom(), root, "#out")[0];
+            page.dom().text_content(out)
+        };
+
+        // ── No OS decoder: an honest NO everywhere, and the player never gets to append.
+        manuk_page::set_os_video_codecs(false);
+        let off = manuk_page::Page::load(&html, "https://stream.test/", &fonts, 800.0);
+        let rec = record_of(&off);
+        for claim in ["its-high:false", "cpt-high:false", "open:NotSupportedError"] {
+            assert!(rec.contains(claim), "no decoder -> `{claim}`; got: {rec}");
+        }
+
+        // ── OS decoder bound: yes, only for what it can decode (High-10 stays no).
+        manuk_page::set_os_video_codecs(true);
+        let mut page = manuk_page::Page::load(&html, "https://stream.test/", &fonts, 800.0);
+        let rec = record_of(&page);
+        for claim in [
+            "its-high:true",
+            "cpt-high:true",
+            "its-high10:false",
+            "open:true",
+        ] {
+            assert!(
+                rec.contains(claim),
+                "decoder bound -> `{claim}`; got: {rec}"
+            );
+        }
+        assert!(
+            rec.contains(&format!("appended:{nsegs} buffered:true")),
+            "the append loop must run every segment to completion; got: {rec}"
+        );
+        let root = page.dom().root();
+        let video = manuk_css::query_selector_all(page.dom(), root, "video")[0];
+        let streams = page.take_mse_media();
+        assert_eq!(streams.len(), 1);
+        assert_eq!(streams[0].0, video);
+        assert_eq!(
+            streams[0].1.as_slice(),
+            HIGH,
+            "the whole stream crossed byte-for-byte"
+        );
+
+        let blank = painted(&page);
+        let mut set = MediaSet::new();
+        assert!(
+            set.load_mse(video, &streams[0].1),
+            "High fMP4 must decode via the OS decoder"
+        );
+        // B-frame reorder puts the first presentation time past 0 (as in the demux gate), so the
+        // first picture appears within a few frame intervals, not at advance(0).
+        assert!(
+            (0..4).any(|_| set.advance(0.05, &mut page, None)),
+            "the first High frame must publish within 200 ms of play"
+        );
+        let first = painted(&page);
+        assert_ne!(
+            blank, first,
+            "a decoded High frame must change what is painted"
+        );
+        assert!(set.advance(1.0, &mut page, None));
+        assert_ne!(
+            first,
+            painted(&page),
+            "playing forward paints a different picture"
+        );
+        manuk_page::set_os_video_codecs(false);
     }
 
     /// # G_AUDIO_JOIN — a loaded stream exposes its audio to the device, and a re-decode resumes

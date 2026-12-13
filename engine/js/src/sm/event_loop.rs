@@ -4201,7 +4201,9 @@ const PRELUDE: &str = r#"
           // profile lives in the two hex digits after the dot, and 42 is the one that plays;
           // `avc1.4d`/`avc1.64` (Main/High) are most of the real web and are refused.
           var ok = true;
-          if (/avc1\./.test(t) && !/avc1\.42/.test(t)) { ok = false; }
+          // W7.H8.d: Main/High are playable exactly when the confined OS decoder is bound.
+          var osdec = typeof globalThis.__mseOsDecoder === 'function' && globalThis.__mseOsDecoder();
+          if (/avc1\./.test(t) && !/avc1\.42/.test(t) && !(osdec && /avc1\.(4d|64)/.test(t))) { ok = false; }
           if (/mp4a\./.test(t) && !/mp4a\.40/.test(t)) { ok = false; }
           return ok ? 'probably' : '';
         };

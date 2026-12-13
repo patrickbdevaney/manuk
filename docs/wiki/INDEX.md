@@ -2895,7 +2895,10 @@
   - L1921 · The honest headline: the tests that aimed the tick cannot see the fix
   - L1933 · W7.H5 — the human view never fetched a CSS url() background (2026-12-07)
   - L1952 · W7.H8.e — the OS decoder rung runs in a confined child (2026-12-09)
-  - L1980 · Container parsers on hostile input (W7.S5.t, 2026-12-13)
+  - L1989 · W7.H8.b: Opus and WebM-Vorbis audio decode
+  - L2002 · Frame pacing (W7.H8.c)
+  - L2005 · MSE + OS-decoded H.264 High/Main (W7.H8.d)
+  - L2017 · Container parsers on hostile input (W7.S5.t, 2026-12-13)
 
 ## `line-height` in the MinimalCascade — the property a `font-size` declaration threw away
 `docs/wiki/minimal-cascade-line-height.md`
@@ -3975,4 +3978,4 @@
 
 
 ---
-3162 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3165 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

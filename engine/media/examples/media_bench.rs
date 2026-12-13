@@ -61,12 +61,7 @@ fn bench(bytes: &[u8], seed: u64) -> Result<String, String> {
         (Some(a), None) => format!("{}(undecodable)", a.codec.clone().unwrap_or_default()),
     };
 
-    let frames: Vec<f64> = player
-        .timeline()
-        .frames()
-        .iter()
-        .map(|f| f.presentation_time)
-        .collect();
+    let frames: Vec<f64> = player.timeline().frame_times().to_vec();
     let n = frames.len();
     let dur = player.transport().duration();
     let fps = if n > 1 {
@@ -88,10 +83,7 @@ fn bench(bytes: &[u8], seed: u64) -> Result<String, String> {
     let (w, h) = player
         .frame()
         .map(|f| (f.width, f.height))
-        .unwrap_or_else(|| {
-            let f = &player.timeline().frames()[0];
-            (f.width, f.height)
-        });
+        .unwrap_or_else(|| (vt.width, vt.height));
 
     // ---- play start to end at 60 Hz with deterministic jitter
     let mut clock = pcm.as_ref().map(|p| AudioClock::new(p.sample_rate));
@@ -168,6 +160,16 @@ fn bench(bytes: &[u8], seed: u64) -> Result<String, String> {
     }
     let seek_us = t2.elapsed().as_secs_f64() * 1e6 / targets.len() as f64;
 
+    // Peak resident set of this process so far (VmHWM); a long clip is gated on it alone.
+    if let Ok(st) = std::fs::read_to_string("/proc/self/status") {
+        if let Some(kb) = st
+            .lines()
+            .find_map(|l| l.strip_prefix("VmHWM:"))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+        {
+            eprintln!("peak_rss_mb\t{}", kb / 1024);
+        }
+    }
     let verdict = if sync_ok && seek_ok { "PLAYS" } else { "BAD" };
     Ok(format!(
         "{container}\t{}\t{acodec}\t{w}x{h}\t{fps:.2}\t{dur:.2}\t{decode_ms:.0}\t{:.1}\t{n}\t{}\t{dropped}\t{:.1}\t{}\t{:.1}\t{seek_us:.0}\t{}\t{}\t{verdict}",

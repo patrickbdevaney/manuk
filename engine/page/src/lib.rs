@@ -863,6 +863,7 @@ static OS_VIDEO_CODECS: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// The shell calls this once at start when a confined OS video decoder is available.
 pub fn set_os_video_codecs(on: bool) {
     OS_VIDEO_CODECS.store(on, std::sync::atomic::Ordering::Relaxed);
+    manuk_js::set_os_video_decoder(on);
 }
 
 /// May a document at `embedder` read the frame document at `framed` (HTML's "same origin" check for

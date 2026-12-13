@@ -24,7 +24,7 @@ description = "Media container demux (ISO-BMFF / fragmented MP4). The plumbing u
 # builds, which meant compiling symphonia from scratch on EVERY wall. That is ~100s per tick, on a
 # gate whose whole job is to be cheap. Opt-in is what actually keeps it out of the link.
 default = []
-audio = ["dep:symphonia"]
+audio = ["dep:symphonia", "dep:opus-pure"]
 # `video` is opt-in for the same reason `audio` is, and one more: openh264 compiles C. Leaving it
 # on by default would put a `cc` invocation into every configuration that builds this crate.
 video = ["dep:openh264"]
@@ -71,6 +71,9 @@ matroska-demuxer = "0.8"
 # + flac/vorbis/ogg (tick 364): the same stream seam, three more features. NO opus — symphonia
 # 0.6 has no Opus decoder, and the registry answers accordingly (codecs="opus" is '', bare
 # audio/ogg is 'maybe').
+# Opus (RFC 6716): symphonia 0.6 has no Opus decoder. opus-pure is pure Rust, zero dependencies,
+# BSD-3-Clause, MSRV 1.88; Opus is royalty-free. Decodes raw packets, which is what WebM carries.
+opus-pure = { version = "0.2.6", optional = true }
 symphonia = { version = "0.6", default-features = false, features = ["aac", "mp3", "mpa", "flac", "vorbis", "ogg", "wav", "pcm"], optional = true }
 
 # H.264 decode (M5). Cisco's OpenH264, BSD-2, via idiomatic bindings.

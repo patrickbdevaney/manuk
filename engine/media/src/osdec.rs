@@ -110,8 +110,46 @@ pub struct ChildOut {
     pub timed_out: bool,
 }
 
+/// Output geometry for `track` after the width cap: (w, h, bytes per frame).
+fn geometry(track: &Track) -> (u32, u32, usize) {
+    let w = (track.width.min(MAX_WIDTH)) & !1;
+    let h = ((track.height as u64 * w as u64 / track.width as u64) as u32) & !1;
+    let (w, h) = (w.max(2), h.max(2));
+    (w, h, (w * h * 4) as usize)
+}
+
+/// How many frames fit the eager RGBA budget for `track`.
+pub fn eager_capacity(track: &Track) -> usize {
+    (MAX_BYTES / geometry(track).2).max(1)
+}
+
+/// Presentation times of `track`, ascending.
+fn sorted_times(track: &Track) -> Vec<f64> {
+    let mut times: Vec<f64> = track
+        .samples
+        .iter()
+        .map(|s| s.presentation_start())
+        .collect();
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    times
+}
+
 /// Decode `track`'s video out of the whole container `buffer` into a frame list (presentation order).
 pub fn decode(track: &Track, buffer: &[u8]) -> Result<(Vec<Frame>, bool), VideoError> {
+    let max_frames = eager_capacity(track);
+    decode_window(track, buffer, 0, max_frames)
+}
+
+/// Decode `count` frames starting at presentation index `first` (W7.H8.a: lazy windows, so a clip
+/// longer than the eager budget plays whole with only one window resident). The child seeks to the
+/// midpoint between frame `first-1` and `first`, so index alignment survives timestamp rounding.
+/// Returns `(frames, truncated)`; `truncated` means the RGBA cap cut the output short.
+pub fn decode_window(
+    track: &Track,
+    buffer: &[u8],
+    first: usize,
+    count: usize,
+) -> Result<(Vec<Frame>, bool), VideoError> {
     let codec = track.codec.clone().unwrap_or_else(|| "unknown".into());
     if track.kind != TrackKind::Video || track.width == 0 || track.height == 0 {
         return Err(VideoError::Unsupported("not a sized video track".into()));
@@ -135,20 +173,29 @@ pub fn decode(track: &Track, buffer: &[u8]) -> Result<(Vec<Frame>, bool), VideoE
             "container over {MAX_INPUT} bytes"
         )));
     }
-    let w = (track.width.min(MAX_WIDTH)) & !1;
-    let h = ((track.height as u64 * w as u64 / track.width as u64) as u32) & !1;
-    let (w, h) = (w.max(2), h.max(2));
-    let frame_bytes = (w * h * 4) as usize;
-    let max_frames = (MAX_BYTES / frame_bytes).max(1);
+    let (w, h, frame_bytes) = geometry(track);
+    let count = count.clamp(1, eager_capacity(track));
+    let times = sorted_times(track);
 
     let scale = format!("scale={w}:{h}");
-    let args: Vec<&str> = vec![
+    let nframes = count.to_string();
+    let seek = if first > 0 && first < times.len() {
+        Some(format!("{:.6}", (times[first - 1] + times[first]) / 2.0))
+    } else {
+        None
+    };
+    let mut args: Vec<&str> = vec![
         "-v",
         "error",
         "-nostdin",
         "-hide_banner",
         "-protocol_whitelist",
         "file",
+    ];
+    if let Some(ss) = &seek {
+        args.extend(["-ss", ss]);
+    }
+    args.extend([
         "-f",
         demuxer,
         "-i",
@@ -162,24 +209,20 @@ pub fn decode(track: &Track, buffer: &[u8]) -> Result<(Vec<Frame>, bool), VideoE
         "passthrough",
         "-vf",
         &scale,
+        "-frames:v",
+        &nframes,
         "-f",
         "rawvideo",
         "-pix_fmt",
         "rgba",
         "pipe:1",
-    ];
-    let out = run_confined(bin, &args, buffer, max_frames * frame_bytes, Confine::ALL)
+    ]);
+    let out = run_confined(bin, &args, buffer, count * frame_bytes, Confine::ALL)
         .map_err(|e| VideoError::Failed(format!("os decoder: {e}")))?;
     if out.timed_out {
         return Err(VideoError::Failed("os decoder: wall-clock cap".into()));
     }
 
-    let mut times: Vec<f64> = track
-        .samples
-        .iter()
-        .map(|s| s.presentation_start())
-        .collect();
-    times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let frames: Vec<Frame> = out
         .stdout
         .chunks_exact(frame_bytes)
@@ -188,7 +231,10 @@ pub fn decode(track: &Track, buffer: &[u8]) -> Result<(Vec<Frame>, bool), VideoE
             width: w,
             height: h,
             rgba: px.to_vec(),
-            presentation_time: times.get(i).copied().unwrap_or(i as f64 / 30.0),
+            presentation_time: times
+                .get(first + i)
+                .copied()
+                .unwrap_or((first + i) as f64 / 30.0),
         })
         .collect();
     if frames.is_empty() {
@@ -270,7 +316,8 @@ pub fn run_confined(
     });
 
     let mut so = child.stdout.take().expect("piped");
-    let mut stdout = Vec::new();
+    // Reserved up front: a growing Vec transiently holds ~2x the window.
+    let mut stdout = Vec::with_capacity(max_out.min(256 << 20));
     let mut truncated = false;
     let mut buf = vec![0u8; 1 << 16];
     loop {

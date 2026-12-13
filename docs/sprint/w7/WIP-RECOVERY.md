@@ -1,0 +1,55 @@
+# Recovery of parked work-in-progress
+
+One section per parked branch. Every file in the stash gets one disposition.
+
+## wip/h1aa-unrelated-wip (stash 3f2c550b0, parked 2026-12-11 06:18, base 8f4ba6d9c) — W7.WIP.1
+
+The parked media work was W7.H8.a (long clips), .b (Opus/Vorbis), .c (frame pacing) and .d (MSE High/Main), none of
+it in HEAD. It is landed by the `W7.WIP.1` commit. chrome_ver=145.0.7632.116.
+
+Landed from a local clone, not a `git worktree`: `tick.sh` cannot commit from a worktree (W7.S5.t.media_demux.20261211.b).
+The shared tree was never stashed, popped or checked out to the branch. The stash and branch are kept.
+
+### Tracked diff (27 files)
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `Cargo.lock` | LANDED-NOW | only the `opus-pure` 0.2.6 entry (+7 lines). The stash's `windows-sys` version churn is not carried: cargo does not need it | `audio_decode` (below) |
+| `agent/src/lib.rs` | LANDED-EARLIER | 07fe65d52 (W7.P1.a.a) holds the same rustfmt reflow of `process_cpu_ms` | - |
+| `docs/sprint/LEDGER.tsv` | LANDED-NOW | 22 cost-ledger rows from 2026-12-10/11 appended; none was in HEAD | row-presence check: 22 missing before, 0 after |
+| `docs/sprint/MEDIA-H8.md` | LANDED-NOW | the W7.H8.f decoder-survey section (its data, MEDIA-H8F.tsv, landed in 106b71e80; the prose did not) | section-presence: absent in HEAD before this commit |
+| `docs/sprint/MEDIA-H8.tsv` | LANDED-NOW | re-measured on the merged code instead of copying the 12-10 rows: 7/7 real files, fixtures all PLAY | `media-bench.py --selftest`: corrupt file goes red |
+| `docs/sprint/w7/fuzz-corpus.tsv` | LANDED-EARLIER | all 8 rows in 423da996e (OWNER-1213) | - |
+| `docs/sprint/w7/fuzz-results.tsv` | LANDED-EARLIER | all 8 rows in 147caf96b (W7.S5.e.b.a) | - |
+| `docs/wiki/INDEX.md` | SUPERSEDED | generated file; `scripts/wiki-index.sh` regenerates it from the topic files in this commit | - |
+| `docs/wiki/media-pipeline.md` | LANDED-NOW | W7.H8.a-d notes, merged after HEAD's W7.S5.t parser section | - |
+| `engine/css/src/animation.rs` | LANDED-EARLIER | byte-equal to HEAD; landed in 69506bbfb (W7.J1.b) | - |
+| `engine/js/src/lib.rs` | LANDED-NOW | W7.H8.d: OS-decoder flag | `g_mse_join`/`g_mse_high` |
+| `engine/js/src/mse_js.rs` | LANDED-NOW | W7.H8.d: Main/High playable only with the OS decoder | removing the `4d\|64` arm: red (`its-high:false`) |
+| `engine/js/src/sm/dom_bindings.rs` | LANDED-NOW | W7.H8.d: `__mseOsDecoder` | `g_mse_high` |
+| `engine/js/src/sm/event_loop.rs` | LANDED-NOW | W7.H8.d: `canPlayType` follows the same answer | `g_mse_high` (`cpt-high`) |
+| `engine/media/Cargo.toml` | LANDED-NOW | W7.H8.b: `opus-pure` under feature `audio` | `audio_decode` |
+| `engine/media/examples/media_bench.rs` | LANDED-NOW | W7.H8.a: frame index + peak RSS | `media-bench.py --long` |
+| `engine/media/src/audio.rs` | LANDED-NOW | W7.H8.b: Opus and WebM-Vorbis decode | reverting `can_decode`: `audio_decode` red |
+| `engine/media/src/osdec.rs` | LANDED-NOW | W7.H8.a: windowed decode | `media-bench.py --long` |
+| `engine/media/src/playback.rs` | LANDED-NOW | W7.H8.a lazy timeline + W7.H8.c pacing, merged with HEAD's W7.H8.e.a.c decode budget (both kept) | lazy off: `--long` 219 frames, seek FAIL, 390 MB (red; on: 1253, ok, 173 MB). `PACE_MAX_LATE=0`: 60 fps drops 12-20 of 300 (red; on: 0-3) |
+| `engine/media/tests/audio_decode.rs` | LANDED-NOW | W7.H8.b tests | red with `can_decode` reverted |
+| `engine/page/src/lib.rs` | LANDED-NOW | W7.H8.d: forwards the flag to the JS engine | `g_mse_high` |
+| `engine/page/tests/g_animation_events.rs` | LANDED-EARLIER | 69506bbfb (W7.J1.b); HEAD differs only by rustfmt | - |
+| `scripts/media-bench.py` | LANDED-NOW | W7.H8.a: `--long` gate | red/green as under playback.rs |
+| `shell/src/a11y_bridge.rs` | LANDED-EARLIER | byte-equal to HEAD; landed in 5cce56300 (W7.H4.b.a) | - |
+| `shell/src/media.rs` | LANDED-NOW | W7.H8.d: `g_mse_high` append-loop gate | red with the `4d\|64` arm removed |
+| `shell/src/ux_probe.rs` | LANDED-EARLIER | 5cce56300; 828c394e4 (W7.H6.5.c) then added to it, nothing from the stash is missing | - |
+| `tests/wpt/src/main.rs` | LANDED-NOW | W7.R3.b settle fix (also kept as W7R3B-FIX.patch in a84899649) | `w7r3b-gate.sh` green; `--mutate` red (`tree-divergence-302`) |
+
+### Untracked third parent (7 files)
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `docs/sprint/MEDIA-H8-long.tsv` | LANDED-EARLIER | 5cce56300 (identical blob); re-measured here, unchanged | - |
+| `docs/sprint/W7.H8.a-commit-msg.txt` | LANDED-EARLIER | 5cce56300 (identical blob) | - |
+| `docs/sprint/W7.H8.b-commit-msg.txt` | LANDED-EARLIER | 5cce56300 (identical blob) | - |
+| `docs/sprint/W7.H8.c-commit-msg.txt` | LANDED-EARLIER | 5cce56300 (identical blob) | - |
+| `docs/sprint/W7.H8.d-commit-msg.txt` | LANDED-EARLIER | 5cce56300 (identical blob) | - |
+| `engine/media/tests/data/h264-high-frag.mp4` | LANDED-NOW | fixture for `g_mse_high` | `g_mse_join` includes it at compile time |
+| `scripts/w7r3b-gate.sh` | LANDED-NOW | gate for the W7.R3.b fix | itself: green, and `--mutate` exits 1 |

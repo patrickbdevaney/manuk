@@ -135,7 +135,11 @@ pub const MSE_JS: &str = r#"
     for (var j = 0; j < list.length; j++) {
       var c = list[j];
       if (c === '') { return false; }
-      if (/^avc1\.42[0-9a-f]{4}$/.test(c)) { continue; }   // H.264 Baseline only
+      if (/^avc1\.42[0-9a-f]{4}$/.test(c)) { continue; }   // H.264 Baseline (in-process)
+      // W7.H8.d: Main (4d) / High (64) only while the shell has a confined OS decoder bound
+      // (`__mseOsDecoder`): `MediaSet::load_mse` falls through to it for exactly these. Without one
+      // the answer stays NO - a yes here steers the player onto an append loop nothing can decode.
+      if (/^avc1\.(4d|64)[0-9a-f]{4}$/.test(c) && typeof g.__mseOsDecoder === 'function' && g.__mseOsDecoder()) { continue; }
       if (/^mp4a\.40(\.\d+)?$/.test(c)) { continue; }       // AAC
       if (/^av01\./.test(c)) { continue; }                  // AV1 (re_rav1d, tick 354)
       return false;

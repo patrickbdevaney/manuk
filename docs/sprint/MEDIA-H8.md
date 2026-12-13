@@ -45,3 +45,43 @@ SEC.DID.7.d row (RED without it). `tests/osdec_confine.rs`: hostile HLS gets 0 c
 landlock-only, while the unconfined control does connect. Reads outside the tmp dir and file writes are denied (each with
 an unconfined control), and the output cap stops an endless stream. Mutation: removing `socket`/`connect` from the
 denylist turns `hostile_hls_cannot_open_a_socket` RED on the seccomp-only case.
+
+## W7.H8.f: pure-Rust / permissive decoder survey (2026-12-10, chrome_ver=145.0.7632.116)
+Run: `python3 scripts/h8f-decoder-survey.py` (rows in `MEDIA-H8F.tsv`; `--selftest` proves it goes red: a corrupted stream
+does not score full, a wrong reference scores 0 bit-exact). Harness: `tools/h8f-bench` (own workspace, not in the shipped
+build). Each real file's video track is demuxed to an elementary stream with ffmpeg (bench-only), decoded **in process, no exec**
+by each candidate, and EVERY frame compared bit-exact to ffmpeg's I420. "Real files" = the media-bench real set of 7; the
+H.264 candidates are scored on its 5 H.264 files, VP8 on its 1 VP8 file; the 2 AV1 files are out of scope (shipped rav1d).
+The set has no real VP9 file, so VP9 is scored on the one VP9 fixture only (a weaker claim; the guardian.com VP9 loops from the
+H8.e price are not in the bench set). ms/frame is wall time of the whole decode, single run on this machine, default threading
+of each crate; the OS column is `ffmpeg -threads 1` wall time per frame of the same stream (includes process start, so it
+overstates the OS decoder on short clips; the 1080p-source file is the cleanest comparison).
+
+| candidate | codec | license | declared MSRV (1.88 fit) | real files decoded bit-exact | ms/frame (real, range) | vs `ffmpeg -threads 1` | maintenance (crates.io) |
+|---|---|---|---|---|---|---|---|
+| rusty_h264-decoder 0.17.4 | H.264 | BSD-2-Clause | 1.85 (fits) | **5/5** (+ High/B-frame fixture) | 0.48-12.63 (12.63 on the 1080p-source file) | 1.3-2.0x slower (1.35 vs 1.05 ms; 12.63 vs 6.64 at the 1080p source) | 23 releases, last 2026-11-23, young (months old), 61k downloads |
+| rust_h264 0.6.1 | H.264 | MIT OR Apache-2.0 | **1.89 (does NOT fit 1.88)** | 5/5 | 0.78-24.77 | 2.4-5.4x slower | 7 releases, last 2026-11-03 |
+| sillstone-h264 0.4.1 | H.264 "subset" | Apache-2.0 | 1.85 (fits) | **0/5** (errors on CABAC High streams: `mb_qp_delta runaway`, `ref_idx out of list`) | n/a | n/a | 16 releases, last 2026-11-20 |
+| vp8-decoder 0.1.3 | VP8 | (MIT OR Apache-2.0) AND BSD-3-Clause | 1.80 (fits) | **1/1** | 2.38 | 1.43x slower (2.38 vs 1.67) | 4 releases, last 2026-11-23, 146k downloads |
+| fabric_vp8 0.1.2 | VP8 | MIT OR Apache-2.0 | none declared (unknown) | 1/1 | 7.74 | 4.63x slower | 3 releases, newest 2026-12-08 |
+| rusty_vp9 0.3.0 | VP9 | Apache-2.0 | 1.85 (fits) | VP9 fixture 120/120 (no real VP9 file) | 0.41 (fixture, 320x240) | 0.39x of a 1.04 ms figure that is process-start-bound; not comparable | 7 releases, last 2026-11-18 |
+| vp9dec 0.2.0 | VP9 | MIT | none declared | fixture 120/120 | 0.54 | same caveat | 4 releases, last 2026-11-28 |
+| fabric_vp9 0.1.2 | VP9 | MIT OR Apache-2.0 | none declared | fixture 120/120 | 1.84 | same caveat | 3 releases, newest 2026-12-08 |
+
+Not benchmarked, reason: `h264-decoder` 0.2.5 (xiu) is SPS/PPS parsing only, no pixel decode; `h264r` 0.1.0 (MSRV 1.95, one
+release); `hibernia` 0.1.0 (one release, 2026-02); `pith-h264` is a subset decoder like sillstone; `openh264` is C via FFI and
+Baseline-only for the shipped path, which is the gap this survey is about; `videoson` is MPL-2.0 and MSRV 1.98.
+
+What this says (measured, not a ship decision):
+- Pure-Rust High-profile H.264 exists and works on this set: `rusty_h264-decoder` decodes all 5 real H.264 files (2 CABAC High
+  with B-frames among them) bit-exact to ffmpeg, in-process, at 1.3-2.0x ffmpeg's single-thread time. That is the 5/5 the
+  sandbox route (W7.H8.e) also reaches, without a child process.
+- VP8: `vp8-decoder` is bit-exact on the one real VP8 file at 1.4x ffmpeg-1-thread.
+- VP9: three decoders agree bit-exact with ffmpeg on the fixture; **no real-site VP9 file is in the set**, so a real-world VP9
+  verdict is open (follow-up W7.H8.f.a).
+- Caveats that make this a survey, not an adoption: all candidates are 1-6 months old with few releases; none has been fuzzed
+  by us or reviewed for I6 (hostile input: panics, allocation bombs, unsafe). Unsafe-line counts in src (grep, not an audit):
+  rusty_h264-decoder 1 (+15 in rusty_h264-common, plus an `accel` crate and `rusty_alloc`/`wide`/`bytemuck`/`libc` deps),
+  rust_h264 62, vp8-decoder 47, rusty_vp9 132, vp9dec 167, fabric_vp8/fabric_vp9/sillstone 0/0/22. The repo constitution
+  allows sanctioned deps only (I2), so adopting any of these needs a dependency review first. The MSRV column is the declared
+  `rust-version`; no 1.88 toolchain is installed here, so a compile on 1.88 was not run.

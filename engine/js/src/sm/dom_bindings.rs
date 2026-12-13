@@ -7413,6 +7413,12 @@ unsafe fn mse_demux(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
     true
 }
 
+/// `__mseOsDecoder()` → whether a confined OS video decoder is bound (W7.H8.d).
+unsafe fn mse_os_decoder(_cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
+    *vp = BooleanValue(crate::os_video_decoder());
+    true
+}
+
 /// `__msePublish(nodeId, bytes)` — hand a SourceBuffer's accumulated byte-stream to the host.
 ///
 /// The MSE playback JOIN (tick 349). An MSE-attached element's `src` is a `blob:` URL, so the
@@ -14718,6 +14724,14 @@ pub unsafe fn install_inner(
         c"__mseDemux".as_ptr(),
         host_fn!(mse_demux),
         1,
+        0,
+    );
+    JS_DefineFunction(
+        &mut wrap_cx(cx),
+        global.handle(),
+        c"__mseOsDecoder".as_ptr(),
+        host_fn!(mse_os_decoder),
+        0,
         0,
     );
     JS_DefineFunction(

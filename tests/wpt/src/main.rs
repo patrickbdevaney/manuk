@@ -1137,6 +1137,21 @@ fn run_fidelity_cmd(args: &[String], fonts: &FontContext) {
                 p = Page::load_async(&h2, &at, fonts, vw as f32).await;
                 p.finish_loading(fonts, vw as f32).await;
             }
+            // W7.R3.b: the load's virtual clock (6 s past `load`) jumps to its horizon as soon as the
+            // page's timers allow, but a chain of injected scripts arrives in REAL time after that,
+            // so any timer such a script arms lies past the horizon and never fires. Chrome's probe
+            // re-reads the DOM at T+3s and sees the result. kuechenmomente.de's consent manager is
+            // such a chain: its `<div id=cmpwrapper>`, the first body child, was in the oracle's tree
+            // and not ours, so every path re-numbered (`tree-divergence-984`). Two settle rounds
+            // reopen the clock by 2 x 3 x 600 ms of page time, as the agent already does after a
+            // load. MANUK_FIDELITY_NO_SETTLE=1 restores the old behaviour (the red arm of
+            // scripts/w7r3b-gate.sh).
+            if std::env::var_os("MANUK_FIDELITY_NO_SETTLE").is_none() {
+                for _ in 0..2 {
+                    p.settle_async(fonts, vw as f32, std::time::Duration::from_secs(5))
+                        .await;
+                }
+            }
             p
         });
         let mpath = out.join(format!("{name}.manuk.png"));

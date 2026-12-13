@@ -1086,6 +1086,22 @@ pub fn take_clipboard_writes() -> Vec<String> {
     Vec::new()
 }
 
+/// Whether the host bound a confined OS video decoder (H.264 High/Main, VP8/VP9, HEVC).
+/// `isTypeSupported`/`canPlayType` answer yes for those codecs only when this is set, because only
+/// then does the MSE join (`take_mse_streams` -> `MediaSet::load_mse`) have something that can
+/// decode them (W7.H8.d).
+static OS_VIDEO_DECODER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The shell calls this once at start (via `manuk_page::set_os_video_codecs`).
+pub fn set_os_video_decoder(on: bool) {
+    OS_VIDEO_DECODER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Read side for the JS binding.
+pub fn os_video_decoder() -> bool {
+    OS_VIDEO_DECODER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// MSE byte-streams the page published since the last drain, `(node_id, full stream)`, oldest
 /// first — one entry per settled `appendBuffer` that demuxed a video track. The host keeps the
 /// last per node and decodes it exactly like a fetched progressive movie. Empty without the JS
