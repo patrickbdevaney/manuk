@@ -99,3 +99,32 @@ the missed selector shape; the diff and its unit test stay on the branch.
 |---|---|---|---|
 | `docs/sprint/W7H6.1.a.a.a-commit-msg.txt` | SUPERSEDED | 0d5b6a723: the message describes the shortcut retired above, so it never gets a commit | - |
 | `docs/sprint/W7H6.1.a.a.a-reflow-cost.tsv` | LANDED-NOW | the baseline W7.H6.1.a.a.a.a's gate and notes cite; it was not in HEAD | recovery check: absent before, identical blob after |
+
+## wip/w7s4cb-foreign (stash ae79d28b5, parked 2026-12-11 13:01, base e2938f1b7) — W7.WIP.3
+
+The whole stash is `cargo fmt` output: for each of the 7 files, `rustfmt --edition 2021` of the base version is
+byte-equal to the stash version. No feature or fix was parked here, so there is nothing to land and no `tick.sh`
+commit; `W7.WIP.3` is a docs-only commit. HEAD already holds all 7 files in formatted form.
+chrome_ver=145.0.7632.116. Gate: `python3 -I scripts/wip-recovery-check.py wip/w7s4cb-foreign`.
+
+The format-only claim, re-runnable (prints nothing when it holds):
+
+```sh
+for f in $(git diff --name-only e2938f1b7 wip/w7s4cb-foreign); do
+  cmp -s <(git show e2938f1b7:$f | rustfmt --edition 2021 --emit stdout -q) <(git show wip/w7s4cb-foreign:$f) || echo "$f"
+done
+```
+
+The shared tree was never stashed, popped or checked out to the branch. The stash and branch are kept.
+
+### Tracked diff (7 files; the stash has no untracked third parent)
+
+| file | disposition | detail | red-then-green |
+|---|---|---|---|
+| `mcp/src/session.rs` | LANDED-EARLIER | 5cce56300 (W7.H4.b.a) holds the same reflow; later commits added to the file | recovery check: 0 of 6 stash lines missing |
+| `shell/src/a11y_bridge.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |
+| `shell/src/gui.rs` | SUPERSEDED | 8b82ddb7d (W7.S6.a.c.a) applied the same reformat and reworded one comment (`locked keyring` to `locked secret store`); that comment is the only one of 147 stash lines not in HEAD | recovery check reads red (1 of 147) if this row says LANDED-EARLIER |
+| `shell/src/spell.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |
+| `shell/src/ux_probe.rs` | LANDED-EARLIER | 5cce56300; 828c394e4 (W7.H6.5.c) then added to it | recovery check: 0 of 80 stash lines missing |
+| `store/src/prompt.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |
+| `store/tests/w7h9b_prompt.rs` | LANDED-EARLIER | byte-equal to HEAD; 5cce56300 | recovery check |

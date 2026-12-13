@@ -21,7 +21,9 @@ def lines(*args):
 branch = sys.argv[1]
 doc = sys.argv[2] if len(sys.argv) > 2 else "docs/sprint/w7/WIP-RECOVERY.md"
 tracked = lines("diff", "--name-only", f"{branch}^1", branch)
-untracked = lines("ls-tree", "-r", "--name-only", f"{branch}^3")
+# A stash taken without -u has no third parent: nothing untracked to account for.
+has_third = len(lines("rev-list", "--parents", "-n1", branch)[0].split()) == 4
+untracked = lines("ls-tree", "-r", "--name-only", f"{branch}^3") if has_third else []
 
 section, inside = [], False
 for line in open(doc, encoding="utf-8"):
