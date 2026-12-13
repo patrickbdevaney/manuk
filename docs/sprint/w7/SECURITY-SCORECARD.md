@@ -120,6 +120,22 @@ nesting depth. `manuk render` segfaults (stack overflow) on 20,000 levels of `@m
 `@supports (`, `calc(`, `:not(`, `:is(`, `var(`, `[` or a `style=` `calc(`; the `@media` case reached 5.4 GB RSS first.
 The fuzzer's inputs are at most 4 KiB, so it cannot find this.
 
+## Deep CSS nesting (W7.S5.t.css_parse.20261211.a)
+
+Stack overflow from nesting depth, on every entry point: stylesheets, `style=`, selectors, `<img sizes>`, and the same
+text handed in from script (`querySelector`, `CSS.supports`, `el.style`, `insertRule`). The contents of any `{}`, `()`
+or `[]` block past 128 levels are now removed before a parser sees them (`engine/css/src/nesting.rs`, counted with
+`cssparser`'s tokenizer), our two brace/paren recursions have their own limit, and Stylo is unmodified.
+
+Evidence, 2026-12-13, chrome_ver=145.0.7632.116: 18 generated 20,000-level pages all ended in signal 11 with the bound
+disabled (peak RSS up to 3.9 GB) and all exit 0 with it, `shell/tests/w7s5t_css_nesting.rs` (RSS limit 500 MB). The
+release binary also survives the pages built at exactly 128 levels with `ulimit -s 1024`; the debug build needs more
+than 2 MB of stack for some of them.
+
+**Still open** (row `W7.S5.t.css_parse.20261211.a.a`): depth that appears only at computed-value time. A chain of custom
+properties, each `calc(` x100 around `var()` of the previous one, is within the bound link by link; 40 links (25 KB)
+still overflow the stack in `manuk render`, 20 links do not.
+
 ## Nightly gate (W7.S5.e)
 
 <!-- nightly:begin -->

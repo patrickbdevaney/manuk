@@ -4021,7 +4021,7 @@ fn finish_hint_block(
         return None;
     }
     Some(parse_style_attribute(
-        &css,
+        &crate::bound_nesting(&css),
         url_data,
         None,
         qm_of(el.dom),
@@ -4148,7 +4148,8 @@ fn cascade_one_element(
         .element(node)
         .and_then(|e| e.attr("style"))
         .map(|inline| {
-            parse_style_attribute(inline, url_data, None, qm_of(el.dom), CssRuleType::Style)
+            let inline = crate::bound_nesting(inline);
+            parse_style_attribute(&inline, url_data, None, qm_of(el.dom), CssRuleType::Style)
         });
 
     // HTML's dimension attributes, at their own origin BELOW every author rule — see
@@ -4341,7 +4342,7 @@ pub fn serialize_declaration(property: &str, value: &str) -> Option<String> {
     let url = ::url::Url::parse("about:manuk").ok()?;
     let url_data = UrlExtraData(ServoArc::new(url));
     let block = parse_style_attribute(
-        &format!("{property}:{value}"),
+        &crate::bound_nesting(&format!("{property}:{value}")),
         &url_data,
         None,
         QuirksMode::NoQuirks,
@@ -4413,7 +4414,7 @@ pub fn expand_declaration(property: &str, value: &str) -> Vec<(String, String)> 
     };
     let url_data = UrlExtraData(ServoArc::new(url));
     let block = parse_style_attribute(
-        &format!("{property}:{value}"),
+        &crate::bound_nesting(&format!("{property}:{value}")),
         &url_data,
         None,
         QuirksMode::NoQuirks,
@@ -4437,7 +4438,11 @@ pub fn expand_declaration(property: &str, value: &str) -> Vec<(String, String)> 
 pub fn supports_condition(condition: &str) -> bool {
     // A condition containing a block delimiter could otherwise close the `@supports` block and
     // inject rules, which would make the probe answer a question nobody asked.
-    if condition.is_empty() || condition.contains('{') || condition.contains('}') {
+    if condition.is_empty()
+        || condition.contains('{')
+        || condition.contains('}')
+        || crate::nests_too_deep(condition)
+    {
         return false;
     }
     // The same pref set the cascade flips (see `cascade_via_stylo_sized`) — `@supports` must

@@ -2215,6 +2215,8 @@ fn sizes_slot_width(sizes: Option<&str>, viewport_width: f32) -> f32 {
     // Comments are removed by the tokenizer before the grammar sees anything (see
     // `strip_css_comments`), so this happens FIRST and everything below parses comment-free text.
     let sizes = &strip_css_comments(sizes);
+    // `resolve_size_value` recurses once per nested math function (W7.S5.t.css_parse.20261211.a).
+    let sizes = &*manuk_css::bound_nesting(sizes);
     for entry in split_top_level_commas(sizes) {
         let entry = entry.trim();
         if entry.is_empty() {

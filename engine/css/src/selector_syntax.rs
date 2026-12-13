@@ -178,6 +178,9 @@ pub fn selector_syntax_error(text: &str) -> Option<String> {
     // that has not stripped comments calls those malformed and throws on them, which is the exact
     // false-positive this file's own doc comment says is the dangerous direction. Measured before
     // the fix: `dom` +272 and `css/selectors` **−289**, a net LOSS that the ratchet refuses.
+    if crate::nests_too_deep(text) {
+        return Some(bad(text));
+    }
     let stripped = strip_comments(text);
     let scan = stripped.as_str();
     if scan.trim().is_empty() {

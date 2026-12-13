@@ -19,7 +19,9 @@ use std::collections::HashMap;
 use manuk_dom::{Dom, ElementData, NodeData, NodeId};
 
 pub mod incr;
+mod nesting;
 pub mod values;
+pub use nesting::{bound_nesting, nests_too_deep, MAX_CSS_NESTING};
 
 /// **Selector SYNTAX validation** — a question separate from "can we match it", and the reason
 /// `querySelectorAll('[')` returned an empty list instead of throwing `SyntaxError`.
@@ -4163,9 +4165,10 @@ impl Stylesheet {
     fn parse_uncached(src: &str) -> Stylesheet {
         let src = strip_cdata(src);
         let src = strip_comments(&src);
+        let src = bound_nesting(&src).into_owned();
         let mut rules = Vec::new();
         let mut font_faces = Vec::new();
-        parse_rules_into(&src, &[], &mut rules, &mut font_faces);
+        parse_rules_into(&src, &[], &mut rules, &mut font_faces, 0);
         let source_hash = hash_str(&src);
         Stylesheet {
             rules: std::sync::Arc::new(rules),
@@ -4209,7 +4212,13 @@ fn parse_rules_into(
     media: &[String],
     rules: &mut Vec<Rule>,
     font_faces: &mut Vec<FontFace>,
+    depth: usize,
 ) {
+    // This parser counts braces without reading strings, so the bound on the source does not by
+    // itself bound this recursion: `"{"` can make it find `@media` inside a later string.
+    if depth >= MAX_CSS_NESTING {
+        return;
+    }
     let bytes = src.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -4248,7 +4257,7 @@ fn parse_rules_into(
                 if let Some(open) = block_open {
                     if supports_condition_matches(rest[9..open].trim()) {
                         let body = at_block_body(src, i + open, end);
-                        parse_rules_into(body, media, rules, font_faces);
+                        parse_rules_into(body, media, rules, font_faces, depth + 1);
                     }
                 }
             } else if at_kw(6, "@layer") {
@@ -4259,7 +4268,7 @@ fn parse_rules_into(
                 // has no rules to descend into and is skipped by the same code.
                 if let Some(open) = block_open {
                     let body = at_block_body(src, i + open, end);
-                    parse_rules_into(body, media, rules, font_faces);
+                    parse_rules_into(body, media, rules, font_faces, depth + 1);
                 }
             } else if at_kw(6, "@media") {
                 if let Some(open) = block_open {
@@ -4268,7 +4277,7 @@ fn parse_rules_into(
                     // Nesting is conjunction: an inner block applies only when both hold.
                     let mut inner = media.to_vec();
                     inner.push(prelude.to_string());
-                    parse_rules_into(body, &inner, rules, font_faces);
+                    parse_rules_into(body, &inner, rules, font_faces, depth + 1);
                 }
             }
             i = end;
@@ -4333,7 +4342,8 @@ fn supports_condition_matches(cond: &str) -> bool {
     }
     if let Some(rest) = c.strip_prefix("not ").or_else(|| c.strip_prefix("not(")) {
         let inner = if c.starts_with("not(") { &c[3..] } else { rest };
-        return !supports_condition_matches(inner);
+        // `not not x` is not a condition, and recursing per word overflowed the stack.
+        return !inner.trim_start().starts_with("not ") && !supports_condition_matches(inner);
     }
     // Top-level `and` / `or`, split at paren depth 0. CSS forbids mixing them without parens, so
     // whichever appears first decides how the whole level combines.
@@ -4476,6 +4486,7 @@ impl Mq {
 /// same text is a grammar error and is FALSE. One string, two answers, and the difference is which
 /// production asked.
 pub fn media_matches(query: &str) -> bool {
+    let query = &*bound_nesting(query);
     split_top_level(query, ",")
         .into_iter()
         .any(|q| !q.trim().is_empty() && eval_media_query(&q.to_ascii_lowercase()) == Mq::True)
@@ -4488,6 +4499,7 @@ pub fn media_matches(query: &str) -> bool {
 /// where the identical text in `@media` is a perfectly good query that matches. Routing `sizes`
 /// through [`media_matches`] answered `100vw`, i.e. picked a different bitmap for the same page.
 pub fn media_condition_matches(cond: &str) -> bool {
+    let cond = &*bound_nesting(cond);
     eval_condition(&cond.trim().to_ascii_lowercase()) == Mq::True
 }
 
@@ -4968,6 +4980,9 @@ fn skip_at_rule(src: &str, start: usize) -> usize {
 /// `split_top_level_commas` — already in this file, already used by the `:has()` arm — is
 /// parenthesis-aware and is what this should always have called.
 fn parse_selector_list(text: &str) -> Vec<Selector> {
+    if nests_too_deep(text) {
+        return Vec::new();
+    }
     split_top_level_commas(text)
         .iter()
         .filter_map(|s| parse_selector(s.trim()))
@@ -5593,6 +5608,7 @@ fn split_declarations(text: &str) -> Vec<String> {
 }
 
 fn parse_declarations(text: &str) -> Vec<Declaration> {
+    let text = &*bound_nesting(text);
     let mut decls = Vec::new();
     for chunk in split_declarations(text) {
         let chunk = chunk.as_str();

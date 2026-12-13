@@ -1642,6 +1642,7 @@
   - L5141 · A ; INSIDE url() ENDED THE AT-RULE — AND THE EXPENSIVE HALF IS NOT THE AT-RULE (t1348)
   - L5165 · Live animations (W7.J1)
   - L5176 · END OF INPUT CLOSES AN AT-RULE BLOCK, SO THERE IS NO BRACE TO DROP (W7.S5.t.css_parse)
+  - L5190 · STYLO RECURSES PER NESTED BLOCK, SO BOUND WHAT IT IS HANDED (W7.S5.t.css_parse.20261211.a)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -3978,4 +3979,4 @@
 
 
 ---
-3165 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3166 sections across 202 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

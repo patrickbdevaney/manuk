@@ -5186,3 +5186,18 @@ past a `}`. CSS Syntax closes an unterminated block at EOF, and there `end` is t
 `@supports`, `@layer`, `@media`) take their body from. Still open: nothing bounds nesting DEPTH, here or in Stylo
 (graph row `W7.S5.t.css_parse.20261211.a`). Gate: `engine/css/tests/hostile.rs` +
 `an_unterminated_at_rule_block_keeps_its_last_byte`.
+
+## STYLO RECURSES PER NESTED BLOCK, SO BOUND WHAT IT IS HANDED (W7.S5.t.css_parse.20261211.a)
+
+Our parser, Stylo's rule, value and selector parsers, and the computed-value code recurse once per nested block.
+20,000 `@media{` or `calc(` overflowed the stack. Stylo is not patched; `bound_nesting` (`engine/css/src/nesting.rs`)
+empties every block past 128 levels in the TEXT, and every path that gives CSS text to a parser goes through it:
+sheets (`Stylesheet::parse`, so `source()` is bounded too), `parse_style_attribute` call sites, selectors, media
+queries, `supports_condition`, `<img sizes>`. **A new path from page text to a CSS parser must call it.**
+
+- Count levels with `cssparser`'s tokenizer, not a byte scan: a bracket in a string, comment, escape or `url()` is
+  not a level, and a scanner that wrongly skips text under-counts, which is a bypass.
+- Our `parse_rules_into` counts braces without reading strings, so it can recurse on `@media` text inside a string
+  that the tokenizer sees as flat. It has its own depth limit.
+- Not covered: a chain of custom properties builds depth at substitution time (row `…20261211.a.a`).
+- Gate: `shell/tests/w7s5t_css_nesting.rs`.
