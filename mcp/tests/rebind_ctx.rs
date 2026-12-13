@@ -16,10 +16,16 @@ struct Client {
 }
 
 impl Client {
-    fn start(mutate: bool) -> Client {
+    /// `backend` = `chrome` (CDP) or `manuk` (the in-process engine, no flag).
+    fn start(backend: &str, mutate: bool) -> Client {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"));
+        if backend == "chrome" {
+            cmd.args(["--backend", "chrome"]);
+        }
         if mutate {
             cmd.env("MANUK_REMOUNT_MUTATE", "1");
+            // The CDP backend also aliases re-mounted nodes by identity; the mutant drops both.
+            cmd.env("MANUK_CDP_MUTATE", "no-remount");
         }
         let mut child = cmd
             .stdin(Stdio::piped())
@@ -87,15 +93,15 @@ impl Drop for Client {
 fn handle_of(text: &str, needle: &str) -> String {
     let line = text
         .lines()
-        .find(|l| l.contains(needle))
+        .find(|l| l.contains(needle) && l.contains("[h"))
         .unwrap_or_else(|| panic!("no line with {needle:?} in:\n{text}"));
     let s = line.find("[h").unwrap();
     let e = line[s..].find(']').unwrap() + s;
     line[s + 1..e].to_string()
 }
 
-fn run(mutate: bool) -> (bool, String) {
-    let mut c = Client::start(mutate);
+fn run(backend: &str, mutate: bool) -> (bool, String) {
+    let mut c = Client::start(backend, mutate);
     let url = format!(
         "file://{}/tests/fixtures/rebind_ctx.html",
         env!("CARGO_MANIFEST_DIR")
@@ -114,7 +120,7 @@ fn a_handle_follows_its_element_when_the_container_label_changed() {
     if std::env::var("MANUK_REMOUNT_MUTATE").is_ok() {
         return;
     }
-    let (err, t) = run(false);
+    let (err, t) = run("manuk", false);
     assert!(!err, "{t}");
     assert!(t.contains("booked 2:00 PM"), "wrong or no click: {t}");
     assert!(t.contains("rebound"), "no rebind evidence: {t}");
@@ -122,7 +128,7 @@ fn a_handle_follows_its_element_when_the_container_label_changed() {
 
 #[test]
 fn rebind_mutant_goes_stale() {
-    let (err, t) = run(true);
+    let (err, t) = run("manuk", true);
     assert!(
         err && t.contains("STALE"),
         "mutant should be stale, got err={err}: {t}"
@@ -131,8 +137,8 @@ fn rebind_mutant_goes_stale() {
 
 /// W5.G1.a: two buttons with the same role, name and container are re-mounted by a click; the handle of
 /// the second one must reach the second one, not go STALE as "2 elements now match".
-fn run_twins(mutate: bool) -> (bool, String) {
-    let mut c = Client::start(mutate);
+fn run_twins(backend: &str, mutate: bool) -> (bool, String) {
+    let mut c = Client::start(backend, mutate);
     let url = format!(
         "file://{}/tests/fixtures/rebind_twins.html",
         env!("CARGO_MANIFEST_DIR")
@@ -159,14 +165,56 @@ fn a_twin_handle_follows_its_position_after_a_remount() {
     if std::env::var("MANUK_REMOUNT_MUTATE").is_ok() {
         return;
     }
-    let (err, t) = run_twins(false);
+    let (err, t) = run_twins("manuk", false);
     assert!(!err, "{t}");
     assert!(t.contains("added copy 1"), "wrong or no click: {t}");
 }
 
 #[test]
 fn twin_mutant_goes_stale() {
-    let (err, t) = run_twins(true);
+    let (err, t) = run_twins("manuk", true);
+    assert!(
+        err && t.contains("STALE"),
+        "mutant should be stale, got err={err}: {t}"
+    );
+}
+
+// RG.S1: the same two fixtures on the CDP backend. Its mutants need `--features gate-mutation`, without which
+// `MANUK_CDP_MUTATE` is compiled out.
+#[test]
+fn cdp_a_handle_follows_its_element_when_the_container_label_changed() {
+    if std::env::var("MANUK_REMOUNT_MUTATE").is_ok() {
+        return;
+    }
+    let (err, t) = run("chrome", false);
+    assert!(!err, "{t}");
+    assert!(t.contains("booked 2:00 PM"), "wrong or no click: {t}");
+}
+
+#[cfg(feature = "gate-mutation")]
+#[test]
+fn cdp_rebind_mutant_goes_stale() {
+    let (err, t) = run("chrome", true);
+    assert!(
+        err && t.contains("STALE"),
+        "mutant should be stale, got err={err}: {t}"
+    );
+}
+
+#[test]
+fn cdp_a_twin_handle_follows_its_position_after_a_remount() {
+    if std::env::var("MANUK_REMOUNT_MUTATE").is_ok() {
+        return;
+    }
+    let (err, t) = run_twins("chrome", false);
+    assert!(!err, "{t}");
+    assert!(t.contains("added copy 1"), "wrong or no click: {t}");
+}
+
+#[cfg(feature = "gate-mutation")]
+#[test]
+fn cdp_twin_mutant_goes_stale() {
+    let (err, t) = run_twins("chrome", true);
     assert!(
         err && t.contains("STALE"),
         "mutant should be stale, got err={err}: {t}"
