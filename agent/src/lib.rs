@@ -317,7 +317,7 @@ pub struct Handoff {
 
 /// §4b — what activating an element actually did. Returned so the agent loop (and
 /// the replay log, G-d) records a *fact* rather than an assumption.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Activation {
     /// Followed a link to this absolute URL.
     Navigated(String),
@@ -2965,11 +2965,67 @@ async fn complete_with_retry(
     unreachable!("loop returns on the final attempt")
 }
 
+/// W7.S6.a.b.a.a: what the agent loop needs from a browser. [`AgentBrowser`] implements it in-process;
+/// `manuk-isolation` implements it over a sandboxed renderer, so the model call, the grant check and the
+/// Action-Guard stay in this process while the page does not.
+#[allow(async_fn_in_trait)] // the browser is `!Send` (it owns a `Page`), so no `Send` bound is wanted
+pub trait LoopBrowser {
+    fn observe(&mut self) -> Result<Observation>;
+    /// Load the visuals and paint the viewport; `None` when there is nothing to paint.
+    async fn screenshot(&mut self) -> Option<Vec<u8>>;
+    async fn navigate(&mut self, url: &str) -> Result<()>;
+    fn scroll_by(&mut self, dy: f32);
+    fn type_into(&mut self, field: &str, text: &str) -> Result<()>;
+    async fn click_by_name(&mut self, role: &manuk_a11y::Role, name: &str) -> Result<Activation>;
+    async fn click_at(&mut self, x: f32, y: f32) -> Result<Activation>;
+    async fn submit(&mut self, near: Option<(&manuk_a11y::Role, &str)>) -> Result<Activation>;
+    async fn back(&mut self) -> Result<()>;
+    async fn forward(&mut self) -> Result<()>;
+    fn scroll_to(&mut self, role: &manuk_a11y::Role, name: &str) -> Result<()>;
+}
+
+impl LoopBrowser for AgentBrowser {
+    fn observe(&mut self) -> Result<Observation> {
+        AgentBrowser::observe(self)
+    }
+    async fn screenshot(&mut self) -> Option<Vec<u8>> {
+        self.load_visuals().await;
+        self.screenshot_png().ok()
+    }
+    async fn navigate(&mut self, url: &str) -> Result<()> {
+        AgentBrowser::navigate(self, url).await
+    }
+    fn scroll_by(&mut self, dy: f32) {
+        AgentBrowser::scroll_by(self, dy)
+    }
+    fn type_into(&mut self, field: &str, text: &str) -> Result<()> {
+        AgentBrowser::type_into(self, field, text)
+    }
+    async fn click_by_name(&mut self, role: &manuk_a11y::Role, name: &str) -> Result<Activation> {
+        AgentBrowser::click_by_name(self, role, name).await
+    }
+    async fn click_at(&mut self, x: f32, y: f32) -> Result<Activation> {
+        AgentBrowser::click_at(self, x, y).await
+    }
+    async fn submit(&mut self, near: Option<(&manuk_a11y::Role, &str)>) -> Result<Activation> {
+        AgentBrowser::submit(self, near).await
+    }
+    async fn back(&mut self) -> Result<()> {
+        AgentBrowser::back(self).await
+    }
+    async fn forward(&mut self) -> Result<()> {
+        AgentBrowser::forward(self).await
+    }
+    fn scroll_to(&mut self, role: &manuk_a11y::Role, name: &str) -> Result<()> {
+        AgentBrowser::scroll_to(self, role, name)
+    }
+}
+
 /// Run `task` to completion (or `max_steps`) with the given backend + browser.
 ///
 /// This function is the decoupling seam: it never mentions a provider or a harness.
-pub async fn run_task(
-    browser: &mut AgentBrowser,
+pub async fn run_task<B: LoopBrowser>(
+    browser: &mut B,
     backend: &dyn InferenceBackend,
     task: &str,
     config: &AgentConfig,
@@ -2981,8 +3037,8 @@ pub async fn run_task(
 /// As [`run_task`], but appends a G-d provenance record of everything the agent saw,
 /// the model's raw replies, and every action taken. Replay the run with
 /// [`replay::ReplayBackend`] + [`replay::check_step`].
-pub async fn run_task_recorded(
-    browser: &mut AgentBrowser,
+pub async fn run_task_recorded<B: LoopBrowser>(
+    browser: &mut B,
     backend: &dyn InferenceBackend,
     task: &str,
     config: &AgentConfig,
@@ -2995,8 +3051,8 @@ pub async fn run_task_recorded(
 /// (H3): `close_tabs` / `open_tab` / `search_tab` execute against the caller's tab model
 /// (the shell implements [`TabController`] over its `Browser`). Without this, those actions
 /// report "no tab context" and the run continues.
-pub async fn run_task_with_tabs(
-    browser: &mut AgentBrowser,
+pub async fn run_task_with_tabs<B: LoopBrowser>(
+    browser: &mut B,
     backend: &dyn InferenceBackend,
     task: &str,
     config: &AgentConfig,
@@ -3006,8 +3062,8 @@ pub async fn run_task_with_tabs(
     run_loop(browser, backend, task, config, &mut log, Some(tabs)).await
 }
 
-async fn run_loop(
-    browser: &mut AgentBrowser,
+async fn run_loop<B: LoopBrowser>(
+    browser: &mut B,
     backend: &dyn InferenceBackend,
     task: &str,
     config: &AgentConfig,
@@ -3134,9 +3190,9 @@ impl TaskRun {
     }
 
     /// Run exactly one observe -> decide -> act step.
-    pub async fn step(
+    pub async fn step<B: LoopBrowser>(
         &mut self,
-        browser: &mut AgentBrowser,
+        browser: &mut B,
         backend: &dyn InferenceBackend,
         tabs: &mut Option<&mut dyn TabController>,
     ) -> Result<StepStatus> {
@@ -3151,9 +3207,9 @@ impl TaskRun {
     /// First half of a step: observe and build the prompt. The only slow part of a step (the model
     /// call) happens between this and [`finish_step`], so a UI thread that owns the `!Send` page can
     /// run the call elsewhere and keep painting.
-    pub async fn begin_step(
+    pub async fn begin_step<B: LoopBrowser>(
         &mut self,
-        browser: &mut AgentBrowser,
+        browser: &mut B,
         supports_images: bool,
     ) -> Result<Begun> {
         if self.done {
@@ -3176,8 +3232,7 @@ impl TaskRun {
         let obs_text = obs.to_prompt_with(&policy);
         // G-d: record what the agent perceived, before it decides anything.
         let shot = if policy.include_screenshot && supports_images {
-            browser.load_visuals().await;
-            browser.screenshot_png().ok()
+            browser.screenshot().await
         } else {
             None
         };
@@ -3226,9 +3281,9 @@ impl TaskRun {
     }
 
     /// Second half of a step: act on the model's `reply` (or its error).
-    pub async fn finish_step(
+    pub async fn finish_step<B: LoopBrowser>(
         &mut self,
-        browser: &mut AgentBrowser,
+        browser: &mut B,
         pending: PendingStep,
         reply: Result<String>,
         tabs: &mut Option<&mut dyn TabController>,

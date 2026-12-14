@@ -17,6 +17,12 @@ path = "src/bin/manuk-renderer.rs"
 name = "agent-script"
 path = "src/bin/agent-script.rs"
 
+# Committed runner: drives the agent with a SINGLE GROQ_API_KEY. It lives here (not in manuk-agent) because
+# `MANUK_ISOLATE=1` needs the sandboxed backend and manuk-agent cannot depend on this crate.
+[[bin]]
+name = "agent-run"
+path = "src/bin/agent-run.rs"
+
 [dependencies]
 manuk-net.workspace = true
 manuk-agent.workspace = true
@@ -31,9 +37,11 @@ serde.workspace = true
 serde_json.workspace = true
 url.workspace = true
 anyhow.workspace = true
+tracing-subscriber.workspace = true
 libc = "0.2"
 
 [dev-dependencies]
 tokio.workspace = true
+async-trait.workspace = true
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 futures-util.workspace = true

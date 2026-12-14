@@ -1,7 +1,7 @@
 //! `agent-script <task.json> <start-url>` — run a scripted agent task (a JSON array of `AgentReq`; the literal
 //! `{START}` in a url is the start url) on whichever backend `MANUK_ISOLATE` selects, via `AgentBackend::from_env`.
 //! Prints `backend: isolated|in-process`, then one `step N: <reply>` per request, then `final: <last Snapshot text>`.
-//! The model-driven `agent-run` loop is still bound to the concrete in-process `AgentBrowser` (see W7.S6.a.b.a.a).
+//! The model-driven loop is `agent-run`, next to this file.
 use manuk_isolation::proto::{AgentReply, AgentReq};
 use manuk_isolation::{AgentBackend, NetFetcher};
 

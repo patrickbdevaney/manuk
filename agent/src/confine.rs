@@ -76,6 +76,9 @@ pub fn cache_dir() -> PathBuf {
 pub struct Grants {
     pub read: Vec<PathBuf>,
     pub write: Vec<PathBuf>,
+    /// Files the process may also execute (W7.S6.a.b.a.a: the isolated broker spawning its renderer).
+    /// Empty for every in-process agent.
+    pub exec: Vec<PathBuf>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -140,6 +143,9 @@ pub fn confine(g: &Grants) -> Outcome {
     add(fd, Path::new("/dev/null"), WRITE_FILE | READ_FILE);
     for p in &g.read {
         add(fd, p, READ);
+    }
+    for p in &g.exec {
+        add(fd, p, EXECUTE | READ_FILE);
     }
     for p in &g.write {
         let _ = std::fs::create_dir_all(p);
@@ -213,6 +219,7 @@ pub fn selftest(a: &[String]) -> anyhow::Result<()> {
         let g = Grants {
             read: vec![],
             write: vec![inside.into()],
+            exec: vec![],
         };
         println!("confine={:?}", confine(&g));
     }

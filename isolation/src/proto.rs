@@ -177,6 +177,33 @@ pub enum AgentReq {
         js: String,
     },
     Settle,
+    // ---- W7.S6.a.b.a.a: what the model-driven loop needs beyond the scripted requests above ----
+    Viewport {
+        w: u32,
+        h: u32,
+    },
+    /// The loop's observation (URL, title, text, links, semantics, geometry).
+    Look,
+    /// Load visuals and paint the viewport to PNG.
+    Screenshot,
+    ClickByName {
+        role: String,
+        name: String,
+    },
+    ClickAt {
+        x: f32,
+        y: f32,
+    },
+    /// Submit the form holding the text field `field` (or the first form).
+    SubmitForm {
+        field: Option<(String, String)>,
+    },
+    Back,
+    Forward,
+    ScrollTo {
+        role: String,
+        name: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -195,6 +222,23 @@ pub enum AgentReply {
     },
     Value {
         value: String,
+    },
+    Look {
+        url: String,
+        title: String,
+        text: String,
+        /// `(text, absolute href)`, in observation order.
+        links: Vec<(String, String)>,
+        semantics: Vec<String>,
+        scroll_y: f32,
+        content_height: f32,
+        viewport: (u32, u32),
+    },
+    Png {
+        bytes: Option<Vec<u8>>,
+    },
+    Activated {
+        activation: manuk_agent::Activation,
     },
     Err {
         error: String,

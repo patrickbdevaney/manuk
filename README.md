@@ -195,7 +195,7 @@ cargo run -p manuk-shell -- browse https://example.com/
 
 # Headless agent browser (configure a model endpoint in .env, or use a local llama-server)
 cp .env.example .env
-cargo run -p manuk-agent --bin agent-run -- "What is this page's main heading?" https://example.com/
+cargo run -p manuk-isolation --bin agent-run -- "What is this page's main heading?" https://example.com/
 
 # JavaScript through SpiderMonkey and the live Stylo cascade. First fetch the pinned SpiderMonkey prebuilt:
 # the script checks its sha256 against the pin and, when `gh` is authenticated, runs `gh attestation verify`.

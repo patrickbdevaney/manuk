@@ -154,7 +154,53 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
         },
         Err(e) => err(e),
     };
+    let done = |r: anyhow::Result<()>| match r {
+        Ok(()) => AgentReply::Done {
+            outcome: String::new(),
+        },
+        Err(e) => err(e),
+    };
+    let activated = |r: anyhow::Result<manuk_agent::Activation>| match r {
+        Ok(activation) => AgentReply::Activated { activation },
+        Err(e) => err(e),
+    };
+    let role =
+        |r: &str| manuk_a11y::Role::parse(r).ok_or_else(|| anyhow::anyhow!("unknown role {r}"));
     match req {
+        AgentReq::Viewport { w, h } => {
+            b.set_viewport(w, h);
+            done(Ok(()))
+        }
+        AgentReq::Look => match b.observe() {
+            Ok(o) => AgentReply::Look {
+                url: o.url,
+                title: o.title,
+                text: o.text,
+                links: o.links.into_iter().map(|l| (l.text, l.href)).collect(),
+                semantics: o.semantics,
+                scroll_y: o.scroll_y,
+                content_height: o.content_height,
+                viewport: o.viewport,
+            },
+            Err(e) => err(e),
+        },
+        AgentReq::Screenshot => {
+            rt.block_on(b.load_visuals());
+            AgentReply::Png {
+                bytes: b.screenshot_png().ok(),
+            }
+        }
+        AgentReq::ClickByName { role: r, name } => {
+            activated(role(&r).and_then(|r| rt.block_on(b.click_by_name(&r, &name))))
+        }
+        AgentReq::ClickAt { x, y } => activated(rt.block_on(b.click_at(x, y))),
+        AgentReq::SubmitForm { field } => activated(match field {
+            Some((r, n)) => role(&r).and_then(|r| rt.block_on(b.submit(Some((&r, n.as_str()))))),
+            None => rt.block_on(b.submit(None)),
+        }),
+        AgentReq::Back => done(rt.block_on(b.back())),
+        AgentReq::Forward => done(rt.block_on(b.forward())),
+        AgentReq::ScrollTo { role: r, name } => done(role(&r).and_then(|r| b.scroll_to(&r, &name))),
         AgentReq::Navigate { url } => act(b, BrowserAction::Navigate(url)),
         AgentReq::Click { role, name } => match manuk_a11y::Role::parse(&role) {
             Some(role) => act(b, BrowserAction::Click { role, name }),
@@ -381,7 +427,12 @@ fn main() {
             }
         }
     };
-    manuk_js::hardening::enable_baseline_only();
+    // W7.S6.a.b.a.a: the broker's `--jitless` must reach the process that actually runs the page's script.
+    if args.iter().any(|a| a == "--jitless") {
+        manuk_js::hardening::enable_jitless();
+    } else {
+        manuk_js::hardening::enable_baseline_only();
+    }
     let sock = unsafe { UnixStream::from_raw_fd(3) };
     let (chan, down) = split(sock);
     if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--bypass-seam=")) {

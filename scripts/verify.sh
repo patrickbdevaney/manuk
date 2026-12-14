@@ -740,6 +740,13 @@ for c in manuk-css manuk-layout manuk-paint manuk-dom manuk-net manuk-agent manu
   _crate_suite "$c"
 done
 
+# W7.S6.a.b.a.a: `agent-run` moved to manuk-isolation, which the loop above does not build; its R1.6.a
+# confinement gate moved with it.
+bounded --build T.build:agent-run cargo test --no-run -q -p manuk-isolation --test confine_agent_run >/dev/null 2>&1 || true
+_cnf=$(bounded T:agent-run cargo test -q -p manuk-isolation --test confine_agent_run 2>&1)
+if ! was_hung T:agent-run && echo "$_cnf" | grep -q 'test result: ok\. 3 passed'; then ok "agent-run: OS confinement"
+else bad "agent-run confinement tests did not pass (cargo test -p manuk-isolation --test confine_agent_run)"; echo "$_cnf" | tail -15; fi
+
 # W7.H3.a.a.a: the content blocker's tests sit behind the `adblock` feature the loop above does not
 # build. They hold conformance (>=95%) and that the hash-table split decides like the full lists.
 bounded --build T.build:adblock cargo test --no-run -q --release -p manuk-net --features adblock --lib >/dev/null 2>&1 || true

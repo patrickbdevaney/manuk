@@ -9,10 +9,7 @@ description = "Headless agentic browser: a page driver + inference-backend-agnos
 [lib]
 path = "src/lib.rs"
 
-# Committed runner: drives the agent with a SINGLE GROQ_API_KEY.
-[[bin]]
-name = "agent-run"
-path = "src/bin/agent-run.rs"
+# The committed runner, `agent-run`, lives in manuk-isolation (W7.S6.a.b.a.a).
 
 # INFERENCE.MD §2 acceptance gate: the four capabilities against a local llama-server.
 [[bin]]

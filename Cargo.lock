@@ -3512,6 +3512,7 @@ name = "manuk-isolation"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "futures-util",
  "libc",
  "manuk-a11y",
@@ -3526,6 +3527,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite",
+ "tracing-subscriber",
  "url",
 ]
 

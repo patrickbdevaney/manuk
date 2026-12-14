@@ -547,6 +547,10 @@ pub struct IsolatedAgent {
     site: Option<String>,
     /// Gate-only mutation: silently drop `Click` messages instead of sending them (the parity check must go red).
     pub drop_clicks: bool,
+    /// Viewport each renderer is given when spawned.
+    viewport: (u32, u32),
+    /// Extra renderer arguments (`--jitless`).
+    pub renderer_args: Vec<&'static str>,
 }
 
 impl IsolatedAgent {
@@ -556,7 +560,13 @@ impl IsolatedAgent {
             fetcher,
             site: None,
             drop_clicks: false,
+            viewport: (800, 600),
+            renderer_args: Vec::new(),
         }
+    }
+
+    pub fn set_viewport(&mut self, w: u32, h: u32) {
+        self.viewport = (w, h);
     }
 
     fn ask(&mut self, req: proto::AgentReq) -> Result<proto::AgentReply, RendererError> {
@@ -564,10 +574,18 @@ impl IsolatedAgent {
             .site
             .clone()
             .ok_or_else(|| RendererError::Protocol("no page loaded".into()))?;
+        self.ask_site(&site, req)
+    }
+
+    fn ask_site(
+        &mut self,
+        site: &str,
+        req: proto::AgentReq,
+    ) -> Result<proto::AgentReply, RendererError> {
         let r = self
             .broker
             .renderers
-            .get_mut(&site)
+            .get_mut(site)
             .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
         match r.call(&Down::Agent(req), self.fetcher.as_mut())? {
             Up::Agent(a) => Ok(a),
@@ -575,7 +593,8 @@ impl IsolatedAgent {
         }
     }
 
-    /// Navigate; a different site gets (or respawns) its own renderer.
+    /// Navigate; a different site gets (or respawns) its own renderer. The context moves to that renderer only
+    /// once the load succeeded: a failed navigation leaves the previous page current, as in-process.
     pub fn navigate(&mut self, url: &str) -> Result<proto::AgentReply, RendererError> {
         let site =
             site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
@@ -587,12 +606,17 @@ impl IsolatedAgent {
             .unwrap_or(false);
         if !alive {
             let exe = self.broker.exe.clone();
-            let r =
-                Renderer::spawn(&exe, &site).map_err(|e| RendererError::Protocol(e.to_string()))?;
+            let r = Renderer::spawn_with(&exe, &site, &self.renderer_args)
+                .map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.broker.renderers.insert(site.clone(), r);
+            let (w, h) = self.viewport;
+            self.ask_site(&site, proto::AgentReq::Viewport { w, h })?;
         }
-        self.site = Some(site);
-        self.ask(proto::AgentReq::Navigate { url: url.into() })
+        let reply = self.ask_site(&site, proto::AgentReq::Navigate { url: url.into() })?;
+        if self.site.is_none() || !matches!(reply, proto::AgentReply::Err { .. }) {
+            self.site = Some(site);
+        }
+        Ok(reply)
     }
     pub fn observe(&mut self) -> Result<proto::AgentReply, RendererError> {
         self.ask(proto::AgentReq::Observe)
@@ -668,7 +692,9 @@ impl AgentBackend {
         h: u32,
     ) -> AgentBackend {
         if isolate_requested() {
-            AgentBackend::Isolated(IsolatedAgent::new(exe, fetcher))
+            let mut a = IsolatedAgent::new(exe, fetcher);
+            a.set_viewport(w, h);
+            AgentBackend::Isolated(a)
         } else {
             AgentBackend::InProcess(manuk_agent::AgentBrowser::new(w, h))
         }
@@ -741,6 +767,17 @@ impl AgentBackend {
                         text: proto::render_tree(&t),
                     }
                 })),
+                Q::Viewport { .. }
+                | Q::Look
+                | Q::Screenshot
+                | Q::ClickByName { .. }
+                | Q::ClickAt { .. }
+                | Q::SubmitForm { .. }
+                | Q::Back
+                | Q::Forward
+                | Q::ScrollTo { .. } => R::Err {
+                    error: "loop-only request: drive it through `LoopBrowser`".into(),
+                },
                 Q::ObserveDiff => reply_of(b.observe_diff().map(|d| {
                     let f = |v: Vec<(manuk_a11y::Role, String)>| {
                         v.into_iter()
@@ -766,6 +803,205 @@ impl IsolatedAgent {
             proto::AgentReq::Navigate { url } => self.navigate(&url),
             proto::AgentReq::Click { role, name } => self.click(&role, &name),
             other => self.ask(other),
+        }
+    }
+}
+
+/// The broker blocks on the net runtime while it serves the renderer, which tokio forbids from inside another
+/// runtime's task; `block_in_place` makes it legal (the caller needs a multi-thread runtime).
+fn blocking<T>(f: impl FnOnce() -> T) -> T {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        tokio::task::block_in_place(f)
+    } else {
+        f()
+    }
+}
+
+/// The renderer's reply as the loop wants it: an `Err` reply is the same message the in-process call raises.
+fn loop_reply(r: Result<proto::AgentReply, RendererError>) -> anyhow::Result<proto::AgentReply> {
+    match r {
+        Ok(proto::AgentReply::Err { error }) => Err(anyhow::anyhow!(error)),
+        Ok(a) => Ok(a),
+        Err(e) => Err(anyhow::anyhow!("renderer: {e:?}")),
+    }
+}
+
+impl IsolatedAgent {
+    fn loop_ask(&mut self, req: proto::AgentReq) -> anyhow::Result<proto::AgentReply> {
+        loop_reply(blocking(|| self.ask(req)))
+    }
+
+    fn activation(&mut self, req: proto::AgentReq) -> anyhow::Result<manuk_agent::Activation> {
+        match self.loop_ask(req)? {
+            proto::AgentReply::Activated { activation } => Ok(activation),
+            other => anyhow::bail!("unexpected renderer reply {other:?}"),
+        }
+    }
+}
+
+/// W7.S6.a.b.a.a: the model-driven loop over a sandboxed renderer. The grant check, the Action-Guard and the
+/// model call run in the caller's process; only the page is on the other side.
+impl manuk_agent::LoopBrowser for IsolatedAgent {
+    fn observe(&mut self) -> anyhow::Result<manuk_agent::Observation> {
+        match self.loop_ask(proto::AgentReq::Look)? {
+            proto::AgentReply::Look {
+                url,
+                title,
+                text,
+                links,
+                semantics,
+                scroll_y,
+                content_height,
+                viewport,
+            } => Ok(manuk_agent::Observation {
+                url,
+                title,
+                text,
+                links: links
+                    .into_iter()
+                    .map(|(text, href)| manuk_page::Link { text, href })
+                    .collect(),
+                semantics,
+                scroll_y,
+                content_height,
+                viewport,
+            }),
+            other => anyhow::bail!("unexpected renderer reply {other:?}"),
+        }
+    }
+    async fn screenshot(&mut self) -> Option<Vec<u8>> {
+        match self.loop_ask(proto::AgentReq::Screenshot) {
+            Ok(proto::AgentReply::Png { bytes }) => bytes,
+            _ => None,
+        }
+    }
+    async fn navigate(&mut self, url: &str) -> anyhow::Result<()> {
+        loop_reply(blocking(|| IsolatedAgent::navigate(self, url))).map(drop)
+    }
+    fn scroll_by(&mut self, dy: f32) {
+        // A dead renderer surfaces at the next observation.
+        let _ = self.loop_ask(proto::AgentReq::Scroll { dy });
+    }
+    fn type_into(&mut self, field: &str, text: &str) -> anyhow::Result<()> {
+        self.loop_ask(proto::AgentReq::Type {
+            field: field.into(),
+            text: text.into(),
+        })
+        .map(drop)
+    }
+    async fn click_by_name(
+        &mut self,
+        role: &manuk_a11y::Role,
+        name: &str,
+    ) -> anyhow::Result<manuk_agent::Activation> {
+        if self.drop_clicks {
+            return Ok(manuk_agent::Activation::Inert);
+        }
+        self.activation(proto::AgentReq::ClickByName {
+            role: role.as_str().into(),
+            name: name.into(),
+        })
+    }
+    async fn click_at(&mut self, x: f32, y: f32) -> anyhow::Result<manuk_agent::Activation> {
+        self.activation(proto::AgentReq::ClickAt { x, y })
+    }
+    async fn submit(
+        &mut self,
+        near: Option<(&manuk_a11y::Role, &str)>,
+    ) -> anyhow::Result<manuk_agent::Activation> {
+        self.activation(proto::AgentReq::SubmitForm {
+            field: near.map(|(r, n)| (r.as_str().into(), n.into())),
+        })
+    }
+    async fn back(&mut self) -> anyhow::Result<()> {
+        self.loop_ask(proto::AgentReq::Back).map(drop)
+    }
+    async fn forward(&mut self) -> anyhow::Result<()> {
+        self.loop_ask(proto::AgentReq::Forward).map(drop)
+    }
+    fn scroll_to(&mut self, role: &manuk_a11y::Role, name: &str) -> anyhow::Result<()> {
+        self.loop_ask(proto::AgentReq::ScrollTo {
+            role: role.as_str().into(),
+            name: name.into(),
+        })
+        .map(drop)
+    }
+}
+
+impl manuk_agent::LoopBrowser for AgentBackend {
+    fn observe(&mut self) -> anyhow::Result<manuk_agent::Observation> {
+        match self {
+            AgentBackend::InProcess(b) => b.observe(),
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::observe(a),
+        }
+    }
+    async fn screenshot(&mut self) -> Option<Vec<u8>> {
+        match self {
+            AgentBackend::InProcess(b) => manuk_agent::LoopBrowser::screenshot(b).await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::screenshot(a).await,
+        }
+    }
+    async fn navigate(&mut self, url: &str) -> anyhow::Result<()> {
+        match self {
+            AgentBackend::InProcess(b) => b.navigate(url).await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::navigate(a, url).await,
+        }
+    }
+    fn scroll_by(&mut self, dy: f32) {
+        match self {
+            AgentBackend::InProcess(b) => b.scroll_by(dy),
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::scroll_by(a, dy),
+        }
+    }
+    fn type_into(&mut self, field: &str, text: &str) -> anyhow::Result<()> {
+        match self {
+            AgentBackend::InProcess(b) => b.type_into(field, text),
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::type_into(a, field, text),
+        }
+    }
+    async fn click_by_name(
+        &mut self,
+        role: &manuk_a11y::Role,
+        name: &str,
+    ) -> anyhow::Result<manuk_agent::Activation> {
+        match self {
+            AgentBackend::InProcess(b) => b.click_by_name(role, name).await,
+            AgentBackend::Isolated(a) => {
+                manuk_agent::LoopBrowser::click_by_name(a, role, name).await
+            }
+        }
+    }
+    async fn click_at(&mut self, x: f32, y: f32) -> anyhow::Result<manuk_agent::Activation> {
+        match self {
+            AgentBackend::InProcess(b) => b.click_at(x, y).await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::click_at(a, x, y).await,
+        }
+    }
+    async fn submit(
+        &mut self,
+        near: Option<(&manuk_a11y::Role, &str)>,
+    ) -> anyhow::Result<manuk_agent::Activation> {
+        match self {
+            AgentBackend::InProcess(b) => b.submit(near).await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::submit(a, near).await,
+        }
+    }
+    async fn back(&mut self) -> anyhow::Result<()> {
+        match self {
+            AgentBackend::InProcess(b) => b.back().await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::back(a).await,
+        }
+    }
+    async fn forward(&mut self) -> anyhow::Result<()> {
+        match self {
+            AgentBackend::InProcess(b) => b.forward().await,
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::forward(a).await,
+        }
+    }
+    fn scroll_to(&mut self, role: &manuk_a11y::Role, name: &str) -> anyhow::Result<()> {
+        match self {
+            AgentBackend::InProcess(b) => b.scroll_to(role, name),
+            AgentBackend::Isolated(a) => manuk_agent::LoopBrowser::scroll_to(a, role, name),
         }
     }
 }
