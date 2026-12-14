@@ -356,3 +356,12 @@ off-arm run out of three, not the fix. The targets (broken <=10%, degraded <=25%
 "Happening now" heading, the logo and the QR card and **loses every sign-in button and the email field**; with modules off the
 server-rendered form is all there. Deterministic (3/3 byte-identical PNG, reproduced by a separate `render --gui-path`). Filed as
 W7.H5.1.b.
+
+## W7.H5.4.d.a.a (2026-12-14): paired reference control with the one-retry capture (measurement; rubric unchanged)
+`scripts/human-scorecard-paired.py` gained the same one-retry capture as the harness (`capture_retry`, logged per missing reference). Three paired passes, each re-capturing both reference variants per site (52 sites). Engine PNGs fixed from passes A and B. `chrome_ver=145.0.7632.116`. Log: `HUMAN-SCORECARD-H54da-paired.txt`.
+- **Missing reference PNGs after one retry: 12, 12, 14 of 104** (before: 14 of 104). The retry recovers 3, 2 and 1 captures per pass; it does not recover the rest.
+- **Persistent:** h23, h40, h43, h50, h52 have no reference PNG in all three passes, both variants. h36 too, but it reads `broken` rather than `noref`, because its engine PNG is blank and the rubric checks the engine first. So the table's `noref` count under-reports missing references; use the PNG count.
+- **Pass-to-pass class changes** (same engine PNG, same reference variant): h02 (degraded -> broken), h07 (gains noref in pass 3), h19 and h44 (usable/degraded split), h25 (broken -> usable on the 720 reference), h49 (broken in pass 3 only).
+- Cause of the persistent missing captures is not established here; the 45 s harness timeout was not tested.
+- Broken-input control: with a Chrome wrapper that writes no PNG, the count reads 4 of 4 missing, retries logged failed (the count can go red).
+- Frozen rubric constants: no change to W, H, GRID, USABLE_D, DEGRADED_D, INK_LO/HI, BLANK_FRAC.

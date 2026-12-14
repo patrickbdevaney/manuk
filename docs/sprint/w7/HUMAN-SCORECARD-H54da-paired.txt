@@ -1,0 +1,237 @@
+# W7.H5.4.d.a paired reference control, 3 runs, one-retry capture (chrome_ver=145.0.7632.116)
+# engine PNGs: target/human-scorecard-h54d-frozen (pass A) and target/human-scorecard-h54d-720 (pass B), fixed across runs; references re-captured per run
+=== run 1 ===
+h07 frozen ref-retry: recovered (no reference after first capture)
+h23 frozen ref-retry: failed (no reference after first capture)
+h23 720 ref-retry: failed (no reference after first capture)
+h29 720 ref-retry: recovered (no reference after first capture)
+h34 frozen ref-retry: recovered (no reference after first capture)
+h36 frozen ref-retry: failed (no reference after first capture)
+h36 720 ref-retry: failed (no reference after first capture)
+h40 frozen ref-retry: failed (no reference after first capture)
+h40 720 ref-retry: failed (no reference after first capture)
+h43 frozen ref-retry: failed (no reference after first capture)
+h43 720 ref-retry: failed (no reference after first capture)
+h50 frozen ref-retry: failed (no reference after first capture)
+h50 720 ref-retry: failed (no reference after first capture)
+h52 frozen ref-retry: failed (no reference after first capture)
+h52 720 ref-retry: failed (no reference after first capture)
+paired rows: 624
+reference retries: 15 attempted, 3 recovered; h07/frozen=recovered, h23/frozen=failed, h23/720=failed, h29/720=recovered, h34/frozen=recovered, h36/frozen=failed, h36/720=failed, h40/frozen=failed, h40/720=failed, h43/frozen=failed, h43/720=failed, h50/frozen=failed, h50/720=failed, h52/frozen=failed, h52/720=failed
+missing reference PNGs after retry: 12 of 104 paired captures: h23/frozen, h23/720, h36/frozen, h36/720, h40/frozen, h40/720, h43/frozen, h43/720, h50/frozen, h50/720, h52/frozen, h52/720
+h01 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h02 search | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h03 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h04 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h05 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h06 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h07 news | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h08 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h09 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h10 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h11 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h12 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h13 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h14 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h15 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h16 mail-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h17 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h18 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h19 mail-login | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h20 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h21 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: degraded,degraded,degraded
+h22 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h23 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h24 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h25 docs-wiki | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h26 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h27 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h28 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h29 docs-wiki | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h30 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h31 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h32 social | ref=frozen engine=frozen: degraded,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,usable,usable | ref=720 engine=720: usable,usable,usable
+h33 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h34 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h35 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h36 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h37 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h38 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h39 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h40 banking-login | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h41 banking-login | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h42 banking-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h43 banking-login | ref=frozen engine=frozen: noref,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: noref,broken,broken | ref=720 engine=720: broken,broken,broken
+h44 gov | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h45 gov | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h46 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h47 gov | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h48 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h49 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h50 news | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h51 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h52 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+run 1 exit 0
+=== run 2 ===
+h23 frozen ref-retry: failed (no reference after first capture)
+h23 720 ref-retry: failed (no reference after first capture)
+h24 frozen ref-retry: recovered (no reference after first capture)
+h34 frozen ref-retry: recovered (no reference after first capture)
+h36 frozen ref-retry: failed (no reference after first capture)
+h36 720 ref-retry: failed (no reference after first capture)
+h40 frozen ref-retry: failed (no reference after first capture)
+h40 720 ref-retry: failed (no reference after first capture)
+h43 frozen ref-retry: failed (no reference after first capture)
+h43 720 ref-retry: failed (no reference after first capture)
+h50 frozen ref-retry: failed (no reference after first capture)
+h50 720 ref-retry: failed (no reference after first capture)
+h52 frozen ref-retry: failed (no reference after first capture)
+h52 720 ref-retry: failed (no reference after first capture)
+paired rows: 624
+reference retries: 14 attempted, 2 recovered; h23/frozen=failed, h23/720=failed, h24/frozen=recovered, h34/frozen=recovered, h36/frozen=failed, h36/720=failed, h40/frozen=failed, h40/720=failed, h43/frozen=failed, h43/720=failed, h50/frozen=failed, h50/720=failed, h52/frozen=failed, h52/720=failed
+missing reference PNGs after retry: 12 of 104 paired captures: h23/frozen, h23/720, h36/frozen, h36/720, h40/frozen, h40/720, h43/frozen, h43/720, h50/frozen, h50/720, h52/frozen, h52/720
+h01 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h02 search | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h03 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h04 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h05 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h06 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h07 news | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h08 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h09 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h10 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h11 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h12 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h13 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h14 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h15 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h16 mail-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h17 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h18 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h19 mail-login | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h20 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h21 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: degraded,degraded,degraded
+h22 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h23 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h24 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h25 docs-wiki | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h26 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h27 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h28 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h29 docs-wiki | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h30 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h31 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h32 social | ref=frozen engine=frozen: degraded,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,usable,usable | ref=720 engine=720: usable,usable,usable
+h33 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h34 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h35 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h36 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h37 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h38 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h39 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h40 banking-login | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h41 banking-login | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h42 banking-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h43 banking-login | ref=frozen engine=frozen: noref,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: noref,broken,broken | ref=720 engine=720: broken,broken,broken
+h44 gov | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h45 gov | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h46 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h47 gov | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h48 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h49 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h50 news | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h51 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h52 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+run 2 exit 0
+=== run 3 ===
+h07 frozen ref-retry: failed (no reference after first capture)
+h07 720 ref-retry: failed (no reference after first capture)
+h23 frozen ref-retry: failed (no reference after first capture)
+h23 720 ref-retry: failed (no reference after first capture)
+h34 frozen ref-retry: recovered (no reference after first capture)
+h36 frozen ref-retry: failed (no reference after first capture)
+h36 720 ref-retry: failed (no reference after first capture)
+h40 frozen ref-retry: failed (no reference after first capture)
+h40 720 ref-retry: failed (no reference after first capture)
+h43 frozen ref-retry: failed (no reference after first capture)
+h43 720 ref-retry: failed (no reference after first capture)
+h50 frozen ref-retry: failed (no reference after first capture)
+h50 720 ref-retry: failed (no reference after first capture)
+h52 frozen ref-retry: failed (no reference after first capture)
+h52 720 ref-retry: failed (no reference after first capture)
+paired rows: 624
+reference retries: 15 attempted, 1 recovered; h07/frozen=failed, h07/720=failed, h23/frozen=failed, h23/720=failed, h34/frozen=recovered, h36/frozen=failed, h36/720=failed, h40/frozen=failed, h40/720=failed, h43/frozen=failed, h43/720=failed, h50/frozen=failed, h50/720=failed, h52/frozen=failed, h52/720=failed
+missing reference PNGs after retry: 14 of 104 paired captures: h07/frozen, h07/720, h23/frozen, h23/720, h36/frozen, h36/720, h40/frozen, h40/720, h43/frozen, h43/720, h50/frozen, h50/720, h52/frozen, h52/720
+h01 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h02 search | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h03 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h04 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h05 search | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h06 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h07 news | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h08 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h09 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h10 news | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h11 news | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h12 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h13 video | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h14 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h15 video | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h16 mail-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h17 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h18 mail-login | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h19 mail-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h20 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h21 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: degraded,degraded,degraded
+h22 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h23 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h24 shopping | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h25 docs-wiki | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h26 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h27 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h28 docs-wiki | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h29 docs-wiki | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h30 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h31 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h32 social | ref=frozen engine=frozen: degraded,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: degraded,usable,usable | ref=720 engine=720: usable,usable,usable
+h33 social | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h34 social | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h35 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h36 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h37 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h38 dev | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h39 dev | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h40 banking-login | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h41 banking-login | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h42 banking-login | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h43 banking-login | ref=frozen engine=frozen: noref,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: noref,broken,broken | ref=720 engine=720: broken,broken,broken
+h44 gov | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h45 gov | ref=frozen engine=frozen: degraded,degraded,degraded | ref=frozen engine=720: degraded,degraded,degraded | ref=720 engine=frozen: degraded,degraded,degraded | ref=720 engine=720: degraded,degraded,degraded
+h46 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h47 gov | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h48 gov | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: broken,broken,broken | ref=720 engine=720: broken,broken,broken
+h49 docs-wiki | ref=frozen engine=frozen: broken,broken,broken | ref=frozen engine=720: broken,broken,broken | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h50 news | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+h51 dev | ref=frozen engine=frozen: usable,usable,usable | ref=frozen engine=720: usable,usable,usable | ref=720 engine=frozen: usable,usable,usable | ref=720 engine=720: usable,usable,usable
+h52 shopping | ref=frozen engine=frozen: noref,noref,noref | ref=frozen engine=720: noref,noref,noref | ref=720 engine=frozen: noref,noref,noref | ref=720 engine=720: noref,noref,noref
+run 3 exit 0
+DRIVER DONE
+
+=== broken-input control (gate: can this count go red?) ===
+CHROME_BIN=<wrapper that exits 0 without writing a PNG>, corpus h01,h02, MANUK_CHROME_PIN=145.0.7632.116
+reference retries: 4 attempted, 0 recovered; h01/frozen=failed, h01/720=failed, h02/frozen=failed, h02/720=failed
+missing reference PNGs after retry: 4 of 4 paired captures: h01/frozen, h01/720, h02/frozen, h02/720
+=> the missing-PNG count reads non-zero when Chrome writes nothing; it is not a constant.
+
+=== summary (chrome_ver=145.0.7632.116; 52 sites; 3 paired passes; engine PNGs fixed from passes A and B) ===
+missing reference PNGs after one retry, per pass: pass 1 12 of 104, pass 2 12 of 104, pass 3 14 of 104 (before this change: 14 of 104).
+retries attempted per pass: 15, 14, 15; recovered per pass: 3, 2, 1.
+Missing in all 3 passes, both variants: h23, h40, h43, h50, h52 (retry fails every time). h36 is also missing in all 3 passes, both
+  variants (retry fails), but it reads `broken` not `noref`: its engine PNG is blank and the rubric checks the engine first.
+  So the table's noref count under-reports missing references; the count above is the PNG check.
+Retry recovered (frozen or 720 capture, pass noted): h07 (pass 1), h24 (pass 2), h29 (pass 1), h34 (passes 1, 2, 3). h07 is missing in pass 3 (both variants, retry failed).
+Pass-to-pass class changes (same engine PNG, same reference variant; the reference capture is the only thing that differs between passes):
+  h02 degraded (pass 1) -> broken (passes 2, 3); h07 gains noref in pass 3; h19 usable/degraded split; h25 broken -> usable (720 ref);
+  h44 usable/degraded split; h49 broken in pass 3 only.
+Frozen rubric constants: git diff -U0 scripts/human-scorecard.py has 0 lines touching W/H/GRID/USABLE_D/DEGRADED_D/INK_LO/HI/BLANK_FRAC.
+Cause of the persistent missing captures is not established by this run (the 45 s harness timeout was not tested).
