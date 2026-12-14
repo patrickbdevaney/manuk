@@ -96,7 +96,7 @@ impl XmlParse {
 /// `DOMParser.parseFromString(s, 'text/xml')` did before this existed — silently lowercases every
 /// tag name and never reports the error.
 pub fn parse_xml(src: &str) -> XmlParse {
-    let sink = sink::ArenaSink::new();
+    let sink = sink::ArenaSink::new_xml();
     let errors = sink.errors_handle();
     let dom = xml5ever::driver::parse_document(sink, xml5ever::driver::XmlParseOpts::default())
         .from_utf8()

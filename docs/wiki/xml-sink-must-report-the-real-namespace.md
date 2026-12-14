@@ -5,3 +5,5 @@
 Fix: `ArenaSink::new_xml()` keeps a NodeId -> Namespace map filled in `create_element`; `elem_name` returns the exact namespace in XML mode. The HTML sink is unchanged. Genuinely mismatched end tags still produce a parsererror.
 
 Gate: engine/page/tests/w7h53ab_atom_feed.rs (red with `parse_xml` back on `ArenaSink::new()`).
+
+Run the gate with the JS feature on: `cargo test -p manuk-page --features spidermonkey --test w7h53ab_atom_feed`. Without `spidermonkey` the page's scripts never run, so the test reads the `-` placeholder and fails whether or not the fix is present. Verified red with `parse_xml` reverted to `ArenaSink::new()` (`expected perr:0, got: -`) and green with the fix (1 passed).

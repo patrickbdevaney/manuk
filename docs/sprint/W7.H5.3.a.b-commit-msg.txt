@@ -8,4 +8,4 @@ TICK SHAPE: n/a (sprint node)
 WIKI: docs/wiki/xml-sink-must-report-the-real-namespace.md
 [no-pattern]
 
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>

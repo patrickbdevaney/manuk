@@ -59,6 +59,16 @@ pub struct ArenaSink {
     /// input produces a tree. For **XML it is the whole answer**: a document that is not
     /// well-formed must become a `parsererror` document, not the tree we happened to build.
     errors: Rc<RefCell<Vec<String>>>,
+    /// XML mode only: the exact namespace each element was created with, keyed by node.
+    ///
+    /// xml5ever's tree builder closes an element by comparing the end tag's expanded name
+    /// (namespace + local) with `elem_name` of every open element. The arena normalises the XHTML
+    /// and "no namespace" cases to `None` and `elem_name` can only guess, so for any document whose
+    /// elements carry a namespace (every Atom/RSS/SVG feed with an `xmlns`) the comparison never
+    /// matched: `</b>` popped nothing, and the next end tag reported "Current node doesn't match
+    /// tag" — a well-formed feed became a `parsererror`. Remembering the real namespace makes the
+    /// comparison exact. `None` outside XML mode (the HTML path is unchanged).
+    xml_ns: Option<Rc<RefCell<std::collections::HashMap<NodeId, html5ever::Namespace>>>>,
 }
 
 impl Default for ArenaSink {
@@ -66,6 +76,7 @@ impl Default for ArenaSink {
         ArenaSink {
             dom: Rc::new(RefCell::new(Dom::new())),
             errors: Rc::new(RefCell::new(Vec::new())),
+            xml_ns: None,
         }
     }
 }
@@ -73,6 +84,14 @@ impl Default for ArenaSink {
 impl ArenaSink {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A sink for the XML tree builder: remembers each element's real namespace (see `xml_ns`).
+    pub fn new_xml() -> Self {
+        ArenaSink {
+            xml_ns: Some(Rc::new(RefCell::new(std::collections::HashMap::new()))),
+            ..Self::default()
+        }
     }
 
     /// A handle onto the arena being built, so a streaming caller can read the
@@ -160,6 +179,18 @@ impl TreeSink for ArenaSink {
     }
 
     fn elem_name<'a>(&'a self, target: &'a NodeId) -> ArenaElemName {
+        if let Some(map) = &self.xml_ns {
+            if let Some(ns) = map.borrow().get(target) {
+                let dom = self.dom.borrow();
+                let local = dom
+                    .tag_name(*target)
+                    .expect("elem_name on a non-element node");
+                return ArenaElemName {
+                    ns: ns.clone(),
+                    local: LocalName::from(local),
+                };
+            }
+        }
         let dom = self.dom.borrow();
         let local = dom
             .tag_name(*target)
@@ -205,6 +236,9 @@ impl TreeSink for ArenaSink {
         // wrong answer for the markup half. `create_element_ns` already normalises the XHTML
         // namespace back to `None`, so ordinary HTML is unaffected.
         let el = dom.create_element_ns(Some(name.ns.to_string()), name.local.to_string());
+        if let Some(map) = &self.xml_ns {
+            map.borrow_mut().insert(el, name.ns.clone());
+        }
         for a in attrs {
             dom.set_attr(el, a.name.local.to_string(), a.value.to_string());
         }
