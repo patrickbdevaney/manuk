@@ -24,7 +24,10 @@ fn only_a_typed_password_wants_the_vault() {
     );
     let d = login.dom();
     let p = d.get_element_by_id(d.root(), "p").unwrap();
-    assert!(!wants_save_offer(login.dom(), Some(&human)), "empty password");
+    assert!(
+        !wants_save_offer(login.dom(), Some(&human)),
+        "empty password"
+    );
     login.dispatch_input(p, "pw", &fonts, 800.0);
     assert!(wants_save_offer(login.dom(), Some(&human)));
     assert!(!wants_save_offer(login.dom(), None), "agent submit");

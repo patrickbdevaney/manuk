@@ -3292,8 +3292,8 @@ impl App {
         let Some(page) = self.page.as_ref() else {
             return;
         };
-        // N1: never touch the OS keyring for a form without a typed password, and never let a locked
-        // keyring (an unlock prompt) block the UI thread: open it on a worker with a short deadline.
+        // N1: never touch the OS credential store for a form without a typed password, and never let a locked
+        // store (an unlock prompt) block the UI thread: open it on a worker with a short deadline.
         if !manuk_store::prompt::wants_save_offer(page.dom(), self.activation.as_ref()) {
             return;
         }

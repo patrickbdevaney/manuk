@@ -3846,6 +3846,10 @@
   - L27 · One reader per socket
   - L35 · How the gate can go red
 
+## The root element's containing block is the viewport wide and holds the body's margins
+`docs/wiki/the-root-element-s-box-holds-the-body-s-margins.md`
+
+
 ## The scorability gap is not a function gap
 `docs/wiki/the-scorability-gap-is-not-a-function-gap.md`
 
@@ -4014,4 +4018,4 @@
 
 
 ---
-3185 sections across 206 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3185 sections across 207 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
