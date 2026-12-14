@@ -1,9 +1,9 @@
 //! W7.S6.a.a — the transport seam. A sandboxed renderer has no socket, so every request the engine makes through
-//! the entry points below (`fetch_from`/`fetch`, `fetch_document`, `post_document`, `request_from`/`request`,
-//! `cors_preflight`, `request_streaming`) is, when a [`Transport`] is installed, turned into a [`NetReq`], carried to
+//! the entry points below (`fetch_from`/`fetch`, `fetch_document`, `fetch_document_or_download`, `post_document`,
+//! `request_from`/`request`, `cors_preflight`, `fetch_streaming`, `request_streaming`, `fetch_prefix[_until]`) is, when a [`Transport`] is installed, turned into a [`NetReq`], carried to
 //! the broker, and answered with a [`NetReply`]. The broker process installs nothing and runs [`dispatch`], which
 //! calls the real network code — so cookies, the HTTP cache and the CORS ledger live in exactly one process.
-use crate::{HttpVersion, Response};
+use crate::{HttpVersion, Response, ResponseMeta};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, OnceLock};
@@ -37,13 +37,33 @@ pub enum NetReq {
         method: String,
         headers: Vec<(String, String)>,
     },
+    /// Start a streamed request; answered with [`NetReply::StreamId`], then drained with `StreamRecv`.
     /// `initiator` is the page making the request (a streaming request has no cookie scope of its own).
-    Streaming {
+    StreamOpen {
+        kind: StreamKind,
         method: String,
         url: String,
         headers: Vec<(String, String)>,
         body: Vec<u8>,
         initiator: String,
+    },
+    /// Wait up to `wait_ms` for the next [`StreamEvent`] of stream `id`.
+    StreamRecv {
+        id: u64,
+        wait_ms: u32,
+    },
+    StreamClose {
+        id: u64,
+    },
+    /// The first `max` bytes of `url` (a `Range` probe).
+    Prefix {
+        url: String,
+        max: u32,
+        initiator: String,
+    },
+    /// A top-level navigation that may be an attachment: the BROKER writes it, into its own download directory.
+    DocumentOrDownload {
+        url: String,
     },
     /// `document.cookie` getter / setter: the jar is the broker's.
     CookieGet {
@@ -87,6 +107,51 @@ pub enum NetReq {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+pub enum StreamKind {
+    /// `fetch_streaming` (a document): chunks first, the metadata arrives with `End`.
+    Document,
+    /// `request_streaming` (a page's `fetch`): `Head` first, then chunks, then `End`.
+    Page,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct WireMeta {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub final_url: String,
+    pub http_version: u8,
+}
+
+impl WireMeta {
+    fn of(m: &ResponseMeta) -> Self {
+        WireMeta {
+            status: m.status,
+            headers: m.headers.clone(),
+            final_url: m.final_url.to_string(),
+            http_version: ver_code(m.http_version),
+        }
+    }
+    fn into_meta(self) -> anyhow::Result<ResponseMeta> {
+        Ok(ResponseMeta {
+            status: self.status,
+            headers: self.headers,
+            final_url: url::Url::parse(&self.final_url)?,
+            http_version: ver_of(self.http_version),
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum StreamEvent {
+    Head(WireMeta),
+    Chunk(Vec<u8>),
+    End(WireMeta),
+    Failed(String),
+    /// Nothing arrived within `wait_ms`; ask again.
+    Idle,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 pub enum StoreKind {
     Idb,
     Caches,
@@ -120,6 +185,15 @@ pub enum NetReply {
     Text(Option<String>),
     Bool(bool),
     Ws(WsReply),
+    StreamId(u64),
+    Stream(StreamEvent),
+    /// An attachment the broker has already written to `path`.
+    Download {
+        path: String,
+        filename: String,
+        bytes: u64,
+        final_url: String,
+    },
     /// The broker refused the request (initiator not this renderer's site, ORB, …).
     Denied(String),
 }
@@ -200,6 +274,116 @@ pub(crate) fn response_of(r: NetReply) -> anyhow::Result<Response> {
         NetReply::Denied(e) => anyhow::bail!("broker denied: {e}"),
         _ => anyhow::bail!("broker protocol: unexpected reply kind"),
     }
+}
+
+/// Renderer side of both streaming entry points: open, then drain events until `End`.
+pub(crate) fn stream(
+    t: &Arc<dyn Transport>,
+    open: NetReq,
+    on_head: &mut dyn FnMut(&ResponseMeta),
+    on_chunk: &mut dyn FnMut(&[u8]),
+) -> anyhow::Result<ResponseMeta> {
+    let id = match t.call(open) {
+        NetReply::StreamId(id) => id,
+        other => {
+            return Err(response_of(other)
+                .err()
+                .unwrap_or_else(|| anyhow::anyhow!("broker protocol: expected a stream id")))
+        }
+    };
+    loop {
+        let ev = match t.call(NetReq::StreamRecv { id, wait_ms: 200 }) {
+            NetReply::Stream(ev) => ev,
+            other => {
+                return Err(response_of(other).err().unwrap_or_else(|| {
+                    anyhow::anyhow!("broker protocol: expected a stream event")
+                }))
+            }
+        };
+        match ev {
+            StreamEvent::Idle => {}
+            StreamEvent::Head(m) => on_head(&m.into_meta()?),
+            StreamEvent::Chunk(c) => on_chunk(&c),
+            StreamEvent::End(m) => {
+                t.call(NetReq::StreamClose { id });
+                return m.into_meta();
+            }
+            StreamEvent::Failed(e) => {
+                t.call(NetReq::StreamClose { id });
+                anyhow::bail!("{e}");
+            }
+        }
+    }
+}
+
+struct Stream {
+    rx: tokio::sync::Mutex<tokio::sync::mpsc::UnboundedReceiver<StreamEvent>>,
+    task: tokio::task::JoinHandle<()>,
+}
+type StreamTable = (u64, std::collections::HashMap<u64, Arc<Stream>>);
+fn streams() -> &'static std::sync::Mutex<StreamTable> {
+    static T: OnceLock<std::sync::Mutex<StreamTable>> = OnceLock::new();
+    T.get_or_init(|| std::sync::Mutex::new((1, Default::default())))
+}
+
+/// Broker side: drop stream `id` and stop its transfer.
+pub fn close_stream(id: u64) {
+    let s = streams().lock().unwrap().1.remove(&id);
+    if let Some(s) = s {
+        s.task.abort();
+    }
+}
+
+fn open_stream(
+    kind: StreamKind,
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+) -> u64 {
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    let task = tokio::spawn(async move {
+        let chunks = tx.clone();
+        let on_chunk = move |c: &[u8]| {
+            let _ = chunks.send(StreamEvent::Chunk(c.to_vec()));
+        };
+        let r = match kind {
+            StreamKind::Document => crate::fetch_streaming(&url, on_chunk).await,
+            StreamKind::Page => {
+                let head = tx.clone();
+                let h: Vec<(&str, &str)> = headers
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                crate::request_streaming(
+                    &method,
+                    &url,
+                    &h,
+                    Bytes::from(body),
+                    move |m| {
+                        let _ = head.send(StreamEvent::Head(WireMeta::of(m)));
+                    },
+                    on_chunk,
+                )
+                .await
+            }
+        };
+        let _ = tx.send(match r {
+            Ok(m) => StreamEvent::End(WireMeta::of(&m)),
+            Err(e) => StreamEvent::Failed(format!("{e:#}")),
+        });
+    });
+    let mut t = streams().lock().unwrap();
+    let id = t.0;
+    t.0 += 1;
+    t.1.insert(
+        id,
+        Arc::new(Stream {
+            rx: tokio::sync::Mutex::new(rx),
+            task,
+        }),
+    );
+    id
 }
 
 /// IndexedDB / CacheStorage op for the page at `origin`: over the seam in a renderer, against the local store otherwise.
@@ -396,31 +580,50 @@ pub async fn dispatch(req: NetReq) -> NetReply {
             Ok(b) => NetReply::Preflight(b),
             Err(e) => NetReply::Err(format!("{e:#}")),
         },
-        NetReq::Streaming {
+        NetReq::StreamOpen {
+            kind,
             method,
             url,
             headers,
             body,
             ..
-        } => {
-            let mut buf: Vec<u8> = Vec::new();
-            let r = crate::request_streaming(
-                &method,
-                &url,
-                &hdrs(&headers),
-                Bytes::from(body),
-                |_| {},
-                |c| buf.extend_from_slice(c),
-            )
-            .await;
-            match r {
-                Ok(m) => NetReply::Response(WireResponse {
-                    status: m.status,
-                    headers: m.headers,
-                    body: buf,
-                    final_url: m.final_url.to_string(),
-                    http_version: ver_code(m.http_version),
-                }),
+        } => NetReply::StreamId(open_stream(kind, method, url, headers, body)),
+        NetReq::StreamRecv { id, wait_ms } => {
+            let s = streams().lock().unwrap().1.get(&id).cloned();
+            let Some(s) = s else {
+                return NetReply::Err("no such stream".into());
+            };
+            let wait = std::time::Duration::from_millis(wait_ms.min(200) as u64);
+            let got = tokio::time::timeout(wait, async { s.rx.lock().await.recv().await }).await;
+            NetReply::Stream(match got {
+                Err(_) => StreamEvent::Idle,
+                Ok(Some(ev)) => ev,
+                Ok(None) => StreamEvent::Failed("stream task ended".into()),
+            })
+        }
+        NetReq::StreamClose { id } => {
+            close_stream(id);
+            NetReply::Bool(true)
+        }
+        NetReq::Prefix { url, max, .. } => {
+            // The largest the engine asks for is 32 KB; a renderer does not get to ask for a whole resource.
+            ok(crate::fetch_prefix_response(&url, (max as usize).min(64 * 1024), |_| false).await)
+        }
+        NetReq::DocumentOrDownload { url } => {
+            let dir = crate::downloads::download_dir();
+            match crate::fetch_document_or_download(&url, &dir).await {
+                Ok(crate::DocOrDownload::Document(r)) => ok(Ok(r)),
+                Ok(crate::DocOrDownload::Download {
+                    path,
+                    filename,
+                    bytes,
+                    final_url,
+                }) => NetReply::Download {
+                    path: path.to_string_lossy().into_owned(),
+                    filename,
+                    bytes,
+                    final_url: final_url.to_string(),
+                },
                 Err(e) => NetReply::Err(format!("{e:#}")),
             }
         }

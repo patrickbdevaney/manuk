@@ -34,7 +34,9 @@ pub trait Fetcher {
     fn net(&mut self, req: manuk_net::transport::NetReq) -> manuk_net::transport::NetReply {
         use manuk_net::transport::{NetReply, NetReq, WireResponse};
         let url = match &req {
-            NetReq::FetchFrom { url, .. } | NetReq::FetchDocument { url } => url.clone(),
+            NetReq::FetchFrom { url, .. }
+            | NetReq::FetchDocument { url }
+            | NetReq::DocumentOrDownload { url } => url.clone(),
             _ => return NetReply::Err("fixture fetcher serves GET only".into()),
         };
         match self.fetch_meta(&url) {
@@ -127,10 +129,61 @@ pub struct Renderer {
     pub denied: Vec<String>,
     /// Cross-site responses the broker withheld under ORB (readable types: HTML/XML/JSON).
     pub orb_blocked: Vec<String>,
+    /// Every seam request the broker served for this renderer, as `kind url` (the audit log).
+    pub served: Vec<String>,
     /// Broker-side WebSocket ids this renderer opened (it may only drive its own).
     ws_ids: std::collections::HashSet<u64>,
+    /// Broker-side streams this renderer opened, with what ORB still has to decide about each.
+    streams: std::collections::HashMap<u64, StreamGate>,
     /// W7.H6.5: longest silence tolerated on the socket (read or write) before the renderer counts as hung.
     deadline: Option<std::time::Duration>,
+}
+
+/// ORB state of one streamed response (`cross_site` page requests only; documents are navigations).
+struct StreamGate {
+    url: String,
+    cross_site: bool,
+    /// A `Head` withheld until the first chunk can be sniffed.
+    head: Option<manuk_net::transport::WireMeta>,
+    /// The chunk that decided, delivered right after its `Head`.
+    queued: Option<manuk_net::transport::StreamEvent>,
+}
+
+/// Would ORB withhold this cross-site response? A response that opted in to CORS is readable anyway.
+fn orb_blocks(headers: &[(String, String)], status: u16, body: &[u8]) -> bool {
+    let hdr = |n: &str| {
+        headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(n))
+            .map(|(_, v)| v.as_str())
+    };
+    hdr("access-control-allow-origin").is_none()
+        && orb::decide(
+            hdr("content-type"),
+            hdr("x-content-type-options").is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff")),
+            status,
+            body,
+        ) == orb::Orb::Block
+}
+
+fn request_line(req: &manuk_net::transport::NetReq) -> Option<String> {
+    use manuk_net::transport::{NetReq as Q, StreamKind};
+    Some(match req {
+        Q::FetchFrom { url, .. } => format!("fetch {url}"),
+        Q::FetchDocument { url } => format!("document {url}"),
+        Q::DocumentOrDownload { url } => format!("document_or_download {url}"),
+        Q::PostDocument { url, .. } => format!("post_document {url}"),
+        Q::Request { method, url, .. } => format!("request {method} {url}"),
+        Q::CorsPreflight { url, .. } => format!("preflight {url}"),
+        Q::StreamOpen {
+            kind: StreamKind::Document,
+            url,
+            ..
+        } => format!("stream_document {url}"),
+        Q::StreamOpen { url, .. } => format!("stream_request {url}"),
+        Q::Prefix { url, .. } => format!("prefix {url}"),
+        _ => return None,
+    })
 }
 
 fn is_timeout(e: &std::io::Error) -> bool {
@@ -175,6 +228,8 @@ impl Renderer {
             w,
             denied: vec![],
             ws_ids: Default::default(),
+            streams: Default::default(),
+            served: vec![],
             orb_blocked: vec![],
             deadline: None,
         })
@@ -304,7 +359,19 @@ impl Renderer {
             NetReq::CorsPreflight {
                 url, page_origin, ..
             } => (url.clone(), mine(page_origin)),
-            NetReq::Streaming { url, initiator, .. } => (url.clone(), mine(initiator)),
+            NetReq::StreamOpen {
+                kind: manuk_net::transport::StreamKind::Page,
+                url,
+                initiator,
+                ..
+            } => (url.clone(), mine(initiator)),
+            // A document stream is a navigation: the URL itself must be this site's.
+            NetReq::StreamOpen { url, .. } => (url.clone(), mine(url)),
+            NetReq::Prefix { url, initiator, .. } => (url.clone(), mine(initiator)),
+            NetReq::DocumentOrDownload { url } => (url.clone(), mine(url)),
+            NetReq::StreamRecv { id, .. } | NetReq::StreamClose { id } => {
+                (format!("stream-id:{id}"), self.streams.contains_key(id))
+            }
             NetReq::CookieGet { url } | NetReq::CookieSet { url, .. } => (url.clone(), mine(url)),
             NetReq::WebStore { origin, .. } | NetReq::Store { origin, .. } => {
                 (origin.clone(), mine(origin))
@@ -316,38 +383,97 @@ impl Renderer {
                 (format!("ws-id:{id}"), self.ws_ids.contains(id))
             }
         };
-        let ws_id_op = matches!(
+        let id_op = matches!(
             req,
-            NetReq::WsSend { .. } | NetReq::WsRecv { .. } | NetReq::WsClose { .. }
+            NetReq::WsSend { .. }
+                | NetReq::WsRecv { .. }
+                | NetReq::WsClose { .. }
+                | NetReq::StreamRecv { .. }
+                | NetReq::StreamClose { .. }
         );
-        if !allowed || (!ws_id_op && url::Url::parse(&url).is_err()) {
+        if !allowed || (!id_op && url::Url::parse(&url).is_err()) {
             self.denied.push(url);
             return NetReply::Denied("initiator is not this renderer's site".into());
         }
-        let cross_site = !ws_id_op && !mine(&url);
+        let cross_site = !id_op && !mine(&url);
+        if let Some(line) = request_line(&req) {
+            self.served.push(line);
+        }
+        if let NetReq::StreamRecv { id, .. } = req {
+            return self.stream_recv(id, req, fetcher);
+        }
+        if let NetReq::StreamClose { id } = req {
+            self.streams.remove(&id);
+        }
+        let page_stream = matches!(
+            req,
+            NetReq::StreamOpen {
+                kind: manuk_net::transport::StreamKind::Page,
+                ..
+            }
+        );
         let reply = fetcher.net(req);
+        if let NetReply::StreamId(id) = reply {
+            self.streams.insert(
+                id,
+                StreamGate {
+                    url: url.clone(),
+                    cross_site: page_stream && cross_site,
+                    head: None,
+                    queued: None,
+                },
+            );
+        }
         if let NetReply::Ws(manuk_net::transport::WsReply::Opened { id, .. }) = &reply {
             self.ws_ids.insert(*id);
         }
         if let NetReply::Response(w) = &reply {
-            let hdr = |n: &str| {
-                w.headers
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                    .map(|(_, v)| v.as_str())
-            };
-            let cors_ok = hdr("access-control-allow-origin").is_some();
-            let nosniff = hdr("x-content-type-options")
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("nosniff"));
-            if cross_site
-                && !cors_ok
-                && orb::decide(hdr("content-type"), nosniff, w.status, &w.body) == orb::Orb::Block
-            {
+            if cross_site && orb_blocks(&w.headers, w.status, &w.body) {
                 self.orb_blocked.push(url);
                 return NetReply::Denied("ORB".into());
             }
         }
         reply
+    }
+
+    /// One stream event, with ORB applied to a cross-site page request before its `Head` is released.
+    fn stream_recv(
+        &mut self,
+        id: u64,
+        req: manuk_net::transport::NetReq,
+        fetcher: &mut dyn Fetcher,
+    ) -> manuk_net::transport::NetReply {
+        use manuk_net::transport::{NetReply, NetReq, StreamEvent};
+        if let Some(ev) = self.streams.get_mut(&id).and_then(|g| g.queued.take()) {
+            return NetReply::Stream(ev);
+        }
+        let reply = fetcher.net(req);
+        let Some(g) = self.streams.get_mut(&id) else {
+            return reply;
+        };
+        if !g.cross_site {
+            return reply;
+        }
+        let NetReply::Stream(ev) = reply else {
+            return reply;
+        };
+        let (head, body): (_, &[u8]) = match &ev {
+            StreamEvent::Head(m) => {
+                g.head = Some(m.clone());
+                return NetReply::Stream(StreamEvent::Idle);
+            }
+            StreamEvent::Chunk(c) if g.head.is_some() => (g.head.take().unwrap(), c),
+            StreamEvent::End(_) if g.head.is_some() => (g.head.take().unwrap(), &[]),
+            _ => return NetReply::Stream(ev),
+        };
+        if orb_blocks(&head.headers, head.status, body) {
+            self.orb_blocked.push(g.url.clone());
+            self.streams.remove(&id);
+            fetcher.net(NetReq::StreamClose { id });
+            return NetReply::Denied("ORB".into());
+        }
+        g.queued = Some(ev);
+        NetReply::Stream(StreamEvent::Head(head))
     }
 
     /// Resident memory of the renderer, proportional share (PSS, KiB) from `/proc/<pid>/smaps_rollup`.
@@ -366,6 +492,10 @@ impl Renderer {
 
 impl Drop for Renderer {
     fn drop(&mut self) {
+        // Transfers this renderer left open are stopped with it.
+        for id in self.streams.keys() {
+            manuk_net::transport::close_stream(*id);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -665,6 +795,8 @@ pub struct IsoTab {
     pub url: String,
     pub title: String,
     pub state: TabState,
+    /// The file the last load saved instead of showing, until the shell takes it.
+    pub downloaded: Option<String>,
     fonts: manuk_text::FontContext,
     /// Gate-only mutation: a dead renderer is NOT turned into a crash page (the tab keeps its error and paints nothing).
     pub skip_crash_page: bool,
@@ -720,6 +852,7 @@ impl IsoTab {
             url: String::new(),
             title: String::new(),
             state: TabState::Empty,
+            downloaded: None,
             fonts: manuk_text::FontContext::new(),
             skip_crash_page: false,
         }
@@ -764,7 +897,7 @@ impl IsoTab {
                 .map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.renderer = Some(r);
         }
-        self.url = url.to_string();
+        let previous = std::mem::replace(&mut self.url, url.to_string());
         match self.ask(proto::TabReq::Load {
             url: url.into(),
             w,
@@ -774,6 +907,12 @@ impl IsoTab {
                 self.url = url;
                 self.title = title;
                 self.state = TabState::Live;
+                Ok(())
+            }
+            proto::TabReply::Downloaded { path, .. } => {
+                // An attachment is not a page: the tab stays where it was.
+                self.url = previous;
+                self.downloaded = Some(path);
                 Ok(())
             }
             proto::TabReply::Err { error } => Err(RendererError::Protocol(error)),

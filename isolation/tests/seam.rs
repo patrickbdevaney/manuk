@@ -207,7 +207,8 @@ fn a_request_for_another_site_as_initiator_is_denied() {
         NetReply::Denied(_)
     ));
     assert!(matches!(
-        probe(NetReq::Streaming {
+        probe(NetReq::StreamOpen {
+            kind: manuk_net::transport::StreamKind::Page,
             method: "GET".into(),
             url: mine.clone(),
             headers: vec![],

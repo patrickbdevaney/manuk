@@ -1823,6 +1823,23 @@ pub enum DocOrDownload {
 /// chunk-by-chunk, into a `.part` sibling file that is atomically renamed on completion. The file
 /// never exists whole in RAM, and a slow-but-alive transfer is allowed to finish.
 pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Result<DocOrDownload> {
+    if let Some(t) = transport::active_for("fetch_document_or_download") {
+        // A sandboxed renderer cannot write files: the broker downloads into ITS directory, not `dir`.
+        return match t.call(transport::NetReq::DocumentOrDownload { url: url.into() }) {
+            transport::NetReply::Download {
+                path,
+                filename,
+                bytes,
+                final_url,
+            } => Ok(DocOrDownload::Download {
+                path: path.into(),
+                filename,
+                bytes,
+                final_url: Url::parse(&final_url)?,
+            }),
+            other => transport::response_of(other).map(DocOrDownload::Document),
+        };
+    }
     if let Some(r) = replay::replay("GET", url, &[]) {
         return r.map(DocOrDownload::Document);
     }
@@ -2201,6 +2218,17 @@ impl ResponseMeta {
 /// first-paint checkpoint before the tail lands. Returns the response metadata once
 /// the body completes.
 pub async fn fetch_streaming<F: FnMut(&[u8])>(url: &str, mut on_chunk: F) -> Result<ResponseMeta> {
+    if let Some(t) = transport::active_for("fetch_streaming") {
+        let open = transport::NetReq::StreamOpen {
+            kind: transport::StreamKind::Document,
+            method: "GET".into(),
+            url: url.into(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            initiator: String::new(),
+        };
+        return transport::stream(t, open, &mut |_| {}, &mut on_chunk);
+    }
     if let Some(r) = replay::replay("GET", url, &[]) {
         let r = r?;
         on_chunk(&r.body);
@@ -2303,16 +2331,36 @@ pub async fn fetch_prefix_until(
     max: usize,
     done: impl Fn(&[u8]) -> bool,
 ) -> Result<(u16, Vec<u8>)> {
+    let r = fetch_prefix_response(url, max, done).await?;
+    Ok((r.status, r.body.to_vec()))
+}
+
+/// [`fetch_prefix_until`] with the response headers kept (the isolation broker's ORB check needs `Content-Type`).
+/// A replayed probe carries none.
+pub(crate) async fn fetch_prefix_response(
+    url: &str,
+    max: usize,
+    done: impl Fn(&[u8]) -> bool,
+) -> Result<Response> {
     if lean::is_tracker(url) {
         lean::note_refused(url);
         bail!("lean profile: tracker host not fetched: {url}");
     }
+    if let Some(t) = transport::active_for("fetch_prefix") {
+        // The early stop (`done`) cannot cross the seam; `max` is small, so the broker reads all of it.
+        let mut r = transport::response_of(t.call(transport::NetReq::Prefix {
+            url: url.into(),
+            max: max.min(u32::MAX as usize) as u32,
+            initiator: String::new(),
+        }))?;
+        r.body.truncate(max);
+        return Ok(r);
+    }
     let pm = format!("GETPREFIX{max}");
     if let Some(r) = replay::replay(&pm, url, &[]) {
-        let r = r?;
-        let mut b = r.body.to_vec();
-        b.truncate(max);
-        return Ok((r.status, b));
+        let mut r = r?;
+        r.body.truncate(max);
+        return Ok(r);
     }
     let mut current = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let range = format!("bytes=0-{}", max.saturating_sub(1));
@@ -2346,7 +2394,7 @@ async fn fetch_prefix_loop(
     current: &mut Url,
     range: &str,
     pm: &str,
-) -> Result<(u16, Vec<u8>)> {
+) -> Result<Response> {
     for _ in 0..=MAX_REDIRECTS {
         let cookie = cookie_jar()
             .lock()
@@ -2370,6 +2418,7 @@ async fn fetch_prefix_loop(
             }
         }
         let encoding = content_encoding(&resp);
+        let headers = collect_headers(&resp);
         let mut decoded = wrap_decoder(body_reader(resp.into_body()), encoding.as_deref());
         let mut out = Vec::with_capacity(max);
         let mut buf = vec![0u8; 2048];
@@ -2401,7 +2450,13 @@ async fn fetch_prefix_loop(
             // Bytes actually READ: the `req` line's content_length is what the server declared for the range.
             nettrace::emit("prefix", &format!("{current}\t{}", out.len()));
         }
-        return Ok((status, out));
+        return Ok(Response {
+            status,
+            headers,
+            body: Bytes::from(out),
+            final_url: (*current).clone(),
+            http_version: HttpVersion::Http11,
+        });
     }
     bail!("too many redirects (>{MAX_REDIRECTS}) starting at {url}")
 }
@@ -2430,28 +2485,18 @@ where
     F: FnMut(&[u8]),
 {
     if let Some(t) = transport::active_for("request_streaming") {
-        // Across the seam the body arrives whole: head first, then the bytes, so callers keep their ordering.
-        let r = transport::response_of(
-            t.call(transport::NetReq::Streaming {
-                method: method.to_string(),
-                url: url.to_string(),
-                headers: headers
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect(),
-                body: body.to_vec(),
-                initiator: String::new(),
-            }),
-        )?;
-        let meta = ResponseMeta {
-            status: r.status,
-            headers: r.headers.clone(),
-            final_url: r.final_url.clone(),
-            http_version: r.http_version,
+        let open = transport::NetReq::StreamOpen {
+            kind: transport::StreamKind::Page,
+            method: method.to_string(),
+            url: url.to_string(),
+            headers: headers
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            body: body.to_vec(),
+            initiator: String::new(),
         };
-        on_head(&meta);
-        on_chunk(&r.body);
-        return Ok(meta);
+        return transport::stream(t, open, &mut on_head, &mut on_chunk);
     }
     let mut current = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
     let mut method = if method.is_empty() {

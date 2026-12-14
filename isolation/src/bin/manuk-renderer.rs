@@ -6,19 +6,57 @@ use manuk_net::transport::{NetReply, NetReq, Transport};
 use std::io::{BufReader, BufWriter};
 use std::os::unix::io::FromRawFd;
 use std::os::unix::net::UnixStream;
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
-type Chan = (BufReader<UnixStream>, BufWriter<UnixStream>);
+/// The renderer's one socket. A single thread reads it ([`split`]) and routes each frame: `Down::Net` answers to the
+/// seam caller, everything else to the main loop. The engine calls the seam from background tasks too (the WebSocket
+/// pump, a streaming fetch), and a caller reading the socket itself could swallow the broker's next command.
+struct Chan {
+    w: Mutex<BufWriter<UnixStream>>,
+    /// Held for one whole request/answer: at most one `Net` request is outstanding.
+    net: Mutex<Receiver<NetReply>>,
+}
+impl Chan {
+    fn send(&self, m: &Up) -> std::io::Result<()> {
+        proto::write(&mut *self.w.lock().unwrap(), m)
+    }
+}
+
+/// Start the reader thread. Both receivers disconnect when the broker's end closes.
+fn split(sock: UnixStream) -> (Arc<Chan>, Receiver<Down>) {
+    let mut r = BufReader::new(sock.try_clone().expect("dup"));
+    let (down_tx, down_rx) = channel();
+    let (net_tx, net_rx) = channel();
+    std::thread::spawn(move || {
+        while let Ok(Some(m)) = proto::read::<_, Down>(&mut r) {
+            let sent = match m {
+                Down::Net(reply) => net_tx.send(reply).is_ok(),
+                m => down_tx.send(m).is_ok(),
+            };
+            if !sent {
+                break;
+            }
+        }
+    });
+    let chan = Chan {
+        w: Mutex::new(BufWriter::new(sock)),
+        net: Mutex::new(net_rx),
+    };
+    (Arc::new(chan), down_rx)
+}
 
 /// The renderer's only way to the network: the broker socket. One request, one reply, under one lock.
 struct Seam {
-    chan: Arc<Mutex<Chan>>,
+    chan: Arc<Chan>,
     site: String,
 }
 impl Transport for Seam {
     fn call(&self, mut req: NetReq) -> NetReply {
         match &mut req {
-            NetReq::Streaming { initiator, .. } if initiator.is_empty() => {
+            NetReq::StreamOpen { initiator, .. } | NetReq::Prefix { initiator, .. }
+                if initiator.is_empty() =>
+            {
                 *initiator = format!("https://{}/", self.site);
             }
             // The engine loads scripts and stylesheets with no initiator. Here that means "this renderer's page";
@@ -28,37 +66,18 @@ impl Transport for Seam {
             }
             _ => {}
         }
-        let mut g = self.chan.lock().unwrap();
-        if proto::write(&mut g.1, &Up::Net(req)).is_err() {
-            return NetReply::Err("broker socket closed".into());
-        }
-        match proto::read::<_, Down>(&mut g.0) {
-            Ok(Some(Down::Net(r))) => r,
-            _ => NetReply::Err("broker socket closed".into()),
-        }
+        seam_call(&self.chan, req)
     }
 }
 
-fn seam_call(chan: &Arc<Mutex<Chan>>, req: NetReq) -> NetReply {
-    let mut g = chan.lock().unwrap();
-    if proto::write(&mut g.1, &Up::Net(req)).is_err() {
+fn seam_call(chan: &Chan, req: NetReq) -> NetReply {
+    let replies = chan.net.lock().unwrap();
+    if chan.send(&Up::Net(req)).is_err() {
         return NetReply::Err("broker socket closed".into());
     }
-    match proto::read::<_, Down>(&mut g.0) {
-        Ok(Some(Down::Net(r))) => r,
-        _ => NetReply::Err("broker socket closed".into()),
-    }
-}
-
-/// Writes one frame under the channel lock.
-struct WriteHalf(Arc<Mutex<Chan>>);
-impl std::io::Write for WriteHalf {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().1.write(b)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.0.lock().unwrap().1.flush()
-    }
+    replies
+        .recv()
+        .unwrap_or_else(|_| NetReply::Err("broker socket closed".into()))
 }
 
 fn rss_kb() -> u64 {
@@ -180,6 +199,58 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
     }
 }
 
+/// A top-level navigation: a document, or an attachment the broker downloads (this process cannot write files).
+fn navigate(url: &str) -> anyhow::Result<manuk_net::DocOrDownload> {
+    manuk_net::runtime().block_on(manuk_net::fetch_document_or_download(
+        url,
+        &manuk_net::downloads::download_dir(),
+    ))
+}
+
+/// Gate hook: both streaming entry points, run for real inside the sandbox.
+fn stream_probe(url: &str, fonts: &manuk_text::FontContext) -> Up {
+    let rt = manuk_net::runtime();
+    let t0 = std::time::Instant::now();
+    let mut first = None;
+    let mut body = Vec::new();
+    let meta = rt.block_on(manuk_net::request_streaming(
+        "GET",
+        url,
+        &[],
+        Default::default(),
+        |_| {},
+        |c| {
+            first.get_or_insert_with(|| t0.elapsed().as_millis() as u64);
+            body.extend_from_slice(c);
+        },
+    ));
+    let total_ms = t0.elapsed().as_millis() as u64;
+    let meta = match meta {
+        Ok(m) => m,
+        Err(e) => {
+            return Up::Failed {
+                error: format!("request_streaming: {e:#}"),
+            }
+        }
+    };
+    match rt.block_on(manuk_page::fetch_streaming_page(url, fonts, 800.0)) {
+        Ok((p, _)) => Up::Streamed {
+            status: meta.status,
+            first_chunk_ms: first.unwrap_or(total_ms),
+            total_ms,
+            body,
+            page_title: p
+                .dom()
+                .find_first("title")
+                .map(|t| p.dom().text_content(t))
+                .unwrap_or_default(),
+        },
+        Err(e) => Up::Failed {
+            error: format!("fetch_streaming: {e:#}"),
+        },
+    }
+}
+
 /// Serve one GUI-tab request against this renderer's page. The renderer owns the scroll offset.
 fn serve_tab(
     page: &mut Option<manuk_page::Page>,
@@ -191,32 +262,40 @@ fn serve_tab(
     let err = |e: &str| TabReply::Err { error: e.into() };
     match req {
         TabReq::Crash => std::process::abort(),
-        TabReq::Load { url, w, .. } => {
-            *vw = w as f32;
-            *scroll = 0.0;
-            match manuk_net::runtime().block_on(manuk_net::fetch_document(&url)) {
-                Ok(resp) if resp.status < 400 => {
-                    let final_url = resp.final_url.to_string();
-                    let html = resp.decoded_text();
-                    let p = manuk_net::runtime()
-                        .block_on(manuk_page::Page::load_async(&html, &final_url, fonts, *vw));
-                    let title = p
-                        .dom()
-                        .find_first("title")
-                        .map(|t| p.dom().text_content(t))
-                        .unwrap_or_default();
-                    let content_height = p.content_height;
-                    *page = Some(p);
-                    TabReply::Loaded {
-                        url: final_url,
-                        title,
-                        content_height,
-                    }
+        TabReq::Load { url, w, .. } => match navigate(&url) {
+            Ok(manuk_net::DocOrDownload::Download {
+                path,
+                filename,
+                bytes,
+                ..
+            }) => TabReply::Downloaded {
+                filename,
+                path: path.to_string_lossy().into_owned(),
+                bytes,
+            },
+            Ok(manuk_net::DocOrDownload::Document(resp)) if resp.status < 400 => {
+                *vw = w as f32;
+                *scroll = 0.0;
+                let final_url = resp.final_url.to_string();
+                let html = resp.decoded_text();
+                let p = manuk_net::runtime()
+                    .block_on(manuk_page::Page::load_async(&html, &final_url, fonts, *vw));
+                let title = p
+                    .dom()
+                    .find_first("title")
+                    .map(|t| p.dom().text_content(t))
+                    .unwrap_or_default();
+                let content_height = p.content_height;
+                *page = Some(p);
+                TabReply::Loaded {
+                    url: final_url,
+                    title,
+                    content_height,
                 }
-                Ok(resp) => err(&format!("http {}", resp.status)),
-                Err(e) => err(&format!("{e:#}")),
             }
-        }
+            Ok(manuk_net::DocOrDownload::Document(resp)) => err(&format!("http {}", resp.status)),
+            Err(e) => err(&format!("{e:#}")),
+        },
         TabReq::Frame { w, h } => match page.as_ref() {
             None => err("no page"),
             Some(p) => {
@@ -276,6 +355,10 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .cloned()
         .unwrap_or_default();
+    if args.iter().any(|a| a == "--lean") {
+        // Gate hook: the lean agent profile (images deferred, sizes probed by `fetch_prefix`), set before any thread.
+        std::env::set_var("MANUK_AGENT_PROFILE", "lean");
+    }
     let partial = args
         .iter()
         .find_map(|a| a.strip_prefix("--only="))
@@ -300,10 +383,7 @@ fn main() {
     };
     manuk_js::hardening::enable_baseline_only();
     let sock = unsafe { UnixStream::from_raw_fd(3) };
-    let chan: Arc<Mutex<Chan>> = Arc::new(Mutex::new((
-        BufReader::new(sock.try_clone().expect("dup")),
-        BufWriter::new(sock),
-    )));
+    let (chan, down) = split(sock);
     if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--bypass-seam=")) {
         // Gate-only mutation: one entry point goes around the seam, to show the sandboxed load goes red.
         manuk_net::transport::bypass_for_gate(e);
@@ -320,21 +400,17 @@ fn main() {
     let mut tab_scroll = 0.0f32;
     let mut tab_vw = 800.0f32;
     loop {
-        let msg = match proto::read::<_, Down>(&mut chan.lock().unwrap().0) {
-            Ok(Some(m)) => m,
-            _ => break,
-        };
-        // Replies are written under a short lock; requests during a load take the same lock inside the seam.
-        let mut wr = WriteHalf(chan.clone());
-        let w = &mut wr;
+        let Ok(msg) = down.recv() else { break };
+        // Requests made during a load go out through the seam; only finished frames are written here.
+        let send = |m: &Up| chan.send(m);
         match msg {
             Down::Ping => {
-                let _ = proto::write(w, &Up::Pong);
+                let _ = send(&Up::Pong);
             }
             Down::Abort => std::process::abort(),
             Down::ProbeSyscall { nr } => {
                 unsafe { libc::syscall(nr, 0usize, 0usize, 0usize) };
-                let _ = proto::write(w, &Up::Pong);
+                let _ = send(&Up::Pong);
             }
             Down::FetchProbe { url } => {
                 let reply = seam_call(
@@ -348,32 +424,46 @@ fn main() {
                     NetReply::Response(r) => Some(r.body.len()),
                     _ => None,
                 };
-                let _ = proto::write(w, &Up::FetchResult { bytes });
+                let _ = send(&Up::FetchResult { bytes });
             }
             Down::NetProbe { req } => {
                 let r = seam_call(&chan, req);
-                let _ = proto::write(w, &Up::NetResult(r));
+                let _ = send(&Up::NetResult(r));
             }
             Down::Agent(req) => {
                 let b = agent.get_or_insert_with(|| manuk_agent::AgentBrowser::new(800, 600));
                 let reply = serve_agent(b, req);
-                if proto::write(w, &Up::Agent(reply)).is_err() {
+                if send(&Up::Agent(reply)).is_err() {
                     break;
                 }
             }
             Down::Tab(req) => {
                 let reply = serve_tab(&mut page, &mut tab_scroll, &fonts, &mut tab_vw, req);
-                if proto::write(w, &Up::Tab(reply)).is_err() {
+                if send(&Up::Tab(reply)).is_err() {
                     break;
                 }
             }
             Down::Probe { file, host } => {
                 let rep = probe(&file, &host, true);
-                let _ = proto::write(w, &Up::Probed(rep));
+                let _ = send(&Up::Probed(rep));
+            }
+            Down::StreamProbe { url } => {
+                let up = stream_probe(&url, &fonts);
+                let _ = send(&up);
             }
             Down::Navigate { url } => {
-                let up = match manuk_net::runtime().block_on(manuk_net::fetch_document(&url)) {
-                    Ok(resp) if resp.status < 400 => {
+                let up = match navigate(&url) {
+                    Ok(manuk_net::DocOrDownload::Download {
+                        path,
+                        filename,
+                        bytes,
+                        ..
+                    }) => Up::Downloaded {
+                        filename,
+                        path: path.to_string_lossy().into_owned(),
+                        bytes,
+                    },
+                    Ok(manuk_net::DocOrDownload::Document(resp)) if resp.status < 400 => {
                         let final_url = resp.final_url.to_string();
                         let html = resp.decoded_text();
                         let p = manuk_net::runtime().block_on(manuk_page::Page::load_async(
@@ -394,14 +484,14 @@ fn main() {
                             sandboxed,
                         }
                     }
-                    Ok(resp) => Up::Failed {
+                    Ok(manuk_net::DocOrDownload::Document(resp)) => Up::Failed {
                         error: format!("http {}", resp.status),
                     },
                     Err(e) => Up::Failed {
                         error: format!("{e:#}"),
                     },
                 };
-                if proto::write(w, &up).is_err() {
+                if send(&up).is_err() {
                     break;
                 }
             }

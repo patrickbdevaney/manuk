@@ -3822,8 +3822,10 @@
 ## The renderer reaches the network only through the broker seam
 `docs/wiki/the-renderer-reaches-the-network-only-through-the-broker-seam.md`
 
-  - L10 · Rules the broker re-checks (I6: the renderer is untrusted)
-  - L18 · How the gate can go red
+  - L11 · Rules the broker re-checks (I6: the renderer is untrusted)
+  - L17 · Streams, downloads, probes (W7.S6.a.a.a.a)
+  - L27 · One reader per socket
+  - L35 · How the gate can go red
 
 ## The scorability gap is not a function gap
 `docs/wiki/the-scorability-gap-is-not-a-function-gap.md`
@@ -3993,4 +3995,4 @@
 
 
 ---
-3172 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3174 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

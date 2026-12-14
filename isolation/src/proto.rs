@@ -43,6 +43,10 @@ pub enum Down {
     Agent(AgentReq),
     /// A GUI tab's request (load, paint a frame, input), served by the renderer's `Page`.
     Tab(TabReq),
+    /// Test hook: the renderer runs both streaming entry points on `url` (`fetch`-style, then the document loader).
+    StreamProbe {
+        url: String,
+    },
     /// Test hook: the renderer aborts (simulates a SpiderMonkey fault).
     Abort,
     Ping,
@@ -73,6 +77,21 @@ pub enum Up {
         bytes: Option<usize>,
     },
     Pong,
+    /// A navigation that turned out to be an attachment: the broker wrote it to disk; the page is unchanged.
+    Downloaded {
+        filename: String,
+        path: String,
+        bytes: u64,
+    },
+    /// Answer to `StreamProbe`. Times are from the start of the request, in the renderer.
+    Streamed {
+        status: u16,
+        first_chunk_ms: u64,
+        total_ms: u64,
+        body: Vec<u8>,
+        /// Title of the page the streaming document loader built from the same URL.
+        page_title: String,
+    },
     Agent(AgentReply),
     Tab(TabReply),
 }
@@ -107,6 +126,12 @@ pub enum TabReply {
         url: String,
         title: String,
         content_height: f32,
+    },
+    /// The target was an attachment: downloaded by the broker, the tab keeps its page.
+    Downloaded {
+        filename: String,
+        path: String,
+        bytes: u64,
     },
     /// A frame: `w*h*4` RGBA bytes.
     Frame {

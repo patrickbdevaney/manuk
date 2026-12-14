@@ -4156,6 +4156,9 @@ impl App {
                 win.set_title(&format!("{title} — manuk"));
             }
         }
+        if let Some(path) = u.downloaded {
+            self.toast = Some((format!("Downloaded {path}"), std::time::Instant::now()));
+        }
         if let Some(e) = u.load_failed {
             tracing::warn!(url = %self.url, "isolated tab load failed: {e}");
             self.toast = Some((

@@ -101,7 +101,7 @@ struct Snap {
 }
 
 enum Ev {
-    Loaded(Result<(), String>, Snap),
+    Loaded(Result<(), String>, Option<String>, Snap),
     Frame(Option<Frame>, Snap),
     Click(Option<String>, Snap),
     Scrolled(Snap),
@@ -125,6 +125,8 @@ pub struct PaneUpdate {
     pub navigate: Option<String>,
     /// A load finished: the new title.
     pub loaded_title: Option<String>,
+    /// A load was an attachment: where the broker saved it.
+    pub downloaded: Option<String>,
     pub load_failed: Option<String>,
 }
 
@@ -141,7 +143,7 @@ impl IsoPane {
                     let ev = match c {
                         Cmd::Load { url, w, h } => {
                             let r = t.load(&url, w, h).map_err(|e| format!("{e:?}"));
-                            Ev::Loaded(r, snap(&t))
+                            Ev::Loaded(r, t.downloaded.take(), snap(&t))
                         }
                         Cmd::Frame { w, h } => Ev::Frame(t.frame(w, h).ok(), snap(&t)),
                         Cmd::Click { x, y } => {
@@ -195,8 +197,9 @@ impl IsoPane {
         self.pending = self.pending.saturating_sub(1);
         u.changed = true;
         let s = match ev {
-            Ev::Loaded(r, s) => {
+            Ev::Loaded(r, downloaded, s) => {
                 match r {
+                    Ok(()) if downloaded.is_some() => u.downloaded = downloaded,
                     Ok(()) => u.loaded_title = Some(s.title.clone()),
                     Err(e) => u.load_failed = Some(e),
                 }
