@@ -1,8 +1,10 @@
-W7.H5.3.a.a: mask: var(--un-icon) icons (crates.io header, stat tiles, Install Cargo, lists) paint as glyphs instead of solid squares
+W7.H5.3.a.a.a: land W7.H5.3.a.a — mask: var(--un-icon) icons (crates.io header, stat tiles, Install Cargo) paint as glyphs instead of solid squares [no-pattern]
 
 MinimalCascade now keeps a var()-bearing mask value; the Stylo recovery step substitutes custom properties and extracts the url.
 
-Gate: w7h53aa_mask_var (red with substitution removed). crates.io h39 D 52.4 -> 51.5, 3 runs, chrome_ver=145.0.7632.116.
+The wall red that blocked this (G_H5_FORK, 73 diffs) was already fixed on HEAD by 0e9781fc8, which stops the oracle counting per-chunk table-text errors. Reverting that collapse gives 73 of 9587 diffs again; with it, 0 over corpus.pack (9587) and over the local fuzz/corpus/html_parse (9958).
+
+Gate: w7h53aa_mask_var with features stylo,spidermonkey (red with substitution removed). crates.io h39 D 52.4 -> 51.5, 3 runs, chrome_ver=145.0.7632.116 (measured before this landing, not re-scored).
 
 TICK SHAPE: n/a (sprint node)
 WIKI: docs/wiki/a-mask-shorthand-may-carry-a-var.md

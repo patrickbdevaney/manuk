@@ -1829,6 +1829,12 @@ fn finish_passes(
                 // `mask-image` is likewise not exposed by Stylo's servo build. Without it every icon
                 // (an empty span with a background-color shaped by a mask) paints as a black square.
                 cs.mask_image = m.mask_image.clone();
+                if cs.mask_image.is_none() {
+                    cs.mask_image = m
+                        .mask_image_var
+                        .as_deref()
+                        .and_then(|v| resolve_mask_var(v, &cs.custom_properties));
+                }
                 // `background-image` (url + gradients), `text-decoration`, and `list-style` are taken
                 // from MinimalCascade for the same reason as `visibility`: Stylo's servo build models
                 // them as generic image/keyword types we would have to reimplement to consume. Dropping
@@ -1937,6 +1943,12 @@ fn finish_passes(
                     if let (Some(p), Some(mp)) = (p, mp) {
                         p.visibility = mp.visibility;
                         p.mask_image = mp.mask_image.clone();
+                        if p.mask_image.is_none() {
+                            p.mask_image = mp
+                                .mask_image_var
+                                .as_deref()
+                                .and_then(|v| resolve_mask_var(v, &p.custom_properties));
+                        }
                         p.background_images = mp.background_images.clone();
                         p.background_size = mp.background_size;
                         p.background_position = mp.background_position;
@@ -4927,6 +4939,46 @@ fn honest_supports(cond: &stylo::stylesheets::supports_rule::SupportsCondition) 
     }
     use style_traits::ToCss;
     Some(supports_condition(&rewritten.to_css_string()))
+}
+
+/// Substitute `var(--x)` (no fallback handling beyond the simple form) in a `mask` value from the
+/// element's computed custom properties and return its first `url(...)`.
+fn resolve_mask_var(
+    v: &str,
+    props: &[(std::sync::Arc<str>, std::sync::Arc<str>)],
+) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = v;
+    while let Some(i) = rest.find("var(") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 4..];
+        let end = after.find([',', ')'])?;
+        let name = after[..end].trim();
+        let val = props
+            .iter()
+            .find(|(k, _)| &**k == name)
+            .map(|(_, v)| v.as_ref())?;
+        out.push_str(val);
+        // Skip to the matching close paren of this var(...).
+        let mut depth = 1;
+        let mut j = 0;
+        for (k, c) in after.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        j = k + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        rest = &after[j..];
+    }
+    out.push_str(rest);
+    crate::first_css_url(&out)
 }
 
 /// Replace every declaration naming a [`PARSE_ONLY_LONGHANDS`] property with [`NEVER_SUPPORTED`],

@@ -1781,6 +1781,10 @@ pub struct ComputedStyle {
     /// element with a `background-color` shaped by a mask. Ignoring the mask paints the raw
     /// background — a solid black square where every icon should be.
     pub mask_image: Option<String>,
+    /// Raw `mask`/`mask-image` value that still contains `var(...)` (unocss/tailwind icons:
+    /// `mask: var(--un-icon) no-repeat`). The minimal cascade has no custom properties; the
+    /// Stylo recovery step substitutes them from the computed custom-property set.
+    pub mask_image_var: Option<String>,
     /// **Effective** `opacity` — this element's own `opacity` already multiplied by its ancestors'
     /// (CSS opacity applies to the whole subtree). `0.0` = fully transparent, `1.0` = opaque.
     pub opacity: f32,
@@ -2220,6 +2224,7 @@ impl ComputedStyle {
             line_height_normal: true,
             line_height_num: None,
             mask_image: None,
+            mask_image_var: None,
             background_images: Vec::new(),
             background_size: BackgroundSize::Auto,
             background_position: BackgroundPosition::default(),
@@ -8636,6 +8641,8 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         // The `mask` shorthand resets `mask-image` like any shorthand; only its image is kept.
         "mask-image" | "-webkit-mask-image" | "mask" | "-webkit-mask" => {
             s.mask_image = first_css_url(v);
+            s.mask_image_var =
+                (s.mask_image.is_none() && v.contains("var(")).then(|| v.to_string());
         }
         "visibility" => {
             s.visibility = match v.trim().to_ascii_lowercase().as_str() {
