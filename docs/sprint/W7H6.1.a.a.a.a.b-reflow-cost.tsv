@@ -1,0 +1,19 @@
+chrome_ver=145.0.7632.116
+# W7.H6.1.a.a.a.a.b: HEAD b5a094b26 (binary built 2026-12-14 05:43 from HEAD sources, no engine patch applied)
+# page=https://en.wikipedia.org/wiki/Alan_Turing --gui-path ; cmd: MANUK_NET_TRACE=<f> [MANUK_INCR_TRACE=1|MANUK_FULL_RESTYLE=1] manuk render <url> --gui-path
+# baseline (gate reference): docs/sprint/W7H6.1.a.a.a-reflow-cost.tsv 5.97 s; the 30% bar is <= 4.18 s
+arm	file	passes	forced	forced_cascade_us	forced_layout_us	forced_median_us	all_cascade_us
+incr_on	on1.tsv	9	4	1896375	296464	552520.0	4087872
+incr_on	on2.tsv	9	4	1855368	287638	541641.5	3946112
+incr_on	on3.tsv	9	4	1863905	287344	547540.0	3932141
+incr_off	off1.tsv	9	4	3007868	282822	823503.0	7774424
+incr_off	off2.tsv	9	4	2971029	286815	800273.0	6638842
+incr_off	off3.tsv	9	4	2977400	283449796554.5	6632167
+median forced_cascade_us: incr_on=1863905 (-68.8% vs 5.97 s; gate <= 4.18 s: MET) incr_off=2977400 ratio_off/on=1.60
+INCR_TRACE on runs: 0 lines containing 'abort, transition' (the string does not exist at HEAD); incremental plans 8 per run; fallback reasons {}
+red control: scripts/w7h6-reflow-cost.py with the arms swapped and --expect-incr-helps exits 1 (median on=2977400 off=1863905)
+INCR_VERIFY=1 (MANUK_INCR_VERIFY=1, 3 runs): INCR MISMATCH nodes_differ=28 in 3 of 3 runs (full_len=18761 incr_len=18761). GATE RED.
+  the mismatching pass takes the '<html> style unmoved by the class flip -> incremental' shortcut (incr.rs html_style_unmoved), then walks 802 elements
+  nodes include vector-sticky-pinned-container, vector-dropdown-content, vector-toc-landmark (incr=Block/None, full=Block/None)
+transition page tests at HEAD: g_transition_realtime, g_transition_events, g_container_restyle_is_not_a_transition, g_transition_sample_cost do NOT compile; g_animation, g_transition_getcomputedstyle_live, g_transition_interpolation FAIL
+css lib: 64 passed, 0 failed
