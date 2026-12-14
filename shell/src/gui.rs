@@ -342,6 +342,8 @@ struct App {
     // ---- E1 chrome UI state ----
     modifiers: ModifiersState,
     history: History,
+    /// GUI.1 N3 — the back/forward stacks of the tabs not in focus (`history` is the focused one's).
+    tab_histories: chrome::TabHistories<TabId>,
     /// L04 — completed downloads (most recent last), surfaced in the hamburger menu.
     downloads: Vec<DownloadRecord>,
     /// L32 — the URL currently being speculatively prewarmed (at most one in flight), so a hover
@@ -608,6 +610,7 @@ impl App {
             frames_done: 0,
             modifiers: ModifiersState::empty(),
             history: History::new(),
+            tab_histories: chrome::TabHistories::default(),
             downloads,
             prewarming: None,
             win_to_tab: std::collections::HashMap::new(),
@@ -3575,7 +3578,6 @@ impl App {
             self.win_to_tab.insert(win_id, id);
             self.tab_win.insert(id, win_id);
             self.tab_opener.insert(id, opener_win);
-            self.tab_id = id;
             self.focus_tab(id);
             tracing::info!(url = %resolved, win = win_id, opener = opener_win, "window.open -> new tab");
         }
@@ -4417,7 +4419,7 @@ impl App {
     /// `Page`, so switching to it eagerly loads its URL now — exactly the hibernation model.
     fn focus_tab(&mut self, id: TabId) {
         self.browser.focus(id);
-        self.tab_id = id;
+        self.activate_tab_history(id);
         if let Some(url) = self.browser.tab(id).map(|t| t.url.clone()) {
             // An isolated tab keeps its renderer while in the background: just show it again.
             if self.iso.contains_key(&id) {
@@ -4435,6 +4437,18 @@ impl App {
             // Not a navigation (no history push); just realize the focused tab's page.
             self.goto_no_history(&url);
         }
+    }
+
+    /// Make `id` the focused tab id, swapping in its own back/forward stack (GUI.1 N3).
+    fn activate_tab_history(&mut self, id: TabId) {
+        let seed = self
+            .browser
+            .tab(id)
+            .map(|t| t.url.clone())
+            .unwrap_or_else(|| "about:blank".to_string());
+        self.tab_histories
+            .switch(&mut self.history, self.tab_id, id, &seed);
+        self.tab_id = id;
     }
 
     /// Cycle the focused tab by `delta` (+1 next, -1 previous), wrapping.
@@ -4483,6 +4497,7 @@ impl App {
         if self.browser.tabs().len() <= 1 {
             self.new_tab();
             self.browser.close(id);
+            self.tab_histories.forget(id);
             if let Some(a) = self.browser.active() {
                 self.focus_tab(a);
             }
@@ -4494,13 +4509,13 @@ impl App {
             Some(a) if was_active => self.focus_tab(a),
             _ => self.rerender(),
         }
+        self.tab_histories.forget(id);
     }
 
     /// Duplicate a tab: open a new tab at the same URL, right after it, and focus it.
     fn duplicate_tab(&mut self, id: TabId) {
         if let Some(url) = self.browser.tab(id).map(|t| t.url.clone()) {
             let new = self.browser.open(url.clone());
-            self.tab_id = new;
             self.url = url.clone();
             self.focus_tab(new);
         }
@@ -4522,7 +4537,7 @@ impl App {
     /// Open a new tab and drop into the omnibox to type its destination.
     fn new_tab(&mut self) {
         let id = self.browser.open("about:blank");
-        self.tab_id = id;
+        self.activate_tab_history(id);
         self.url = "about:blank".to_string();
         self.page = None;
         self.omnibox_open = true;
@@ -4544,6 +4559,7 @@ impl App {
         if let Some(id) = self.browser.active() {
             self.focus_tab(id);
         }
+        self.tab_histories.forget(closing);
     }
 
     // ---- §3 in-browser agent panel ----

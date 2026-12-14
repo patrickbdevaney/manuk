@@ -5,7 +5,7 @@ Starts Xvfb, a local HTTP server and a throwaway profile, then prints one `PROBE
 behaviour. It reports; it does not pass or fail. The server's request log is the oracle for where a
 key press actually navigated.
 
-usage: [GUI_PROBE_ONLY=n2] scripts/gui_probe.py [outdir]     (needs target/release/manuk, Xvfb, ffmpeg, libXtst)
+usage: [GUI_PROBE_ONLY=n2|n3] scripts/gui_probe.py [outdir]     (needs target/release/manuk, Xvfb, ffmpeg, libXtst)
 """
 import ctypes
 import http.server
@@ -245,6 +245,30 @@ def omnibox_replace(state, u):
     b.close()
 
 
+def per_tab_history(state, u):
+    """N3: tab 1 visits /h1 then /h2; a new tab visits /h3. Back there must not fetch tab 1's
+    pages, and Back after returning to tab 1 must load /h1."""
+    b = Browser(state, u("/h1"))
+    b.go(u("/h2"))
+    b.key("t", "Control_L")
+    b.type(u("/h3"))
+    b.key("Return", wait=2)
+    m = len(HITS)
+    b.key("Left", "Alt_L", wait=2)
+    probe("N3 back-in-second-tab (expect no tab-1 page: [] )", [h for h in new_hits(m) if h in ("/h1", "/h2")])
+    b.key("Tab", "Control_L", wait=1.5)
+    m = len(HITS)
+    t0 = time.monotonic()
+    b.key("Left", "Alt_L", wait=0)
+    while "/h1" not in HITS[m:] and time.monotonic() - t0 < 3:
+        time.sleep(0.002)
+    ms = round((time.monotonic() - t0) * 1000)
+    time.sleep(1)
+    probe("N3 back-in-first-tab (expect ['/h1'])", new_hits(m))
+    probe("N3 latency alt-left to request (ms, X round trip included)", ms)
+    b.close()
+
+
 def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -257,6 +281,9 @@ def main():
         time.sleep(1)
         omnibox_replace(pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state-n2-")), u)
         if os.environ.get("GUI_PROBE_ONLY") == "n2":
+            return
+        per_tab_history(pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state-n3-")), u)
+        if os.environ.get("GUI_PROBE_ONLY") == "n3":
             return
         buttons_and_editing(pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state2-")), u)
 

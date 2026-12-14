@@ -13,6 +13,43 @@ use std::collections::HashMap;
 /// shell's local name; `position` is the spec's `index`.
 pub use manuk_page::history::SessionHistory as History;
 
+/// GUI.1 N3 — each tab's own back/forward stack. The shell keeps the focused tab's stack live in
+/// one `History`; the others are parked here and swapped in on a tab switch, so Back in one tab
+/// never walks another tab's pages.
+#[derive(Debug)]
+pub struct TabHistories<K> {
+    parked: HashMap<K, History>,
+}
+
+impl<K: std::hash::Hash + Eq + Copy> Default for TabHistories<K> {
+    fn default() -> Self {
+        TabHistories {
+            parked: HashMap::new(),
+        }
+    }
+}
+
+impl<K: std::hash::Hash + Eq + Copy> TabHistories<K> {
+    /// Park `live` (the stack of tab `from`) and load tab `to`'s stack into it. A tab seen for the
+    /// first time starts with one entry, `seed_url` (its current page). No-op when `from == to`.
+    pub fn switch(&mut self, live: &mut History, from: K, to: K, seed_url: &str) {
+        if from == to {
+            return;
+        }
+        let next = self.parked.remove(&to).unwrap_or_else(|| {
+            let mut h = History::new();
+            h.push(seed_url.to_string());
+            h
+        });
+        self.parked.insert(from, std::mem::replace(live, next));
+    }
+
+    /// Forget a closed tab's stack.
+    pub fn forget(&mut self, id: K) {
+        self.parked.remove(&id);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Bookmark {
     pub url: String,
@@ -366,6 +403,28 @@ mod tests {
         edit_field(&mut t, &mut sel, FieldEdit::Backspace);
         edit_field(&mut t, &mut sel, FieldEdit::Insert("c"));
         assert_eq!(t, "ac");
+    }
+
+    #[test]
+    fn each_tab_walks_only_its_own_history() {
+        let mut tabs = TabHistories::default();
+        let mut live = History::new();
+        live.push("http://h/a");
+        live.push("http://h/c");
+        // Open tab 2 (fresh, blank) and navigate it to d.
+        tabs.switch(&mut live, 1u64, 2u64, "about:blank");
+        live.push("http://h/d");
+        assert_eq!(live.back(), Some("about:blank"));
+        assert_eq!(live.back(), None, "tab 2 must not reach tab 1's pages");
+        // Back to tab 1: its own stack, position intact.
+        tabs.switch(&mut live, 2, 1, "unused");
+        assert_eq!(live.current(), Some("http://h/c"));
+        assert_eq!(live.back(), Some("http://h/a"));
+        tabs.switch(&mut live, 1, 2, "unused");
+        assert_eq!(live.current(), Some("about:blank"));
+        assert_eq!(live.forward(), Some("http://h/d"));
+        tabs.switch(&mut live, 2, 2, "unused");
+        assert_eq!(live.current(), Some("http://h/d"));
     }
 
     #[test]
