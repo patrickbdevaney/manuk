@@ -326,9 +326,47 @@ pub fn zoom_reset() -> f32 {
     1.0
 }
 
+/// GUI.1 N2 — one edit to the address field. Focusing the field (Ctrl+L or a click) selects the
+/// whole URL, as in every browser: the first typed text replaces it and Backspace erases it.
+/// `all_selected` is cleared by any edit.
+pub enum FieldEdit<'a> {
+    Insert(&'a str),
+    Backspace,
+}
+
+pub fn edit_field(text: &mut String, all_selected: &mut bool, edit: FieldEdit) {
+    if std::mem::take(all_selected) {
+        text.clear();
+        if let FieldEdit::Backspace = edit {
+            return;
+        }
+    }
+    match edit {
+        FieldEdit::Insert(s) => text.push_str(s),
+        FieldEdit::Backspace => {
+            text.pop();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_field_replaces_url_on_first_keystroke() {
+        let (mut t, mut sel) = ("http://h/a".to_string(), true);
+        edit_field(&mut t, &mut sel, FieldEdit::Insert("z"));
+        edit_field(&mut t, &mut sel, FieldEdit::Insert("z"));
+        assert_eq!(t, "zz");
+        let (mut t, mut sel) = ("http://h/a".to_string(), true);
+        edit_field(&mut t, &mut sel, FieldEdit::Backspace);
+        assert_eq!(t, "");
+        let (mut t, mut sel) = ("ab".to_string(), false);
+        edit_field(&mut t, &mut sel, FieldEdit::Backspace);
+        edit_field(&mut t, &mut sel, FieldEdit::Insert("c"));
+        assert_eq!(t, "ac");
+    }
 
     #[test]
     fn history_traverses_and_truncates_forward_entries() {

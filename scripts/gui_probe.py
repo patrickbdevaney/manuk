@@ -5,7 +5,7 @@ Starts Xvfb, a local HTTP server and a throwaway profile, then prints one `PROBE
 behaviour. It reports; it does not pass or fail. The server's request log is the oracle for where a
 key press actually navigated.
 
-usage: scripts/gui_probe.py [outdir]     (needs target/release/manuk, Xvfb, ffmpeg, libXtst)
+usage: [GUI_PROBE_ONLY=n2] scripts/gui_probe.py [outdir]     (needs target/release/manuk, Xvfb, ffmpeg, libXtst)
 """
 import ctypes
 import http.server
@@ -229,6 +229,22 @@ def buttons_and_editing(state, u):
     b.close()
 
 
+def omnibox_replace(state, u):
+    """N2: focusing the address field (Ctrl+L or a click) selects the URL, so typing replaces it."""
+    b = Browser(state, u("/a"))
+    m = len(HITS)
+    b.key("l", "Control_L")
+    b.type(u("/n2key"))
+    b.key("Return", wait=2)
+    probe("N2 ctrl-l-then-type-url (expect ['/n2key'])", new_hits(m))
+    m = len(HITS)
+    b.click(400, 54)
+    b.type(u("/n2click"))
+    b.key("Return", wait=2)
+    probe("N2 click-field-then-type-url (expect ['/n2click'])", new_hits(m))
+    b.close()
+
+
 def main():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -239,6 +255,9 @@ def main():
     state = pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state-"))
     try:
         time.sleep(1)
+        omnibox_replace(pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state-n2-")), u)
+        if os.environ.get("GUI_PROBE_ONLY") == "n2":
+            return
         buttons_and_editing(pathlib.Path(tempfile.mkdtemp(prefix="gui-probe-state2-")), u)
 
         m = len(HITS)

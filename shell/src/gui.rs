@@ -411,6 +411,8 @@ struct App {
     /// tracked follow-up.
     omnibox_open: bool,
     omnibox_input: String,
+    /// GUI.1 N2: the whole of `omnibox_input` is selected (set on focus), so typing replaces it.
+    omnibox_selected: bool,
     /// Hamburger menu open state (the settings/actions dropdown).
     menu_open: bool,
     /// EPOCH-1 (COMPLETENESS): the Downloads panel. The menu item used to only log to stderr —
@@ -631,6 +633,7 @@ impl App {
             find_session: FindSession::default(),
             omnibox_open: false,
             omnibox_input: String::new(),
+            omnibox_selected: false,
             menu_open: false,
             downloads_open: false,
             toast: None,
@@ -1315,13 +1318,7 @@ impl App {
             self.reload();
         } else {
             // Focus the address field: open the omnibox pre-filled with the current URL.
-            self.omnibox_open = true;
-            self.omnibox_input = if self.url == "about:blank" {
-                String::new()
-            } else {
-                self.url.clone()
-            };
-            self.rerender();
+            self.focus_omnibox();
         }
     }
 
@@ -2612,7 +2609,31 @@ impl App {
             BORDER,
             1.0,
         );
-        let (text, ink) = if self.omnibox_open {
+        let omnibox_sel =
+            self.omnibox_open && self.omnibox_selected && !self.omnibox_input.is_empty();
+        if omnibox_sel {
+            // N2: the focused URL is selected — draw the selection behind it.
+            let sel_w = (clip_text(&self.omnibox_input, field_w - 20.0)
+                .chars()
+                .count() as f32
+                * 7.5)
+                .min(field_w - 16.0);
+            canvas.fill_rect(
+                field_x + 8.0,
+                top + 11.0,
+                sel_w + 4.0,
+                CHROME_HEIGHT - 22.0,
+                Rgba {
+                    r: 179,
+                    g: 215,
+                    b: 255,
+                    a: 255,
+                },
+            );
+        }
+        let (text, ink) = if omnibox_sel {
+            (self.omnibox_input.clone(), INK)
+        } else if self.omnibox_open {
             (format!("{}\u{2502}", self.omnibox_input), INK)
         } else if self.url.is_empty() || self.url == "about:blank" {
             ("Search or enter address".to_string(), HINT)
@@ -3489,7 +3510,11 @@ impl App {
             self.agent_input.push_str(text);
             self.rerender();
         } else if self.omnibox_open {
-            self.omnibox_input.push_str(text);
+            chrome::edit_field(
+                &mut self.omnibox_input,
+                &mut self.omnibox_selected,
+                chrome::FieldEdit::Insert(text),
+            );
             self.log_suggestions();
             self.rerender();
         } else if self.find_open {
@@ -4481,6 +4506,19 @@ impl App {
         }
     }
 
+    /// Focus the address field (Ctrl+L or a click): open it with the current URL, all selected,
+    /// so the first keystroke replaces it (GUI.1 N2).
+    fn focus_omnibox(&mut self) {
+        self.omnibox_open = true;
+        self.omnibox_input = if self.url == "about:blank" {
+            String::new()
+        } else {
+            self.url.clone()
+        };
+        self.omnibox_selected = !self.omnibox_input.is_empty();
+        self.rerender();
+    }
+
     /// Open a new tab and drop into the omnibox to type its destination.
     fn new_tab(&mut self) {
         let id = self.browser.open("about:blank");
@@ -5061,19 +5099,31 @@ impl App {
                     return true;
                 }
                 Key::Named(NamedKey::Backspace) => {
-                    self.omnibox_input.pop();
+                    chrome::edit_field(
+                        &mut self.omnibox_input,
+                        &mut self.omnibox_selected,
+                        chrome::FieldEdit::Backspace,
+                    );
                     self.log_suggestions();
                     self.rerender();
                     return true;
                 }
                 Key::Character(c) if !ctrl && !alt => {
-                    self.omnibox_input.push_str(c);
+                    chrome::edit_field(
+                        &mut self.omnibox_input,
+                        &mut self.omnibox_selected,
+                        chrome::FieldEdit::Insert(c),
+                    );
                     self.log_suggestions();
                     self.rerender();
                     return true;
                 }
                 Key::Named(NamedKey::Space) if !ctrl && !alt => {
-                    self.omnibox_input.push(' ');
+                    chrome::edit_field(
+                        &mut self.omnibox_input,
+                        &mut self.omnibox_selected,
+                        chrome::FieldEdit::Insert(" "),
+                    );
                     self.log_suggestions();
                     self.rerender();
                     return true;
@@ -5224,7 +5274,11 @@ impl App {
                 "v" | "V" => {
                     if let Some(text) = self.clipboard_text() {
                         if self.omnibox_open {
-                            self.omnibox_input.push_str(&text);
+                            chrome::edit_field(
+                                &mut self.omnibox_input,
+                                &mut self.omnibox_selected,
+                                chrome::FieldEdit::Insert(&text),
+                            );
                             self.rerender();
                         } else if let Some(tab) = self.iso.get_mut(&self.tab_id) {
                             let u = tab.text(&text);
@@ -5273,13 +5327,7 @@ impl App {
                     true
                 }
                 "l" | "L" => {
-                    self.omnibox_open = true;
-                    self.omnibox_input = if self.url == "about:blank" {
-                        String::new()
-                    } else {
-                        self.url.clone()
-                    };
-                    self.rerender();
+                    self.focus_omnibox();
                     true
                 }
                 // Ctrl+'+' arrives as '=' on most layouts.
@@ -5299,13 +5347,7 @@ impl App {
                     true
                 }
                 "l" => {
-                    self.omnibox_open = true;
-                    self.omnibox_input = if self.url == "about:blank" {
-                        String::new()
-                    } else {
-                        self.url.clone()
-                    };
-                    self.rerender();
+                    self.focus_omnibox();
                     tracing::info!("omnibox: type a URL or a search, Enter to go, Esc to cancel");
                     true
                 }
@@ -5739,6 +5781,7 @@ impl App {
                 if let Some(ActionData::Value(v)) = &req.data {
                     self.omnibox_open = true;
                     self.omnibox_input = v.to_string();
+                    self.omnibox_selected = false;
                     self.rerender();
                 }
             }

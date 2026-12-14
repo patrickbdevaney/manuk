@@ -15,7 +15,7 @@ items one per tick and is done when every row is `have`. It does not grow as ite
 | ID | Item | Status | What happens now | Done when | Evidence |
 |---|---|---|---|---|---|
 | N1 | Form submit does not hang | have | Enter in any form, password field or not, opens the OS keyring (`offer_save_prompt` -> `vault::open`). On a locked keyring the UI thread blocks in the unlock prompt and no key or repaint gets through. | A form with no password field never touches the keyring, and no keyring call blocks the UI thread. | gdb, probe |
-| N2 | Omnibox typing replaces the URL | rough | Ctrl+L or a click keeps the old URL with the cursor at the end: typing `zz` on `/a` loads `/azz`. | Focusing the field selects all, so typing replaces it. | probe |
+| N2 | Omnibox typing replaces the URL | have | Ctrl+L or a click on the field selects the whole URL (drawn highlighted); the first typed text, paste or Backspace replaces it. Was: typing `zz` on `/a` loaded `/azz`. | Focusing the field selects all, so typing replaces it. | probe (`GUI_PROBE_ONLY=n2`) |
 | N3 | Per-tab history | rough | One history stack is shared by all tabs: Back in a new tab loads another tab's page. | Back/Forward only walk the current tab's own entries. | probe |
 | N4 | Tabs survive a crash | missing | The session is written only on quit or window close: after SIGKILL every tab is gone. | Tabs are saved on open, close and navigate. | probe |
 | N5 | Load error page | missing | Connection refused leaves a blank white page; the error goes only to stderr. | An error page names the URL and reason, and Reload retries. | probe |
@@ -70,4 +70,4 @@ items one per tick and is done when every row is `have`. It does not grow as ite
 
 ## Order for GUI.1
 
-N1, N2, N3, N4, N5, N6, P1, P2, P3, C1, B3, T3, T5, T6, T7, O2, O3, B1, P5, F1, D1, D2, H1, M2, T4, T8, P4.
+N3, N4, N5, N6, P1, P2, P3, C1, B3, T3, T5, T6, T7, O2, O3, B1, P5, F1, D1, D2, H1, M2, T4, T8, P4.
