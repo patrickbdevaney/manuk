@@ -327,3 +327,29 @@ wrote a css_parse row, so it had no triage node.
   is no input to replay.
 - **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
 - Originals moved to `fuzz/artifacts/css_parse-triaged-2026-12-14/`.
+
+## html_parse triage, 2026-12-14 nightly (W7.S5.t.html_parse.20261214, chrome_ver=145.0.7632.116)
+
+Six artifacts were in `fuzz/artifacts/html_parse`, **one distinct site: host memory throttling, a harness artefact**. No
+engine code changed. Four are from the 12-14 nightly; two are from the 2026-12-13 nightly, which was killed (rc=143)
+before it wrote its rows, so it had no triage node.
+
+| artifact (first 12 hex) | written | input | replay alone, 100 runs, ASan | class |
+|---|---|---|---|---|
+| timeout-004b1096dc9e | 2026-12-13 04:54:54 | 379 B | 224 ms | stall |
+| timeout-4db07b9ac506 | 2026-12-13 04:59:17 | 570 B | 127 ms | stall |
+| slow-unit-a4626665a96a | 2026-12-14 04:29:35 | 625 B | 151 ms | stall |
+| slow-unit-b3742a63cf28 | 2026-12-14 04:30:14 | 351 B | 104 ms | stall |
+| timeout-a80e5140dcf2 | 2026-12-14 04:30:42 | 352 B | 111 ms | stall |
+| timeout-8f753e0a29b6 | 2026-12-14 04:31:48 | 401 B | 315 ms | stall |
+
+- **Cause.** Each was written while `backseat-cap` had the fuzz slice's `MemoryHigh` lowered to 10G
+  (`~/.local/share/backseat/backseat.log`): 12-13 from 04:43:53 to 04:57:06 and from 04:58:43 to 04:59:19, 12-14 from
+  04:26:56 to 04:38:38. Matched by time.
+- **The target's own log.** 12-14: exec/s 752 at 1860 s, 33 at 2005 s, 4 at 2451 s, 856 at 2514 s. 12-13: 855 at
+  2187 s, 212 at 2405 s, 809 at 2472 s.
+- **Replay.** `scripts/fuzz-replay.sh html_parse <files>` on a target built from the current tree: all six GREEN. Repros
+  (the four `timeout-*`): `fuzz-repros/html_parse-stall/`. Red check: with a 30 s sleep planted in
+  `manuk_html::parse_bytes` and the target rebuilt, all four go RED (rc=124 at 20,007 ms); restored and rebuilt, all GREEN.
+- **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
+- Originals moved to `fuzz/artifacts/html_parse-triaged-2026-12-14/`.
