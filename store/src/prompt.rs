@@ -44,6 +44,19 @@ fn value(dom: &Dom, n: manuk_dom::NodeId) -> String {
         .to_string()
 }
 
+/// Cheap, keyring-free precheck: does this page hold a human-submitted login form with a non-empty
+/// password? The shell must call this BEFORE opening the vault, so a form without a password field
+/// (search box, comment form) never touches the OS keyring (N1: a locked keyring blocked the UI thread).
+pub fn wants_save_offer(dom: &Dom, activation: Option<&HumanActivation>) -> bool {
+    if activation.is_none() {
+        return false;
+    }
+    match find_login_form(dom) {
+        Some(f) => !value(dom, f.password).is_empty(),
+        None => false,
+    }
+}
+
 /// Called when a login form is submitted. Returns a prompt only for a human submit with a non-empty
 /// password that the vault does not already hold unchanged.
 pub fn offer_save(

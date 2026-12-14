@@ -3268,9 +3268,18 @@ impl App {
         let Some(page) = self.page.as_ref() else {
             return;
         };
-        let Ok(store) = crate::vault::open() else {
+        // N1: never touch the OS keyring for a form without a typed password, and never let a locked
+        // keyring (an unlock prompt) block the UI thread: open it on a worker with a short deadline.
+        if !manuk_store::prompt::wants_save_offer(page.dom(), self.activation.as_ref()) {
             return;
-        }; // locked secret store: fail closed, no prompt
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::vault::open());
+        });
+        let Ok(Ok(store)) = rx.recv_timeout(std::time::Duration::from_millis(300)) else {
+            return;
+        }; // locked or slow secret store: fail closed, no prompt
         if let Some(p) =
             manuk_store::prompt::offer_save(page.dom(), &store, self.activation.as_ref())
         {
