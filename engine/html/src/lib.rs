@@ -245,7 +245,30 @@ fn serialize_node(dom: &Dom, node: NodeId, out: &mut String) {
             out.push_str(&el.name);
             out.push('>');
         }
-        NodeData::Text(t) => push_escaped_text(t, out),
+        // The children of a raw-text element serialize verbatim (HTML §13.3). A template library
+        // reads its markup back out of `<script type="text/x-handlebars-template">.innerHTML`;
+        // escaped, it renders the whole template as visible text.
+        NodeData::Text(t) => {
+            if dom.parent(node).is_some_and(|p| {
+                matches!(
+                    dom.tag_name(p),
+                    Some(
+                        "script"
+                            | "style"
+                            | "xmp"
+                            | "iframe"
+                            | "noembed"
+                            | "noframes"
+                            | "plaintext"
+                            | "noscript"
+                    )
+                )
+            }) {
+                out.push_str(t)
+            } else {
+                push_escaped_text(t, out)
+            }
+        }
         NodeData::Comment(c) => {
             out.push_str("<!--");
             out.push_str(c);
@@ -573,6 +596,17 @@ mod tests {
         let html = serialize_inner(&dom, p);
         // Text escaped, void <br> not closed, nested element serialized.
         assert_eq!(html, "Hi <b>there</b><br>x &amp; y");
+    }
+
+    #[test]
+    fn serialize_raw_text_elements_verbatim() {
+        let dom = parse(
+            "<body><script type=\"text/x-template\"><li>a & b</li></script><p>&lt;i&gt;</p></body>",
+        );
+        let script = dom.find_first("script").unwrap();
+        assert_eq!(serialize_inner(&dom, script), "<li>a & b</li>");
+        let p = dom.find_first("p").unwrap();
+        assert_eq!(serialize_inner(&dom, p), "&lt;i&gt;");
     }
 
     #[test]

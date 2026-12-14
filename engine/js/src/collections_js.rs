@@ -389,6 +389,118 @@ pub const COLLECTIONS_JS: &str = r#"
   wrapAttrMutator('removeAttribute', false);
   wrapAttrMutator('toggleAttribute', false);
 
+  // ── Custom-element reactions on tree mutation (W7.H4.b.a.a): upgrade / connectedCallback /
+  // disconnectedCallback run before the mutating call returns. The reaction bodies live beside
+  // `customElements`; a page that defines no element pays one property read per call.
+  function ceActive() { return globalThis.__ceActive === true; }
+  function ceUpgrade(n) { globalThis.__ceWalk(n, globalThis.__ceReactUpgrade); }
+  function ceDisconnect(n) { globalThis.__ceWalk(n, globalThis.__ceReactDisconnect); }
+  // The nodes an argument will move: a fragment is emptied by insertion, so list its children first.
+  function ceMoved(args) {
+    var out = [];
+    for (var i = 0; i < args.length; i++) {
+      var n = args[i];
+      if (!n || typeof n.nodeType !== 'number') continue;
+      if (n.nodeType === 11) { for (var c = n.firstChild; c; c = c.nextSibling) out.push(c); }
+      else out.push(n);
+    }
+    return out;
+  }
+  function ceChildren(n) {
+    var out = [];
+    for (var c = n && n.firstChild; c; c = c.nextSibling) out.push(c);
+    return out;
+  }
+  // `which(self, args)` -> [nodes leaving the tree, nodes arriving in it].
+  function wrapReaction(start, name, which) {
+    var owner = start && ownerOf(start, name);
+    if (!owner) return;
+    var orig = owner[name];
+    if (typeof orig !== 'function') return;
+    owner[name] = function () {
+      if (!ceActive()) return orig.apply(this, arguments);
+      var plan = which(this, arguments);
+      var ret = orig.apply(this, arguments);
+      plan[0].forEach(ceDisconnect);
+      plan[1].forEach(ceUpgrade);
+      return ret;
+    };
+  }
+  // A moved node that was connected is disconnected and reconnected, as the spec says.
+  function moving(nodes, also) {
+    nodes.forEach(function (n) {
+      globalThis.__ceWalk(n, function (el) {
+        if (el.__ceConnected) {
+          el.__ceConnected = false;
+          if (typeof el.disconnectedCallback === 'function') {
+            try { el.disconnectedCallback(); }
+            catch (e) { try { globalThis.__hostLog('warn', 'custom element disconnectedCallback: ' + e); } catch (x) {} }
+          }
+        }
+      });
+    });
+    return [also || [], nodes];
+  }
+  var DF = globalThis.__protoDocumentFragment;
+  [NP, DF].forEach(function (P) {
+    if (!P) return;
+    // `DocumentFragment` / `ShadowRoot` may own their copies; wrap each owner once.
+    ['appendChild', 'insertBefore'].forEach(function (m) {
+      wrapOnce(P, m, function (self, a) { return moving(ceMoved([a[0]])); });
+    });
+    wrapOnce(P, 'replaceChild', function (self, a) { return moving(ceMoved([a[0]]), [a[1]]); });
+    wrapOnce(P, 'removeChild', function (self, a) { return [[a[0]], []]; });
+    wrapOnce(P, 'remove', function (self) { return [[self], []]; });
+    ['append', 'prepend', 'before', 'after'].forEach(function (m) {
+      wrapOnce(P, m, function (self, a) { return moving(ceMoved(a)); });
+    });
+    wrapOnce(P, 'replaceWith', function (self, a) { return moving(ceMoved(a), [self]); });
+    wrapOnce(P, 'replaceChildren', function (self, a) { return moving(ceMoved(a), ceChildren(self)); });
+    wrapOnce(P, 'insertAdjacentElement', function (self, a) { return moving(ceMoved([a[1]])); });
+  });
+  function wrapOnce(start, name, which) {
+    var owner = ownerOf(start, name);
+    if (!owner || typeof owner[name] !== 'function' || owner[name].__ceWrapped) return;
+    wrapReaction(start, name, which);
+    owner[name].__ceWrapped = true;
+  }
+  var adjacentOwner = NP && ownerOf(NP, 'insertAdjacentHTML');
+  if (adjacentOwner) {
+    var origAdjacent = adjacentOwner.insertAdjacentHTML;
+    adjacentOwner.insertAdjacentHTML = function () {
+      var ret = origAdjacent.apply(this, arguments);
+      if (ceActive()) ceUpgrade(this.parentNode || this);
+      return ret;
+    };
+  }
+  [NP, DF].forEach(function (P) {
+    var owner = P && ownerOf(P, 'innerHTML');
+    if (!owner) return;
+    var d = Object.getOwnPropertyDescriptor(owner, 'innerHTML');
+    if (!d || typeof d.set !== 'function' || d.set.__ceWrapped || !d.configurable) return;
+    var set = function (v) {
+      if (!ceActive()) { d.set.call(this, v); return; }
+      var old = ceChildren(this);
+      d.set.call(this, v);
+      old.forEach(ceDisconnect);
+      ceChildren(this).forEach(ceUpgrade);
+    };
+    set.__ceWrapped = true;
+    Object.defineProperty(owner, 'innerHTML', { configurable: true, enumerable: d.enumerable, get: d.get, set: set });
+  });
+  // `createElement` of a defined name, and `importNode`, hand back upgraded elements.
+  ['createElement', 'importNode'].forEach(function (m) {
+    var orig = document[m];
+    if (typeof orig !== 'function') return;
+    if (m === 'createElement') globalThis.__ceRawCreate = orig;
+    var owner = ownerOf(document, m) || document;
+    owner[m] = function () {
+      var ret = orig.apply(this, arguments);
+      if (ceActive() && this === document) ceUpgrade(ret);
+      return ret;
+    };
+  });
+
   // `querySelectorAll` returns a STATIC NodeList — and that is the spec, not an oversight. Code relies on
   // it not moving under a loop, which is exactly why it exists alongside the live ones. Left alone.
 

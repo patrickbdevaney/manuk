@@ -1388,7 +1388,12 @@ const PRELUDE: &str = r#"
           C.prototype = REAL[name] || {};
           globalThis[name] = C;
         }
-        try { Object.defineProperty(C, Symbol.hasInstance, { value: test, configurable: true }); }
+        // A SUBCLASS inherits this property, and must get the ordinary prototype test back, or
+        // `x instanceof MyElement` answers for every element there is (W7.H4.b.a.a).
+        var has = function(o){
+          return this === C ? test(o) : Function.prototype[Symbol.hasInstance].call(this, o);
+        };
+        try { Object.defineProperty(C, Symbol.hasInstance, { value: has, configurable: true }); }
         catch (e) { /* a frozen builtin: its own instanceof is already right */ }
         return C;
       }
@@ -1450,7 +1455,73 @@ const PRELUDE: &str = r#"
                             'previousElementSibling','tagName','attributes'];
       var CD_ACCESSORS   = ['data','nodeValue','textContent'];
 
-      iface('EventTarget', function(o){ return isNode(o) || o === globalThis; });
+      iface('EventTarget', function(o){
+        return isNode(o) || o === globalThis
+          || (!!o && Object.prototype.isPrototypeOf.call(REAL.EventTarget, o));
+      });
+      // **`class Store extends EventTarget` — a target that is not a node** (W7.H4.b.a.a). The three
+      // members on the real prototype are native and need an arena node; on any other object they did
+      // nothing at all, silently, so an app's own model never told its view it had changed.
+      (function () {
+        var P = REAL.EventTarget;
+        if (!P) return;
+        var lists = new WeakMap();
+        function listOf(o, type) {
+          var m = lists.get(o);
+          if (!m) { m = new Map(); lists.set(o, m); }
+          var l = m.get(type);
+          if (!l) { l = []; m.set(type, l); }
+          return l;
+        }
+        function cap(opts) { return opts === true || !!(opts && opts.capture); }
+        var plain = {
+          addEventListener: function (type, fn, opts) {
+            if (!fn) return;
+            var l = listOf(this, String(type)), c = cap(opts);
+            for (var i = 0; i < l.length; i++) { if (l[i].fn === fn && l[i].cap === c) return; }
+            var rec = { fn: fn, cap: c, once: !!(opts && opts.once) };
+            var sig = opts && opts.signal;
+            if (sig) {
+              if (sig.aborted) return;
+              sig.addEventListener('abort', function () { var i = l.indexOf(rec); if (i >= 0) l.splice(i, 1); });
+            }
+            l.push(rec);
+          },
+          removeEventListener: function (type, fn, opts) {
+            var l = listOf(this, String(type)), c = cap(opts);
+            for (var i = 0; i < l.length; i++) {
+              if (l[i].fn === fn && l[i].cap === c) { l.splice(i, 1); return; }
+            }
+          },
+          dispatchEvent: function (ev) {
+            var self = this;
+            var put = function (k, v) {
+              try { Object.defineProperty(ev, k, { value: v, configurable: true, writable: true }); } catch (e) {}
+            };
+            put('target', self);
+            put('currentTarget', self);
+            var type = String(ev.type), l = listOf(self, type).slice();
+            for (var i = 0; i < l.length; i++) {
+              if (l[i].once) { plain.removeEventListener.call(self, type, l[i].fn, l[i].cap); }
+              try {
+                if (typeof l[i].fn === 'function') l[i].fn.call(self, ev);
+                else if (typeof l[i].fn.handleEvent === 'function') l[i].fn.handleEvent(ev);
+              } catch (e) { if (typeof globalThis.__reportError === 'function') { globalThis.__reportError(e); } }
+              if (ev._stopImmediate) break;
+            }
+            put('currentTarget', null);
+            return !ev.defaultPrevented;
+          }
+        };
+        Object.keys(plain).forEach(function (name) {
+          var native = P[name];
+          if (typeof native !== 'function') return;
+          P[name] = function () {
+            // A node inherits `nodeType` from `Node.prototype`; nothing else has one.
+            return (typeof this.nodeType === 'number' ? native : plain[name]).apply(this, arguments);
+          };
+        });
+      })();
       iface('Node', isNode);
       iface('Element', isEl);
       iface('HTMLElement', isEl);
@@ -5129,7 +5200,18 @@ const PRELUDE: &str = r#"
         globalThis.PerformanceMark    = PerformanceMark;
         globalThis.PerformanceMeasure = PerformanceMeasure;
 
-        var __utNow = function () { return Date.now() - t0; };
+        // Real elapsed time at 0.1 ms, plus whatever the timer loop has skipped. The loop jumps
+        // `__now` to the next due timer instead of sleeping, so the clock must not be behind it; but
+        // the skip is an OFFSET that real time keeps running on top of. Taking `max(real, __now)`
+        // froze the clock inside every task while `__now` was ahead, so a benchmark timed its steps
+        // as exactly 0 (W7.H4.b.a.a). Deterministic mode has no `__monotonicMs`: its clock is logical.
+        var __hr = globalThis.__monotonicMs, h0 = __hr ? __hr() : 0, __skipped = 0;
+        var __utNow = function () {
+          if (!__hr) return Date.now() - t0;
+          var real = __hr() - h0, v = globalThis.__now || 0;
+          if (v > real + __skipped) __skipped = v - real;
+          return real + __skipped;
+        };
         // `navigation` is not in `__utEntries` — it is owned by `__fireLoad` and its `duration` is
         // derived on read, so it is spliced in wherever the type/name matches.
         function __navMatches(type, name) {

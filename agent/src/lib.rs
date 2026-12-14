@@ -1457,7 +1457,7 @@ impl AgentBrowser {
     pub fn type_into(&mut self, field: &str, text: &str) -> Result<()> {
         let node = self.resolve(&manuk_a11y::Role::TextBox, field)?;
         let page = self.page.as_mut().expect("resolve proved a page exists");
-        page.dom_mut().set_attr(node, "value", text);
+        page.dom_mut().set_control_value(node, text);
         page.relayout(&self.fonts, self.width as f32);
         Ok(())
     }

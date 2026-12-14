@@ -4737,6 +4737,8 @@ struct FrameReflowEntry {
     /// exact shape of `css/css-values/viewport-units-invalidation`).
     laid_out_w: f32,
     laid_out_h: f32,
+    /// The child's element boxes, and the `layout_gen` they were read from.
+    rects: Option<(u64, HashMap<manuk_dom::NodeId, manuk_layout::Rect>)>,
 }
 
 #[cfg(feature = "spidermonkey")]
@@ -4835,6 +4837,36 @@ unsafe extern "C" fn frame_forced_reflow(
         e.laid_out_w = e.width;
         e.laid_out_h = e.height;
     });
+}
+
+/// The border box of one element of a child document, from the child's own layout — what a parent's
+/// `frameNode.getBoundingClientRect()` / `clientWidth` answers from (W7.H4.b.a.a).
+///
+/// # Safety
+/// Same contract as [`frame_forced_reflow`]; `out` points at four writable floats.
+#[cfg(feature = "spidermonkey")]
+unsafe extern "C" fn frame_node_rect(
+    dom: *mut manuk_dom::Dom,
+    node: manuk_dom::NodeId,
+    out: *mut [f32; 4],
+) -> bool {
+    FRAME_REFLOW_PAGES.with(|r| {
+        let mut reg = r.borrow_mut();
+        let Some(e) = reg.get_mut(&(dom as usize)) else {
+            return false;
+        };
+        let child = unsafe { &*e.page };
+        if e.rects.as_ref().map(|(gen, _)| *gen) != Some(child.layout_gen) {
+            e.rects = Some((child.layout_gen, child.root_box.node_rects(&child.dom)));
+        }
+        match e.rects.as_ref().and_then(|(_, m)| m.get(&node)) {
+            Some(b) => {
+                unsafe { *out = [b.x, b.y, b.width, b.height] };
+                true
+            }
+            None => false,
+        }
+    })
 }
 
 thread_local! {
@@ -5043,6 +5075,7 @@ fn add_frame_reflow_page(
         laid_out_at: page.dom.mutation_seq(),
         laid_out_w: width.max(1.0),
         laid_out_h: height.max(1.0),
+        rects: None,
     };
     FRAME_REFLOW_PAGES.with(|r| {
         r.borrow_mut().insert(addr, e);
@@ -5086,6 +5119,7 @@ fn publish_frame_reflow_pages<'a>(
                 laid_out_at: lat,
                 laid_out_w: lw,
                 laid_out_h: lh,
+                rects: None,
             };
             (addr, e)
         })
@@ -5259,7 +5293,27 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) -> Page {
+        Page::load_dom_with_modules(
+            dom,
+            final_url,
+            fonts,
+            viewport_width,
+            FrameModules::default(),
+        )
+    }
+
+    /// [`load_dom`](Self::load_dom) for a document whose module graph was pre-fetched (child frames).
+    fn load_dom_with_modules(
+        dom: manuk_dom::Dom,
+        final_url: &str,
+        fonts: &FontContext,
+        viewport_width: f32,
+        modules: FrameModules,
+    ) -> Page {
         let mut page = Page::from_dom(dom, final_url, fonts, viewport_width);
+        page.module_graph_sources = modules.graph_sources;
+        page.module_node_bases = modules.node_bases;
+        page.import_map = modules.import_map;
         // **Both passes, back to back.** `from_dom` runs only the scripts that block first paint; the
         // deferred ones (`defer`, `async`, `type=module`) run here. So this function behaves exactly as
         // it always has — every gate, and the whole SPA suite, sees all scripts run before it asserts
@@ -6953,7 +7007,7 @@ impl Page {
             if !p.css.is_empty() {
                 set_pending_external_css(p.css);
             }
-            Page::load_dom(p.dom, url, fonts, w as f32)
+            Page::load_dom_with_modules(p.dom, url, fonts, w as f32, p.modules)
         } else if is_xml_mime(content_type) {
             Page::load_xml(html, url, fonts, w as f32)
         } else {
@@ -8732,7 +8786,7 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) {
-        self.dom.set_attr(node, "value", text.to_string());
+        self.dom.set_control_value(node, text);
         #[cfg(feature = "spidermonkey")]
         {
             let Some(ctx) = &self.js else {
@@ -9239,7 +9293,7 @@ impl Page {
         // A typed insertion replaces the field's selection inside the dispatch (see
         // `dispatch_input_event`), so the value is rewritten there, not here.
         if typed.is_none() {
-            self.dom.set_attr(node, "value", value.to_string());
+            self.dom.set_control_value(node, value);
         }
         #[cfg(feature = "spidermonkey")]
         {
@@ -9684,7 +9738,7 @@ impl Page {
                 None | Some("" | "text" | "search" | "tel" | "url" | "password")
             );
         if !selectable && !before.is_empty() {
-            self.dom.set_attr(node, "value", String::new());
+            self.dom.set_control_value(node, "");
         }
         if !before.is_empty() {
             // Replace-all as a person does it: Ctrl+A, then type. No `input` announces an empty value
@@ -10601,6 +10655,7 @@ impl Page {
         #[cfg(feature = "spidermonkey")]
         unsafe {
             manuk_js::set_frame_reflow_hook(frame_forced_reflow);
+            manuk_js::set_frame_rect_hook(frame_node_rect);
             manuk_js::set_frame_create_hook(frame_create_on_demand);
         };
         // ⚠ A NEW DOCUMENT, so the "already asked" set must go: it is keyed `(arena, NodeId)` and a
@@ -14941,6 +14996,16 @@ struct PreparedFrame {
     authorized: Vec<NodeId>,
     origins: HashMap<NodeId, String>,
     css: HashMap<String, String>,
+    modules: FrameModules,
+}
+
+/// What a child document's `<script type=module>`s need to link: the same three tables the top
+/// document carries on its [`Page`]. All empty for a frame with no module scripts.
+#[derive(Default)]
+struct FrameModules {
+    graph_sources: HashMap<String, String>,
+    node_bases: HashMap<usize, String>,
+    import_map: HashMap<String, String>,
 }
 
 /// Fetch a child document's external `<script src>` and `<link rel=stylesheet>` (all concurrent
@@ -14951,6 +15016,8 @@ async fn prepare_frame(html: &str, final_url: &str) -> PreparedFrame {
     let mut authorized: Vec<NodeId> = Vec::new();
     #[allow(unused_mut)]
     let mut origins: HashMap<NodeId, String> = HashMap::new();
+    #[allow(unused_mut)]
+    let mut modules = FrameModules::default();
     #[cfg(feature = "spidermonkey")]
     {
         let mut csp = manuk_net::csp::Csp::none();
@@ -14958,6 +15025,15 @@ async fn prepare_frame(html: &str, final_url: &str) -> PreparedFrame {
         let (a, o) = fetch_external_scripts(&mut dom, final_url, &csp).await;
         authorized = a;
         origins = o;
+        // W7.H4.b.a.a: and the static-import graph behind its modules. Without it every `import` in a
+        // framed module failed to link, so a framed web-component app never defined its elements.
+        modules.import_map = extract_import_map(&dom);
+        modules.graph_sources =
+            prefetch_module_graph(&dom, final_url, &modules.import_map, &origins).await;
+        modules.node_bases = origins
+            .iter()
+            .map(|(n, u)| (n.index(), u.clone()))
+            .collect();
     }
     let mut seen = std::collections::HashSet::new();
     let urls: Vec<String> = collect_style_sources(&dom, final_url)
@@ -14985,6 +15061,7 @@ async fn prepare_frame(html: &str, final_url: &str) -> PreparedFrame {
         authorized,
         origins,
         css,
+        modules,
     }
 }
 

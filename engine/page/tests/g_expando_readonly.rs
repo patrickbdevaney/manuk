@@ -86,10 +86,7 @@ const HTML: &str = r##"<!doctype html><html><body style="margin:0">
     var w = document.getElementById('w');
     return (w.index === 7) + ',' + (w.mode === 'dark') + ',' + (w.origin === 'local');
   });
-  // ⚠ MEASURED, NOT ASSERTED, AND NOT THIS TICK'S BUG: `document.createElement('my-widget')` does
-  // NOT run the constructor here, so this reads `false,false,false` for a reason that has nothing to
-  // do with the six accessors. Reported so the number is a fact the successor inherits rather than a
-  // blind spot — folding it into the claim above would make this gate fail for two unrelated causes.
+  // `createElement` of a defined name runs the constructor (W7.H4.b.a.a; Chrome does the same).
   t('viaCreateElement', function () {
     var w = document.createElement('my-widget');
     return (w.index === 7) + ',' + (w.mode === 'dark') + ',' + (w.origin === 'local');
@@ -159,13 +156,9 @@ fn readonly_idl_attributes_do_not_abort_a_constructor() {
              survives but drops its own state is the same bug one layer quieter",
         ),
         (
-            "viaCreateElement:false,false,false",
-            "⚠ MEASURED, NOT THIS TICK'S BUG, AND ASSERTED AT ITS MEASURED VALUE SO IT CANNOT CHANGE \
-             SILENTLY. `document.createElement('my-widget')` does NOT run a defined custom element's \
-             constructor here — the upgrade above came from the PARSER's pass over the markup. \
-             Folding that into `upgraded` would make this gate fail for two unrelated causes; \
-             banking the number makes it a fact the successor inherits instead of a blind spot. When \
-             `createElement` starts upgrading, this claim goes red and is the reminder to promote it",
+            "viaCreateElement:true,true,true",
+            "`document.createElement` of a defined custom element must run its constructor, and the \
+             six accessors it assigns must hold there too",
         ),
         (
             "optionIndex:1/1",

@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>p</title><body><p id="o">pending</p><iframe id="f" src="child.html"></iframe>
+<script>
+var f = document.getElementById('f');
+f.addEventListener('load', function () {
+  document.getElementById('o').textContent = 'r=' + (f.contentDocument.body.getAttribute('data-r') || 'none');
+});
+</script>

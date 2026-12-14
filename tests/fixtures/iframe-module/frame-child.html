@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><div id="box" style="width:200px;height:20px;border:solid;border-width:2px 3px"></div>
+<button id="go">go</button><ul id="l"><li id="a">a</li></ul><x-own></x-own>
+<script id="tpl" type="text/x-template"><p a="1">&amp; <b></p></script>
+<script>
+var r = [];
+function out(l) { r.push(l); document.body.setAttribute('data-r', r.join('|')); }
+var e = document.createEvent('CustomEvent'); e.initCustomEvent('z', true, true, 7); out('init:' + e.type + ':' + e.detail);
+out('onhashchange:' + ('onhashchange' in window) + ':' + ('onpopstate' in window));
+out('raw:' + document.getElementById('tpl').innerHTML);
+class Own extends HTMLElement { get label() { return 'proto'; } }
+customElements.define('x-own', Own);
+var own = document.querySelector('x-own');
+out('own:' + Object.prototype.hasOwnProperty.call(own, 'label') + ':' + own.label + ':' + (Object.getPrototypeOf(own) === Own.prototype));
+class Bus extends EventTarget {}
+var bus = new Bus(), heard = 0; bus.addEventListener('x', function () { heard++; }); bus.dispatchEvent(new Event('x'));
+out('bus:' + heard + ':' + (bus instanceof Bus) + ':' + (document.body instanceof Bus) + ':' + (bus instanceof EventTarget));
+var a = document.getElementById('a'); a.mark = 1;
+document.getElementById('go').addEventListener('click', function () {
+  Promise.resolve().then(function () {
+    var again = document.getElementById('a');
+    out('same:' + (again === a) + ':' + again.mark);
+    try { document.getElementById('l').insertBefore(document.createElement('li'), document.querySelector('#l li')); out('insert:ok'); }
+    catch (x) { out('insert:' + x.name); }
+    var t0 = performance.now(), n = 0; while (performance.now() === t0 && n < 5e6) n++;
+    out('clock:' + (performance.now() > t0));
+  });
+});
+</script></body>

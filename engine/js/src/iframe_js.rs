@@ -88,6 +88,10 @@ pub const IFRAME_JS: &str = r#"
   // a property that exists and answers `null` is a feature-detection trap, and code that asks
   // `if ('contentDocument' in el)` would take the wrong branch on every element on the page.
   var FRAMES = { IFRAME: 1, FRAME: 1, OBJECT: 1, EMBED: 1 };
+  // The platform's own global names, taken before any page script runs. A name a frame's window is
+  // asked for that is NOT one of these can only be something a script defined.
+  var BUILTIN = new Set(Object.getOwnPropertyNames(G));
+  var hasOwn = Object.prototype.hasOwnProperty;
   function frameDoc(el) {
     var t = el && el.tagName;
     if (!t || !FRAMES[t]) return undefined;
@@ -196,6 +200,12 @@ pub const IFRAME_JS: &str = r#"
           if (Reflect.has(t, k) || DENY[k]) { return Reflect.get(t, k, r); }
           if (typeof k === 'string' && IDX.test(k)) { return undefined; }
           if (k === 'frames') { return r; }
+          // W7.H4.b.a.a: a global the FRAME's own script defined (`window.start = …`) lives in the
+          // frame's realm, not in this one.
+          if (typeof k === 'string' && !BUILTIN.has(k)) {
+            var fg = el.__iframeGlobal();
+            if (fg && hasOwn.call(fg, k)) { return fg[k]; }
+          }
           return globalThis[k];
         },
         has: function (t, k) {

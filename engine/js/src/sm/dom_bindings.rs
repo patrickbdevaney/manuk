@@ -428,6 +428,7 @@ fn pending_exception(cx: *mut RawJSContext) -> String {
 /// Point every DOM binding at `dom` for the duration of this re-entry into JS.
 pub(crate) fn set_current_dom(dom: *mut Dom) {
     CURRENT_DOM.with(|c| c.set(dom));
+    MAPS_DOM.with(|c| c.set(dom));
     register_dom(dom);
 }
 
@@ -750,6 +751,13 @@ thread_local! {
     /// would quietly go back to answering from a stale snapshot.
     static REFLOW_HOOK: std::cell::RefCell<Vec<(ReflowFn, *mut std::ffi::c_void)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// **The document the published view maps and the reflow hook describe** — the one the host
+    /// entered. [`CURRENT_DOM`] also moves when a parent dispatches into a frame's realm; the maps
+    /// do not move with it (W7.H4.b.a.a).
+    static MAPS_DOM: std::cell::Cell<*mut Dom> = const { std::cell::Cell::new(std::ptr::null_mut()) };
+    static FRAME_RECT_HOOK: std::cell::Cell<
+        Option<unsafe extern "C" fn(*mut Dom, NodeId, *mut [f32; 4]) -> bool>,
+    > = const { std::cell::Cell::new(None) };
     /// Re-entrancy guard. The hook lays out; layout must never re-enter a geometry read.
     static IN_REFLOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// `(calls, microseconds)` spent inside the forced-reflow hook since the last reset.
@@ -820,7 +828,7 @@ fn force_reflow_if_stale() {
     let Some((f, ctx)) = REFLOW_HOOK.with(|c| c.borrow().last().copied()) else {
         return;
     };
-    let dom = CURRENT_DOM.with(|c| c.get());
+    let dom = MAPS_DOM.with(|c| c.get());
     if !dom_is_live(dom) {
         return;
     }
@@ -1235,6 +1243,38 @@ fn layout_rect(node: NodeId) -> Option<[f32; 4]> {
             .then(|| unsafe { (*p).get(&node).copied() })
             .flatten()
     })
+}
+
+/// Install the host's child-document box lookup. Same contract as [`set_frame_reflow_hook`].
+///
+/// # Safety
+/// `f` must remain callable for as long as any frame arena is published.
+pub unsafe fn set_frame_rect_hook(
+    f: unsafe extern "C" fn(*mut Dom, NodeId, *mut [f32; 4]) -> bool,
+) {
+    FRAME_RECT_HOOK.with(|c| c.set(Some(f)));
+}
+
+/// Is `dom` a frame's document whose boxes are NOT in the published maps? True when the parent reads
+/// a frame node, or runs a frame's function, and false while the frame's own round is running.
+fn is_unpublished_frame(dom: *mut Dom) -> bool {
+    dom != MAPS_DOM.with(|c| c.get())
+        && FRAME_STYLES.with(|c| c.borrow().contains_key(&(dom as usize)))
+}
+
+/// **[`layout_rect`], resolved against the node's OWN document** (W7.H4.b.a.a).
+///
+/// The published rect map is keyed by node id alone, so a frame node looked up in it answered with
+/// whatever parent element shared the id, or with nothing: a chart inside a frame measured its
+/// container as 0px wide the moment the click that drew it came from the parent.
+fn layout_rect_in(dom: *mut Dom, node: NodeId) -> Option<[f32; 4]> {
+    if !is_unpublished_frame(dom) {
+        return layout_rect(node);
+    }
+    force_frame_reflow(dom);
+    let f = FRAME_RECT_HOOK.with(|c| c.get())?;
+    let mut r = [0.0; 4];
+    unsafe { f(dom, node, &mut r) }.then_some(r)
 }
 
 /// **The CONTAINING BLOCK's `[width, height]`, which is the one input the inset serializer never
@@ -4033,12 +4073,10 @@ unsafe fn window_get_computed_style(cx: *mut RawJSContext, argc: u32, vp: *mut V
     }
     // The rect is needed because a PERCENTAGE translate resolves against the element's own border box.
     let js = target.and_then(|(dom, n)| {
-        // ⚠ `rect: None` for a FRAME element. `LAYOUT_RECTS_PTR` is the same one-page side-table
-        // `STYLES_PTR` is, so a frame node looked up in it would answer with the parent's geometry —
-        // the exact defect this arena split exists to close, and answering `auto` is the honest
-        // alternative until a frame's rects are published too.
+        // A frame node's box comes from the frame's own layout (`layout_rect_in`), never from the
+        // parent page's side-table.
         let is_frame = FRAME_STYLES.with(|c| c.borrow().contains_key(&(dom as usize)));
-        let rect = if is_frame { None } else { layout_rect(n) };
+        let rect = layout_rect_in(dom, n);
         // The CONTAINING BLOCK, for the insets — a walk up the same arena, refused for a frame
         // element for the same reason `rect` is (the side-tables are the MAIN page's).
         //
@@ -4717,7 +4755,12 @@ unsafe fn node_cache_for(cx: *mut RawJSContext, dom: *mut Dom) -> Option<*mut JS
     // `__nodes[0]` was gone. Only a CHILD document (an `<iframe>`) gets its own `__nodes_<addr>` map, since
     // a node id is unique only within its arena.
     let child_key;
-    let name: &std::ffi::CStr = if dom == CURRENT_DOM.with(|c| c.get()) {
+    // **"Main" means the document of the REALM THAT IS RUNNING, not the document the host last
+    // entered** (W7.H4.b.a.a). A frame's promise jobs and timers drain while the parent's arena is
+    // current; keyed on that, the frame's script got a second wrapper for its own nodes, so
+    // `node.nextSibling !== savedNode` and every expando and upgraded class on the first was gone.
+    let own = realm_document(global).unwrap_or_else(|| CURRENT_DOM.with(|c| c.get()));
+    let name: &std::ffi::CStr = if dom == own {
         c"__nodes"
     } else {
         child_key = std::ffi::CString::new(format!("__nodes_{}", dom as usize)).ok()?;
@@ -5292,6 +5335,8 @@ unsafe fn define_members(
         prop_guarded!(prop, c"scrollWidth", el_get_scroll_width, None);
         prop_guarded!(prop, c"clientHeight", el_get_client_height, None);
         prop_guarded!(prop, c"clientWidth", el_get_client_width, None);
+        prop_guarded!(prop, c"clientTop", el_get_client_top, None);
+        prop_guarded!(prop, c"clientLeft", el_get_client_left, None);
         // `<canvas>` 2D. Harmless on a non-canvas element: `crate::canvas` simply has no backing store
         // for that node, so every call is a no-op rather than a crash.
         def_guarded!(def, c"__cvInit", cv_init, 2);
@@ -5310,6 +5355,7 @@ unsafe fn define_members(
         // The nested browsing context. `null` on anything that is not a frame — see `iframe_js`, which
         // puts the `contentDocument`/`contentWindow` IDL surface on top of this one native.
         def_guarded!(def, c"__iframeDoc", el_content_document, 0);
+        def_guarded!(def, c"__iframeGlobal", el_content_global, 0);
         def_guarded!(def, c"__iframeXO", el_frame_cross_origin, 0);
         // DOM tree mutation + cloning.
         def_guarded!(def, c"insertBefore", el_insert_before, 2);
@@ -6365,7 +6411,7 @@ unsafe fn set_attribute_impl(
             .element(node)
             .map(|e| e.attr("open").is_some())
             .unwrap_or(false);
-        (*dom).set_attr(node, name.clone(), value);
+        (*dom).set_content_attr(node, &name, value);
         queue_open_toggle(cx, dom, node, &name, was_open);
     }
     *vp = UndefinedValue();
@@ -6485,8 +6531,9 @@ unsafe fn el_get_bounding_rect(cx: *mut RawJSContext, _argc: u32, vp: *mut Value
     let node = this_node(vp).map(|(_, n)| n);
     let [dx, dy, w, h] = this_node(vp)
         .and_then(|(dom, n)| svg_child_client_rect(dom, n))
-        .or_else(|| node.and_then(layout_rect))
+        .or_else(|| this_node(vp).and_then(|(dom, n)| layout_rect_in(dom, n)))
         .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+    let _ = node;
     let (x, y) = to_client(dx, dy);
     let (r, b) = (x + w, y + h);
     *vp = match new_rect_object(
@@ -6933,7 +6980,7 @@ unsafe fn svg_bbox(dom: *mut Dom, node: NodeId) -> Option<[f32; 4]> {
 /// wraps across lines has several client rects; we return the single bounding box (the block/replaced
 /// case, which is the overwhelming majority), matching the layout snapshot we actually hold.
 unsafe fn el_get_client_rects(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
-    let node = this_node(vp).map(|(_, n)| n);
+    let node = this_node(vp);
     // The rect is built natively and the list factory — compiled ONCE in the window prelude — is
     // CALLED, not compiled. This getter was the slowest of the three geometry calls: 354ms for 20,000
     // calls against 15ms for `getBoundingClientRect` once that one was native (tick 769).
@@ -6944,7 +6991,7 @@ unsafe fn el_get_client_rects(cx: *mut RawJSContext, _argc: u32, vp: *mut Value)
     }
     rooted!(in(cx) let g = global);
     rooted!(in(cx) let mut rect_v = NullValue());
-    if let Some([dx, dy, w, h]) = node.and_then(layout_rect) {
+    if let Some([dx, dy, w, h]) = node.and_then(|(dom, n)| layout_rect_in(dom, n)) {
         let (x, y) = to_client(dx, dy);
         let (r, b) = (x + w, y + h);
         if let Some(o) = new_rect_object(
@@ -7540,6 +7587,31 @@ fn fin(v: f64) -> String {
     }
 }
 
+/// `__iframeGlobal()` → the JS global the frame's OWN scripts ran in (wrapped into the caller's
+/// realm), or `null`: no document, a frame with no script realm, or another origin's frame.
+/// `contentWindow` reads the names that script defined through it (W7.H4.b.a.a).
+unsafe fn el_content_global(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
+    *vp = NullValue();
+    let Some((_, node)) = this_node(vp) else {
+        return true;
+    };
+    let Some((dom_addr, _)) = IFRAME_DOCS.with(|c| c.borrow().get(&node).copied()) else {
+        return true;
+    };
+    let child = dom_addr as *mut Dom;
+    if !dom_is_live(child) || frame_is_cross_origin(dom_addr) {
+        return true;
+    }
+    let Some(global) = owning_realm_if_foreign(cx, child) else {
+        return true;
+    };
+    rooted!(in(cx) let mut wrapped = ObjectValue(global));
+    if mozjs::rust::wrappers2::JS_WrapValue(&mut wrap_cx(cx), wrapped.handle_mut()) {
+        *vp = wrapped.get();
+    }
+    true
+}
+
 /// `__iframeDoc()` → the `Document` reflector for the document **inside** this `<iframe>`, or `null`.
 ///
 /// The document object is built exactly the way the top-level `document` is — `Document.prototype` →
@@ -7777,16 +7849,19 @@ macro_rules! scroll_getter {
             // **+41**. *A staleness that flatters is not a smaller bug than one that breaks.*
             force_reflow_if_stale();
             let v = this_node(vp)
-                .map(
-                    |(_, n)| match SCROLL_GEOM.with(|c| c.borrow().get(&n).copied()) {
+                .map(|(dom, n)| {
+                    match SCROLL_GEOM
+                        .with(|c| c.borrow().get(&n).copied())
+                        .filter(|_| !is_unpublished_frame(dom))
+                    {
                         Some(g) => g[$idx],
                         None => {
-                            let r = layout_rect(n).unwrap_or([0.0; 4]);
+                            let r = layout_rect_in(dom, n).unwrap_or([0.0; 4]);
                             let _ = &r;
                             ($fallback)(r)
                         }
-                    },
-                )
+                    }
+                })
                 .unwrap_or(0.0);
             let out = if $round { (v as f64).round() } else { v as f64 };
             *vp = mozjs::jsval::DoubleValue(out);
@@ -7802,20 +7877,23 @@ macro_rules! scroll_getter_inline0 {
         unsafe extern "C" fn $name(_cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
             force_reflow_if_stale();
             let v = this_node(vp)
-                .map(
-                    |(_, n)| match SCROLL_GEOM.with(|c| c.borrow().get(&n).copied()) {
+                .map(|(dom, n)| {
+                    match SCROLL_GEOM
+                        .with(|c| c.borrow().get(&n).copied())
+                        .filter(|_| !is_unpublished_frame(dom))
+                    {
                         Some(g) => g[$idx],
                         None => {
-                            if with_style(n, |st| st.display == manuk_css::Display::Inline)
+                            if with_style_in(dom, n, |st| st.display == manuk_css::Display::Inline)
                                 .unwrap_or(false)
                             {
                                 0.0
                             } else {
-                                ($fallback)(layout_rect(n).unwrap_or([0.0; 4]))
+                                ($fallback)(layout_rect_in(dom, n).unwrap_or([0.0; 4]))
                             }
                         }
-                    },
-                )
+                    }
+                })
                 .unwrap_or(0.0);
             *vp = mozjs::jsval::DoubleValue((v as f64).round());
             true
@@ -7839,11 +7917,14 @@ macro_rules! scroll_getter_styled {
             // **+41**. *A staleness that flatters is not a smaller bug than one that breaks.*
             force_reflow_if_stale();
             let v = this_node(vp)
-                .map(
-                    |(_, n)| match SCROLL_GEOM.with(|c| c.borrow().get(&n).copied()) {
+                .map(|(dom, n)| {
+                    match SCROLL_GEOM
+                        .with(|c| c.borrow().get(&n).copied())
+                        .filter(|_| !is_unpublished_frame(dom))
+                    {
                         Some(g) => g[$idx],
                         None => {
-                            let r = layout_rect(n).unwrap_or([0.0; 4]);
+                            let r = layout_rect_in(dom, n).unwrap_or([0.0; 4]);
                             // No style entry ⇒ no known border ⇒ report the box we do have, rather
                             // than asserting a zero border we never measured.
                             // **A non-replaced INLINE box reports 0**, per CSSOM — it has no
@@ -7853,12 +7934,12 @@ macro_rules! scroll_getter_styled {
                             // of mistake as returning the border box for a block: a plausible
                             // number where the spec says zero, and `if (!el.clientHeight)` is a
                             // standard "is this laid out?" guard that a plausible number defeats.
-                            if with_style(n, |st| st.display == manuk_css::Display::Inline)
+                            if with_style_in(dom, n, |st| st.display == manuk_css::Display::Inline)
                                 .unwrap_or(false)
                             {
                                 0.0
                             } else {
-                                let b = with_style(n, |st| {
+                                let b = with_style_in(dom, n, |st| {
                                     let bw = &st.border_width;
                                     (bw.top, bw.right, bw.bottom, bw.left)
                                 })
@@ -7866,8 +7947,8 @@ macro_rules! scroll_getter_styled {
                                 ($fallback)(r, b)
                             }
                         }
-                    },
-                )
+                    }
+                })
                 .unwrap_or(0.0);
             *vp = mozjs::jsval::DoubleValue((v as f64).round());
             true
@@ -7893,6 +7974,38 @@ scroll_getter_styled!(
     5,
     |r: [f32; 4], b: (f32, f32, f32, f32)| (r[2] - b.1 - b.3).max(0.0)
 );
+
+/// `element.clientTop` / `clientLeft` — the used border width on that edge, `long`, 0 for an
+/// inline box or one with no style. Libraries subtract it from `clientX - rect.left`, so
+/// `undefined` here turns every chart/drag coordinate into `NaN` (react-stockcharts zoom).
+unsafe fn el_client_edge(vp: *mut Value, top: bool) -> bool {
+    force_reflow_if_stale();
+    let v = this_node(vp)
+        .and_then(|(dom, n)| {
+            with_style_in(dom, n, |st| {
+                if st.display == manuk_css::Display::Inline {
+                    0.0
+                } else if top {
+                    st.border_width.top
+                } else {
+                    st.border_width.left
+                }
+            })
+        })
+        .unwrap_or(0.0);
+    *vp = mozjs::jsval::DoubleValue((v as f64).round());
+    true
+}
+unsafe extern "C" fn el_get_client_top(_cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
+    el_client_edge(vp, true)
+}
+unsafe extern "C" fn el_get_client_left(
+    _cx: *mut RawJSContext,
+    _argc: u32,
+    vp: *mut Value,
+) -> bool {
+    el_client_edge(vp, false)
+}
 
 /// `element.scrollTop = n`. Clamped **here**, so the script reads back the truth on the very next line.
 unsafe fn el_set_scroll_axis(
@@ -7999,11 +8112,7 @@ unsafe fn get_attribute_impl(
     } else {
         name
     };
-    match (*dom)
-        .element(node)
-        .and_then(|e| e.attr(&name))
-        .map(str::to_owned)
-    {
+    match (*dom).content_attr(node, &name).map(str::to_owned) {
         Some(v) => return_string(cx, vp, &v),
         None => *vp = NullValue(),
     }
@@ -8625,7 +8734,7 @@ unsafe fn el_set_value(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool
             //
             //    ⚠ The direction is deliberately NOT reset: Chrome keeps it across the assignment.
             let changed = text_control_value(dom, node) != v;
-            (*dom).set_attr(node, "value", v);
+            (*dom).set_control_value(node, v);
             if changed {
                 let len = text_value_len(dom, node);
                 let dir = TEXT_SELECTION
@@ -9186,7 +9295,7 @@ unsafe fn el_set_range_text(cx: *mut RawJSContext, argc: u32, vp: *mut Value) ->
         out.extend_from_slice(&units[..start as usize]);
         out.extend_from_slice(&repl_units);
         out.extend_from_slice(&units[end as usize..]);
-        (*dom).set_attr(node, "value", String::from_utf16_lossy(&out));
+        (*dom).set_control_value(node, String::from_utf16_lossy(&out));
         // Where the selection lands after the edit.
         let new_end = start + repl_units.len() as u32;
         let (ns, ne) = match mode.as_deref() {
@@ -9614,7 +9723,7 @@ unsafe fn remove_attribute_impl(
                 .element(node)
                 .map(|e| e.attr("open").is_some())
                 .unwrap_or(false);
-            (*dom).remove_attr(node, &name);
+            (*dom).remove_content_attr(node, &name);
             queue_open_toggle(cx, dom, node, &name, was_open);
         }
     }
@@ -9643,7 +9752,7 @@ unsafe fn has_attribute_impl(
             } else {
                 name
             };
-            (*dom).element(node).and_then(|e| e.attr(&name)).is_some()
+            (*dom).content_attr(node, &name).is_some()
         }
         _ => false,
     };
@@ -10403,6 +10512,16 @@ thread_local! {
     /// the address of the context's rooted `Heap` (a stable heap cell the GC keeps current).
     static FRAME_GLOBALS: std::cell::RefCell<std::collections::HashMap<usize, usize>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The document `global` was built for, if it is a page realm.
+unsafe fn realm_document(global: *mut JSObject) -> Option<*mut Dom> {
+    FRAME_GLOBALS.with(|m| {
+        m.borrow()
+            .iter()
+            .find(|(_, &cell)| (*(cell as *const Heap<*mut JSObject>)).get() == global)
+            .map(|(&dom, _)| dom as *mut Dom)
+    })
 }
 
 /// The global that owns `dom`'s listeners, when it is not the realm currently running.
@@ -12427,19 +12546,12 @@ unsafe fn el_form_request_submit(cx: *mut RawJSContext, _argc: u32, vp: *mut Val
 unsafe fn el_form_reset(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
     if let Some((dom, form)) = this_node(vp) {
         for n in (*dom).flat_descendants(form) {
-            let Some(el) = (*dom).element(n) else {
-                continue;
-            };
-            if !matches!(
-                (*dom).tag_name(n),
-                Some("input") | Some("textarea") | Some("select")
-            ) {
+            if !matches!((*dom).tag_name(n), Some("input") | Some("textarea")) {
                 continue;
             }
             // The DEFAULT value is the content attribute; the CURRENT value is what the user typed.
-            // Reset restores the former, which is why the two must not be the same storage.
-            let default = el.attr("data-default-value").unwrap_or("").to_string();
-            (*dom).set_attr(n, "value", default);
+            // Reset restores the former, which is why the two are not the same storage.
+            (*dom).reset_control_value(n);
         }
     }
     let _ = cx;
@@ -14091,7 +14203,7 @@ unsafe extern "C" fn el_get_offset_parent(
 /// itself out. (`offsetTop`/`offsetLeft` are offsetParent-relative — see [`el_offset_pos`].)
 unsafe fn el_metric(cx: *mut RawJSContext, vp: *mut Value, which: u8) -> bool {
     let v = match this_node(vp) {
-        Some((_, node)) => layout_rect(node)
+        Some((dom, node)) => layout_rect_in(dom, node)
             .map(|r| match which {
                 0 => r[0], // offsetLeft / scrollLeft-ish
                 1 => r[1], // offsetTop
@@ -14496,6 +14608,16 @@ pub unsafe fn install_inner(
         2,
         0,
     );
+    if !crate::determinism::enabled() {
+        JS_DefineFunction(
+            &mut wrap_cx(cx),
+            global.handle(),
+            c"__monotonicMs".as_ptr(),
+            host_fn!(host_monotonic_ms),
+            0,
+            0,
+        );
+    }
     JS_DefineFunction(
         &mut wrap_cx(cx),
         global.handle(),
@@ -20585,6 +20707,14 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         defEvent('Event', {});
         defEvent('UIEvent', { view: null, detail: 0 }, 'Event');
         defEvent('CustomEvent', { detail: null }, 'Event');
+        // `initCustomEvent` — the second half of `createEvent('CustomEvent')`; Svelte's compiled
+        // dispatcher still builds its events this way (W7.H4.b.a.a).
+        globalThis.CustomEvent.prototype.initCustomEvent = function (t, b, c, detail) {
+            this.initEvent(t, b, c);
+            Object.defineProperty(this, 'detail', {
+                value: detail === undefined ? null : detail, enumerable: true, configurable: true,
+            });
+        };
         // `ToggleEvent` — `<dialog>` and `[popover]` announce their state change with it, and it is the
         // interface every popover/menu/tooltip framework switches on. `oldState`/`newState` are
         // `"open"`/`"closed"`; `source` (Baseline 2024) is the INVOKER that caused the toggle — the
@@ -23181,6 +23311,10 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
 
         // window-level events (popstate/load/...) — a small registry separate from the node
         // listener map, since window is not an arena node.
+        // `'onhashchange' in window` is how routers choose their modern path (director.js otherwise
+        // builds an IE-era state iframe and calls `document.open` on it).
+        if (!('onhashchange' in g)) g.onhashchange = null;
+        if (!('onpopstate' in g)) g.onpopstate = null;
         if (typeof g.__winListeners === 'undefined') {
             g.__winListeners = {};
             var _origAdd = g.addEventListener;
@@ -23594,6 +23728,23 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                 replace: function (u) { g.__navigateTo(u); },
                 reload: function () {}, toString: function () { return this.href; }
             };
+            // `location.hash = x` changes the URL in place and announces it (W7.H4.b.a.a).
+            var hash = o.hash;
+            Object.defineProperty(o, 'hash', {
+                get: function () { return hash; },
+                set: function (v) {
+                    v = String(v);
+                    if (v.charAt(0) !== '#') v = '#' + v;
+                    if (v === (hash || '#')) return;
+                    var from = g.__loc.href;
+                    g.__applyUrl(v);
+                    var to = g.__loc.href;
+                    setTimeout(function () {
+                        g.__fireWindowEvent('hashchange', { type: 'hashchange', oldURL: from, newURL: to });
+                    }, 0);
+                },
+                enumerable: true, configurable: true
+            });
             // `href` is an ACCESSOR because `location.href = "/x"` is a NAVIGATION, and a data
             // property cannot be one. It was a data property for the whole life of this shim: the
             // assignment succeeded, `location.href` read back the string the page had just written,
@@ -23760,10 +23911,15 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         if (typeof g.HTMLElement === 'undefined') {
             g.__ceUnderConstruction = null;
             g.HTMLElement = function HTMLElement() {
-                if (g.__ceUnderConstruction) return g.__ceUnderConstruction;
-                return this;
+                // Consumed, so that a constructor which does `new OtherElement()` after `super()`
+                // does not get handed this element again.
+                var pending = g.__ceUnderConstruction;
+                if (pending) { g.__ceUnderConstruction = null; return pending; }
+                // W7.H4.b.a.a: `new MyElement()` on a defined element IS a real element of that tag.
+                var made = new.target && g.__ceConstructNew ? g.__ceConstructNew(new.target) : null;
+                return made || this;
             };
-            g.HTMLElement.prototype = {};
+            g.HTMLElement.prototype = g.__protoHTMLElement || {};
         }
         if (typeof g.customElements === 'undefined') {
             // Valid custom element name (current HTML spec): starts [a-z], contains '-', no ASCII
@@ -23786,7 +23942,8 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                     if (!__ceValid(name)) throw __ceSyntaxErr(name);
                     if (this.__defs[name]) return; // already defined
                     this.__defs[name] = ctor;
-                    g.__upgradeTag(name);
+                    g.__ceActive = true;
+                    g.__ceUpgradeDocument(name);
                 },
                 get: function (name) { return this.__defs[String(name)]; },
                 whenDefined: function (name) {
@@ -23801,57 +23958,7 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
             g.__upgradeEl = function (el, ctor) {
                 if (!el || el.__ceUpgraded) return;
                 el.__ceUpgraded = true;
-                // **Walk the whole prototype CHAIN, and copy DESCRIPTORS, not values.**
-                //
-                // Two bugs lived here, and both were invisible:
-                //
-                // 1. Only the class's OWN prototype was copied. Real component libraries are deep:
-                //    `MyElement extends LitElement extends ReactiveElement extends HTMLElement`, and
-                //    the machinery that actually runs the component (`_$Ev` and friends) lives on the
-                //    BASE class's prototype. Copying one level gave the element a subclass with no
-                //    superclass, and its constructor died on the first inherited method it called.
-                //
-                // 2. `el[k] = proto[k]` READS the property — which, for an accessor, *invokes the
-                //    getter with `this` bound to the prototype* and then stores the result as a plain
-                //    value. Every reactive property on the component would be frozen at whatever the
-                //    prototype's getter happened to return. Descriptors are copied instead, so getters
-                //    stay getters.
-                //
-                // Walking up to (but not including) `HTMLElement.prototype` and `Object.prototype`
-                // keeps the native surface — `appendChild`, `attachShadow` — coming from the real
-                // element rather than being shadowed by a shim.
-                var proto = ctor && ctor.prototype;
-                var stop = (typeof HTMLElement === 'function' && HTMLElement.prototype) || null;
-                var chain = [];
-                for (var pr = proto; pr && pr !== Object.prototype && pr !== stop; pr = Object.getPrototypeOf(pr)) {
-                    chain.push(pr);
-                }
-                // Base-most first, so a subclass override wins over the class it overrides.
-                for (var ci = chain.length - 1; ci >= 0; ci--) {
-                    var pr2 = chain[ci];
-                    var keys = Object.getOwnPropertyNames(pr2);
-                    for (var i = 0; i < keys.length; i++) {
-                        var k = keys[i];
-                        if (k === 'constructor') continue;
-                        try {
-                            var d = Object.getOwnPropertyDescriptor(pr2, k);
-                            if (d) { Object.defineProperty(el, k, d); }
-                        } catch (e) {}
-                    }
-                }
-                // **`this.constructor` must be the custom class.**
-                //
-                // We skip `constructor` when copying the prototype (copying it would be nonsense), and
-                // so the upgraded element's `.constructor` stayed whatever the native reflector's was.
-                // But a component library reads its own STATIC configuration through it —
-                // `this.constructor.elementProperties`, `this.constructor.observedAttributes`,
-                // `this.constructor.styles`. With the wrong constructor those are all `undefined`, and
-                // Lit dies on `undefined.keys`. Non-enumerable, exactly as a real prototype's is.
-                try {
-                    Object.defineProperty(el, 'constructor', {
-                        value: ctor, writable: true, configurable: true, enumerable: false
-                    });
-                } catch (e) {}
+                g.__ceGraft(el, ctor);
                 var prev = g.__ceUnderConstruction;
                 g.__ceUnderConstruction = el;
                 try { new ctor(); } catch (e) { try { g.__hostLog('warn', 'custom element ctor: ' + e); } catch (x) {} }
@@ -23867,18 +23974,82 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                         }
                     }
                 }
-                // It is already in the document (we only scan the live tree), so connect it.
-                //
-                // **This `catch` used to be EMPTY.** Lit does its entire first render from
-                // `connectedCallback` — that is where `attachShadow` happens and where the component's
-                // content comes into existence. Swallowing the exception meant a Lit component silently
-                // produced nothing at all, with no shadow root, no boxes, and no message. Part 22.1 is
-                // not an abstract principle: this is exactly the failure it names, sitting in our own
-                // code, and it cost two ticks of looking in the wrong place.
+                // Connected only if it really is in the document: an `importNode`d or `createElement`d
+                // element is upgraded while detached and connects when it is inserted.
+                g.__ceConnect(el);
+            };
+            // **SWAP THE PROTOTYPE, as the spec's upgrade does** (W7.H4.b.a.a).
+            //
+            // This used to copy the class's prototype members onto the element as OWN properties.
+            // Lit (and any reactive base class) treats an own property found at construction as a
+            // value set before upgrade: it saves it, deletes it, and writes it back after the first
+            // render, so every decorated property the constructor assigned came back `undefined`.
+            // `class X extends HTMLElement` ends at the real `HTMLElement.prototype`, so the DOM
+            // members stay reachable, a subclass override wins, and `el instanceof X` holds.
+            g.__ceGraft = function (el, ctor) {
+                if (ctor && ctor.prototype) Object.setPrototypeOf(el, ctor.prototype);
+            };
+            // **It is in the document, so connect it (once per insertion).**
+            //
+            // **This `catch` used to be EMPTY.** Lit does its entire first render from
+            // `connectedCallback` — that is where `attachShadow` happens and where the component's
+            // content comes into existence. Swallowing the exception meant a Lit component silently
+            // produced nothing at all, with no shadow root, no boxes, and no message. Part 22.1 is
+            // not an abstract principle: this is exactly the failure it names, sitting in our own
+            // code, and it cost two ticks of looking in the wrong place.
+            g.__ceConnect = function (el) {
+                if (el.__ceConnected || !el.isConnected) return;
+                el.__ceConnected = true;
                 if (typeof el.connectedCallback === 'function') {
                     try { el.connectedCallback(); }
                     catch (e) { try { g.__hostLog('warn', 'custom element connectedCallback: ' + e); } catch (x) {} }
                 }
+            };
+            // ── W7.H4.b.a.a: custom-element reactions at the INSERTION, not at the next checkpoint.
+            //
+            // A component reads its children's methods the line after it imports or appends them
+            // (`importNode(template.content, true)` then `this.list.updateElements()`), and builds
+            // inside shadow roots, which a document-wide tag query never sees. So each mutator
+            // wrapper (collections_js) walks exactly the subtree it moved, shadow roots included.
+            g.__ceActive = false;
+            g.__ceWalk = function (node, fn) {
+                if (!node) return;
+                var kids = [], c;
+                if (node.nodeType === 1) fn(node);
+                if (node.nodeType === 1 && node.shadowRoot) {
+                    for (c = node.shadowRoot.firstChild; c; c = c.nextSibling) kids.push(c);
+                }
+                for (c = node.firstChild; c; c = c.nextSibling) kids.push(c);
+                for (var i = 0; i < kids.length; i++) g.__ceWalk(kids[i], fn);
+            };
+            g.__ceReactUpgrade = function (el) {
+                if (el.__ceUpgraded) { g.__ceConnect(el); return; }
+                var ctor = g.customElements.__defs[el.localName];
+                if (ctor) g.__upgradeEl(el, ctor);
+            };
+            g.__ceReactDisconnect = function (el) {
+                if (!el.__ceConnected || el.isConnected) return;
+                el.__ceConnected = false;
+                if (typeof el.disconnectedCallback === 'function') {
+                    try { el.disconnectedCallback(); }
+                    catch (e) { try { g.__hostLog('warn', 'custom element disconnectedCallback: ' + e); } catch (x) {} }
+                }
+            };
+            g.__ceUpgradeDocument = function (name) {
+                g.__ceWalk(document.documentElement, function (el) {
+                    if (el.localName === name) g.__ceReactUpgrade(el);
+                });
+            };
+            g.__ceConstructNew = function (ctor) {
+                var defs = g.customElements.__defs;
+                for (var name in defs) {
+                    if (defs[name] !== ctor) continue;
+                    var el = (g.__ceRawCreate || document.createElement).call(document, name);
+                    el.__ceUpgraded = true;
+                    g.__ceGraft(el, ctor);
+                    return el;
+                }
+                return null;
             };
             g.__upgradeTag = function (name) {
                 var ctor = g.customElements.__defs[name];
@@ -24002,6 +24173,19 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         }
     })();
 "#;
+
+/// `__monotonicMs()` — a monotonic clock at 0.1 ms, Chrome's `performance.now()` resolution. Not
+/// installed in deterministic mode, whose clock is logical (W7.H4.b.a.a).
+unsafe fn host_monotonic_ms(_cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
+    static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let tenths = ORIGIN
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_micros()
+        / 100;
+    *vp = mozjs::jsval::DoubleValue(tenths as f64 / 10.0);
+    true
+}
 
 /// `__hostLog(level, message)` — native sink behind the `console.*` shim; routes page
 /// logs to `tracing` (stderr) so they surface instead of vanishing, and so a page that
@@ -24856,7 +25040,7 @@ mod tests {
             ul.insertBefore(li0, li1);
             var insOk = (ul.firstChild === li0) && (ul.children.length === 3);
             ul.removeChild(li0);
-            var remOk = (ul.children.length === 2) && (ul.firstChild === li1);
+                         (inp.getAttribute("value") === null);  // Chrome: setting .value writes no attribute
             li1.appendChild(document.createTextNode("hello"));
             var textOk = (li1.textContent === "hello");
             var clone = ul.cloneNode(true);

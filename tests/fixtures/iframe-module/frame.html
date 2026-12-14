@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>p</title><body style="margin:0"><p id="o">pending</p>
+<iframe id="f" src="frame-child.html" style="width:400px;height:300px;border:0"></iframe>
+<script>
+// W7.H4.b.a.a: what Speedometer's runner does to a frame from outside. Expected lines are Chrome's.
+var f = document.getElementById('f');
+f.addEventListener('load', function () { setTimeout(function () {
+  var d = f.contentDocument, box = d.getElementById('box'), r = [];
+  d.getElementById('go').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  r.push('geo:' + box.getBoundingClientRect().width + ':' + box.offsetWidth + ':' + box.clientWidth);
+  r.push('edge:' + box.clientTop + ':' + box.clientLeft);
+  r.push('width:' + f.contentWindow.getComputedStyle(box).width);
+  setTimeout(function () {
+    r.concat(d.body.getAttribute('data-r').split('|')).forEach(function (line) {
+      var p = document.createElement('p'); p.textContent = 'r ' + line; document.body.appendChild(p); });
+    document.getElementById('o').textContent = 'done';
+  }, 100);
+}, 100); });
+</script>

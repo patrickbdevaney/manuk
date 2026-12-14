@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><body><p id="o">none</p><div id="host"></div><script>
+// W7.H4.b.a.a: custom-element reactions, the shapes Speedometer's web-components TodoMVC needs.
+var r = [], log = [];
+class Kid extends HTMLElement {
+  #n = 0;
+  static get observedAttributes() { return ['label']; }
+  attributeChangedCallback(n, o, v) { log.push('attr:' + v + ':' + this.isConnected); }
+  connectedCallback() { this.#n++; log.push('conn' + this.#n); }
+  disconnectedCallback() { log.push('disc'); }
+  hi() { return 'hi'; }
+}
+customElements.define('x-kid', Kid);
+var t = document.createElement('template'); t.innerHTML = '<section><x-kid></x-kid></section>';
+var frag = document.importNode(t.content, true);
+r.push('import:' + typeof frag.querySelector('x-kid').hi);
+r.push('inert:' + typeof t.content.querySelector('x-kid').hi);
+var made = document.createElement('x-kid'); r.push('create:' + typeof made.hi);
+var k = new Kid(); r.push('new:' + k.tagName + ':' + (k instanceof Kid));
+k.setAttribute('label', 'a');
+var root = document.getElementById('host').attachShadow({ mode: 'open' });
+var ul = document.createElement('ul'); root.append(ul);
+log.length = 0;
+ul.append(k); r.push('shadowAppend:' + log.join(','));
+log.length = 0; k.remove(); r.push('remove:' + log.join(','));
+log.length = 0; ul.innerHTML = '<x-kid></x-kid>'; r.push('inner:' + log.join(','));
+log.length = 0; ul.innerHTML = ''; r.push('clear:' + log.join(','));
+log.length = 0; root.appendChild(frag); r.push('fragment:' + log.join(','));
+r.forEach(function (line) { var p = document.createElement('p'); p.textContent = 'r ' + line; document.body.appendChild(p); });
+document.getElementById('o').textContent = 'done';
+</script></body>

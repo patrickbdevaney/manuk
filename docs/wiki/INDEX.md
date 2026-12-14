@@ -117,6 +117,14 @@
   - L52 · Three details the gate pins
   - L65 · Where this leaves the plan
 
+## A frame is its own realm, with its own geometry, modules and custom elements
+`docs/wiki/a-frame-is-its-own-realm-with-its-own-geometry.md`
+
+  - L7 · Every way a benchmark runner found the frame to be second-class
+  - L17 · Custom elements react at the mutation
+  - L23 · Traps that looked like framework bugs
+  - L31 · Still missing
+
 ## A frame's listeners live in the frame's own JS realm, and a frame can be navigated from script
 `docs/wiki/a-frames-listeners-live-in-its-own-realm.md`
 
@@ -4002,4 +4010,4 @@
 
 
 ---
-3181 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3185 sections across 205 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

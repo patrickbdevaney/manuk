@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><body><p id="o">none</p>
+<form id="f"><input id="i" value="seed"><textarea id="t">area</textarea><input id="c" type="checkbox" value="yes"></form><script>
+// W7.H4.b.a.a: the dirty value flag. Once `.value` is set, the `value` attribute no longer drives it
+// (React writes/removes that attribute during an `input` event and must not erase what was typed).
+var r = [], i = document.getElementById('i'), t = document.getElementById('t'), c = document.getElementById('c');
+function s(x) { return x === null ? 'null' : '[' + x + ']'; }
+i.value = 'typed';
+r.push('dirty:' + s(i.value) + s(i.getAttribute('value')));
+i.setAttribute('value', 'd2'); r.push('set:' + s(i.value) + s(i.getAttribute('value')));
+i.removeAttribute('value'); r.push('removed:' + s(i.value) + s(i.getAttribute('value')) + i.hasAttribute('value'));
+i.setAttribute('value', 'd3');
+t.value = 'typed'; t.setAttribute('value', 'x'); r.push('textarea:' + s(t.value));
+c.value = 'no'; r.push('checkbox:' + s(c.getAttribute('value')));
+document.getElementById('f').reset(); r.push('reset:' + s(i.value) + s(t.value));
+i.setAttribute('value', 'clean'); r.push('clean:' + s(i.value));
+r.forEach(function (line) { var p = document.createElement('p'); p.textContent = 'r ' + line; document.body.appendChild(p); });
+document.getElementById('o').textContent = 'done';
+</script></body>

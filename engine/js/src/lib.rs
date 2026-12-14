@@ -912,6 +912,27 @@ pub unsafe fn set_frame_reflow_hook(
     unsafe { dom_bindings::set_frame_reflow_hook(f) }
 }
 
+/// Install the host's child-document box lookup, so a parent can measure a frame's elements.
+///
+/// # Safety
+/// `f` must remain callable for as long as any frame arena is published.
+#[cfg(feature = "_sm")]
+pub unsafe fn set_frame_rect_hook(
+    f: unsafe extern "C" fn(*mut manuk_dom::Dom, manuk_dom::NodeId, *mut [f32; 4]) -> bool,
+) {
+    unsafe { dom_bindings::set_frame_rect_hook(f) }
+}
+
+/// Without SpiderMonkey there is nothing to measure for — a no-op.
+///
+/// # Safety
+/// Trivially safe; the signature matches the `_sm` build.
+#[cfg(not(feature = "_sm"))]
+pub unsafe fn set_frame_rect_hook(
+    _f: unsafe extern "C" fn(*mut manuk_dom::Dom, manuk_dom::NodeId, *mut [f32; 4]) -> bool,
+) {
+}
+
 /// Without SpiderMonkey there is no style read to guard — a no-op, not a lie.
 ///
 /// # Safety

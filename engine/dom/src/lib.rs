@@ -296,6 +296,11 @@ pub struct Dom {
     /// produce a unique verified answer. The index can only ever make the lookup FASTER, never
     /// different: its worst case is exactly the behaviour it replaced.
     id_index: std::collections::HashMap<String, Vec<NodeId>>,
+    /// HTML's **dirty value flag** (W7.H4.b.a.a). A text control's live value is kept in its `value`
+    /// attribute slot; once a script or the user sets it, the `value` CONTENT attribute lives here
+    /// instead (`None` = no such attribute), so writing or removing that attribute cannot touch
+    /// what was typed. An entry exists exactly while the control is dirty.
+    content_values: std::collections::HashMap<NodeId, Option<String>>,
     /// **What a document node says it IS** — `document.contentType`, per DOCUMENT, not per arena.
     ///
     /// This is the one piece of document metadata that could NOT ride on `Dom` the way `quirks`
@@ -356,6 +361,7 @@ impl Dom {
             focus_visible: false,
             active: None,
             id_index: std::collections::HashMap::new(),
+            content_values: std::collections::HashMap::new(),
             content_types: std::collections::HashMap::new(),
             character_sets: std::collections::HashMap::new(),
             referrers: std::collections::HashMap::new(),
@@ -1123,6 +1129,87 @@ impl Dom {
             self.mark_dirty(id);
         }
         removed
+    }
+
+    /// Does `id` keep a value of its own, apart from its `value` attribute? (`<textarea>`, and an
+    /// `<input>` in the spec's "value" mode — not a checkbox, button or hidden field.)
+    fn has_own_value(&self, id: NodeId) -> bool {
+        let Some(el) = self.element(id) else {
+            return false;
+        };
+        if el.name == "textarea" {
+            return true;
+        }
+        el.name == "input"
+            && !matches!(
+                el.attr("type").map(str::to_ascii_lowercase).as_deref(),
+                Some(
+                    "hidden"
+                        | "submit"
+                        | "image"
+                        | "button"
+                        | "reset"
+                        | "checkbox"
+                        | "radio"
+                        | "file"
+                )
+            )
+    }
+
+    /// `control.value = v`, or the user typing: the live value, which marks the control dirty.
+    pub fn set_control_value(&mut self, id: NodeId, value: impl Into<String>) {
+        if self.has_own_value(id) && !self.content_values.contains_key(&id) {
+            let content = self
+                .element(id)
+                .and_then(|e| e.attr("value"))
+                .map(str::to_owned);
+            self.content_values.insert(id, content);
+        }
+        self.set_attr(id, "value", value);
+    }
+
+    /// The CONTENT attribute `name` — what `getAttribute` answers. Differs from the element's stored
+    /// attribute only for `value` on a dirty control.
+    pub fn content_attr(&self, id: NodeId, name: &str) -> Option<&str> {
+        match self.content_values.get(&id) {
+            Some(v) if name == "value" => v.as_deref(),
+            _ => self.element(id)?.attr(name),
+        }
+    }
+
+    /// `setAttribute`: on a dirty control, `value` updates the default and leaves the live value.
+    pub fn set_content_attr(&mut self, id: NodeId, name: &str, value: String) {
+        match self.content_values.get_mut(&id) {
+            Some(v) if name == "value" => *v = Some(value),
+            _ => self.set_attr(id, name, value),
+        }
+    }
+
+    /// `removeAttribute`: the same split as [`Self::set_content_attr`].
+    pub fn remove_content_attr(&mut self, id: NodeId, name: &str) {
+        match self.content_values.get_mut(&id) {
+            Some(v) if name == "value" => *v = None,
+            _ => {
+                self.remove_attr(id, name);
+            }
+        }
+    }
+
+    /// Form reset: a dirty control goes back to its `value` attribute and is clean again.
+    pub fn reset_control_value(&mut self, id: NodeId) {
+        // A `<textarea>`'s default is its TEXT, whatever a `value` attribute says.
+        let textarea = self.tag_name(id) == Some("textarea");
+        match self
+            .content_values
+            .remove(&id)
+            .map(|v| v.filter(|_| !textarea))
+        {
+            Some(Some(v)) => self.set_attr(id, "value", v),
+            Some(None) => {
+                self.remove_attr(id, "value");
+            }
+            None => {}
+        }
     }
 
     pub fn set_attr(&mut self, id: NodeId, name: impl Into<String>, value: impl Into<String>) {
