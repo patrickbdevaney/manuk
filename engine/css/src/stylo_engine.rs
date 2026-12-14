@@ -766,6 +766,36 @@ fn same_query_size(a: Option<&(f32, f32)>, b: Option<&(f32, f32)>, both: bool) -
 
 use crate::incr::{INCR_FULL, INCR_MISMATCH, INCR_PASSES, INCR_RESTYLED};
 
+/// Do two computed styles hand a subtree the same things? Every style struct and the custom properties.
+fn same_style(a: &ComputedValues, b: &ComputedValues) -> bool {
+    macro_rules! same {
+        ($($get:ident),*) => { $(a.$get() == b.$get())&&* };
+    }
+    a.custom_properties() == b.custom_properties()
+        && same!(
+            get_background,
+            get_border,
+            get_box,
+            get_column,
+            get_counters,
+            get_effects,
+            get_font,
+            get_inherited_box,
+            get_inherited_table,
+            get_inherited_text,
+            get_inherited_ui,
+            get_list,
+            get_margin,
+            get_outline,
+            get_padding,
+            get_position,
+            get_svg,
+            get_table,
+            get_text,
+            get_ui
+        )
+}
+
 /// Publish the root element's computed style to the device: every `rem`/`rlh`/`r*`-metric unit in the
 /// document resolves against what is set here.
 fn publish_root_style(stylist: &Stylist, cv: &ServoArc<ComputedValues>) {
@@ -1060,6 +1090,8 @@ pub fn cascade_via_stylo_sized(
     let mut plan: Option<(IncrCache, Vec<NodeId>, Vec<NodeId>)> = None;
     let mut slots: Vec<IncrCache> = Vec::new();
     let mut spare: Option<IncrCache> = None;
+    // `<html>`'s class list changed and the planner wants to leave `<html>` out of the walk.
+    let mut html_flipped = false;
     if incr_on {
         slots = slot_tl.with(|c| std::mem::take(&mut *c.borrow_mut()));
         if force_full {
@@ -1101,6 +1133,7 @@ pub fn cascade_via_stylo_sized(
         (incr_sib, incr_empty) = (prep.sib, prep.empty);
         new_fp = crate::incr::incr_fingerprints(dom, incr_sib, incr_empty, true);
         if let Some(c) = cached {
+            html_flipped = prep.ignore_html && c.html != prep.html;
             let planned = if prep.usable {
                 // What can move a clean element's style besides the `Dom` and the sheets: the
                 // animation/transition clock, and a query container laid out at a different size.
@@ -1161,7 +1194,7 @@ pub fn cascade_via_stylo_sized(
         }
         incr_sheets = prep.sheets;
     }
-    let incr = plan.is_some();
+    let mut incr = plan.is_some();
     // Elements this pass styled from the animation/transition clock (see `IncrCache::volatile`).
     let mut volatile: Vec<NodeId> = Vec::new();
     let verify_sizes = if crate::incr::env_on("MANUK_INCR_VERIFY") {
@@ -1316,7 +1349,43 @@ pub fn cascade_via_stylo_sized(
     // Preorder walk so a parent's ComputedValues exists before its children's cascade.
     let mut parent_cv: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>;
     let walk_roots: Vec<NodeId>;
-    if let Some((c, roots, removed)) = plan.take() {
+    // W7.H6.1.a.a.a.a.a — "`<html>`'s own style did not move" was decided by the MinimalCascade, but what
+    // the clean nodes keep is Stylo's: custom properties, `calc()` root font sizes, `writing-mode`,
+    // `zoom` and `color-scheme` moved under it unseen. Ask Stylo, before the device learns the cached
+    // root style; anything moved means the whole document inherits something new.
+    let mut self_only: Option<NodeId> = None;
+    if html_flipped {
+        let html = dom.children(dom.root()).find(|&c| dom.is_element(c));
+        if let (Some((c, _, _)), Some(html)) = (plan.as_ref(), html) {
+            let now = cascade_one_element(
+                &stylist,
+                &index,
+                &mut candidates,
+                &mut caches,
+                &lock,
+                &url_data,
+                &guard,
+                &guards,
+                &StyloElement::new(dom, html, &store),
+                html,
+                &c.cvs,
+                dom,
+                cq_active,
+                &[],
+                &var_safe_inline,
+            );
+            if c.cvs.get(&html).is_some_and(|was| same_style(was, &now)) {
+                self_only = Some(html);
+            } else {
+                if crate::incr::env_on("MANUK_INCR_TRACE") {
+                    eprintln!("INCR stylo: full, <html> computed style moved with its class list");
+                }
+                plan = None;
+                incr = false;
+            }
+        }
+    }
+    if let Some((c, mut roots, removed)) = plan.take() {
         let IncrCache {
             walk,
             minimal: mut m,
@@ -1347,6 +1416,8 @@ pub fn cascade_via_stylo_sized(
             MinimalCascade.cascade_subtrees(dom, sheets, &roots, &mut m)
         });
         minimal = m;
+        // Restyled without its subtree (its `::before`/`::after` rules may name the flipped class).
+        roots.extend(self_only);
         walk_roots = roots;
     } else {
         minimal = timed(&mut ph.minimal_ns, || MinimalCascade.cascade(dom, sheets));
@@ -1369,8 +1440,10 @@ pub fn cascade_via_stylo_sized(
             // whole component produced ZERO boxes. Lit rendered nothing; so does every design system on
             // the web.
             let kids: Vec<NodeId> = dom.flat_children(node);
-            for &k in kids.iter().rev() {
-                stack.push(k);
+            if self_only != Some(node) {
+                for &k in kids.iter().rev() {
+                    stack.push(k);
+                }
             }
             if !dom.is_element(node) {
                 // Text/other non-element nodes have no cascade of their own but inherit their
@@ -1754,6 +1827,9 @@ pub fn cascade_via_stylo_sized(
         if incr {
             INCR_PASSES.fetch_add(1, Relaxed);
             INCR_RESTYLED.fetch_add(walked, Relaxed);
+            if crate::incr::env_on("MANUK_INCR_TRACE") {
+                eprintln!("INCR stylo: incremental pass walked {walked} elements");
+            }
             if crate::incr::env_on("MANUK_INCR_VERIFY") {
                 FORCE_FULL.with(|f| f.set(true));
                 let full = cascade_via_stylo_sized(dom, sheets, vw, vh, verify_sizes);
@@ -1769,6 +1845,19 @@ pub fn cascade_via_stylo_sized(
                         incr_len = map.len(),
                         "INCR MISMATCH: incremental restyle disagrees with the full cascade"
                     );
+                    if crate::incr::env_on("MANUK_INCR_TRACE") {
+                        for (n, cs) in full.iter().filter(|(n, cs)| map.get(*n) != Some(*cs)) {
+                            let el = dom.element(*n);
+                            eprintln!(
+                                "INCR stylo MISMATCH {n:?} <{}> id={:?} class={:?} incr={:?} full={:?}",
+                                dom.tag_name(*n).unwrap_or("?"),
+                                el.and_then(|e| e.id()),
+                                el.map(|e| e.classes().collect::<Vec<_>>()),
+                                map.get(n).map(|c| c.display),
+                                cs.display,
+                            );
+                        }
+                    }
                 }
             }
         } else {
@@ -6757,6 +6846,101 @@ mod incr_tests {
             .unwrap();
         dom.set_attr(html, "class", "js");
         let walked = check(&dom, &sheets, "html class nojs -> js");
+        assert!(walked <= 4, "html class flip walked {walked} elements");
+    }
+
+    /// W7.H6.1.a.a.a — the `client-js vector-feature` shape: rules reach `<html>` itself, but its own style
+    /// is the same either way, so the flip stays incremental. When a flip DOES move the root font size
+    /// (`rem`), the pass must stay full and equal the from-scratch cascade.
+    #[test]
+    fn html_class_flip_that_matches_html_but_keeps_its_style_stays_incremental() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let body = "<p class=k>a</p><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p><p>g</p><p>h</p><p>i</p><p>j</p>";
+        let mut dom = manuk_html::parse(&format!(
+            "<html class=nojs><head><style>html.nojs, html.js {{ color: #123456 }} \
+             .js .k {{ color: red }} p {{ margin-top: 1rem }}</style></head><body>{body}</body></html>"
+        ));
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let html = dom
+            .children(dom.root())
+            .find(|&c| dom.is_element(c))
+            .unwrap();
+        dom.set_attr(html, "class", "js");
+        let walked = check(
+            &dom,
+            &sheets,
+            "html class nojs -> js (html style unchanged)",
+        );
+        assert!(walked <= 3, "html class flip walked {walked} elements");
+
+        let mut dom = manuk_html::parse(&format!(
+            "<html class=nojs><head><style>html.js {{ font-size: 20px }} \
+             p {{ margin-top: 1rem }}</style></head><body>{body}</body></html>"
+        ));
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let html = dom
+            .children(dom.root())
+            .find(|&c| dom.is_element(c))
+            .unwrap();
+        dom.set_attr(html, "class", "js");
+        let inc = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let full = full_fresh(&dom, &sheets);
+        for (n, cs) in &full {
+            assert!(
+                inc.get(n) == Some(cs),
+                "rem-moving flip: node {n:?} differs from full"
+            );
+        }
+    }
+
+    /// W7.H6.1.a.a.a.a.a — an `<html>` class flip that leaves `<html>`'s MinimalCascade style alone but
+    /// moves what Stylo hands down from it must not reuse the descendants' styles.
+    #[test]
+    fn html_class_flip_the_minimal_cascade_cannot_see_is_not_reused() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let body = "<div class=m>a</div><p>b</p><p>c</p><p>d</p><p>e</p><p>f</p><p>g</p><p>h</p>";
+        for css in [
+            "html.js { --d: none } .m { display: var(--d, block) }",
+            "html.js { font-size: var(--s) } html { --s: 20px } .m { margin-top: 1rem }",
+            "html.js { font-size: calc(10px + 1vw) } .m { margin-top: 1rem }",
+            "html.js { writing-mode: vertical-rl }",
+            "html.js { zoom: 2 }",
+            "html.js { color-scheme: dark } .m { color: light-dark(red, blue) }",
+        ] {
+            let mut dom = manuk_html::parse(&format!(
+                "<html class=nojs><head><style>{css}</style></head><body>{body}</body></html>"
+            ));
+            let sheets = MinimalCascade::collect_style_elements(&dom);
+            let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+            let html = dom
+                .children(dom.root())
+                .find(|&c| dom.is_element(c))
+                .unwrap();
+            dom.set_attr(html, "class", "js");
+            let inc = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+            let full = full_fresh(&dom, &sheets);
+            for (n, cs) in &full {
+                assert!(inc.get(n) == Some(cs), "{css}: node {n:?} is stale");
+            }
+        }
+        // `<html>` itself is still restyled when the pass stays incremental: its `::before` moved.
+        let mut dom = manuk_html::parse(&format!(
+            "<html class=nojs><head><style>@media screen and (min-width: calc(640px)) {{ html.js::before {{ content: 'x' }} }}</style></head><body>{body}</body></html>"
+        ));
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let html = dom
+            .children(dom.root())
+            .find(|&c| dom.is_element(c))
+            .unwrap();
+        dom.set_attr(html, "class", "js");
+        let walked = check(&dom, &sheets, "html::before appears with the class");
         assert!(walked <= 3, "html class flip walked {walked} elements");
     }
 }

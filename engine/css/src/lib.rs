@@ -3353,6 +3353,26 @@ pub(crate) fn matches_with_overrides(
     out
 }
 
+/// Is `<html>`'s own computed style the same with its class list as it WAS (`old_class`) and as it is NOW?
+/// When it is, the root font size (every `rem`) and everything `<html>` hands down did not move, so a class
+/// flip on `<html>` only has to re-walk the elements the changed classes reach (W7.H6.1.a.a.a).
+pub(crate) fn html_style_unmoved(
+    dom: &Dom,
+    sheets: &[Stylesheet],
+    html: NodeId,
+    old_class: Option<&str>,
+) -> bool {
+    let styles = std::cell::RefCell::new(Vec::new());
+    let _ = matches_before_and_after(Some(html), old_class, || {
+        styles
+            .borrow_mut()
+            .push(MinimalCascade.style_of_root_alone(dom, sheets, html));
+        Vec::new()
+    });
+    let v = styles.into_inner();
+    v.len() == 2 && v[0].is_some() && v[0] == v[1]
+}
+
 /// [`matches_with_overrides`] for the one `<html>` node's class list.
 pub(crate) fn matches_before_and_after(
     html: Option<NodeId>,
@@ -3735,7 +3755,15 @@ impl<'a> RuleIndex<'a> {
                     }
                 }
             }
-            for c in el.classes() {
+            // a node whose class list is being looked up as it WAS (`matches_before_and_after`) keys its rules by
+            // the old tokens, or `html_style_unmoved` would never see the rules the old class selected
+            let old = attr_override(node, "class");
+            let classes: Vec<&str> = match old.as_deref() {
+                Some(CLASS_ABSENT) => Vec::new(),
+                Some(o) => o.split_ascii_whitespace().collect(),
+                None => el.classes().collect(),
+            };
+            for c in classes {
                 if let Some(v) = self.by_class.get(c) {
                     for r in v {
                         f(r);

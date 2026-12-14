@@ -476,6 +476,17 @@ pub(crate) fn incr_prepare(
     let de = dom.children(dom.root()).find(|&c| dom.is_element(c));
     // `<html>` matching one of those rules is not fatal: the caller re-styles it alone and keeps the
     // incremental pass if its style did not move (`html_recheck`).
+    let mut hits = hits;
+    if let Some(d) = de.filter(|d| hits.contains(d)) {
+        // The rules reached `<html>`, but if its own style is what it was (a `client-js` flag that only
+        // styles descendants) the root font size did not move: re-walk only the other elements.
+        if crate::html_style_unmoved(dom, sheets, d, old_class.as_deref()) {
+            hits.retain(|&n| n != d);
+            if env_on("MANUK_INCR_TRACE") {
+                eprintln!("INCR prep: <html> style unmoved by the class flip -> incremental");
+            }
+        }
+    }
     prep.ignore_html = !de.is_some_and(|d| hits.contains(&d));
     prep.extra.extend(hits);
     prep

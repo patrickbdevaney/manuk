@@ -44,8 +44,7 @@
   naming a changed class. Pointer/focus state on `<html>` is part of the snapshot, so a state change is still a full pass.
 - Gotcha: matching "what changed" only in the NEW dom misses the nodes whose rule stopped matching (the old class is gone); that was the first
   INCR MISMATCH this found (Alan_Turing, `li#ca-bookmark`).
-- The html-alone shortcut is in the MinimalCascade path only; the Stylo path still does a full pass when a rule that names a flipped class
-  matches `<html>`.
+- The Stylo path has its own check (below): there the MinimalCascade's answer is necessary, not sufficient.
 
 ## A starting transition/animation no longer aborts the incremental pass; a running one no longer turns it off (W7.H6.1.a.a.a.a)
 
@@ -57,7 +56,24 @@ before-change table is `parent_cv` overlaid with `next_prev`. Forced-reflow casc
 chrome_ver=145.0.7632.116).
 - ⚠ The abort MASKED a real incremental bug: W7.H6.1.a.a.a's `html_style_unmoved` shortcut (skip the full pass when `<html>`'s own style
   is unmoved by a class flip) makes `INCR_VERIFY` report 28 mismatched nodes on wikipedia (display none<->block on nav/menu divs) once the
-  pass is no longer aborted. It is NOT in this change; the `<html> changed` fallback stays (2 full passes). Follow-up W7.H6.1.a.a.a.a.a.
+  pass is no longer aborted. It is NOT in this change; landed by the next section.
+
+## "`<html>` did not move" must be Stylo's answer, not the MinimalCascade's (W7.H6.1.a.a.a.a.a)
+
+- The planner drops `<html>` from the walk when `html_style_unmoved` (MinimalCascade, old vs new class) says its style is the same. But the
+  clean nodes keep **Stylo's** styles, and Stylo sees things the small cascade does not: a custom property read by a descendant's
+  `display: var()`, `font-size: var()/calc()/clamp()` on the root, `writing-mode`, `zoom`, `color-scheme`. Each left ~36 descendants stale
+  in a reduced case.
+- Fix (stylo_engine.rs): when `<html>`'s attributes changed and the planner skipped it, cascade `<html>` alone with Stylo and compare every
+  style struct plus `custom_properties()` (`same_style`) with the cached values. Different -> full pass. Same -> incremental, and `<html>` is
+  restyled without its subtree (`self_only`), for `::before`/`::after` rules the small matcher cannot see.
+- Gate: `stylo_engine::incr_tests::html_class_flip_the_minimal_cascade_cannot_see_is_not_reused` (red with the check off, red with the
+  self-only restyle off).
+- The 28 stale wikipedia nodes did not reproduce on 2026-12-14, on HEAD or on the base they were measured on: the live page changed. Their
+  cause is therefore not confirmed to be this one.
+- Still open: the DESCENDANT set of an `<html>` class flip comes from the small matcher, which misses CSS-nested rules (`.js { .m {} }`),
+  `.js a:any-link`, and `@media screen and (min-width: calc(..))`: each left a stale node in a probe, with or without the shortcut
+  (W7.H6.1.a.a.a.a.a.a).
 
 ## W7.H1.a.a.a (npr.org): the `@container` page was never incremental (chrome_ver=145.0.7632.116)
 
