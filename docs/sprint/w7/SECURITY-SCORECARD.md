@@ -276,3 +276,28 @@ Verdict: **keep, on watch.** It is the only Opus decoder here and it survived th
 old, has one maintainer and has much thinly commented `unsafe` on a path hostile bytes reach. `Cargo.lock` pins 0.2.6;
 re-review on a version bump. The download count (948,244) is far out of proportion to 7 stars and was not explained, so
 it is not counted as evidence of use.
+
+## audio_stream triage, 2026-12-14 nightly (W7.S5.t.audio_stream.20261214, chrome_ver=145.0.7632.116)
+
+Five artifacts newer than the previous nightly, **one distinct site: a host memory stall, a harness artefact**. No
+engine code changed.
+
+| artifact (first 12 hex) | written | input | replay alone, 100 runs, ASan | class |
+|---|---|---|---|---|
+| slow-unit-6075312db3b8 | 04:29:53 | Ogg-like, 2021 B | 81 ms | stall |
+| slow-unit-3a52602ffb91 | 04:30:15 | Ogg-like, 2021 B | 82 ms | stall |
+| timeout-7e95a05de3dd | 04:30:48 | Ogg-like, 2021 B | 81 ms | stall |
+| slow-unit-6a64567c6b00 | 04:31:32 | MPEG-like, 3493 B | 61 ms | stall |
+| timeout-7190eea0fa31 | 04:32:05 | MPEG-like, 3493 B | 58 ms | stall |
+
+- **Cause.** At 04:26:56 `backseat-cap` lowered the fuzz slice's `MemoryHigh` from 28G to 10G while the slice used 22G
+  (`~/.local/share/backseat/backseat.log`), and raised it again only at 04:38:38. The kernel throttles a cgroup above
+  `MemoryHigh`. All five artifacts fall inside that window.
+- **All four concurrent targets stalled together**, so it is not this decoder: exec/s fell from 1,756 to 5-13
+  (audio_stream), 4,943 to 30-127 (css_parse), 319 to 2-9 (html5_fork) and 771 to 4-33 (html_parse), then recovered.
+  `-timeout=20` is wall-clock, so ordinary units crossed it.
+- **Replay.** `scripts/fuzz-replay.sh audio_stream <files>`: all five GREEN, under 1 ms per execution. Repros (one per
+  input family): `fuzz-repros/audio_stream-stall/`. Red check: with a 30 s sleep planted in `decode_audio_stream` and the
+  target rebuilt, both repros go RED (rc=124 at 20,007 ms); restored and rebuilt, both GREEN.
+- **No fix row for the decoder.** The false count itself is follow-up W7.S5.t.audio_stream.20261214.a.
+- Originals moved to `fuzz/artifacts/audio_stream-triaged-2026-12-14/`.
