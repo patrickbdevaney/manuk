@@ -3042,12 +3042,13 @@ unsafe fn forced_reflow(ctx: *mut std::ffi::c_void, dom: *mut Dom) {
     // each. ⚠ The scroll term is not decoration — `el.scrollTop = n` moves no mutation counter, so
     // with the DOM term alone a same-task measurement after a scroll read the pre-scroll layout.
     let scroll_seq = manuk_js::scroll_seq();
+    manuk_css::transition::enter_document(dom.serial());
     // A running real-time transition makes the cascade a function of time, so "nothing mutated"
     // no longer means "nothing changed". Costs one emptiness check when none is running.
     if dom.mutation_seq() == c.laid_out_at
         && scroll_seq == c.scrolled_at
         && !(manuk_css::transition::any_running_realtime()
-            && manuk_css::transition::realtime_now_ms() - c.laid_out_clock >= 4.0)
+            && manuk_css::transition::realtime_clock_ms().unwrap_or(0.0) - c.laid_out_clock >= 4.0)
     {
         return;
     }
@@ -3099,7 +3100,9 @@ unsafe fn forced_reflow(ctx: *mut std::ffi::c_void, dom: *mut Dom) {
 
     let t_layout = std::time::Instant::now();
     let mut root_box;
+    let frozen = manuk_css::transition::freeze_clock();
     (c.styles, root_box) = restyle_and_layout(dom, &sheets, fonts, c.viewport_width, &c.images);
+    drop(frozen);
     // PERF.1.2.a.a.a: tags the cascade+layout pair just written as a FORCED reflow (a script geometry read),
     // as opposed to a restyle after a mutation. Written right after the layout line, so the trace
     // reader pairs it with the pass before it.
@@ -3286,6 +3289,9 @@ impl ReflowScope {
             reflow_count_used: 0,
             reflow_count_budget: reflow_budget_relayouts(),
         });
+        // Every host entry into script arms this scope, so this is where a new task's time is read.
+        manuk_css::transition::enter_document(dom.serial());
+        manuk_css::transition::tick_realtime();
         let p = &mut *ctx as *mut ReflowCtx as *mut std::ffi::c_void;
         let prev_maps = manuk_js::view_maps();
         unsafe { manuk_js::set_reflow_hook(forced_reflow, p) };
@@ -4816,6 +4822,7 @@ unsafe extern "C" fn frame_forced_reflow(
         // The child's OWN sheets and OWN base URL — the same `sheets_of` the main reflow uses, so a
         // frame's forced reflow and its next full relayout cannot disagree about the same tree.
         let sheets = sheets_of(&child.dom, &child.final_url, &child.external_css);
+        let _frozen = manuk_css::transition::freeze_clock();
         let (styles, root_box) =
             restyle_and_layout(&child.dom, &sheets, fonts, e.width, &child.images);
         // ⚠ Assigned IN PLACE. `&Page::styles` is what `FRAME_STYLES` published; replacing the map's
@@ -12461,6 +12468,7 @@ impl Page {
     /// `transitionrun` / `transitionstart` / `transitionend` events to script. A no-op (one
     /// emptiness check) on a page with no running transition and no queued event.
     pub fn tick_transitions(&mut self, fonts: &FontContext, viewport_width: f32) {
+        manuk_css::transition::enter_document(self.dom.serial());
         // A host that ticks gets LIVE animations: `@keyframes` run from when each animation began.
         // Static renders (no tick) keep the clock-0 behaviour.
         if !manuk_css::animation::is_live() && manuk_css::animation::take_saw_animation() {

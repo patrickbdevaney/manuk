@@ -196,6 +196,9 @@ impl Node {
 /// A whole document tree. `nodes[0]` is always the [`NodeData::Document`] root.
 #[derive(Clone, Debug)]
 pub struct Dom {
+    /// Process-unique identity of this document (a clone shares it). [`NodeId`]s are only unique
+    /// within one document, so any per-node state kept outside the tree must be keyed on this too.
+    serial: u64,
     nodes: Vec<Node>,
     /// Per-slot generation, parallel to `nodes`. Bumped when a slot is freed, so a stale
     /// [`NodeId`] into a reused slot fails the generation check in [`Dom::is_alive`].
@@ -332,7 +335,9 @@ impl Dom {
     pub fn new() -> Self {
         let mut nodes = Vec::with_capacity(64);
         nodes.push(Node::new(NodeData::Document));
+        static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Dom {
+            serial: SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             nodes,
             generations: vec![0],
             alive: vec![true],
@@ -355,6 +360,11 @@ impl Dom {
             character_sets: std::collections::HashMap::new(),
             referrers: std::collections::HashMap::new(),
         }
+    }
+
+    /// See the `serial` field: tells two documents' equal [`NodeId`]s apart.
+    pub fn serial(&self) -> u64 {
+        self.serial
     }
 
     /// Set or clear a script's force-async flag (HTML "non-blocking" slot).

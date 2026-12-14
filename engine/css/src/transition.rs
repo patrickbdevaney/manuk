@@ -100,10 +100,8 @@ thread_local! {
     /// being remembered in the same instant it stops being cascaded — a merging table would grow
     /// for the life of the process on any page that churns its DOM.
     ///
-    /// ⚠ Keyed by `NodeId` alone, so two documents cascaded on the SAME thread share the key
-    /// space. The only thing a stale entry can do is offer a wrong `from` endpoint, and that is
-    /// reachable only through a NEGATIVE `transition-delay` (see the guard in the module docs), so
-    /// it is recorded here rather than paid for with a document generation counter.
+    /// ⚠ Keyed by `NodeId` alone, which two documents share: [`enter_document`] swaps this table (and
+    /// the running ones) when the cascade moves to another document.
     static PREV: RefCell<HashMap<NodeId, ServoArc<ComputedValues>>> =
         RefCell::new(HashMap::new());
 
@@ -133,8 +131,57 @@ thread_local! {
     /// Virtual (timer) clock, ms, last reported by the JS event loop.
     static VIRT_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 
+    /// Set while a script reads geometry: [`tick_realtime`] must not move the clock then.
+    static FROZEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
+    /// The document (`Dom::serial`) the tables above belong to, and the tables of the others.
+    static DOC: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static PARKED: RefCell<Vec<(u64, DocState)>> = const { RefCell::new(Vec::new()) };
+
     /// Wall-clock origin of this thread's real-time transition clock.
     static WALL_ORIGIN: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// One document's share of the per-node tables while another document is being styled.
+#[derive(Default)]
+struct DocState {
+    prev: HashMap<NodeId, ServoArc<ComputedValues>>,
+    running: HashMap<NodeId, f64>,
+    running_props: HashMap<NodeId, Vec<(String, f64)>>,
+    events: Vec<TransitionEventRec>,
+}
+
+/// How many other documents keep their transition history (frames, back-navigation).
+const PARKED_DOCS: usize = 16;
+
+/// Make `doc`'s history current. Every table here is keyed by [`NodeId`], which two documents share:
+/// without this a navigation started transitions from the previous page's styles.
+pub fn enter_document(doc: u64) {
+    let old = DOC.with(|d| d.replace(doc));
+    if old == doc {
+        return;
+    }
+    let incoming = PARKED.with(|p| {
+        let mut p = p.borrow_mut();
+        p.iter()
+            .position(|(k, _)| *k == doc)
+            .map(|i| p.remove(i).1)
+            .unwrap_or_default()
+    });
+    let outgoing = DocState {
+        prev: PREV.with(|c| c.replace(incoming.prev)),
+        running: RUNNING.with(|c| c.replace(incoming.running)),
+        running_props: RUNNING_PROPS.with(|c| c.replace(incoming.running_props)),
+        events: EVENTS.with(|c| c.replace(incoming.events)),
+    };
+    MEMO.with(|m| m.borrow_mut().clear());
+    PARKED.with(|p| {
+        let mut p = p.borrow_mut();
+        p.push((old, outgoing));
+        if p.len() > PARKED_DOCS {
+            p.remove(0);
+        }
+    });
 }
 
 /// A transition event waiting for dispatch: `ty` is `transitionrun` / `transitionstart` /
@@ -202,7 +249,26 @@ pub fn realtime_now_ms() -> f64 {
 /// Advance the real-time transition clock to wall time. Called by the page before every cascade it
 /// runs, so transitions progress with real time.
 pub fn tick_realtime() {
+    if FROZEN.with(|f| f.get()) && RT_CLOCK.with(|c| c.get()).is_some() {
+        return;
+    }
     RT_CLOCK.with(|c| c.set(Some(realtime_now_ms())));
+}
+
+/// While the guard lives, [`tick_realtime`] leaves the clock where it is. A browser's animation
+/// timeline does not move inside a script task: two `getComputedStyle` reads a busy-wait apart
+/// answer the same (Chrome 145), so the reflow a geometry read forces must not advance it.
+pub fn freeze_clock() -> ClockFreeze {
+    ClockFreeze(FROZEN.with(|f| f.replace(true)))
+}
+
+/// See [`freeze_clock`].
+pub struct ClockFreeze(bool);
+
+impl Drop for ClockFreeze {
+    fn drop(&mut self) {
+        FROZEN.with(|f| f.set(self.0));
+    }
 }
 
 /// The nodes with a running real-time transition: their style moves with the clock, so an incremental
@@ -224,6 +290,7 @@ pub fn set_realtime_clock_ms(ms: Option<f64>) {
         RUNNING_PROPS.with(|r| r.borrow_mut().clear());
         RUNNING.with(|r| r.borrow_mut().clear());
     }
+    MEMO.with(|m| m.borrow_mut().clear());
 }
 
 /// The real-time clock, if a page is driving one.
@@ -260,8 +327,26 @@ pub fn sample_realtime(
             clock
         }
     };
+    // Same before, after and elapsed as last time (a second read in one task): same answer.
+    let elapsed = clock - start;
+    let hit = MEMO.with(|m| {
+        m.borrow().get(&node).and_then(|(b, a, t, d)| {
+            (known.is_some()
+                && ServoArc::ptr_eq(b, before)
+                && *t == elapsed
+                && same_style(a, after))
+            .then(|| d.clone())
+        })
+    });
+    if let Some(d) = hit {
+        return d;
+    }
     let mut props = Vec::new();
-    let out = sample_at_collect(before, after, clock - start, true, Some(&mut props));
+    let out = sample_at_collect(before, after, elapsed, true, Some(&mut props));
+    MEMO.with(|m| {
+        m.borrow_mut()
+            .insert(node, (before.clone(), after.clone(), elapsed, out.clone()))
+    });
     if known.is_none() {
         // Style change just seen: transitionrun + transitionstart per property.
         EVENTS.with(|e| {

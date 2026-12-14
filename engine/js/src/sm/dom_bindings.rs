@@ -5609,6 +5609,8 @@ unsafe fn doc_manuk_transition_tick(cx: *mut RawJSContext, argc: u32, vp: *mut V
             manuk_css::transition::set_virtual_ms(a.to_number());
         }
     }
+    // A macrotask begins: this is where its (frozen) transition time is read.
+    manuk_css::transition::tick_realtime();
     if manuk_css::transition::any_running_realtime() {
         force_reflow_if_stale();
     }

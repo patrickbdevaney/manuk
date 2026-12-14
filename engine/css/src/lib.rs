@@ -10522,6 +10522,11 @@ pub mod transition {
         Vec::new()
     }
     pub fn tick_realtime() {}
+    pub fn enter_document(_doc: u64) {}
+    pub struct ClockFreeze;
+    pub fn freeze_clock() -> ClockFreeze {
+        ClockFreeze
+    }
     pub fn set_virtual_ms(_ms: f64) {}
     pub fn has_events() -> bool {
         false

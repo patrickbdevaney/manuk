@@ -120,11 +120,14 @@ fn an_unchanged_element_does_not_pay_the_transition_sample() {
 
     // ⭐ THE NEGATIVE HALF, and it is the one that stops this from being satisfied by doing nothing:
     // a document where something really IS transitioning must still take samples.
+    // One per real change, plus one for the rendering pass after the script: by then time has
+    // moved and `t0` is still running, so it has to be sampled again.
     assert_eq!(
-        busy, ROUNDS as u64,
+        busy,
+        ROUNDS as u64 + 1,
         "the control page — the same {N} elements, one of them genuinely changing on each of the \
-         {ROUNDS} rounds — took {busy} samples. It must take exactly {ROUNDS}: one per real change, \
-         and not one per element. Zero here would mean the early-out is swallowing real transitions \
+         {ROUNDS} rounds — took {busy} samples. It must take exactly {ROUNDS} + 1: one per real \
+         change and one for the rendering pass, not one per element. Zero here would mean the early-out is swallowing real transitions \
          and `transition: width .3s` is broken on the open web; {N}-ish would mean the memo stopped \
          covering the running case."
     );

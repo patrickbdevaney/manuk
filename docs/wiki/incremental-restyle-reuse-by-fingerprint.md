@@ -102,3 +102,11 @@ chrome_ver=145.0.7632.116).
   `engine/page/tests/g_container_restyle_is_not_a_transition.rs`. Numbers: `docs/sprint/w7/H1aaa-npr.txt`.
 - Residue: a node whose only change is a neighbour (a `<script>` inserted beside `<main>`) is still re-walked with its subtree
   (npr ~0.9 s per such pass): W7.H1.a.a.a.a.
+
+## Transition time and history (W7.H6.1.a.a.a.a.b.b)
+
+- The real-time transition clock is read when script is entered (`ReflowScope::install`) and at each macrotask; the reflow a
+  geometry read forces runs under `transition::freeze_clock`. Chrome 145 does the same: the value stands still inside a task.
+- The before-change and running tables are keyed by `NodeId`, so they are swapped per `Dom::serial`
+  (`transition::enter_document`). Anything that asks `any_running_realtime` or drains events sees the current document only.
+- The seven transition/animation page tests need `--features stylo,spidermonkey`; without it they do not compile.

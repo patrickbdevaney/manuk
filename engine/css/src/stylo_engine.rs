@@ -1072,6 +1072,7 @@ pub fn cascade_via_stylo_sized(
     // runs) holds incremental restyle off for the whole document (npr.org: 58 `.credit` spans, ~0.7 s
     // full cascade on every forced reflow).
     let pre_pass = container_sizes.is_none() && needs_sizes;
+    crate::transition::enter_document(dom.serial());
     // ── PERF.1.2.b: may this pass reuse (and refresh) the previous pass's per-node results?
     let force_full = FORCE_FULL.with(|f| f.replace(false));
     let sized = container_sizes.is_some();

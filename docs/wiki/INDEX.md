@@ -2278,6 +2278,7 @@
   - L61 · "<html> did not move" must be Stylo's answer, not the MinimalCascade's (W7.H6.1.a.a.a.a.a)
   - L77 · A calc() breakpoint the matcher could not read left 28 stale nodes (W7.H6.1.a.a.a.a.b.a)
   - L89 · W7.H1.a.a.a (npr.org): the @container page was never incremental (chrome_ver=145.0.7632.116)
+  - L106 · Transition time and history (W7.H6.1.a.a.a.a.b.b)
 
 ## A document whose only JavaScript is an attribute got no JavaScript at all
 `docs/wiki/inline-handler-needs-no-script.md`
@@ -4001,4 +4002,4 @@
 
 
 ---
-3180 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3181 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

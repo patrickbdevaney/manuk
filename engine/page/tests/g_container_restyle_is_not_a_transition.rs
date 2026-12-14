@@ -82,9 +82,38 @@ fn the_restyle_after_blocking_scripts_keeps_the_fetched_css() {
     assert_eq!(opacity(&page, "#k"), 0.0);
 }
 
+/// A running transition re-walks its own element; it does not send the restyle back to a full pass.
+/// RED: in `cascade_via_stylo_sized`, abort the incremental pass when a transition samples.
+fn a_running_transition_keeps_the_restyle_incremental() {
+    let html = r#"<!doctype html><html><head><style>
+  #k { opacity: 1; transition: opacity 30s } #k.on { opacity: 0 }
+</style></head><body><div id="k">x</div><div id="o">y</div>
+<script>var k = document.getElementById('k'); k.offsetHeight; k.className = 'on'; k.offsetHeight;</script></body></html>"#;
+    let fonts = FontContext::new();
+    let mut page = manuk_page::Page::load(html, "https://run.test/", &fonts, 900.0);
+    assert!(
+        manuk_css::transition::any_running_realtime(),
+        "the fixture must have a transition running"
+    );
+    // Warm-up: the first mutation here settles the root scrollbar, a new width and so a full pass.
+    page.eval_for_test(
+        "document.getElementById('o').textContent = 'w'; document.body.offsetHeight;",
+    );
+    let before = manuk_css::incr::incr_stats();
+    for i in 0..3 {
+        page.eval_for_test(&format!(
+            "document.getElementById('o').textContent = 'r{i}'; document.body.offsetHeight;"
+        ));
+    }
+    let after = manuk_css::incr::incr_stats();
+    assert_eq!(after.1, before.1, "no full pass while a transition runs");
+    assert!(after.0 >= before.0 + 3, "three incremental passes");
+}
+
 /// One `#[test]`: two SpiderMonkey runtimes on parallel test threads segfault.
 #[test]
 fn a_restyle_is_not_a_style_change() {
     a_container_re_pass_starts_no_transition_and_follows_a_resize();
     the_restyle_after_blocking_scripts_keeps_the_fetched_css();
+    a_running_transition_keeps_the_restyle_incremental();
 }

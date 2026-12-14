@@ -25,12 +25,10 @@
 //! is borrowed (`ComputedValues::transition_properties` expands `all`, `LonghandId::is_animatable`
 //! and `is_discrete_animatable` classify, `Animate` interpolates).
 //!
-//! ⚠⚠⚠ **THE GUARD, AND IT IS LOAD-BEARING FOR EVERY REAL PAGE: SAMPLE ONLY WHEN THE ELAPSED TIME IS
-//! GENUINELY POSITIVE.** The document clock is 0 (`animation::time_ms`, never advanced by anything
-//! yet), so an ordinary `transition: width .3s` has `elapsed = 0 - 0 = 0` and sits at progress 0 —
-//! i.e. *its start value*. Sampling that would make every hover, every accordion, every menu on the
-//! real web render the state it was leaving. `n1` is that control: the identical row with the delay
-//! at its initial `0s` must read the after-change value, unchanged from today.
+//! **THE CLOCK.** A page render drives a real-time transition clock (W6.J1.b), which is frozen
+//! inside a script task. So a delay-0 transition read in the task that started it answers its
+//! before-change value (`n1`), as Chrome does; with no live clock (a bare cascade) a transition is
+//! sampled only when its elapsed time is positive.
 //!
 //! ⚠ **The prev-value table is NOT overwritten while a transition is running on that element**, and
 //! that is what makes the harness's shape work at all. It runs `interpolate()` on *every* target and
@@ -87,8 +85,8 @@ const HTML: &str = r##"<!doctype html><html><head><style>
      // pair rather than on the property id. `t8` jumps, `t9` flips at 0.5 (raw 0.3 < 0.5).
      ['t8','transform',    '-30s', '100s','linear',        'normal',        'transform','matrix(3, 0, 0, 3, 0, 0)'],
      ['t9','transform',    '-30s', '100s','linear',        'allow-discrete','transform','matrix(3, 0, 0, 3, 0, 0)'],
-     // ── CONTROLS. All five must read the after-change value, exactly as they do today.
-     // (1) THE GUARD: the initial `0s` delay -> elapsed 0 -> not running -> no sample.
+     // ── CONTROLS. `n2`..`n5` must read the after-change value.
+     // (1) NO DELAY: the transition starts at this read, so it reads its FROM value (Chrome: 50px).
      ['n1','width',        '0s',   '100s','linear',        '',              'width','100px'],
      // (2) no transition declared at all.
      ['n2','',             '',     '',    '',              '',              'width','100px'],
@@ -151,7 +149,7 @@ fn a_css_transition_resolves_to_an_interpolated_value() {
         got,
         "t1=75px t2=75px t3=rgb(50, 50, 50) t4=62.5px t5=50px t6=inline t7=block \
          t8=matrix(3, 0, 0, 3, 0, 0) t9=matrix(2, 0, 0, 2, 0, 0) \
-         n1=100px n2=100px n3=100px n4=100px n5=100px",
+         n1=50px n2=100px n3=100px n4=100px n5=100px",
         "a running CSS transition must resolve to the INTERPOLATED value at its current position. \
          `t1=75px` is the core claim (half of 50px→100px) and is measured AFTER eleven further \
          cascades, which is what proves the before-change value is not overwritten while the \
@@ -169,11 +167,9 @@ fn a_css_transition_resolves_to_an_interpolated_value() {
          `non-invertible-matrix-interpolation` cost 22 subtests in `css/css-transforms`, which is \
          how this arm was found — as a measured REGRESSION against this tick's own control run, \
          not as a reading of the spec. \
-         ⚠⚠⚠ THE FIVE CONTROLS ARE THE REAL-PAGE SAFETY ARGUMENT. `n1` is THE GUARD: the identical \
-         row with the initial `transition-delay: 0s` has elapsed time 0, so it is NOT running and \
-         must read the after-change value. The document clock is 0 for every static render, so \
-         `n1` is the shape EVERY transition on the real web has — a hover, an accordion, a menu — \
-         and sampling it would render the state the page was LEAVING. `n2` no transition, `n3` a \
+         `n1`: the identical row with the initial `transition-delay: 0s` has only just started, \
+         and the clock does not move inside a task, so it reads the FROM value exactly (Chrome \
+         145.0.7632.116: `n1=50px`). `n2` no transition, `n3` a \
          transition on a different property, `n4` zero duration, `n5` a finished transition"
     );
 }
