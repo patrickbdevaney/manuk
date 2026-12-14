@@ -2244,6 +2244,26 @@ fn run_bench_cmd(args: &[String], fonts: &FontContext) {
         eprintln!("usage: manuk-wpt bench --pages f1.html,f2.html [--runs N] [--width W]");
         std::process::exit(2);
     };
+    // F2 — `--scaling`: two pages, small then large, one judged quotient (see `bench::scaling`).
+    if args.iter().any(|a| a == "--scaling") {
+        let pages: Vec<String> = list
+            .split(',')
+            .filter_map(|p| std::fs::read_to_string(p.trim()).ok())
+            .collect();
+        let [small, large] = pages.as_slice() else {
+            eprintln!("--scaling needs exactly two readable pages: --pages small.html,large.html");
+            std::process::exit(2);
+        };
+        let rounds: usize = flag(args, "--rounds")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(21);
+        let r = manuk_wpt::bench::scaling(small, large, vw, vh, fonts, rounds);
+        println!(
+            "scaling {:.2} large_ms {:.2} small_ms {:.2} copies {} rounds {rounds}",
+            r.ratio, r.large_ms, r.small_ms, r.copies
+        );
+        return;
+    }
     let mut rows = Vec::new();
     for path in list.split(',') {
         let path = path.trim();

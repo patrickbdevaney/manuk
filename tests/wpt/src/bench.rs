@@ -101,6 +101,111 @@ pub fn bench_page(
     }
 }
 
+/// **F2 — SCALING.** One read of "what does the large page cost, in units of the small one".
+pub struct Scaling {
+    /// `large / small`, median over rounds of the per-round quotient. The wall's floor judges this.
+    pub ratio: f64,
+    /// Median large-page pipeline, ms.
+    pub large_ms: f64,
+    /// Median per-page small pipeline (batch time / `copies`), ms.
+    pub small_ms: f64,
+    pub copies: usize,
+}
+
+/// Total pipeline time (parse, cascade, layout, display list, paint) over `copies` instances of one
+/// page, every stage's output kept alive until the end.
+fn batch_ms(html: &str, copies: usize, vw: f32, vh: u32, fonts: &FontContext) -> f64 {
+    let mut total = Duration::ZERO;
+    let t = Instant::now();
+    let doms: Vec<_> = (0..copies).map(|_| manuk_html::parse(html)).collect();
+    total += t.elapsed();
+    let sheets: Vec<Vec<Stylesheet>> = doms
+        .iter()
+        .map(MinimalCascade::collect_style_elements)
+        .collect();
+    let t = Instant::now();
+    let styles: Vec<_> = doms
+        .iter()
+        .zip(&sheets)
+        .map(|(d, s)| MinimalCascade.cascade(d, s))
+        .collect();
+    total += t.elapsed();
+    let t = Instant::now();
+    let roots: Vec<_> = doms
+        .iter()
+        .zip(&styles)
+        .map(|(d, s)| layout_document(d, s, fonts, vw))
+        .collect();
+    total += t.elapsed();
+    let t = Instant::now();
+    let lists: Vec<_> = roots.iter().map(DisplayList::build).collect();
+    total += t.elapsed();
+    let painter = CpuPainter::new(fonts);
+    let t = Instant::now();
+    let frames: Vec<_> = roots
+        .iter()
+        .map(|r| painter.render(r, vw as u32, vh, manuk_css::Rgba::WHITE))
+        .collect();
+    total += t.elapsed();
+    std::hint::black_box((&lists, &frames));
+    ms(total)
+}
+
+fn median(mut xs: Vec<f64>) -> f64 {
+    xs.sort_by(f64::total_cmp);
+    xs[xs.len() / 2]
+}
+
+/// Measure `large / small` so that other load on the machine divides out (W7.H6.4.b.a.a).
+///
+/// The wall used to divide the large page's median time by the small page's. That only cancels
+/// machine speed if the machine treats both alike, and under load it does not: on one unchanged
+/// binary, single reads went from 6.7-6.9x (quiet) to 3.2-15.4x (14 bursty workers on 24 threads).
+/// Two reasons, two remedies:
+///
+/// - **A burst lands on one page.** So each round times both pages back to back (order alternating),
+///   and the quotient is taken *per round* before the median.
+/// - **Contention costs a big working set more than a small one**, a steady bias that no estimator
+///   removes. So the small side is `copies` instances held live together, as many bytes as the large
+///   page: both sides use the same memory and take about as long, and are compared per page.
+///
+/// Superlinear work survives: a quadratic step costs `n²` on the large page and `copies·(n/copies)²`
+/// on the batch.
+pub fn scaling(
+    small: &str,
+    large: &str,
+    vw: f32,
+    vh: u32,
+    fonts: &FontContext,
+    rounds: usize,
+) -> Scaling {
+    let copies = (large.len() / small.len().max(1)).max(1);
+    let (mut ratios, mut larges, mut smalls) = (Vec::new(), Vec::new(), Vec::new());
+    // Round 0 warms the font caches and the allocator, and is not counted.
+    for round in 0..=rounds.max(1) {
+        let run_large = || batch_ms(large, 1, vw, vh, fonts);
+        let run_small = || batch_ms(small, copies, vw, vh, fonts) / copies as f64;
+        let (l, s) = if round % 2 == 0 {
+            let l = run_large();
+            (l, run_small())
+        } else {
+            let s = run_small();
+            (run_large(), s)
+        };
+        if round > 0 {
+            ratios.push(l / s);
+            larges.push(l);
+            smalls.push(s);
+        }
+    }
+    Scaling {
+        ratio: median(ratios),
+        large_ms: median(larges),
+        small_ms: median(smalls),
+        copies,
+    }
+}
+
 fn ms(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }

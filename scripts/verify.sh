@@ -13,6 +13,9 @@
 #        MANUK_F2_TEST_RATIOS=a,b,c scripts/verify.sh --f2-selftest
 #                                       (feeds the F2 judge three given ratios: no build, no bench, no
 #                                        receipt. A normal run ignores the variable.)
+#        scripts/verify.sh --f2-measure N
+#                                       (N consecutive F2 judgments, nothing else: no receipt. Builds the
+#                                        bench if needed; exit 1 if any judgment is red.)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,6 +45,21 @@ f2_judge() {  # f2_judge <ratio> <ratio> <ratio>
   fi
 }
 
+# One F2 judgment: 3 reads of `bench --scaling` (W7.H6.4.b.a.a). Each read times the large page against a
+# same-bytes batch of mid pages, round by round, so that other load on the box divides out. The floor is
+# still 7.5x and the verdict is still the median of the 3.
+F2_CORPUS="docs/bench/mid.html,docs/bench/large.html"
+f2_measure() {
+  local _run out ratios=()
+  for _run in 1 2 3; do
+    out=$(bounded F.f2 cargo run -q -p manuk-wpt --release -- bench --scaling --pages "${MANUK_BENCH_CORPUS:-$F2_CORPUS}" 2>/dev/null)
+    ratios+=("$(echo "$out" | awk '/^scaling /{print $2; exit}')")
+    printf '  F2 run %s: %s\n' "$_run" "$(echo "$out" | awk '/^scaling /{printf "large %sms / mid %sms x%s (absolute — machine-dependent, not binding)", $4, $6, $8}')"
+    was_hung F.f2 && break
+  done
+  f2_judge "${ratios[@]}"
+}
+
 if [ "${1:-}" = "--f2-selftest" ]; then
   IFS=, read -r -a _f2 <<< "${MANUK_F2_TEST_RATIOS:-}"
   f2_judge ${_f2[@]+"${_f2[@]}"}
@@ -68,6 +86,13 @@ bounded snap ./scripts/snap.sh || true
 # not from `nproc`, because `nproc` knows nothing about LLVM's ~2GB-per-codegen-job peak.
 # shellcheck source=/dev/null
 . "$(dirname "$0")/mem-guard.sh"
+
+if [ "${1:-}" = "--f2-measure" ]; then
+  # Build once up front, so a failed build is reported as itself and not as three lost bench runs.
+  bounded --build F.f2.build cargo build -q -p manuk-wpt --release 2>/dev/null || { echo "✗ F2: manuk-wpt does not build" >&2; exit 1; }
+  for _i in $(seq 1 "${2:-20}"); do printf 'F2 measurement %s (load %s)\n' "$_i" "$(cut -d' ' -f1 /proc/loadavg)"; f2_measure; done
+  exit "$FAIL"
+fi
 
 # ── THE PARALLEL GATE RUNNER. Same gates, same assertions, same output — concurrently.
 #
@@ -807,16 +832,8 @@ if [ "${1:-}" != "--fast" ]; then
   else
     bad "F1 cascade/mid ${CRATIO:-?} exceeds 0.55 — the cascade is scaling superlinearly"
   fi
-  # F2: the run above plus two more (F1 keeps reading the first, as before).
-  F2_RATIOS=()
-  for _run in 1 2 3; do
-    if [ "$_run" -ne 1 ]; then was_hung F.bench && break; BENCH=$(_bench); fi
-    _l=$(echo "$BENCH" | awk '/^large /{print $9; exit}')
-    _m=$(echo "$BENCH" | awk '/^mid /{print $9; exit}')
-    F2_RATIOS+=("$(_ratio "$_l" "$_m")")
-    printf '  F2 run %s: %sms / %sms (absolute — machine-dependent, not binding)\n' "$_run" "${_l:-?}" "${_m:-?}"
-  done
-  f2_judge "${F2_RATIOS[@]}"
+  # F2 has its own measurement: the absolute table above feeds F1 and the ledger only.
+  f2_measure
 fi
 
 # Any gate killed at its bound turns the wall red here, by name, whatever its own block concluded.

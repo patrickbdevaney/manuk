@@ -38,3 +38,10 @@ Why: 20 unloaded runs on one HEAD (W7.H1.a.a.c.b, chrome_ver=145.0.7632.116) gav
 Single wall reads at loadavg 8-9 gave 7.19-8.15x. One read on a shared box measures the box as much as the code.
 A genuinely superlinear regression moves the median just as it moves one read, so the floor keeps its purpose.
 Implemented by node W7.H1.a.a.c.b.b. Until it lands, the single-read rule applies.
+
+## F2: how one read is taken (node W7.H6.4.b.a.a, 2026-12-14; an engineering change, not an owner decision)
+The floor (<= 7.5x) and the verdict (median of 3 reads) are unchanged. One read is now `bench --scaling`: per round, the
+large page against 7 live copies of the mid page (same bytes), compared per page; median over 21 rounds. Under load the
+old quotient of medians read 3.15-15.36x on an unchanged binary; the new one passed 20/20 (medians 6.36-6.86x).
+It is **not** the same number as before: the quiet baseline fell from ~6.9x to ~6.1x, so the floor has more headroom and
+catches only a larger regression. Evidence: docs/sprint/w7/H64baa-f2-stability.txt.

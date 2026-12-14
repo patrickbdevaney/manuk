@@ -1,0 +1,98 @@
+W7.H6.4.b.a.a: F2 (large/mid <= 7.5x, unchanged) measured so that other load divides out.
+chrome_ver=145.0.7632.116 (no Chrome arm: this is manuk-wpt bench only). Box: Ryzen 9 5900X, 24 threads, powersave.
+Load: scripts/f2-load.py 14 (bursty memcpy / spin / idle), load1 13-15 once ramped.
+
+BEFORE (old estimator, single reads of `bench --runs 5`, large TOTAL / mid TOTAL), one unchanged binary:
+  quiet, 15 reads: 6.68-7.65x
+  loaded, 45 reads: 3.15-15.36x
+Estimator study (per-round stage times, 30 loaded reads x 40 rounds, load1 ~13): interleaved median/min/q25/q10/paired
+  over one mid copy still read 7.6-8.1x median; median-of-3 over 7.5x in 7-10 of 10. A steady bias, not only noise.
+  7 live mid copies, paired per round, 20 rounds (18 reads, later run): median-of-3 max 7.11x, 0/6 over 7.5x.
+
+QUIET BASELINE MOVED (same HEAD, same threshold): old ~6.9x, new 6.05-6.23x at load1 ~5. So a regression now has to
+add more before the floor trips: by arithmetic on these timings about +30 ms on the 108 ms large page, against about
++13 ms before. Not measured with a graded mutation.
+
+GREEN: scripts/f2-stability-gate.sh 20 14  (unchanged tree)
+F2 measurement 1 (load 5.88)
+  F2 large/mid ratios: 6.71x 6.61x 6.22x · median 6.61x
+  ✓ F2 pipeline large/mid median 6.61x <= 7.5x
+F2 measurement 2 (load 9.27)
+  F2 large/mid ratios: 6.73x 6.65x 6.56x · median 6.65x
+  ✓ F2 pipeline large/mid median 6.65x <= 7.5x
+F2 measurement 3 (load 11.02)
+  F2 large/mid ratios: 6.49x 6.33x 6.45x · median 6.45x
+  ✓ F2 pipeline large/mid median 6.45x <= 7.5x
+F2 measurement 4 (load 13.33)
+  F2 large/mid ratios: 6.44x 6.50x 6.61x · median 6.50x
+  ✓ F2 pipeline large/mid median 6.50x <= 7.5x
+F2 measurement 5 (load 13.34)
+  F2 large/mid ratios: 6.77x 6.09x 6.38x · median 6.38x
+  ✓ F2 pipeline large/mid median 6.38x <= 7.5x
+F2 measurement 6 (load 14.16)
+  F2 large/mid ratios: 6.40x 6.28x 6.48x · median 6.40x
+  ✓ F2 pipeline large/mid median 6.40x <= 7.5x
+F2 measurement 7 (load 14.79)
+  F2 large/mid ratios: 6.67x 6.62x 6.28x · median 6.62x
+  ✓ F2 pipeline large/mid median 6.62x <= 7.5x
+F2 measurement 8 (load 14.61)
+  F2 large/mid ratios: 7.03x 6.86x 6.77x · median 6.86x
+  ✓ F2 pipeline large/mid median 6.86x <= 7.5x
+F2 measurement 9 (load 13.75)
+  F2 large/mid ratios: 6.46x 6.15x 6.66x · median 6.46x
+  ✓ F2 pipeline large/mid median 6.46x <= 7.5x
+F2 measurement 10 (load 13.52)
+  F2 large/mid ratios: 6.65x 6.72x 6.85x · median 6.72x
+  ✓ F2 pipeline large/mid median 6.72x <= 7.5x
+F2 measurement 11 (load 13.47)
+  F2 large/mid ratios: 6.78x 6.24x 6.42x · median 6.42x
+  ✓ F2 pipeline large/mid median 6.42x <= 7.5x
+F2 measurement 12 (load 13.70)
+  F2 large/mid ratios: 6.75x 6.70x 6.73x · median 6.73x
+  ✓ F2 pipeline large/mid median 6.73x <= 7.5x
+F2 measurement 13 (load 13.38)
+  F2 large/mid ratios: 6.71x 6.72x 6.41x · median 6.71x
+  ✓ F2 pipeline large/mid median 6.71x <= 7.5x
+F2 measurement 14 (load 13.66)
+  F2 large/mid ratios: 6.50x 6.48x 6.52x · median 6.50x
+  ✓ F2 pipeline large/mid median 6.50x <= 7.5x
+F2 measurement 15 (load 13.39)
+  F2 large/mid ratios: 6.44x 6.48x 6.26x · median 6.44x
+  ✓ F2 pipeline large/mid median 6.44x <= 7.5x
+F2 measurement 16 (load 12.87)
+  F2 large/mid ratios: 6.35x 6.46x 6.36x · median 6.36x
+  ✓ F2 pipeline large/mid median 6.36x <= 7.5x
+F2 measurement 17 (load 13.27)
+  F2 large/mid ratios: 6.52x 6.70x 6.41x · median 6.52x
+  ✓ F2 pipeline large/mid median 6.52x <= 7.5x
+F2 measurement 18 (load 13.08)
+  F2 large/mid ratios: 6.34x 6.63x 6.83x · median 6.63x
+  ✓ F2 pipeline large/mid median 6.63x <= 7.5x
+F2 measurement 19 (load 12.64)
+  F2 large/mid ratios: 6.74x 6.66x 6.70x · median 6.70x
+  ✓ F2 pipeline large/mid median 6.70x <= 7.5x
+F2 measurement 20 (load 13.08)
+  F2 large/mid ratios: 6.78x 5.89x 6.59x · median 6.59x
+  ✓ F2 pipeline large/mid median 6.59x <= 7.5x
+f2-stability-gate: 20 measurements, 14 load workers, exit 0
+
+RED: same script, 3 measurements, with every-node-walks-every-node injected into layout_document (then reverted)
+F2 measurement 1 (load 4.62)
+  F2 run 1: large 788.86ms / mid 31.30ms x7 (absolute — machine-dependent, not binding)
+  F2 run 2: large 785.20ms / mid 31.25ms x7 (absolute — machine-dependent, not binding)
+  F2 run 3: large 610.88ms / mid 31.36ms x7 (absolute — machine-dependent, not binding)
+  F2 large/mid ratios: 24.92x 25.12x 18.96x · median 24.92x
+  ✗ F2 pipeline large/mid median 24.92x exceeds 7.5x — the pipeline is scaling superlinearly in page size
+F2 measurement 2 (load 10.63)
+  F2 run 1: large 793.37ms / mid 31.61ms x7 (absolute — machine-dependent, not binding)
+  F2 run 2: large 865.79ms / mid 32.31ms x7 (absolute — machine-dependent, not binding)
+  F2 run 3: large 818.89ms / mid 33.03ms x7 (absolute — machine-dependent, not binding)
+  F2 large/mid ratios: 25.18x 25.08x 25.32x · median 25.18x
+  ✗ F2 pipeline large/mid median 25.18x exceeds 7.5x — the pipeline is scaling superlinearly in page size
+F2 measurement 3 (load 12.59)
+  F2 run 1: large 851.10ms / mid 32.84ms x7 (absolute — machine-dependent, not binding)
+  F2 run 2: large 670.70ms / mid 32.60ms x7 (absolute — machine-dependent, not binding)
+  F2 run 3: large 845.78ms / mid 32.43ms x7 (absolute — machine-dependent, not binding)
+  F2 large/mid ratios: 24.77x 20.49x 24.77x · median 24.77x
+  ✗ F2 pipeline large/mid median 24.77x exceeds 7.5x — the pipeline is scaling superlinearly in page size
+f2-stability-gate: 3 measurements, 14 load workers, exit 1
