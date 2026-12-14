@@ -228,6 +228,14 @@ thread_local! {
 }
 
 #[cfg(feature = "stylo")]
+use manuk_css::stylo_engine::needs_container_pass;
+
+#[cfg(not(feature = "stylo"))]
+fn needs_container_pass(_dom: &Dom, _sheets: &[Stylesheet]) -> bool {
+    false
+}
+
+#[cfg(feature = "stylo")]
 fn containers_hold(
     assumed: &std::collections::HashMap<NodeId, (f32, f32)>,
     styles: &StyleMap,
@@ -258,7 +266,7 @@ fn container_query_recascade(
     root_box: &LayoutBox,
     images: &std::collections::HashMap<manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>>,
 ) -> bool {
-    if !sheets.iter().any(|s| s.source().contains("@container")) {
+    if !needs_container_pass(dom, sheets) {
         return false;
     }
     let mut sizes: std::collections::HashMap<NodeId, (f32, f32)> = std::collections::HashMap::new();
@@ -400,9 +408,7 @@ fn restyle_and_layout(
     // W7.H1.a.a.a: on a `@container` page, first try the sizes the containers had at the last layout.
     // Kept only if this layout measures them the same (checked below): then one cascade and one layout
     // give what the unsized pass plus the sized re-pass would, at half the cost per forced reflow.
-    let guess = sheets
-        .iter()
-        .any(|s| s.source().contains("@container"))
+    let guess = needs_container_pass(dom, sheets)
         .then(|| LAST_CQ.with(|c| c.borrow_mut().take()))
         .flatten();
     let mut styles = match &guess {

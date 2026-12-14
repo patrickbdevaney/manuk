@@ -46,6 +46,8 @@ pub struct ElementDataStore {
     /// the first cascade (no layout has run), so container-gated rules stay off until the
     /// sized re-pass; a half-answered container query would lie (see JOURNAL tick 371).
     container_sizes: HashMap<NodeId, (f32, f32)>,
+    /// The document uses cq units, so query containers declare their size to their children.
+    cq_units: bool,
 }
 
 impl ElementDataStore {
@@ -57,6 +59,14 @@ impl ElementDataStore {
     /// `@container` conditions against.
     pub fn set_container_sizes(&mut self, sizes: HashMap<NodeId, (f32, f32)>) {
         self.container_sizes = sizes;
+    }
+
+    pub fn set_cq_units(&mut self) {
+        self.cq_units = true;
+    }
+
+    pub fn cq_units(&self) -> bool {
+        self.cq_units
     }
 
     /// The laid-out content-box size of `node`, if the previous layout measured one.

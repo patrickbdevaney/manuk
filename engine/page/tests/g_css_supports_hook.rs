@@ -25,9 +25,8 @@
 //! ⚠ The fix is a *move*, not an addition: `install_supports_hook()` now runs in `Page::from_dom`,
 //! the one function every construction path goes through. **Three callers is what produced one.**
 //!
-//! ⚠ Named residual, pinned by assertion (4): `CSS.supports('width','5cqw')` is `true` in Chrome and
-//! `false` here — container-query length units are a genuine, separate gap, and the honest `false`
-//! is not this hook's fault.
+//! Assertion (4): `CSS.supports('width','5cqw')` is `true`, as in Chrome (W7.H8.e.a.a.a landed the
+//! container-query length units; it was a pinned `false` before).
 
 use manuk_text::FontContext;
 
@@ -117,12 +116,6 @@ fn css_supports_answers_from_the_engine_on_every_construction_path() {
          {compound:?}"
     );
 
-    // (4) **THE NAMED RESIDUAL, PINNED.** Container-query length units are a real, separate gap:
-    // Chrome answers `true` here and this engine answers `false`, honestly. If this ever reads
-    // `true`, `cqw` landed — delete this assertion and say so in the journal.
-    assert_eq!(
-        cq, "false",
-        "container-query units are not supported in this build, so CSS.supports must say so \
-         (Chrome: true). If this now reads `true`, cqw landed; update the gate."
-    );
+    // (4) Container-query length units are implemented, so the probe must say so.
+    assert_eq!(cq, "true", "CSS.supports('width','5cqw') is true in Chrome");
 }

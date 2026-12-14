@@ -18,6 +18,8 @@ use std::collections::HashMap;
 
 use manuk_dom::{Dom, ElementData, NodeData, NodeId};
 
+#[cfg(feature = "stylo")]
+mod cq_units;
 pub mod incr;
 mod nesting;
 pub mod values;
@@ -3765,6 +3767,9 @@ pub struct Stylesheet {
     source_hash: u64,
     /// The custom-property declarations of `source`, scanned on first use (see `var_depth`).
     var_decls: std::sync::Arc<std::sync::OnceLock<Vec<var_depth::VarDecl>>>,
+    /// `source` with its cq units rewritten, if it has any (see `cq_units`); found on first use.
+    #[cfg(feature = "stylo")]
+    cq: std::sync::Arc<std::sync::OnceLock<Option<std::sync::Arc<str>>>>,
 }
 
 /// PERF.1.2.a: the parsed form of recently seen CSS text, so a restyle does not parse the page's
@@ -3900,6 +3905,16 @@ impl Stylesheet {
     #[cfg(feature = "stylo")]
     pub(crate) fn var_decls(&self) -> &[var_depth::VarDecl] {
         self.var_decls.get_or_init(|| var_depth::scan(&self.source))
+    }
+
+    #[cfg(feature = "stylo")]
+    pub(crate) fn cq_rewritten(&self) -> Option<&str> {
+        self.cq
+            .get_or_init(|| match cq_units::rewrite(&self.source) {
+                std::borrow::Cow::Borrowed(_) => None,
+                std::borrow::Cow::Owned(css) => Some(css.into()),
+            })
+            .as_deref()
     }
 
     /// The `@font-face` rules this sheet declares.
@@ -4196,6 +4211,8 @@ impl Stylesheet {
             font_faces: std::sync::Arc::new(font_faces),
             source_hash,
             var_decls: Default::default(),
+            #[cfg(feature = "stylo")]
+            cq: Default::default(),
         }
     }
 }

@@ -873,6 +873,63 @@ fn bound_var_depth(dom: &Dom, sheets: &[Stylesheet]) -> (Option<Vec<Stylesheet>>
 /// `style=` attributes whose text the cascade replaces.
 type InlineRewrites = std::collections::HashMap<NodeId, String>;
 
+/// Does the document use cq units, in a sheet or a `style=` attribute?
+fn uses_cq_units(dom: &Dom, sheets: &[Stylesheet]) -> bool {
+    sheets.iter().any(|s| s.cq_rewritten().is_some())
+        || dom.flat_descendants(dom.root()).into_iter().any(|n| {
+            dom.element(n)
+                .and_then(|e| e.attr("style"))
+                .is_some_and(|css| {
+                    matches!(crate::cq_units::rewrite(css), std::borrow::Cow::Owned(_))
+                })
+        })
+}
+
+/// Must this document be cascaded again once layout has sized its query containers? True for
+/// `@container` rules, and for cq units when something could be a container.
+pub fn needs_container_pass(dom: &Dom, sheets: &[Stylesheet]) -> bool {
+    if sheets.iter().any(|s| s.source().contains("@container")) {
+        return true;
+    }
+    let declares = |css: &str| css.contains("container-type") || css.contains("container:");
+    uses_cq_units(dom, sheets)
+        && (sheets.iter().any(|s| declares(s.source()))
+            || dom.flat_descendants(dom.root()).into_iter().any(|n| {
+                dom.element(n)
+                    .and_then(|e| e.attr("style"))
+                    .is_some_and(declares)
+            }))
+}
+
+/// The custom properties the children (and pseudo-elements) of `node` resolve cq units against, if
+/// `node`, styled `cv`, is a query container that layout measured.
+fn container_vars_block(
+    store: &ElementDataStore,
+    node: NodeId,
+    cv: &ComputedValues,
+    url_data: &UrlExtraData,
+    qm: QuirksMode,
+) -> Option<PropertyDeclarationBlock> {
+    use stylo::values::computed::ContainerType;
+    if !store.cq_units() {
+        return None;
+    }
+    let ct = cv.get_box().clone_container_type();
+    let both = ct.intersects(ContainerType::SIZE);
+    if !both && !ct.intersects(ContainerType::INLINE_SIZE) {
+        return None;
+    }
+    let (w, h) = store.container_size(node)?;
+    let css = crate::cq_units::container_vars(Some(w), both.then_some(h));
+    Some(parse_style_attribute(
+        &css,
+        url_data,
+        None,
+        qm,
+        CssRuleType::Style,
+    ))
+}
+
 /// [`cascade_via_stylo`] with the previous layout pass's per-node **content-box** sizes, which
 /// is what makes `@container` rules live: conditions are evaluated per element against its
 /// nearest ancestor container (Stylo's own `ContainerCondition::matches`, driven through our
@@ -886,6 +943,20 @@ pub fn cascade_via_stylo_sized(
     vh: f32,
     container_sizes: Option<std::collections::HashMap<NodeId, (f32, f32)>>,
 ) -> StyleMap {
+    // Read off the author's sheets: the rewrite below leaves no cq unit to find.
+    let cq_units = uses_cq_units(dom, sheets);
+    let needs_sizes = needs_container_pass(dom, sheets);
+    let cq_sheets: Option<Vec<Stylesheet>> =
+        sheets.iter().any(|s| s.cq_rewritten().is_some()).then(|| {
+            sheets
+                .iter()
+                .map(|s| match s.cq_rewritten() {
+                    Some(css) => Stylesheet::parse(css),
+                    None => s.clone(),
+                })
+                .collect()
+        });
+    let sheets = cq_sheets.as_deref().unwrap_or(sheets);
     // W7.S5.t.css_parse.20261211.a.a: rewrite the custom-property declarations that would substitute
     // into something deep enough to overflow Stylo's recursion, in the sheets and in `style=`.
     let (var_safe_sheets, var_safe_inline) = bound_var_depth(dom, sheets);
@@ -970,8 +1041,7 @@ pub fn cascade_via_stylo_sized(
     // transition restarts on every pass, never ends, is sampled mid-flight, and (while any transition
     // runs) holds incremental restyle off for the whole document (npr.org: 58 `.credit` spans, ~0.7 s
     // full cascade on every forced reflow).
-    let pre_pass =
-        container_sizes.is_none() && sheets.iter().any(|s| s.source().contains("@container"));
+    let pre_pass = container_sizes.is_none() && needs_sizes;
     // ── PERF.1.2.b: may this pass reuse (and refresh) the previous pass's per-node results?
     let force_full = FORCE_FULL.with(|f| f.replace(false));
     let sized = container_sizes.is_some();
@@ -1181,6 +1251,9 @@ pub fn cascade_via_stylo_sized(
             cq_sizes = sizes.clone();
         }
         store.set_container_sizes(sizes);
+        if cq_units {
+            store.set_cq_units();
+        }
         for n in dom.flat_descendants(dom.root()) {
             if dom.is_element(n) {
                 store.ensure(n);
@@ -1553,6 +1626,7 @@ pub fn cascade_via_stylo_sized(
                         &guard,
                         &guards,
                         &el,
+                        &url_data,
                         &cv,
                         Pe::Before,
                     )
@@ -1565,6 +1639,7 @@ pub fn cascade_via_stylo_sized(
                         &guard,
                         &guards,
                         &el,
+                        &url_data,
                         &cv,
                         Pe::After,
                     )
@@ -1597,6 +1672,7 @@ pub fn cascade_via_stylo_sized(
                         &guard,
                         &guards,
                         &el,
+                        &url_data,
                         &cv,
                         Pe::FirstLetter,
                     )
@@ -3537,6 +3613,7 @@ fn cascade_pseudo(
     guard: &SharedRwLockReadGuard<'_>,
     guards: &StylesheetGuards<'_>,
     el: &StyloElement<'_>,
+    url_data: &UrlExtraData,
     parent_cv: &ServoArc<ComputedValues>,
     want: stylo::selector_parser::PseudoElement,
 ) -> Option<crate::ComputedStyle> {
@@ -3588,7 +3665,12 @@ fn cascade_pseudo(
     // `(spec, order)` alone let the UA sheet's type selectors beat an author reset's `*`; sorting
     // without the layer term let a layer beat the unlayered rules it exists to lose to.
     winners.sort_by_key(|(rank, layer, spec, ord, _)| (*rank, *layer, *spec, *ord));
+    let container_vars =
+        container_vars_block(el.store, el.node, parent_cv, url_data, qm_of(el.dom));
     let mut ascending: Vec<(&PropertyDeclaration, Importance)> = Vec::new();
+    if let Some(block) = &container_vars {
+        ascending.extend(block.declaration_importance_iter());
+    }
     for (_, _, _, _, block) in &winners {
         for (decl, importance) in block.read_with(guard).declaration_importance_iter() {
             ascending.push((decl, importance));
@@ -4218,6 +4300,7 @@ fn cascade_one_element(
                 Some(rewritten) => std::borrow::Cow::Borrowed(rewritten.as_str()),
                 None => crate::bound_nesting(inline),
             };
+            let inline = crate::cq_units::rewrite(&inline);
             parse_style_attribute(&inline, url_data, None, qm_of(el.dom), CssRuleType::Style)
         });
 
@@ -4225,6 +4308,24 @@ fn cascade_one_element(
     // `presentational_hint_block`. Parsed here for the same reason `inline_block` is: `ascending`
     // BORROWS its declarations, so this must outlive the merge.
     let hint_block = presentational_hint_block(el, node, url_data);
+
+    // Inherit from the nearest element ancestor's ComputedValues (already computed, since
+    // we cascade in preorder); the root inherits from the device defaults.
+    let default = stylist.device().default_computed_values();
+    let mut ancestor = el.dom.parent(node);
+    let mut container_vars = None;
+    let parent_style = loop {
+        match ancestor {
+            Some(p) => {
+                if let Some(cv) = parent_cv.get(&p) {
+                    container_vars = container_vars_block(el.store, p, cv, url_data, qm_of(el.dom));
+                    break &**cv;
+                }
+                ancestor = el.dom.parent(p);
+            }
+            None => break default,
+        }
+    };
 
     // Collect the winning declarations in ASCENDING cascade priority. `merge_ascending` turns this
     // into the block shape `compute_for_declarations` actually contracts for — see its doc comment.
@@ -4246,6 +4347,12 @@ fn cascade_one_element(
     // rather than a re-sort: everything below the hint's origin first, the hint, then everything
     // at or above it. This is CSS Cascade §6.4's placement — a presentational hint loses to every
     // real author rule and wins over the UA sheet.
+    // Nothing else declares these names, so their place in the order is immaterial.
+    if let Some(block) = &container_vars {
+        for (decl, importance) in block.declaration_importance_iter() {
+            ascending.push((decl, importance));
+        }
+    }
     for (rank, _, _, _, block) in &winners {
         if *rank >= ORIGIN_PRES_HINT {
             break;
@@ -4278,22 +4385,6 @@ fn cascade_one_element(
         ascending.push((decl, Importance::Normal));
     }
     let merged_arc = ServoArc::new(lock.wrap(merge_ascending(&ascending)));
-
-    // Inherit from the nearest element ancestor's ComputedValues (already computed, since
-    // we cascade in preorder); the root inherits from the device defaults.
-    let default = stylist.device().default_computed_values();
-    let mut ancestor = el.dom.parent(node);
-    let parent_style = loop {
-        match ancestor {
-            Some(p) => {
-                if let Some(cv) = parent_cv.get(&p) {
-                    break &**cv;
-                }
-                ancestor = el.dom.parent(p);
-            }
-            None => break default,
-        }
-    };
 
     stylist.compute_for_declarations::<StyloElement>(guards, parent_style, merged_arc)
 }
@@ -4514,6 +4605,8 @@ pub fn supports_condition(condition: &str) -> bool {
     {
         return false;
     }
+    // Stylo refuses cq units; the cascade takes them (`cq_units`), so judge their viewport twin.
+    let condition = &*crate::cq_units::as_viewport(condition);
     // The same pref set the cascade flips (see `cascade_via_stylo_sized`) — `@supports` must
     // answer from the SAME parser configuration the cascade styles with, or the answer here and
     // the behaviour there disagree depending on which ran first (a global pref set only on the
@@ -6547,6 +6640,33 @@ mod incr_tests {
         );
         check(&dom, 200.0, true, "container narrowed");
         check(&dom, 400.0, true, "container widened");
+    }
+
+    /// W7.H8.e.a.a.a: a container resize restyles the cq-unit users below it, incrementally.
+    #[test]
+    fn a_resized_container_moves_cq_units_in_the_incremental_pass() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dom = manuk_html::parse(
+            "<html><head><style>#c { container-type: inline-size } #a { width: 50cqw }</style></head>\
+             <body><div id=c><div><p id=a>x</p></div></div><p>a</p><p>b</p><p>c</p><p>d</p><p>e</p>\
+             <p>f</p><p>g</p><p>h</p><p>i</p><p>j</p><p>k</p></body></html>",
+        );
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let (c, a) = (by_id(&dom, "c"), by_id(&dom, "a"));
+        let run = |w: f32| {
+            let sizes = std::collections::HashMap::from([(c, (w, 100.0f32))]);
+            cascade_via_stylo_sized(&dom, &sheets, 800.0, 600.0, Some(sizes))[&a].width
+        };
+        assert_eq!(run(400.0), crate::Dim::Px(200.0));
+        let before = crate::incr::incr_stats();
+        assert_eq!(run(600.0), crate::Dim::Px(300.0));
+        assert_eq!(
+            crate::incr::incr_stats().0,
+            before.0 + 1,
+            "pass was not incremental"
+        );
     }
 
     #[test]

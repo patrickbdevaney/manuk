@@ -1379,9 +1379,13 @@
   - L57 · Reading a counter when the engine will not show you one
   - L77 · ⚠ NAMED, MEASURED, NOT BUILT — the nine accname rows this did NOT fix
 
-## `cqw`/`cqh`/`cqi`/`cqb`/`cqmin`/`cqmax` are dropped at parse time by the servo Stylo build
+## `cqw`/`cqh`/`cqi`/`cqb`/`cqmin`/`cqmax` under the servo Stylo build
 `docs/wiki/cq-units-do-not-parse-under-servo-stylo.md`
 
+  - L3 · The gap
+  - L9 · The mechanism
+  - L17 · Gate
+  - L21 · Not covered
 
 ## CSS AND THE CASCADE — Stylo realities and quirks actually encountered
 `docs/wiki/css-cascade.md`
@@ -3995,4 +3999,4 @@
 
 
 ---
-3174 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3178 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
