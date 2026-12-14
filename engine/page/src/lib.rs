@@ -14624,14 +14624,11 @@ impl Page {
                 .enumerate()
                 .map(|(i, n)| (n, i))
                 .collect();
-            let mut last = 0usize;
-            let mut keys = Vec::with_capacity(frags_all.len());
-            for f in &frags_all {
-                if let Some(&k) = f.node.and_then(|n| order.get(&n)) {
-                    last = k;
-                }
-                keys.push(last);
-            }
+            let mut keyer = RunKeyer::default();
+            let keys: Vec<usize> = frags_all
+                .iter()
+                .map(|f| keyer.key(&self.dom, &|n| order.get(&n).copied(), f))
+                .collect();
             let mut idx: Vec<usize> = (0..frags_all.len()).collect();
             idx.sort_by_key(|&i| keys[i]);
             let mut slots: Vec<Option<manuk_layout::TextFragment>> =
@@ -14653,6 +14650,37 @@ impl Page {
             }
         }
         out
+    }
+}
+
+/// DRIVE.1: where each laid-out text run sits in DOM reading order. Feed runs in box-tree order.
+///
+/// A run is placed by its **text node**, not its element: keyed by element, every bare run of a
+/// block sorted ahead of its inline children, so `Price: <b>$48</b> today` read `Price: today$48`.
+/// A run with no text node (`::before`/`::after`, a marker) sits at its element, or stays with the
+/// previous run when that run is inside the element. A run with neither keeps the previous place.
+#[derive(Default)]
+pub struct RunKeyer {
+    last: usize,
+    last_node: Option<NodeId>,
+}
+
+impl RunKeyer {
+    pub fn key(
+        &mut self,
+        dom: &Dom,
+        pos: &dyn Fn(NodeId) -> Option<usize>,
+        f: &manuk_layout::TextFragment,
+    ) -> usize {
+        if let Some((n, k)) = f.origin.and_then(|n| pos(n).map(|k| (n, k))) {
+            (self.last, self.last_node) = (k, Some(n));
+        } else if let Some((n, k)) = f.node.and_then(|n| pos(n).map(|k| (n, k))) {
+            let inside = std::iter::successors(self.last_node, |&c| dom.parent(c)).any(|c| c == n);
+            if !inside {
+                (self.last, self.last_node) = (k, Some(n));
+            }
+        }
+        self.last
     }
 }
 
@@ -18184,6 +18212,23 @@ mod tests {
             .find(&manuk_a11y::Role::Heading { level: 1 }, "ShadowTitle")
             .expect("shadow <h1> is in the a11y tree");
         assert!(h1.bbox.expect("laid out").height > 0.0);
+    }
+
+    /// DRIVE.1: an out-of-flow box between two bare runs of one block reads between them, and inline
+    /// children stay inside their sentence. Red with `RunKeyer` ignoring `TextFragment::origin`.
+    #[test]
+    fn visible_text_reads_inline_and_out_of_flow_text_in_dom_order() {
+        let fonts = FontContext::new();
+        let html = "<div>AA<div style=\"position:absolute;top:200px\">XX</div>BB</div>\
+                    <p>Price: <b>$48</b> today</p>";
+        let page = Page::load(html, "manuk:order", &fonts, 800.0);
+        let text = page.visible_text();
+        let at = |w: &str| {
+            text.find(w)
+                .unwrap_or_else(|| panic!("{w} missing in {text:?}"))
+        };
+        assert!(at("AA") < at("XX") && at("XX") < at("BB"), "{text:?}");
+        assert!(text.contains("Price: $48 today"), "{text:?}");
     }
 
     #[test]

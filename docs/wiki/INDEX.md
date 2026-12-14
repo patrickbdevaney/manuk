@@ -3447,6 +3447,10 @@
   - L65 · The three distinctions worth keeping
   - L79 · ⚠ The anchor-site survey that led here, and the four hypotheses it REFUSED
 
+## Text ARIA leaves unnamed must still reach the agent, in reading order (DRIVE.1)
+`docs/wiki/text-aria-leaves-unnamed-must-still-reach-the-agent.md`
+
+
 ## The text-field selection API — applicability, the resting caret, and the change detector
 `docs/wiki/text-field-selection.md`
 
@@ -4010,4 +4014,4 @@
 
 
 ---
-3185 sections across 205 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3185 sections across 206 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

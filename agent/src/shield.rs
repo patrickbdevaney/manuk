@@ -474,6 +474,7 @@ fn walk(b: &LayoutBox, mut ctx: Ctx, w: &mut Walk<'_>) {
 /// background an inline element paints behind its own text, if any (see `Walk::inline_bg`).
 /// `clips` says whether an element clips its overflow (`overflow` other than `visible`).
 pub fn analyze(
+    dom: &manuk_dom::Dom,
     root: &LayoutBox,
     viewport_w: f32,
     inline_bg: &dyn Fn(NodeId) -> Option<Rgba>,
@@ -517,28 +518,16 @@ pub fn analyze(
     // DOM order, not layout-tree order: out-of-flow boxes (absolute/fixed, floats) hang off a
     // different parent in the box tree, so a page-top banner would print after the footer. Same
     // rule as `Page::visible_text`; a run with no node keeps the position of the one before it.
-    let mut last = 0usize;
-    let keys: Vec<usize> = w
-        .seen
-        .iter()
-        .map(|f| {
-            if let Some(k) = f.node.and_then(dom_pos) {
-                last = k;
-            }
-            last
-        })
-        .collect();
+    let mut keyer = manuk_page::RunKeyer::default();
+    let keys: Vec<usize> = w.seen.iter().map(|f| keyer.key(dom, dom_pos, f)).collect();
     // Withheld runs join the same DOM-ordered stream, as marker items.
     let mut items: Vec<(usize, Option<&'static str>, &TextFragment)> = Vec::new();
     for (i, f) in w.seen.iter().enumerate() {
         items.push((keys[i], None, f));
     }
-    let mut wl = 0usize;
+    let mut withheld_keyer = manuk_page::RunKeyer::default();
     for (r, f) in &w.out {
-        if let Some(k) = f.node.and_then(dom_pos) {
-            wl = k;
-        }
-        items.push((wl, Some(*r), f));
+        items.push((withheld_keyer.key(dom, dom_pos, f), Some(*r), f));
     }
     items.sort_by_key(|i| i.0);
     let mut text = String::new();

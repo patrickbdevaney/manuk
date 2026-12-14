@@ -497,6 +497,126 @@ pub const WS_REPLY_BUDGET: std::time::Duration = std::time::Duration::from_secs(
 /// How long one [`AgentBrowser::settle`] may spend on a page's follow-up requests.
 pub const SETTLE_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// DRIVE.1: tags that only dress text, so their words belong to the sentence around them.
+const PHRASING: &[&str] = &[
+    "abbr", "b", "bdi", "bdo", "big", "br", "cite", "code", "data", "del", "dfn", "em", "font",
+    "i", "ins", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time",
+    "tt", "u", "var", "wbr",
+];
+
+/// Surface as names the text the engine's tree leaves unnamed, so it reaches the observation: a
+/// paragraph, and any unnamed node holding text of its own (`<li>Item 45</li>`, `<dd>`, a `<div>`
+/// with words beside its elements). Before this, a feed of plain `<li>`s observed as empty.
+/// `MANUK_LOOSE_MUTATE=off` restores the old leaf-generic-only rule (the gate's mutant).
+fn fill_text(tree: &mut manuk_a11y::A11yNode, dom: &manuk_dom::Dom) {
+    // Elements the tree lists: the ones it pruned (display:none, script, aria-hidden) give no words.
+    let listed: std::collections::HashSet<manuk_dom::NodeId> =
+        tree.iter().map(|n| n.node).collect();
+    let loose = !std::env::var("MANUK_LOOSE_MUTATE").is_ok_and(|v| v == "off");
+    fill(tree, dom, &listed, loose, false, &mut Vec::new());
+}
+
+fn squeeze(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// `node`'s text if it and everything under it is listed, non-interactive phrasing; else `None`.
+/// `taken` collects the elements whose words were used.
+fn phrase(
+    dom: &manuk_dom::Dom,
+    node: manuk_dom::NodeId,
+    plain: &std::collections::HashSet<manuk_dom::NodeId>,
+    out: &mut String,
+    taken: &mut Vec<manuk_dom::NodeId>,
+) -> bool {
+    let Some(el) = dom.element(node) else {
+        out.push_str(&dom.text_content(node));
+        return true;
+    };
+    if !PHRASING.contains(&el.name.as_str()) || !plain.contains(&node) {
+        return false;
+    }
+    taken.push(node);
+    if el.name == "br" {
+        out.push(' ');
+    }
+    dom.flat_children(node)
+        .into_iter()
+        .all(|c| phrase(dom, c, plain, out, taken))
+}
+
+/// `under`: an ancestor's name already is its content (link, button, a filled line).
+/// `names`: ancestor names; text one of them already carries is not repeated.
+fn fill(
+    n: &mut manuk_a11y::A11yNode,
+    dom: &manuk_dom::Dom,
+    listed: &std::collections::HashSet<manuk_dom::NodeId>,
+    loose: bool,
+    under: bool,
+    names: &mut Vec<String>,
+) {
+    use manuk_a11y::Role;
+    let mut used: std::collections::HashSet<manuk_dom::NodeId> = Default::default();
+    let mut filled = false;
+    if n.name.is_empty() && matches!(n.role, Role::Paragraph) {
+        n.name = squeeze(&dom.text_content(n.node));
+    } else if n.name.is_empty()
+        && !under
+        && !n.role.is_interactive()
+        && !matches!(n.role, Role::Document)
+        && dom.element(n.node).is_some_and(|e| e.name != "label")
+    {
+        let own_text = dom
+            .children(n.node)
+            .any(|c| !dom.is_element(c) && !dom.text_content(c).trim().is_empty());
+        let leaf = !dom.children(n.node).any(|c| dom.is_element(c));
+        if own_text && (loose || (leaf && matches!(n.role, Role::Generic))) {
+            // Only children with no interaction and no name of their own (an `<img alt>`) merge.
+            let plain: std::collections::HashSet<manuk_dom::NodeId> = n
+                .iter()
+                .skip(1)
+                .filter(|k| !k.role.is_interactive() && k.name.is_empty())
+                .map(|k| k.node)
+                .collect();
+            let mut text = String::new();
+            for c in dom.flat_children(n.node) {
+                let (mut piece, mut taken) = (String::new(), Vec::new());
+                if dom.element(c).is_some() && !listed.contains(&c) {
+                    continue;
+                }
+                if phrase(dom, c, &plain, &mut piece, &mut taken) {
+                    text.push_str(&piece);
+                    used.extend(taken);
+                } else {
+                    text.push(' ');
+                }
+            }
+            let text = squeeze(&text);
+            if !text.is_empty() && !names.iter().any(|a| a.contains(&text)) {
+                n.name = text;
+                filled = true;
+            } else {
+                used.clear();
+            }
+        }
+    }
+    let covers = !n.name.is_empty()
+        && (filled || n.role.name_from_content() || matches!(n.role, Role::Paragraph));
+    let named = !n.name.is_empty() && !matches!(n.role, Role::Document);
+    if named {
+        names.push(n.name.clone());
+    }
+    for k in &mut n.children {
+        // A merged child's words are in the line above; a block sibling of that text is not.
+        let k_under =
+            under || (covers && (!filled || used.contains(&k.node))) || n.role.is_interactive();
+        fill(k, dom, listed, loose, k_under, names);
+    }
+    if named {
+        names.pop();
+    }
+}
+
 impl AgentBrowser {
     pub fn new(width: u32, height: u32) -> Self {
         AgentBrowser {
@@ -1347,34 +1467,7 @@ impl AgentBrowser {
     pub fn a11y_tree_with_text(&self) -> Result<manuk_a11y::A11yNode> {
         let page = self.page.as_ref().context("no page loaded")?;
         let mut t = page.a11y_tree();
-        // A text-only `generic` (a `<span>` or `<div>` holding just text: a form's "Please enter a
-        // valid origin." line) is a content line in Chrome's tree and was absent here, so a
-        // validation message the page rendered never reached the agent. Skipped under a named
-        // ancestor, whose name already carries that text.
-        fn fill(n: &mut manuk_a11y::A11yNode, dom: &manuk_dom::Dom, under_named: bool) {
-            let text = || {
-                dom.text_content(n.node)
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            };
-            if n.name.is_empty() && matches!(n.role, manuk_a11y::Role::Paragraph) {
-                n.name = text();
-            } else if n.name.is_empty()
-                && !under_named
-                && matches!(n.role, manuk_a11y::Role::Generic)
-                && n.children.is_empty()
-                && !dom.children(n.node).any(|c| dom.is_element(c))
-            {
-                n.name = text();
-            }
-            let under = under_named
-                || (!n.name.is_empty() && !matches!(n.role, manuk_a11y::Role::Document));
-            for k in &mut n.children {
-                fill(k, dom, under);
-            }
-        }
-        fill(&mut t, page.dom(), false);
+        fill_text(&mut t, page.dom());
         Ok(t)
     }
 
@@ -2443,6 +2536,7 @@ impl AgentBrowser {
             clip_path: &|n| page.styles_of(n).and_then(|st| st.clip_path.clone()),
         };
         let mut sh = shield::analyze(
+            dom,
             &page.root_box,
             self.width as f32,
             &inline_bg,
