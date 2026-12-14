@@ -301,3 +301,29 @@ engine code changed.
   target rebuilt, both repros go RED (rc=124 at 20,007 ms); restored and rebuilt, both GREEN.
 - **No fix row for the decoder.** The false count itself is follow-up W7.S5.t.audio_stream.20261214.a.
 - Originals moved to `fuzz/artifacts/audio_stream-triaged-2026-12-14/`.
+
+## css_parse triage, 2026-12-14 nightly (W7.S5.t.css_parse.20261214, chrome_ver=145.0.7632.116)
+
+Two `timeout-*` files were in `fuzz/artifacts/css_parse`, **one distinct site: host memory throttling, a harness
+artefact**. No engine code changed. The second file is from the 2026-12-13 nightly, which was killed (rc=143) before it
+wrote a css_parse row, so it had no triage node.
+
+| artifact (first 12 hex) | written | input | replay alone, 100 runs, ASan | class |
+|---|---|---|---|---|
+| timeout-11a96feffd6c | 2026-12-14 04:31:48 | 264 B | 42 ms | stall |
+| timeout-e2dd6e8fab7f | 2026-12-13 04:59:17 | 368 B | 58 ms | stall |
+
+- **Cause.** Both were written while `backseat-cap` had the fuzz slice's `MemoryHigh` lowered to 10G: 12-14 from 04:26:56
+  to 04:38:38 (the stall described under 'audio_stream triage' below), 12-13 from 04:58:43 to 04:59:19
+  (`~/.local/share/backseat/backseat.log`).
+- **12-13 stall in the logs.** At about 04:59 four targets slowed together and recovered in the next report: exec/s
+  2623 from 6849 (css_parse), 156 from 334 (html5_fork), 418 from 809 (html_parse), 179 from 425 (image_decode).
+- **Replay.** `scripts/fuzz-replay.sh css_parse <files>` on a target built from the current tree: both GREEN. The 100 runs
+  are mostly answered by the parser's sheet cache, so the time is not a parse rate. Repros:
+  `fuzz-repros/css_parse-stall/`. Red check: with a 30 s sleep planted in `Stylesheet::parse` and the target rebuilt,
+  both go RED (rc=124 at 20,007 ms); restored and rebuilt, both GREEN.
+- **The 12-14 log also counts `crash: 1`,** with no `crash-*` file. The count appeared between 1749 s and 1809 s of the
+  run, the minute in which the journal records an OOM kill inside the fuzz scope (04:26:56). Matching by time only; there
+  is no input to replay.
+- **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
+- Originals moved to `fuzz/artifacts/css_parse-triaged-2026-12-14/`.
