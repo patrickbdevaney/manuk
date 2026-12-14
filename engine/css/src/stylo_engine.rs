@@ -6929,6 +6929,21 @@ mod incr_tests {
                 assert!(inc.get(n) == Some(cs), "{css}: node {n:?} is stale");
             }
         }
+        // W7.H6.1.a.a.a.a.b.a — Wikipedia's narrow-viewport block: a `calc()` breakpoint the class-flip
+        // planner must evaluate, or the descendants the new class hides keep their old `display`.
+        let mut dom = manuk_html::parse(&format!(
+            "<html class=nojs><head><style>@media screen and (max-width: calc(100000px - 1px)) \
+             {{ .js .m {{ display: none }} }}</style></head><body>{body}</body></html>"
+        ));
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let html = dom
+            .children(dom.root())
+            .find(|&c| dom.is_element(c))
+            .unwrap();
+        dom.set_attr(html, "class", "js");
+        let walked = check(&dom, &sheets, "class flip under a calc() breakpoint");
+        assert!(walked <= 3, "html class flip walked {walked} elements");
         // `<html>` itself is still restyled when the pass stays incremental: its `::before` moved.
         let mut dom = manuk_html::parse(&format!(
             "<html class=nojs><head><style>@media screen and (min-width: calc(640px)) {{ html.js::before {{ content: 'x' }} }}</style></head><body>{body}</body></html>"

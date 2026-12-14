@@ -2276,7 +2276,8 @@
   - L28 · PERF.1.2.b.a: what a pass can now reuse across (chrome_ver=145.0.7632.116)
   - L49 · A starting transition/animation no longer aborts the incremental pass; a running one no longer turns it off (W7.H6.1.a.a.a.a)
   - L61 · "<html> did not move" must be Stylo's answer, not the MinimalCascade's (W7.H6.1.a.a.a.a.a)
-  - L78 · W7.H1.a.a.a (npr.org): the @container page was never incremental (chrome_ver=145.0.7632.116)
+  - L77 · A calc() breakpoint the matcher could not read left 28 stale nodes (W7.H6.1.a.a.a.a.b.a)
+  - L89 · W7.H1.a.a.a (npr.org): the @container page was never incremental (chrome_ver=145.0.7632.116)
 
 ## A document whose only JavaScript is an attribute got no JavaScript at all
 `docs/wiki/inline-handler-needs-no-script.md`
@@ -4000,4 +4001,4 @@
 
 
 ---
-3179 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3180 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

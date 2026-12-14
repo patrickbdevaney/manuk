@@ -71,9 +71,20 @@ chrome_ver=145.0.7632.116).
   self-only restyle off).
 - The 28 stale wikipedia nodes did not reproduce on 2026-12-14, on HEAD or on the base they were measured on: the live page changed. Their
   cause is therefore not confirmed to be this one.
-- Still open: the DESCENDANT set of an `<html>` class flip comes from the small matcher, which misses CSS-nested rules (`.js { .m {} }`),
-  `.js a:any-link`, and `@media screen and (min-width: calc(..))`: each left a stale node in a probe, with or without the shortcut
-  (W7.H6.1.a.a.a.a.a.a).
+- Still open: the DESCENDANT set of an `<html>` class flip comes from the small matcher, which misses CSS-nested rules (`.js { .m {} }`)
+  and `.js a:any-link`: each left a stale node in a probe, with or without the shortcut (W7.H6.1.a.a.a.a.a.a).
+
+## A `calc()` breakpoint the matcher could not read left 28 stale nodes (W7.H6.1.a.a.a.a.b.a)
+
+- `media_matches` answered Unknown (= does not apply) for `max-width: calc(1120px - 1px)`, the breakpoint around Wikipedia's
+  narrow-viewport `.client-js .vector-pinned-container { display: none }` rules. Stylo applied them; the planner's matcher did not list
+  their elements, so after `client-nojs` -> `client-js` they kept `display: block`.
+- Same evaluator serves `window.matchMedia` and the MinimalCascade, so both were wrong too.
+- Fix: `calc()` media lengths go through `values::parse_dim` (px result only; a percentage stays Unknown).
+- Gate: the `calc()` case in `html_class_flip_the_minimal_cascade_cannot_see_is_not_reused` and `media_calc_breakpoints_evaluate`;
+  wikipedia `--gui-path` `MANUK_INCR_VERIFY=1`, 3 runs: 0 mismatches (chrome_ver=145.0.7632.116).
+- The lesson: any rule the small matcher cannot evaluate is a stale node waiting for a class flip. It is not a second opinion on Stylo;
+  it decides which nodes get one.
 
 ## W7.H1.a.a.a (npr.org): the `@container` page was never incremental (chrome_ver=145.0.7632.116)
 

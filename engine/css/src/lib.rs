@@ -4802,7 +4802,14 @@ fn eval_feature(feature: &str) -> Mq {
     // Media-query lengths resolve `em`/`rem` against the INITIAL font size, never the element's.
     let px = |v: &str| -> Option<f32> {
         let v = v.trim();
-        if let Some(n) = v.strip_suffix("px") {
+        // `calc()` breakpoints (`max-width: calc(1120px - 1px)`, Wikipedia's skin) must be evaluated: an
+        // Unknown here hid the rule from the incremental restyle's matcher and left 28 nodes stale.
+        if v.starts_with("calc(") {
+            match crate::values::parse_dim(v, 16.0) {
+                Dim::Px(n) => Some(n),
+                _ => None,
+            }
+        } else if let Some(n) = v.strip_suffix("px") {
             n.trim().parse::<f32>().ok()
         } else if let Some(n) = v.strip_suffix("rem").or(v.strip_suffix("em")) {
             n.trim().parse::<f32>().ok().map(|n| n * 16.0)
@@ -10555,6 +10562,20 @@ mod tests {
     use super::*;
 
     /// CSS Syntax: end of input closes an open block. There is no brace to drop, so nothing is lost.
+    /// W7.H6.1.a.a.a.a.b.a — a `calc()` breakpoint evaluates, in either direction and under `not`.
+    #[test]
+    fn media_calc_breakpoints_evaluate() {
+        assert!(media_matches(
+            "screen and (max-width: calc(100000px - 1px))"
+        ));
+        assert!(media_matches("(min-width: calc(10px + 1em))"));
+        assert!(!media_matches("(min-width: calc(100000px - 1px))"));
+        assert!(media_matches("not screen and (min-width: calc(100000px))"));
+        // a percentage has no meaning here: Unknown, false under `not` too
+        assert!(!media_matches("(max-width: calc(50% + 1px))"));
+        assert!(!media_matches("not all and (max-width: calc(50% + 1px))"));
+    }
+
     #[test]
     fn an_unterminated_at_rule_block_keeps_its_last_byte() {
         for open in ["@media screen{", "@supports (color: red){", "@layer a{"] {
