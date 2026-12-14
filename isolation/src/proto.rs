@@ -103,6 +103,8 @@ pub enum TabReq {
         url: String,
         w: u32,
         h: u32,
+        /// A `<form method=post>` navigation: the urlencoded body to send instead of a GET.
+        post: Option<PostForm>,
     },
     /// Paint the current viewport and ship it.
     Frame {
@@ -116,6 +118,24 @@ pub enum TabReq {
     ScrollBy {
         dy: f32,
     },
+    /// Scroll to a document offset. Absolute, so requests queued behind unpainted frames cannot add up.
+    ScrollTo {
+        y: f32,
+    },
+    /// A key press (`down`) or release. `key` is the DOM `KeyboardEvent.key` name. It goes to the focused field;
+    /// with none, the default action (arrow/page scrolling) applies.
+    Key {
+        key: String,
+        down: bool,
+        shift: bool,
+        meta: bool,
+    },
+    /// Text committed by an input method or pasted: inserted into the focused field.
+    Text {
+        text: String,
+    },
+    /// The laid-out text runs (document coordinates), for find-in-page and selection/copy in the shell.
+    Runs,
     /// Test hook: the renderer's page code faults (what a SpiderMonkey bug would do).
     Crash,
 }
@@ -138,10 +158,18 @@ pub enum TabReply {
         w: u32,
         h: u32,
         rgba: Vec<u8>,
+        /// The document scroll offset this frame was painted at.
+        scroll_y: f32,
     },
-    /// A click's outcome: a link target to navigate to (the broker decides, it owns the address bar), if any.
+    /// The outcome of a click, key or text: a navigation to perform (a link or form GET in `navigate`, a form
+    /// POST in `post`), if any. The broker decides, it owns the address bar.
     Clicked {
         navigate: Option<String>,
+        post: Option<PostForm>,
+    },
+    Runs {
+        runs: Vec<TextRun>,
+        content_height: f32,
     },
     Scrolled {
         scroll_y: f32,
@@ -149,6 +177,28 @@ pub enum TabReply {
     Err {
         error: String,
     },
+}
+
+/// A urlencoded `<form method=post>` navigation.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PostForm {
+    pub url: String,
+    pub content_type: String,
+    pub body: String,
+}
+
+/// One laid-out text run, in document coordinates.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct TextRun {
+    pub text: String,
+    /// Left edge, top of the line box, advance width, selection height.
+    pub x: f32,
+    pub line_top: f32,
+    pub width: f32,
+    pub height: f32,
+    pub baseline: f32,
+    /// The painted content rect (x, y, w, h): what a find highlight covers.
+    pub rect: [f32; 4],
 }
 
 /// What an agent can ask its renderer to do. Roles travel as their ARIA token (`Role::as_str`).

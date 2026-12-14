@@ -1012,6 +1012,15 @@ pub struct Frame {
     pub w: u32,
     pub h: u32,
     pub rgba: Vec<u8>,
+    /// Document scroll offset the frame was painted at.
+    pub scroll_y: f32,
+}
+
+/// Where a click or key press wants the tab to go next, if anywhere.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct InputOutcome {
+    pub navigate: Option<String>,
+    pub post: Option<proto::PostForm>,
 }
 
 /// Whether a GUI tab's renderer is up. A crashed tab keeps showing its crash page until reloaded.
@@ -1121,6 +1130,34 @@ impl IsoTab {
 
     /// Load `url` in this tab, (re)spawning the tab's renderer if it is gone. A different site gets a fresh renderer.
     pub fn load(&mut self, url: &str, w: u32, h: u32) -> Result<(), RendererError> {
+        self.load_with(url, w, h, None)
+    }
+
+    /// A `<form method=post>` navigation of this tab.
+    pub fn load_post(
+        &mut self,
+        post: proto::PostForm,
+        w: u32,
+        h: u32,
+    ) -> Result<(), RendererError> {
+        let url = post.url.clone();
+        // A cross-site POST would reach a fresh renderer that does not know who submitted it, so the request
+        // would carry the target's SameSite cookies (CSRF). Refused until the broker carries the initiator.
+        if self.renderer.as_ref().map(|r| r.site.as_str()) != site_of(&url).as_deref() {
+            return Err(RendererError::Protocol(
+                "cross-site form POST is not supported in an isolated tab".into(),
+            ));
+        }
+        self.load_with(&url, w, h, Some(post))
+    }
+
+    fn load_with(
+        &mut self,
+        url: &str,
+        w: u32,
+        h: u32,
+        post: Option<proto::PostForm>,
+    ) -> Result<(), RendererError> {
         let site =
             site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
         if self
@@ -1138,6 +1175,7 @@ impl IsoTab {
             url: url.into(),
             w,
             h,
+            post,
         })? {
             proto::TabReply::Loaded { url, title, .. } => {
                 self.url = url;
@@ -1180,11 +1218,17 @@ impl IsoTab {
             },
         };
         match reply {
-            proto::TabReply::Frame { w, h, rgba }
-                if rgba.len() == (w as usize) * (h as usize) * 4 =>
-            {
-                Ok(Frame { w, h, rgba })
-            }
+            proto::TabReply::Frame {
+                w,
+                h,
+                rgba,
+                scroll_y,
+            } if rgba.len() == (w as usize) * (h as usize) * 4 => Ok(Frame {
+                w,
+                h,
+                rgba,
+                scroll_y,
+            }),
             other => Err(RendererError::Protocol(format!(
                 "bad frame reply {other:?}"
             ))),
@@ -1205,29 +1249,76 @@ impl IsoTab {
             w: c.width(),
             h: c.height(),
             rgba: c.rgba_bytes().to_vec(),
+            scroll_y: 0.0,
         }
     }
 
     /// Click at viewport (x, y). A link's target is navigated by the broker side (this tab only).
     pub fn click(&mut self, x: f32, y: f32, w: u32, h: u32) -> Result<(), RendererError> {
         match self.ask(proto::TabReq::Click { x, y })? {
-            proto::TabReply::Clicked { navigate: Some(u) } => self.load(&u, w, h),
-            proto::TabReply::Clicked { navigate: None } => Ok(()),
+            proto::TabReply::Clicked {
+                navigate: Some(u), ..
+            } => self.load(&u, w, h),
+            proto::TabReply::Clicked { post: Some(p), .. } => self.load_post(p, w, h),
+            proto::TabReply::Clicked { .. } => Ok(()),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }
 
-    /// Click at viewport (x, y) and return the link target the renderer hit, WITHOUT loading it: the shell owns
-    /// history and the address bar, so it navigates (`goto`) itself.
-    pub fn click_nav(&mut self, x: f32, y: f32) -> Result<Option<String>, RendererError> {
-        match self.ask(proto::TabReq::Click { x, y })? {
-            proto::TabReply::Clicked { navigate } => Ok(navigate),
+    fn input(&mut self, req: proto::TabReq) -> Result<InputOutcome, RendererError> {
+        match self.ask(req)? {
+            proto::TabReply::Clicked { navigate, post } => Ok(InputOutcome { navigate, post }),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    /// Click at viewport (x, y) and return where it wants to go, WITHOUT loading it: the shell owns history and the
+    /// address bar, so it navigates (`goto`) itself.
+    pub fn click_nav(&mut self, x: f32, y: f32) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::Click { x, y })
+    }
+
+    /// A key press or release, for the focused field or the page's default action.
+    pub fn key(
+        &mut self,
+        key: &str,
+        down: bool,
+        shift: bool,
+        meta: bool,
+    ) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::Key {
+            key: key.into(),
+            down,
+            shift,
+            meta,
+        })
+    }
+
+    /// IME commit / paste into the focused field.
+    pub fn text(&mut self, text: &str) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::Text { text: text.into() })
+    }
+
+    /// The page's text runs (document coordinates) and content height.
+    pub fn runs(&mut self) -> Result<(Vec<proto::TextRun>, f32), RendererError> {
+        match self.ask(proto::TabReq::Runs)? {
+            proto::TabReply::Runs {
+                runs,
+                content_height,
+            } => Ok((runs, content_height)),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }
 
     pub fn scroll_by(&mut self, dy: f32) -> Result<f32, RendererError> {
         match self.ask(proto::TabReq::ScrollBy { dy })? {
+            proto::TabReply::Scrolled { scroll_y } => Ok(scroll_y),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    pub fn scroll_to(&mut self, y: f32) -> Result<f32, RendererError> {
+        match self.ask(proto::TabReq::ScrollTo { y })? {
             proto::TabReply::Scrolled { scroll_y } => Ok(scroll_y),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }

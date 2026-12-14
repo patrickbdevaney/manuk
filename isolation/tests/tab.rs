@@ -12,6 +12,9 @@ fn exe() -> PathBuf {
 
 fn page(path: &str) -> String {
     match path {
+        "/form" => "<html><body style='margin:0'><form method=post action=/echo>\
+            <input name=u style='position:absolute;left:0;top:0;width:200px;height:40px'></form>\
+            <p style='margin-top:60px'>non-mainstream words</p><div style='height:3000px'></div></body></html>".into(),
         "/p2" => "<html><head><title>second</title></head><body style='background:#fff'><h1>Second page</h1></body></html>".into(),
         p if p.starts_with("/site") => {
             let c = ["#d33", "#3a3", "#33d"][p.as_bytes()[5] as usize % 3];
@@ -34,7 +37,17 @@ fn serve() -> u16 {
                 let Ok(n) = s.read(&mut buf) else { return };
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
-                let body = page(&path);
+                // A POST echoes its body as the title (the body may arrive in a second packet).
+                let body = if req.starts_with("POST") {
+                    let mut got = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+                    if got.is_empty() {
+                        let n = s.read(&mut buf).unwrap_or(0);
+                        got = String::from_utf8_lossy(&buf[..n]).to_string();
+                    }
+                    format!("<html><head><title>posted {got}</title></head><body>ok</body></html>")
+                } else {
+                    page(&path)
+                };
                 let _ = write!(
                     s,
                     "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -171,4 +184,53 @@ fn mutation_skip_crash_page_goes_red() {
         "scenario must go red when the crash page is skipped"
     );
     eprintln!("red as required: {}", r.unwrap_err());
+}
+
+/// W7.S6.a.c.a.a: what the GUI's typing, find/selection and form submission need from the renderer.
+#[test]
+fn typing_text_runs_absolute_scroll_and_form_post() {
+    let port = serve();
+    let url = format!("http://127.0.0.1:{port}/form");
+    let mut t = IsoTab::new(exe(), fetcher());
+    t.load(&url, W, H).expect("load");
+    t.click_nav(20.0, 20.0).expect("focus the field");
+    let blank = t.frame(W, H).expect("frame");
+    for k in ["a", "b", "x"] {
+        t.key(k, true, false, false).expect("key");
+    }
+    t.key("Backspace", true, false, false).expect("key");
+    t.text("c d").expect("paste");
+    assert_ne!(
+        blank.rgba,
+        t.frame(W, H).expect("frame").rgba,
+        "typing shows"
+    );
+
+    let (runs, content_height) = t.runs().expect("runs");
+    assert!(
+        runs.iter().any(|r| r.text.contains("mainstream")),
+        "{runs:?}"
+    );
+    assert!(content_height > 3000.0);
+
+    // Absolute: asking twice lands at the same place (two relative scrolls would add up).
+    assert_eq!(t.scroll_to(500.0).unwrap(), 500.0);
+    assert_eq!(t.scroll_to(500.0).unwrap(), 500.0);
+    assert_eq!(t.frame(W, H).unwrap().scroll_y, 500.0);
+    t.scroll_to(0.0).unwrap();
+
+    let out = t.key("Enter", true, false, false).expect("submit");
+    let post = out.post.expect("a method=post form submits as a POST");
+    assert_eq!(post.body, "u=abc+d");
+
+    // A cross-site POST is refused (no initiator would reach the new renderer), and the tab keeps its page.
+    let mut cross = post.clone();
+    cross.url = format!("http://localhost:{port}/echo");
+    let e = t.load_post(cross, W, H).expect_err("cross-site POST");
+    assert!(format!("{e:?}").contains("cross-site"), "{e:?}");
+    assert_eq!(t.state, TabState::Live);
+    assert_eq!(t.url, url);
+
+    t.load_post(post, W, H).expect("same-site POST");
+    assert_eq!(t.title, "posted u=abc+d");
 }

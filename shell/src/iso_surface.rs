@@ -1,6 +1,6 @@
 //! W7.S6.a.c.a: the GUI shell's side of process-per-tab. With `MANUK_ISOLATE=1` an http(s) tab is an
 //! [`IsoTab`] (its own sandboxed `manuk-renderer`): the renderer ships the page frame, the shell blits it under
-//! the chrome and sends wheel/click as `TabReq`s. A dead renderer turns only that tab into a crash page;
+//! the chrome and sends wheel/click/keys as `TabReq`s; find and selection run here over the renderer's text runs. A dead renderer turns only that tab into a crash page;
 //! Ctrl+R / the reload button respawns it.
 //!
 //! `manuk iso-probe <urlA> <urlB> --out DIR` drives exactly these helpers headlessly (two tabs, SIGKILL on
@@ -8,7 +8,8 @@
 //! reload A) and prints the states + writes PNGs, which `scripts/w7s6aca-gate.sh` and `scripts/w7h65-gate.sh` read.
 
 use anyhow::{bail, Result};
-use manuk_isolation::{Frame, IsoTab, NetFetcher, TabState};
+use manuk_isolation::proto::{PostForm, TextRun};
+use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, TabState};
 use manuk_paint::Canvas;
 
 /// Isolation is requested (`MANUK_ISOLATE=1`).
@@ -83,13 +84,44 @@ pub struct IsoPane {
     frame_inflight: bool,
     dirty: bool,
     sync: bool,
+    /// Gate-only mutation (`MANUK_ISO_DROP_KEYS=1`): typed input goes nowhere.
+    drop_keys: bool,
+    /// The page's text runs, refreshed after every load and input.
+    pub runs: Vec<TextRun>,
+    pub content_height: f32,
+    /// Scroll offset of the frame currently shown.
+    pub scroll_y: f32,
 }
 
 enum Cmd {
-    Load { url: String, w: u32, h: u32 },
-    Frame { w: u32, h: u32 },
-    Click { x: f32, y: f32 },
-    Scroll { dy: f32 },
+    Load {
+        url: String,
+        w: u32,
+        h: u32,
+        post: Option<PostForm>,
+    },
+    Frame {
+        w: u32,
+        h: u32,
+    },
+    Click {
+        x: f32,
+        y: f32,
+    },
+    Key {
+        key: String,
+        down: bool,
+        shift: bool,
+        meta: bool,
+    },
+    Text(String),
+    Runs,
+    Scroll {
+        dy: f32,
+    },
+    ScrollTo {
+        y: f32,
+    },
     PollDead,
 }
 
@@ -103,7 +135,8 @@ struct Snap {
 enum Ev {
     Loaded(Result<(), String>, Option<String>, Snap),
     Frame(Option<Frame>, Snap),
-    Click(Option<String>, Snap),
+    Input(InputOutcome, Snap),
+    Runs(Option<(Vec<TextRun>, f32)>, Snap),
     Scrolled(Snap),
     Dead(bool, Snap),
 }
@@ -121,8 +154,12 @@ fn snap(t: &IsoTab) -> Snap {
 #[derive(Default)]
 pub struct PaneUpdate {
     pub changed: bool,
-    /// A link the renderer reported for a click; the shell navigates (history) itself.
+    /// A link or form GET the renderer reported for an input; the shell navigates (history) itself.
     pub navigate: Option<String>,
+    /// A form POST the renderer reported.
+    pub post: Option<PostForm>,
+    /// The text runs changed: find results need recomputing.
+    pub runs_changed: bool,
     /// A load finished: the new title.
     pub loaded_title: Option<String>,
     /// A load was an attachment: where the broker saved it.
@@ -141,17 +178,34 @@ impl IsoPane {
                 let mut t = new_tab();
                 while let Ok(c) = crx.recv() {
                     let ev = match c {
-                        Cmd::Load { url, w, h } => {
-                            let r = t.load(&url, w, h).map_err(|e| format!("{e:?}"));
+                        Cmd::Load { url, w, h, post } => {
+                            let r = match post {
+                                Some(p) => t.load_post(p, w, h),
+                                None => t.load(&url, w, h),
+                            }
+                            .map_err(|e| format!("{e:?}"));
                             Ev::Loaded(r, t.downloaded.take(), snap(&t))
                         }
                         Cmd::Frame { w, h } => Ev::Frame(t.frame(w, h).ok(), snap(&t)),
                         Cmd::Click { x, y } => {
-                            let nav = t.click_nav(x, y).ok().flatten();
-                            Ev::Click(nav, snap(&t))
+                            Ev::Input(t.click_nav(x, y).unwrap_or_default(), snap(&t))
                         }
+                        Cmd::Key {
+                            key,
+                            down,
+                            shift,
+                            meta,
+                        } => {
+                            Ev::Input(t.key(&key, down, shift, meta).unwrap_or_default(), snap(&t))
+                        }
+                        Cmd::Text(s) => Ev::Input(t.text(&s).unwrap_or_default(), snap(&t)),
+                        Cmd::Runs => Ev::Runs(t.runs().ok(), snap(&t)),
                         Cmd::Scroll { dy } => {
                             let _ = t.scroll_by(dy);
+                            Ev::Scrolled(snap(&t))
+                        }
+                        Cmd::ScrollTo { y } => {
+                            let _ = t.scroll_to(y);
                             Ev::Scrolled(snap(&t))
                         }
                         Cmd::PollDead => Ev::Dead(t.poll_dead(), snap(&t)),
@@ -175,6 +229,10 @@ impl IsoPane {
             frame_inflight: false,
             dirty: true,
             sync: std::env::var("MANUK_ISO_SYNC").is_ok_and(|v| v == "1"),
+            drop_keys: std::env::var("MANUK_ISO_DROP_KEYS").is_ok_and(|v| v == "1"),
+            runs: Vec::new(),
+            content_height: 0.0,
+            scroll_y: 0.0,
         }
     }
 
@@ -203,21 +261,35 @@ impl IsoPane {
                     Ok(()) => u.loaded_title = Some(s.title.clone()),
                     Err(e) => u.load_failed = Some(e),
                 }
+                self.request_runs();
                 self.dirty = true;
                 s
             }
             Ev::Frame(f, s) => {
                 self.frame_inflight = false;
-                if f.is_some() {
-                    self.last = f;
+                if let Some(f) = f {
+                    self.scroll_y = f.scroll_y;
+                    self.last = Some(f);
                 }
                 s
             }
-            Ev::Click(nav, s) => {
-                if nav.is_some() {
-                    u.navigate = nav;
+            Ev::Input(out, s) => {
+                if out.navigate.is_some() {
+                    u.navigate = out.navigate;
+                }
+                if out.post.is_some() {
+                    u.post = out.post;
                 }
                 self.dirty = true;
+                self.request_runs();
+                s
+            }
+            Ev::Runs(r, s) => {
+                if let Some((runs, h)) = r {
+                    self.runs = runs;
+                    self.content_height = h;
+                    u.runs_changed = true;
+                }
                 s
             }
             Ev::Scrolled(s) => {
@@ -237,6 +309,12 @@ impl IsoPane {
         self.pid = s.pid;
     }
 
+    /// Ask for the text runs behind the current page (answered after whatever input is queued before it).
+    fn request_runs(&mut self) {
+        self.pending += 1;
+        let _ = self.tx.send(Cmd::Runs);
+    }
+
     /// Apply every reply that has arrived (never blocks).
     pub fn drain(&mut self) -> PaneUpdate {
         let mut u = PaneUpdate::default();
@@ -246,14 +324,34 @@ impl IsoPane {
         u
     }
 
-    pub fn load(&mut self, url: &str, w: u32, h: u32) -> PaneUpdate {
+    pub fn load(&mut self, url: &str, w: u32, h: u32, post: Option<PostForm>) -> PaneUpdate {
         self.url = url.to_string();
         self.dirty = true;
+        self.runs.clear();
+        self.scroll_y = 0.0;
         self.send(Cmd::Load {
             url: url.into(),
             w,
             h,
+            post,
         })
+    }
+    pub fn key(&mut self, key: &str, down: bool, shift: bool, meta: bool) -> PaneUpdate {
+        if self.drop_keys {
+            return PaneUpdate::default();
+        }
+        self.send(Cmd::Key {
+            key: key.into(),
+            down,
+            shift,
+            meta,
+        })
+    }
+    pub fn text(&mut self, text: &str) -> PaneUpdate {
+        if self.drop_keys {
+            return PaneUpdate::default();
+        }
+        self.send(Cmd::Text(text.into()))
     }
     pub fn click_nav(&mut self, x: f32, y: f32) -> PaneUpdate {
         self.send(Cmd::Click { x, y })
@@ -261,6 +359,10 @@ impl IsoPane {
     pub fn scroll_by(&mut self, dy: f32) -> PaneUpdate {
         self.dirty = true;
         self.send(Cmd::Scroll { dy })
+    }
+    pub fn scroll_to(&mut self, y: f32) -> PaneUpdate {
+        self.dirty = true;
+        self.send(Cmd::ScrollTo { y })
     }
     pub fn poll_dead(&mut self) {
         // One probe in flight is enough; a busy (hung) worker answers it after its deadline.

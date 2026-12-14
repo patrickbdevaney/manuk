@@ -162,6 +162,7 @@ fn load(url: String) -> TabReq {
         url,
         w: 320,
         h: 240,
+        post: None,
     }
 }
 
@@ -175,6 +176,7 @@ fn click_download(port: u16, name: &str, extra: &[&str]) -> (TabReply, Renderer)
     }
     let TabReply::Clicked {
         navigate: Some(href),
+        ..
     } = tab(&mut r, TabReq::Click { x: 20.0, y: 40.0 })
     else {
         panic!("the click did not hit the link");

@@ -707,14 +707,6 @@ impl App {
             }
             return;
         }
-        let ctop = self.chrome_top();
-        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
-            // The renderer hit-tests; a link target comes back and navigates THIS tab through `goto` (history).
-            // The worker answers off-thread (`IsoReady`); a link target then navigates through `goto`.
-            let u = tab.click_nav(cx, cy - ctop);
-            self.apply_iso_update(u);
-            return;
-        }
         // Page mouse-down: begin a potential drag-selection. The click *action* (link/submit)
         // is deferred to mouse-up, so a drag selects text and a tap follows the link.
         let (doc_x, doc_y) = (cx, cy - self.chrome_top() + self.scroll_y);
@@ -759,6 +751,13 @@ impl App {
     /// and unless a handler called `preventDefault`, perform the element's default action
     /// (follow a link, focus a field, submit, toggle).
     fn perform_page_click(&mut self, doc_x: f32, doc_y: f32) {
+        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            // The renderer hit-tests, focuses, toggles and submits; where to go comes back off-thread (`IsoReady`)
+            // and navigates THIS tab through `goto` (history).
+            let u = tab.click_nav(doc_x, doc_y - self.scroll_y);
+            self.apply_iso_update(u);
+            return;
+        }
         let mut prevented = false;
         let width = self.viewport.width;
         let (sy, focus) = (self.scroll_y, self.focused_input);
@@ -1385,6 +1384,15 @@ impl App {
     /// flows through the same `NavEvent::Fetched` path, so the page swaps in identically to a GET.
     /// The caller has already stashed the outgoing page, set `self.url`, and recorded history.
     fn start_post_nav(&mut self, content_type: String, body: String, initiator: String) {
+        if crate::iso_surface::enabled() && crate::iso_surface::isolatable(&self.url) {
+            // The renderer is the initiator: it POSTs on behalf of the page it is showing.
+            self.iso_load_with(Some(manuk_isolation::proto::PostForm {
+                url: self.url.clone(),
+                content_type,
+                body,
+            }));
+            return;
+        }
         self.nav_gen += 1;
         // The players are keyed by NodeId into the OUTGOING DOM. Kept across a navigation they
         // would hand the next page's nodes the previous page's video.
@@ -2183,7 +2191,9 @@ impl App {
         let mut canvas = match &self.page {
             None if self.iso.contains_key(&self.tab_id) => {
                 let tab = self.iso.get_mut(&self.tab_id).expect("checked");
-                tab.paint(w, h, top)
+                let canvas = tab.paint(w, h, top);
+                self.scroll_y = tab.scroll_y;
+                canvas
             }
             // Route through the page's own painter so decoded <img> bitmaps are blitted.
             Some(page) => page.paint_scrolled(&self.fonts, w, h, self.scroll_y - self.chrome_top()),
@@ -2663,9 +2673,10 @@ impl App {
 
     /// Re-run find over the current fragment tree (after a query edit, zoom, or resize).
     fn refresh_find(&mut self) {
-        self.find_session = match &self.page {
-            Some(p) => find::find(&p.root_box, &self.find_query, false),
-            None => FindSession::default(),
+        self.find_session = match (self.iso.get(&self.tab_id), &self.page) {
+            (Some(tab), _) => find::find_in_runs(&tab.runs, &self.find_query, false),
+            (None, Some(p)) => find::find(&p.root_box, &self.find_query, false),
+            (None, None) => FindSession::default(),
         };
         self.scroll_to_active_match();
     }
@@ -2673,7 +2684,15 @@ impl App {
     fn scroll_to_active_match(&mut self) {
         if let Some(m) = self.find_session.active_match() {
             let b = m.bounds();
-            self.scroll_y = b.y - self.viewport.height / 3.0;
+            let target = b.y - self.viewport.height / 3.0;
+            if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+                // The renderer owns the offset; the next frame reports where it landed.
+                let max = (tab.content_height - self.viewport.height).max(0.0);
+                let u = tab.scroll_to(target.clamp(0.0, max));
+                self.apply_iso_update(u);
+                return;
+            }
+            self.scroll_y = target;
             self.clamp_scroll();
         }
     }
@@ -3128,7 +3147,14 @@ impl App {
     /// document coordinates — the basis for selection hit-testing and copy.
     fn page_text_runs(&self) -> Vec<(f32, f32, f32, f32, String)> {
         let mut out = Vec::new();
-        if let Some(page) = &self.page {
+        if let Some(tab) = self.iso.get(&self.tab_id) {
+            out.extend(
+                tab.runs
+                    .iter()
+                    .filter(|r| !r.text.trim().is_empty())
+                    .map(|r| (r.x, r.line_top, r.width, r.height, r.text.clone())),
+            );
+        } else if let Some(page) = &self.page {
             page.root_box.walk(&mut |b| {
                 if let BoxContent::Inline(frags) = &b.content {
                     for f in frags {
@@ -3461,6 +3487,9 @@ impl App {
             self.find_query.push_str(text);
             self.refresh_find();
             self.rerender();
+        } else if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            let u = tab.text(text);
+            self.apply_iso_update(u);
         } else if self.focused_input.is_some() {
             self.edit_focused_input(text, false);
         }
@@ -4130,11 +4159,19 @@ impl App {
     /// W7.S6.a.c.a: load `self.url` in this tab's own renderer (spawning one if the tab has none or it died).
     /// A reload of a crashed tab lands here too, which is what respawns it.
     fn iso_load(&mut self) {
+        self.iso_load_with(None);
+    }
+
+    fn iso_load_with(&mut self, post: Option<manuk_isolation::proto::PostForm>) {
         let (w, h) = self.win_px();
         let top = self.chrome_top() as u32;
         let url = self.url.clone();
         self.page = None;
         self.scroll_y = 0.0;
+        self.focused_input = None;
+        self.sel_start = None;
+        self.sel_end = None;
+        self.find_session = FindSession::default();
         self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         let proxy = self.proxy.clone();
         let tab = self.iso.entry(self.tab_id).or_insert_with(|| {
@@ -4143,7 +4180,7 @@ impl App {
             })
         });
         // The load runs on the tab's worker; its result arrives as `IsoReady` and `apply_iso_update` shows it.
-        let u = tab.load(&url, w, h.saturating_sub(top).max(1));
+        let u = tab.load(&url, w, h.saturating_sub(top).max(1), post);
         self.apply_iso_update(u);
         self.rerender();
     }
@@ -4166,8 +4203,23 @@ impl App {
                 std::time::Instant::now(),
             ));
         }
+        if u.runs_changed && self.find_open {
+            self.refresh_find();
+            tracing::info!(
+                "find {:?}: {} match(es)",
+                self.find_query,
+                self.find_session.len()
+            );
+        }
         if let Some(l) = u.navigate {
             self.goto(&l);
+        }
+        if let Some(p) = u.post {
+            self.post_navigate(manuk_agent::forms::UrlencodedPost {
+                url: p.url,
+                content_type: p.content_type,
+                body: p.body,
+            });
         }
     }
 
@@ -4337,6 +4389,12 @@ impl App {
             if self.iso.contains_key(&id) {
                 self.page = None;
                 self.url = url;
+                self.focused_input = None;
+                self.sel_start = None;
+                self.sel_end = None;
+                if self.find_open {
+                    self.refresh_find();
+                }
                 self.rerender();
                 return;
             }
@@ -4854,6 +4912,15 @@ impl App {
     /// ignored. Modifier-only releases (Ctrl/Shift/Alt) surface no key name, so no spurious keyup
     /// fires. No focused field → nothing to notify.
     fn dispatch_keyup(&mut self, key: &Key) {
+        let (shift, meta) = (self.modifiers.shift_key(), self.modifiers.super_key());
+        let chrome = self.omnibox_open || self.find_open || self.agent_open;
+        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            if let Some(name) = key_name_for_dispatch(key).filter(|_| !chrome) {
+                let u = tab.key(&name, false, shift, meta);
+                self.apply_iso_update(u);
+            }
+            return;
+        }
         let Some(node) = self.focused_input else {
             return;
         };
@@ -5052,6 +5119,19 @@ impl App {
             }
         }
 
+        // An isolated tab's focus lives in its renderer, so every unchorded key goes there: it types into the
+        // focused field, or scrolls when there is none. Nothing below may act on it.
+        if !ctrl && !alt && !self.omnibox_open && !self.find_open && !self.agent_open {
+            let meta = self.modifiers.super_key();
+            if let (Some(tab), Some(name)) =
+                (self.iso.get_mut(&self.tab_id), key_name_for_dispatch(key))
+            {
+                let u = tab.key(&name, true, shift, meta);
+                self.apply_iso_update(u);
+                return true;
+            }
+        }
+
         // A focused text field captures typing (unless a Ctrl/Alt chord — those still reach
         // the chrome shortcuts below, e.g. Ctrl+L).
         if let Some(node) = self.focused_input.filter(|_| !ctrl && !alt) {
@@ -5137,6 +5217,9 @@ impl App {
                         if self.omnibox_open {
                             self.omnibox_input.push_str(&text);
                             self.rerender();
+                        } else if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+                            let u = tab.text(&text);
+                            self.apply_iso_update(u);
                         } else if self.focused_input.is_some() {
                             self.edit_focused_input(&text, false);
                         }
@@ -5748,6 +5831,8 @@ impl App {
                 ..
             } => match event.state {
                 ElementState::Pressed => {
+                    // W7.S6.a.c.a.a gate: when the UI thread took each key, so a blocked loop shows as a gap.
+                    tracing::trace!(target: "manuk::input", "key press");
                     manuk_net::downloads::note_user_gesture();
                     // W3.17: the only place consent and clipboard activation are minted for keys.
                     manuk_js::take_clipboard_writes(); // nothing queued before the gesture counts

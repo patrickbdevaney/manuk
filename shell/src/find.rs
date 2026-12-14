@@ -17,6 +17,7 @@
 //! `overflow`/`clip` is still matchable, because the fragment tree does not model
 //! clipping.
 
+use manuk_isolation::proto::TextRun;
 use manuk_layout::{BoxContent, LayoutBox, Rect};
 
 /// One match: the rects to highlight, in document order.
@@ -123,11 +124,42 @@ fn runs(root: &LayoutBox) -> Vec<Run> {
     out
 }
 
+/// An isolated tab's runs arrive from its renderer as [`TextRun`]s; search them exactly as the fragment tree is.
+pub fn find_in_runs(text_runs: &[TextRun], query: &str, case_sensitive: bool) -> FindSession {
+    let mut prev: Option<&TextRun> = None;
+    let runs = text_runs
+        .iter()
+        .map(|r| {
+            // The rule of [`manuk_layout::TextFragment::continues`].
+            let continues_prev = prev.is_some_and(|p| {
+                (p.baseline - r.baseline).abs() < 0.5 && r.x <= p.x + p.width + 0.5
+            });
+            prev = Some(r);
+            let [x, y, width, height] = r.rect;
+            Run {
+                text: r.text.clone(),
+                rect: Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                },
+                continues_prev,
+            }
+        })
+        .collect::<Vec<_>>();
+    search(&runs, query, case_sensitive)
+}
+
 /// Find every occurrence of `query` in the laid-out page.
 ///
 /// `case_sensitive == false` folds ASCII case (the default a find bar uses). Returns an
 /// empty session for an empty or whitespace-only query, rather than matching everywhere.
 pub fn find(root: &LayoutBox, query: &str, case_sensitive: bool) -> FindSession {
+    search(&runs(root), query, case_sensitive)
+}
+
+fn search(runs: &[Run], query: &str, case_sensitive: bool) -> FindSession {
     let query_trimmed = query.trim();
     if query_trimmed.is_empty() {
         return FindSession {
@@ -136,7 +168,6 @@ pub fn find(root: &LayoutBox, query: &str, case_sensitive: bool) -> FindSession 
         };
     }
 
-    let runs = runs(root);
     if runs.is_empty() {
         return FindSession {
             query: query.to_string(),

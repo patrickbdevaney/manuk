@@ -3519,6 +3519,7 @@ dependencies = [
  "manuk-agent",
  "manuk-dom",
  "manuk-js",
+ "manuk-layout",
  "manuk-net",
  "manuk-page",
  "manuk-paint",

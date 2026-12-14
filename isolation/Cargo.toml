@@ -30,6 +30,7 @@ tokio.workspace = true
 manuk-page = { workspace = true, features = ["spidermonkey", "cssom"] }
 manuk-js.workspace = true
 manuk-dom.workspace = true
+manuk-layout.workspace = true
 manuk-a11y.workspace = true
 manuk-text.workspace = true
 manuk-paint.workspace = true

@@ -1,8 +1,13 @@
 //! One renderer process: one site. Gets fd 3 (its only link to the broker), sandboxes itself, then serves requests.
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
-use manuk_isolation::proto::{self, AgentReply, AgentReq, Down, ProbeReport, TabReply, TabReq, Up};
+use manuk_dom::NodeId;
+use manuk_isolation::proto::{
+    self, AgentReply, AgentReq, Down, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
+};
 use manuk_isolation::sandbox;
 use manuk_net::transport::{NetReply, NetReq, Transport};
+use manuk_page::Page;
+use manuk_text::FontContext;
 use std::io::{BufReader, BufWriter};
 use std::os::unix::io::FromRawFd;
 use std::os::unix::net::UnixStream;
@@ -297,98 +302,393 @@ fn stream_probe(url: &str, fonts: &manuk_text::FontContext) -> Up {
     }
 }
 
-/// Serve one GUI-tab request against this renderer's page. The renderer owns the scroll offset.
+/// A GUI tab's view state. The renderer owns the scroll offset and keyboard focus.
+struct GuiTab {
+    scroll: f32,
+    vw: f32,
+    vh: f32,
+    focused: Option<NodeId>,
+    /// The focused field's value when it got focus, so blur fires `change` only if it moved.
+    focus_value: String,
+}
+
+impl Default for GuiTab {
+    fn default() -> Self {
+        GuiTab {
+            scroll: 0.0,
+            vw: 800.0,
+            vh: 600.0,
+            focused: None,
+            focus_value: String::new(),
+        }
+    }
+}
+
+type Nav = (Option<String>, Option<PostForm>);
+
+fn value_of(p: &Page, node: NodeId) -> String {
+    p.dom()
+        .element(node)
+        .and_then(|e| e.attr("value"))
+        .unwrap_or("")
+        .to_string()
+}
+
+impl GuiTab {
+    fn max_scroll(&self, p: &Page) -> f32 {
+        (p.content_height - 1.0).max(0.0)
+    }
+
+    fn scroll_by(&mut self, p: &Page, dy: f32) {
+        self.scroll = (self.scroll + dy).clamp(0.0, self.max_scroll(p));
+    }
+
+    fn set_focused(&mut self, p: &Page, node: Option<NodeId>) {
+        self.focused = node;
+        self.focus_value = node.map(|n| value_of(p, n)).unwrap_or_default();
+    }
+
+    /// What the page's script asked for while handling the last input: scroll, focus, navigation.
+    fn script_requests(&mut self, p: &mut Page) -> Option<String> {
+        if let Some(&(_, y)) = p.take_scroll_requests().last() {
+            self.scroll = y.clamp(0.0, self.max_scroll(p));
+        }
+        if let Some(&f) = p.take_focus_requests().last() {
+            self.set_focused(p, f);
+        }
+        p.take_script_navigation()
+    }
+
+    fn blur(&mut self, p: &mut Page, fonts: &FontContext) {
+        if let Some(n) = self.focused.take() {
+            let changed = value_of(p, n) != self.focus_value;
+            p.dispatch_blur(n, changed, fonts, self.vw);
+        }
+    }
+
+    fn insert(&mut self, p: &mut Page, fonts: &FontContext, text: &str, backspace: bool) {
+        let Some(n) = self.focused else { return };
+        let mut v = value_of(p, n);
+        if backspace {
+            v.pop();
+        } else {
+            v.push_str(text);
+        }
+        p.dispatch_input(n, &v, fonts, self.vw);
+    }
+
+    /// Submit the form owning `node`: `submit` event first, `preventDefault()` honoured.
+    fn submit(&mut self, p: &mut Page, fonts: &FontContext, node: NodeId) -> Nav {
+        use manuk_agent::forms;
+        let Some(form) = forms::owning_form(p.dom(), node) else {
+            return (None, None);
+        };
+        if !p.dispatch_submit(form, fonts, self.vw) {
+            return (None, None);
+        }
+        match forms::submission_url(p.dom(), form, &p.final_url) {
+            Ok(url) => (Some(url), None),
+            Err(forms::SubmitError::PostUnsupported)
+                if forms::file_inputs(p.dom(), form).is_empty() =>
+            {
+                let post =
+                    forms::urlencoded_submission_with_submitter(p.dom(), form, &p.final_url, None)
+                        .ok()
+                        .map(|u| PostForm {
+                            url: u.url,
+                            content_type: u.content_type,
+                            body: u.body,
+                        });
+                (None, post)
+            }
+            Err(_) => (None, None),
+        }
+    }
+
+    fn toggle(&mut self, p: &mut Page, fonts: &FontContext, node: NodeId) {
+        let dom = p.dom();
+        let attr = |n: NodeId, a: &str| dom.element(n).and_then(|e| e.attr(a));
+        let is_radio = attr(node, "type").is_some_and(|t| t.eq_ignore_ascii_case("radio"));
+        if is_radio {
+            let name = attr(node, "name");
+            let group: Vec<NodeId> = dom
+                .descendants(dom.root())
+                .filter(|&n| {
+                    dom.tag_name(n) == Some("input")
+                        && attr(n, "type").is_some_and(|t| t.eq_ignore_ascii_case("radio"))
+                        && attr(n, "name") == name
+                })
+                .collect();
+            for n in group {
+                p.dom_mut().remove_attr(n, "checked");
+            }
+            p.dom_mut().set_attr(node, "checked", "");
+        } else if attr(node, "checked").is_some() {
+            p.dom_mut().remove_attr(node, "checked");
+        } else {
+            p.dom_mut().set_attr(node, "checked", "");
+        }
+        p.relayout_zoomed(fonts, self.vw, 1.0);
+    }
+
+    /// A tap at document (x, y): page listeners first, then the element's default action.
+    fn click(&mut self, p: &mut Page, fonts: &FontContext, x: f32, y: f32) -> Nav {
+        let Some(hit) = p.a11y_tree().hit_test(x, y).map(|n| n.node) else {
+            self.blur(p, fonts);
+            return (None, None);
+        };
+        p.publish_view_state(0.0, self.scroll, self.focused);
+        let proceed = p.dispatch_click_at(x, y, fonts, self.vw);
+        let scripted = self.script_requests(p);
+        if scripted.is_some() || !proceed {
+            return (scripted, None);
+        }
+        let mut cur = Some(hit);
+        while let Some(n) = cur {
+            let attr = |a: &str| p.dom().element(n).and_then(|e| e.attr(a));
+            match p.dom().tag_name(n) {
+                Some("a") => {
+                    if let Some(href) = attr("href") {
+                        if href.starts_with('#') {
+                            break;
+                        }
+                        let url = url::Url::parse(&p.final_url)
+                            .ok()
+                            .and_then(|b| b.join(href).ok())
+                            .map(|u| u.to_string());
+                        self.blur(p, fonts);
+                        return (url, None);
+                    }
+                }
+                Some("input") => {
+                    let ty = attr("type").unwrap_or("text").to_ascii_lowercase();
+                    match ty.as_str() {
+                        "submit" | "button" | "image" => {
+                            self.blur(p, fonts);
+                            return self.submit(p, fonts, n);
+                        }
+                        "checkbox" | "radio" => self.toggle(p, fonts, n),
+                        "hidden" | "file" | "range" | "color" => self.blur(p, fonts),
+                        _ => self.focus(p, fonts, n),
+                    }
+                    return (None, None);
+                }
+                Some("textarea") => {
+                    self.focus(p, fonts, n);
+                    return (None, None);
+                }
+                Some("button") => {
+                    self.blur(p, fonts);
+                    return self.submit(p, fonts, n);
+                }
+                _ => {}
+            }
+            cur = p.dom().parent(n);
+        }
+        self.blur(p, fonts);
+        (None, None)
+    }
+
+    fn focus(&mut self, p: &mut Page, fonts: &FontContext, node: NodeId) {
+        if self.focused != Some(node) {
+            self.blur(p, fonts);
+            self.set_focused(p, Some(node));
+        }
+    }
+
+    fn key(
+        &mut self,
+        p: &mut Page,
+        fonts: &FontContext,
+        key: &str,
+        down: bool,
+        mods: manuk_page::KeyModifiers,
+    ) -> Nav {
+        if let Some(n) = self.focused {
+            p.publish_view_state(0.0, self.scroll, self.focused);
+            let ty = if down { "keydown" } else { "keyup" };
+            let prevented = !p.dispatch_key_mods(n, ty, key, mods, fonts, self.vw);
+            let scripted = self.script_requests(p);
+            if scripted.is_some() || prevented || !down || self.focused != Some(n) {
+                return (scripted, None);
+            }
+            match key {
+                "Enter" => {
+                    self.blur(p, fonts);
+                    return self.submit(p, fonts, n);
+                }
+                "Escape" => self.blur(p, fonts),
+                "Backspace" => self.insert(p, fonts, "", true),
+                k if k.chars().count() == 1 => self.insert(p, fonts, k, false),
+                _ => {}
+            }
+        } else if down {
+            match key {
+                "ArrowDown" => self.scroll_by(p, 48.0),
+                "ArrowUp" => self.scroll_by(p, -48.0),
+                "PageDown" => self.scroll_by(p, self.vh * 0.9),
+                "PageUp" => self.scroll_by(p, -self.vh * 0.9),
+                _ => {}
+            }
+        }
+        (None, None)
+    }
+}
+
+fn text_runs(p: &Page) -> Vec<TextRun> {
+    let mut out = Vec::new();
+    p.root_box.walk(&mut |b| {
+        if let manuk_layout::BoxContent::Inline(frags) = &b.content {
+            for f in frags.iter().filter(|f| !f.text.is_empty()) {
+                let r = f.rect();
+                out.push(TextRun {
+                    text: f.text.clone(),
+                    x: f.x,
+                    line_top: f.line_top,
+                    width: f.width,
+                    height: (f.baseline - f.line_top).max(f.style.font_size) + 3.0,
+                    baseline: f.baseline,
+                    rect: [r.x, r.y, r.width, r.height],
+                });
+            }
+        }
+    });
+    out
+}
+
+/// Serve one GUI-tab request against this renderer's page.
 fn serve_tab(
-    page: &mut Option<manuk_page::Page>,
-    scroll: &mut f32,
-    fonts: &manuk_text::FontContext,
-    vw: &mut f32,
+    page: &mut Option<Page>,
+    tab: &mut GuiTab,
+    fonts: &FontContext,
     req: TabReq,
 ) -> TabReply {
     let err = |e: &str| TabReply::Err { error: e.into() };
+    let clicked = |(navigate, post): Nav| TabReply::Clicked { navigate, post };
     match req {
         TabReq::Crash => std::process::abort(),
-        TabReq::Load { url, w, .. } => match navigate(&url) {
-            Ok(manuk_net::DocOrDownload::Download {
-                path,
-                filename,
-                bytes,
-                ..
-            }) => TabReply::Downloaded {
-                filename,
-                path: path.to_string_lossy().into_owned(),
-                bytes,
-            },
-            Ok(manuk_net::DocOrDownload::Document(resp)) if resp.status < 400 => {
-                *vw = w as f32;
-                *scroll = 0.0;
-                let final_url = resp.final_url.to_string();
-                let html = resp.decoded_text();
-                let p = manuk_net::runtime()
-                    .block_on(manuk_page::Page::load_async(&html, &final_url, fonts, *vw));
-                let title = p
-                    .dom()
-                    .find_first("title")
-                    .map(|t| p.dom().text_content(t))
-                    .unwrap_or_default();
-                let content_height = p.content_height;
-                *page = Some(p);
-                TabReply::Loaded {
-                    url: final_url,
-                    title,
-                    content_height,
+        TabReq::Load { url, w, h, post } => {
+            let got = match &post {
+                None => navigate(&url),
+                Some(f) => manuk_net::runtime()
+                    .block_on(manuk_net::post_document(
+                        &f.url,
+                        &f.content_type,
+                        f.body.clone().into_bytes().into(),
+                        page.as_ref().map(|p| p.final_url.as_str()),
+                    ))
+                    .map(manuk_net::DocOrDownload::Document),
+            };
+            match got {
+                Ok(manuk_net::DocOrDownload::Download {
+                    path,
+                    filename,
+                    bytes,
+                    ..
+                }) => TabReply::Downloaded {
+                    filename,
+                    path: path.to_string_lossy().into_owned(),
+                    bytes,
+                },
+                Ok(manuk_net::DocOrDownload::Document(resp)) if resp.status < 400 => {
+                    let final_url = resp.final_url.to_string();
+                    let html = resp.decoded_text();
+                    let mut p = manuk_net::runtime()
+                        .block_on(Page::load_async(&html, &final_url, fonts, w as f32));
+                    *tab = GuiTab {
+                        vw: w as f32,
+                        vh: h as f32,
+                        ..GuiTab::default()
+                    };
+                    // Load-time `el.focus()` (autofocus) and `scrollTo`.
+                    let _ = tab.script_requests(&mut p);
+                    let title = p
+                        .dom()
+                        .find_first("title")
+                        .map(|t| p.dom().text_content(t))
+                        .unwrap_or_default();
+                    let content_height = p.content_height;
+                    *page = Some(p);
+                    TabReply::Loaded {
+                        url: final_url,
+                        title,
+                        content_height,
+                    }
                 }
+                Ok(manuk_net::DocOrDownload::Document(resp)) => {
+                    err(&format!("http {}", resp.status))
+                }
+                Err(e) => err(&format!("{e:#}")),
             }
-            Ok(manuk_net::DocOrDownload::Document(resp)) => err(&format!("http {}", resp.status)),
-            Err(e) => err(&format!("{e:#}")),
-        },
+        }
         TabReq::Frame { w, h } => match page.as_ref() {
             None => err("no page"),
             Some(p) => {
-                let c = p.paint_scrolled(fonts, w, h, *scroll);
+                tab.vh = h as f32;
+                let c = p.paint_scrolled(fonts, w, h, tab.scroll);
                 TabReply::Frame {
                     w: c.width(),
                     h: c.height(),
                     rgba: c.rgba_bytes().to_vec(),
+                    scroll_y: tab.scroll,
                 }
             }
         },
         TabReq::ScrollBy { dy } => match page.as_ref() {
             None => err("no page"),
             Some(p) => {
-                let max = (p.content_height - 1.0).max(0.0);
-                *scroll = (*scroll + dy).clamp(0.0, max);
-                TabReply::Scrolled { scroll_y: *scroll }
+                tab.scroll_by(p, dy);
+                TabReply::Scrolled {
+                    scroll_y: tab.scroll,
+                }
+            }
+        },
+        TabReq::ScrollTo { y } => match page.as_ref() {
+            None => err("no page"),
+            Some(p) => {
+                tab.scroll = y.clamp(0.0, tab.max_scroll(p));
+                TabReply::Scrolled {
+                    scroll_y: tab.scroll,
+                }
             }
         },
         TabReq::Click { x, y } => match page.as_mut() {
             None => err("no page"),
             Some(p) => {
-                let (dx, dy) = (x, y + *scroll);
-                let hit = p.a11y_tree().hit_test(dx, dy).map(|n| n.node);
-                let Some(hit) = hit else {
-                    return TabReply::Clicked { navigate: None };
-                };
-                let proceed = p.dispatch_click_at(dx, dy, fonts, *vw);
-                // A link's default action is a navigation; the broker (which owns the address bar) performs it.
-                let mut cur = Some(hit);
-                let mut navigate = None;
-                while let Some(n) = cur {
-                    if p.dom().tag_name(n) == Some("a") {
-                        if let Some(href) = p.dom().element(n).and_then(|e| e.attr("href")) {
-                            if proceed && !href.starts_with('#') {
-                                navigate = url::Url::parse(&p.final_url)
-                                    .ok()
-                                    .and_then(|b| b.join(href).ok())
-                                    .map(|u| u.to_string());
-                            }
-                        }
-                        break;
-                    }
-                    cur = p.dom().parent(n);
-                }
-                TabReply::Clicked { navigate }
+                let y = y + tab.scroll;
+                clicked(tab.click(p, fonts, x, y))
             }
+        },
+        TabReq::Key {
+            key,
+            down,
+            shift,
+            meta,
+        } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                let mods = manuk_page::KeyModifiers {
+                    ctrl: false,
+                    shift,
+                    alt: false,
+                    meta,
+                };
+                clicked(tab.key(p, fonts, &key, down, mods))
+            }
+        },
+        TabReq::Text { text } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                tab.insert(p, fonts, &text, false);
+                clicked((tab.script_requests(p), None))
+            }
+        },
+        TabReq::Runs => match page.as_ref() {
+            None => err("no page"),
+            Some(p) => TabReply::Runs {
+                runs: text_runs(p),
+                content_height: p.content_height,
+            },
         },
     }
 }
@@ -448,8 +748,7 @@ fn main() {
     let fonts = manuk_text::FontContext::new();
     let mut agent: Option<manuk_agent::AgentBrowser> = None;
     let mut page: Option<manuk_page::Page> = None;
-    let mut tab_scroll = 0.0f32;
-    let mut tab_vw = 800.0f32;
+    let mut tab = GuiTab::default();
     loop {
         let Ok(msg) = down.recv() else { break };
         // Requests made during a load go out through the seam; only finished frames are written here.
@@ -489,7 +788,7 @@ fn main() {
                 }
             }
             Down::Tab(req) => {
-                let reply = serve_tab(&mut page, &mut tab_scroll, &fonts, &mut tab_vw, req);
+                let reply = serve_tab(&mut page, &mut tab, &fonts, req);
                 if send(&Up::Tab(reply)).is_err() {
                     break;
                 }
