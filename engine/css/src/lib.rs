@@ -2733,9 +2733,16 @@ impl Selector {
     /// only ones the supplement pass is allowed to touch — applying a *normal* rule twice would
     /// double-apply it over the Stylo cascade.
     fn has_relative(&self) -> bool {
-        self.parts
-            .iter()
-            .any(|c| c.pseudos.iter().any(|p| matches!(p, Pseudo::Has(_))))
+        // "Anywhere" includes inside `:not()`/`:is()`/`:where()`: vimeo.com reserves its fixed header's
+        // height with `#root:not(:has(.blog-page)){padding-top:84px}`, which Stylo discards too.
+        fn nested(p: &Pseudo) -> bool {
+            match p {
+                Pseudo::Has(_) => true,
+                Pseudo::Not(v) | Pseudo::Is(v) => v.iter().any(Selector::has_relative),
+                _ => false,
+            }
+        }
+        self.parts.iter().any(|c| c.pseudos.iter().any(nested))
     }
 
     /// (#id, #class/attr, #type) specificity, packed big-endian into a u32.

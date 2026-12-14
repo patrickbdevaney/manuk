@@ -453,6 +453,10 @@
 `docs/wiki/a-static-nodelist-still-has-item.md`
 
 
+## A supplement pass must find its rules wherever the construct nests
+`docs/wiki/a-supplement-must-find-its-rules-wherever-they-nest.md`
+
+
 ## A text a human cannot see is judged by where it paints, not by its CSS
 `docs/wiki/a-text-a-human-cannot-see-is-judged-by-where-it-paints-not-by-its-css.md`
 
@@ -3989,4 +3993,4 @@
 
 
 ---
-3172 sections across 203 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3172 sections across 204 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
