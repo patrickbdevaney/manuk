@@ -353,3 +353,33 @@ before it wrote its rows, so it had no triage node.
   `manuk_html::parse_bytes` and the target rebuilt, all four go RED (rc=124 at 20,007 ms); restored and rebuilt, all GREEN.
 - **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
 - Originals moved to `fuzz/artifacts/html_parse-triaged-2026-12-14/`.
+
+## html5_fork triage, 2026-12-14 nightly (W7.S5.t.html5_fork.20261214, chrome_ver=145.0.7632.116)
+
+Seven artifacts were in `fuzz/artifacts/html5_fork`, **one distinct site: host memory throttling, a harness artefact**.
+No engine code changed. Five are from the 12-14 nightly; two are from the 2026-12-13 nightly, which was killed (rc=143)
+before it wrote its rows, so it had no triage node.
+
+| artifact (first 12 hex) | written | input | replay alone, 100 runs, ASan | class |
+|---|---|---|---|---|
+| timeout-e827debae74e | 2026-12-13 04:55:02 | 597 B | 282 ms | stall |
+| timeout-86ccf2f6a8cb | 2026-12-13 04:59:17 | 1295 B | 411 ms | stall |
+| slow-unit-f90ef337fe5d | 2026-12-14 04:29:35 | 1236 B | 267 ms | stall |
+| slow-unit-8f45b0dbcb98 | 2026-12-14 04:29:59 | 177 B | 100 ms | stall |
+| timeout-60a16fea6833 | 2026-12-14 04:30:29 | 760 B | 330 ms | stall |
+| slow-unit-172f9d9e72d6 | 2026-12-14 04:31:32 | 1348 B | 684 ms | stall |
+| timeout-5d67854eff60 | 2026-12-14 04:32:05 | 1348 B | 680 ms | stall |
+
+- **Cause.** Each was written while `backseat-cap` had the fuzz slice's `MemoryHigh` lowered to 10G
+  (`~/.local/share/backseat/backseat.log`): 12-13 from 04:43:53 to 04:57:06 and from 04:58:43 to 04:59:19, 12-14 from
+  04:26:56 to 04:38:38. Matched by time.
+- **The target's own log (12-14).** 297-383 exec/s in normal reports, 9 at 2005 s, 2 at 2452 s, 377 at 2516 s. The two
+  timeouts were counted between 2005 s and 2516 s.
+- **The log also counts `crash: 1`,** with no `crash-*` file. It appeared between 1749 s and 1809 s of the run, the
+  minute of the 04:26:56 OOM kill inside the fuzz scope (kernel log). Matching by time only; there is no input to replay.
+- **Replay.** `scripts/fuzz-replay.sh html5_fork <files>` on a target built from the current tree: all seven GREEN, also
+  with `FORK_STRICT_ERRORS=1`, so none is a fork/upstream divergence. Repros (the four `timeout-*`):
+  `fuzz-repros/html5_fork-stall/`. Red check: with a 30 s sleep planted in the fork's `parse_document` and the target
+  rebuilt, all four go RED (rc=124 at 20,008 ms); restored and rebuilt, all GREEN. The 12 table-text repros: 0 failing.
+- **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
+- Originals moved to `fuzz/artifacts/html5_fork-triaged-2026-12-14/`.
