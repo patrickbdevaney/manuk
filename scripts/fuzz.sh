@@ -10,39 +10,55 @@
 # W7.S5.e.b.a.a: each target's two rows are written as soon as that target finishes (not after all of them), so a run
 # that is killed half way keeps what it finished. FUZZ_ROWS_OUT=<absolute dir> also gets this run's own rows
 # (results.tsv, corpus.tsv), which is how the nightly tells them from rows other runs wrote the same day.
+# FUZZ_OUT_DIR=<dir> writes the two TSVs somewhere else (default docs/sprint/w7); the gate uses it.
+# W7.S5.t.audio_stream.20261214.a: the crashes column counts a timeout-* file only if scripts/fuzz-replay.sh is RED on
+# it (one execution inside the same 20 s unit limit). A file that replays clean was slow because of the host: it stays in
+# fuzz/artifacts/<t>, is not counted, and a "timeouts-replayed" line logs how many were left out. crash-*, oom-* and
+# leak-* are counted as before, and so is a timeout that cannot be replayed.
 set -u
 cd "$(dirname "$0")/.."
 SECS="${1:-600}"; shift || true
 TARGETS=("$@"); [ ${#TARGETS[@]} -eq 0 ] && mapfile -t TARGETS < <(cd fuzz && cargo +nightly fuzz list)
-OUT=docs/sprint/w7/fuzz-results.tsv
+OUT_DIR="${FUZZ_OUT_DIR:-docs/sprint/w7}"
+mkdir -p "$OUT_DIR"; OUT_DIR=$(cd "$OUT_DIR" && pwd)
+OUT="$OUT_DIR/fuzz-results.tsv"
 LOG=$(mktemp -d)
 JOBS="${FUZZ_JOBS:-0}"; RSS_MB="${FUZZ_RSS_MB:-4096}"
 # W7.S5.a.a: the crashes column counts only artifacts written by THIS run (files newer than this marker), not every
 # artifact ever kept in fuzz/artifacts/<t> (483 pre-fix css_parse files made a clean post-fix run read crashes=483).
 touch "$LOG/run-start"
 PIN="${MANUK_CHROME_PIN:-unset}"   # every measurement row carries chrome_ver (no browser here, but the pin is recorded)
-CORPUS_OUT=docs/sprint/w7/fuzz-corpus.tsv
+CORPUS_OUT="$OUT_DIR/fuzz-corpus.tsv"
 ROWS="${FUZZ_ROWS_OUT:-$LOG/rows}"; mkdir -p "$ROWS"
 cd fuzz
 CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" cargo +nightly fuzz build || { echo "fuzz build failed" >&2; exit 2; }
-[ -f "../$OUT" ] || printf 'date\ttarget\tseconds\texecs\tcrashes\texit\tchrome_ver\n' >"../$OUT"
-[ -f "../$CORPUS_OUT" ] || printf 'date\ttarget\tcorpus_files\tcorpus_bytes\tseed_files\n' >"../$CORPUS_OUT"
+[ -f "$OUT" ] || printf 'date\ttarget\tseconds\texecs\tcrashes\texit\tchrome_ver\n' >"$OUT"
+[ -f "$CORPUS_OUT" ] || printf 'date\ttarget\tcorpus_files\tcorpus_bytes\tseed_files\n' >"$CORPUS_OUT"
 
 # row_out <target> <exit>: one corpus row and one result row, appended the moment the target is done
 row_out() {
-  local t=$1 rc=$2 cf cb sf execs crashes crow rrow
+  local t=$1 rc=$2 cf cb sf execs crashes crow rrow f timeouts=0 clean=0
   # corpus growth, sampled after each run (W7.S5.e gate reads it): files and bytes under fuzz/corpus/<t>
   cf=$(find "corpus/$t" -type f 2>/dev/null | wc -l); cb=$(cat "corpus/$t"/* 2>/dev/null | wc -c)
   sf=$(ls "seeds/$t" 2>/dev/null | wc -l)
   crow=$(printf '%s\t%s\t%s\t%s\t%s' "$(date -u +%F)" "$t" "$cf" "$cb" "$sf")
-  printf '%s\n' "$crow" >>"../$CORPUS_OUT"; printf '%s\n' "$crow" >>"$ROWS/corpus.tsv"
+  printf '%s\n' "$crow" >>"$CORPUS_OUT"; printf '%s\n' "$crow" >>"$ROWS/corpus.tsv"
   printf 'corpus-row\t%s\n' "$crow"
   # fork mode prints "#<execs>: cov: ..." progress lines; the last one is the total for the run
   execs=$(grep -oE '^#[0-9]+' "$LOG/$t.log" | tail -1 | tr -d '#')
-  crashes=$(find "artifacts/$t" -maxdepth 1 -type f -newer "$LOG/run-start" 2>/dev/null \
-    | grep -cE '/(crash|oom|timeout|leak)-[^/]*$')
+  crashes=0
+  while IFS= read -r f; do
+    case ${f##*/} in
+      timeout-*)
+        timeouts=$((timeouts + 1))
+        if RUNS=1 LIMIT=20 FUZZ_RSS_MB="$RSS_MB" ../scripts/fuzz-replay.sh "$t" "$f" </dev/null >>"$LOG/$t.replay.log" 2>&1
+        then clean=$((clean + 1)); continue; fi ;;
+    esac
+    crashes=$((crashes + 1))
+  done < <(find "artifacts/$t" -maxdepth 1 -type f -newer "$LOG/run-start" 2>/dev/null | grep -E '/(crash|oom|timeout|leak)-[^/]*$')
+  [ "$timeouts" -eq 0 ] || printf 'timeouts-replayed\t%s\t%s new, %s replayed clean and not counted (files kept)\n' "$t" "$timeouts" "$clean"
   rrow=$(printf '%s\t%s\t%s\t%s\t%s\t%s\tchrome_ver=%s' "$(date -u +%F)" "$t" "$SECS" "${execs:-0}" "$crashes" "$rc" "$PIN")
-  printf '%s\n' "$rrow" >>"../$OUT"; printf '%s\n' "$rrow" >>"$ROWS/results.tsv"
+  printf '%s\n' "$rrow" >>"$OUT"; printf '%s\n' "$rrow" >>"$ROWS/results.tsv"
   printf '%s\n' "$rrow"
 }
 
