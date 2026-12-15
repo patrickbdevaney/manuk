@@ -513,6 +513,10 @@
   - L92 · ⚠ And one more gap the gate's own control found
   - L100 · How it was proven red
 
+## A zero-delay poller yields to queued fetches
+`docs/wiki/a-zero-delay-poller-yields-to-queued-fetches.md`
+
+
 ## A container's BLOCK extent is its CSS `width` in a vertical writing mode — 274 subtests on one predicate
 `docs/wiki/block-extent-is-the-logical-one.md`
 
@@ -4018,4 +4022,4 @@
 
 
 ---
-3185 sections across 207 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3185 sections across 208 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

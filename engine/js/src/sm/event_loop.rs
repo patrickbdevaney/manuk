@@ -8874,6 +8874,21 @@ pub fn run(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<u32, S
 /// perform (via [`drain_pending`] + [`deliver`]). This is the interactive path — a page's
 /// `fetch` must reach real `manuk-net` I/O on the shell thread, not resolve to status 0 inline.
 /// Returns the number of macrotasks run.
+/// Tasks between looks at `__pendingFetches` (see the yield in [`run_deferred`]).
+const YIELD_FOR_FETCH_EVERY: u32 = 1000;
+
+fn has_pending_fetch(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> bool {
+    eval_string(
+        rt,
+        global,
+        "(function(){ return __pendingFetches.length ? '1' : null; })()",
+        "event_loop_pf.js",
+    )
+    .ok()
+    .flatten()
+    .is_some()
+}
+
 pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<u32, String> {
     let mut count = 0u32;
     let started = std::time::Instant::now();
@@ -8915,6 +8930,21 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
             // The ceiling is deliberately generous: a real page's load-time task chain is tens of
             // tasks, not tens of thousands. Crossing it means the page is not converging, and the right
             // answer is to render what we have rather than to keep spinning forever.
+            // **A poller waiting on the network must yield to the network (USABLE.0.a).** A page
+            // that polls with a zero-delay timer for something the HOST has not fetched yet (a
+            // player script, an API response) spins here for the whole ceiling, because the fetch is
+            // queued in `__pendingFetches` and only the host can perform it — and then the give-up
+            // flag stops the next round, so the page is painted blank. When a fetch is queued and we
+            // have run a sizeable batch of tasks, return to the host WITHOUT recording a give-up;
+            // the host performs the fetch and drains again. Bounded: the host's round/load budget.
+            if count % YIELD_FOR_FETCH_EVERY == 0
+                && std::env::var_os("MANUK_POLL_YIELD_OFF").is_none()
+                && count < ceiling
+                && has_pending_fetch(rt, global)
+            {
+                tracing::debug!(count, "event loop yields to the host: fetches are queued");
+                break;
+            }
             if count >= ceiling {
                 let (reflow_n, reflow_us) = {
                     let (n, us) = crate::dom_bindings::reflow_cost();
