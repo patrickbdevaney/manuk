@@ -42,10 +42,12 @@ use manuk_dom::{Dom, NodeData, NodeId};
 use manuk_text::{FontContext, FontFamily, FontKey};
 
 pub mod flex;
+mod solve_memo;
 pub mod stacking;
 mod taffy_tree;
 mod writing_mode;
 
+pub use solve_memo::forget_solve_memo;
 pub use taffy_tree::GridTracks;
 pub use writing_mode::VerticalRun;
 
@@ -423,6 +425,18 @@ pub struct LayoutPhases {
     /// name it.
     pub worst_solve_probes: u64,
     pub worst_solve_node: Option<NodeId>,
+    /// Time in OUTERMOST intrinsic-size regions (item measure, min-/max-content) counted even when
+    /// they run inside a charged taffy solve — NOT part of the partition above. `taffy_ns` minus the
+    /// share of this that fell inside taffy is the final placement of the items plus taffy's own work.
+    pub intrinsic_inner_ns: u128,
+    pub intrinsic_inner_n: u64,
+    /// The cross-pass subtree memo (`solve_memo`): calls answered from the previous pass, calls
+    /// computed, and (under `MANUK_SOLVE_MEMO_VERIFY=1`) hits whose recompute disagreed.
+    pub memo_hits: u64,
+    pub memo_misses: u64,
+    pub memo_bad: u64,
+    /// Time spent fingerprinting the document for the memo at the start of the pass.
+    pub memo_prep_ns: u128,
 }
 
 impl LayoutPhases {
@@ -456,8 +470,16 @@ thread_local! {
             abs_ns: 0,
             worst_solve_probes: 0,
             worst_solve_node: None,
+            intrinsic_inner_ns: 0,
+            intrinsic_inner_n: 0,
+            memo_hits: 0,
+            memo_misses: 0,
+            memo_bad: 0,
+            memo_prep_ns: 0,
         })
     };
+    /// Intrinsic-size regions on the stack (see `LayoutPhases::intrinsic_inner_ns`).
+    static INTRINSIC_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// How many phase regions are on the stack. Shared by every bucket — see the outermost-only rule.
     static PHASE_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
     /// ⚠ **`measure_hits` lives in its OWN cell and not in `LayoutPhases`, and that is a property of
@@ -516,6 +538,8 @@ struct PhaseGuard {
     /// `measure_hits + measure_n` on the way in, so the drop can difference it. Only meaningful for
     /// a charged `Taffy` region.
     probes_at_entry: u64,
+    /// For an intrinsic region (measure / min / max): the clock of the outermost such region.
+    inner: Option<PhaseClock>,
 }
 
 impl PhaseGuard {
@@ -525,7 +549,21 @@ impl PhaseGuard {
             d.set(v + 1);
             v
         });
+        let intrinsic = matches!(
+            phase,
+            Phase::Measure | Phase::MinContent | Phase::MaxContent
+        );
+        let inner = intrinsic
+            .then(|| {
+                INTRINSIC_DEPTH.with(|d| {
+                    let v = d.get();
+                    d.set(v + 1);
+                    (v == 0).then(PhaseClock::now)
+                })
+            })
+            .flatten();
         Self {
+            inner,
             phase,
             start: (depth == 0).then(PhaseClock::now),
             // Hits AND misses: the question is how many times taffy ASKED, and a memo that turns a
@@ -540,6 +578,21 @@ impl PhaseGuard {
 impl Drop for PhaseGuard {
     fn drop(&mut self) {
         PHASE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+        if matches!(
+            self.phase,
+            Phase::Measure | Phase::MinContent | Phase::MaxContent
+        ) {
+            INTRINSIC_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+        }
+        if let Some(inner) = self.inner {
+            let ns = inner.elapsed_ns();
+            LAYOUT_PHASES.with(|p| {
+                let mut v = p.get();
+                v.intrinsic_inner_ns += ns;
+                v.intrinsic_inner_n += 1;
+                p.set(v);
+            });
+        }
         let Some(start) = self.start else { return };
         let ns = start.elapsed_ns();
         LAYOUT_PHASES.with(|p| {
@@ -2025,6 +2078,10 @@ struct Ctx<'a> {
     /// orthogonal roots of `writing_mode`. Empty (and the whole mechanism dormant) for any document
     /// with no vertical writing mode, which is very nearly all of them.
     wm_roots: HashMap<NodeId, manuk_css::WritingMode>,
+    /// The cross-pass subtree memo for this pass, when it runs (see `solve_memo`).
+    memo: Option<solve_memo::MemoPass>,
+    /// Every side-output write of this pass, in order — what a memo store captures and a hit replays.
+    side_journal: RefCell<Vec<solve_memo::SideKey>>,
 }
 
 /// Lay out a whole document into a fragment tree, given a viewport width in px.
@@ -2379,6 +2436,7 @@ pub fn layout_document(
     LAYOUT_PHASES.with(|p| p.set(LayoutPhases::default()));
     MEASURE_HITS.with(|c| c.set(0));
     PHASE_DEPTH.with(|d| d.set(0));
+    INTRINSIC_DEPTH.with(|d| d.set(0));
     let t_all = PhaseClock::now();
     // ⚠⚠⚠ **`writing-mode` IS A COORDINATE SYSTEM, AND IT IS RESOLVED HERE, ONCE, BEFORE LAYOUT
     // RUNS.** A vertical subtree is laid out by the ordinary horizontal engine on TRANSPOSED
@@ -2389,13 +2447,27 @@ pub fn layout_document(
     let styles: &StyleMap = wm_plan.as_ref().map(|p| &p.styles).unwrap_or(styles);
     let propagated = propagate_body_overflow(dom, styles);
     let styles: &StyleMap = propagated.as_ref().unwrap_or(styles);
-    let ctx = Ctx {
+    // The subtree memo fingerprints counter values, so it computes them up front; the same map then
+    // serves `Ctx::counter_values` instead of a second walk.
+    let t_memo = PhaseClock::now();
+    let memo_counters = solve_memo::active_for(dom).then(|| counter_snapshots(dom, styles));
+    let memo = memo_counters
+        .as_ref()
+        .and_then(|c| solve_memo::begin(dom, styles, fonts, viewport_width, wm_plan.is_some(), c));
+    LAYOUT_PHASES.with(|p| {
+        let mut v = p.get();
+        v.memo_prep_ns = t_memo.elapsed_ns();
+        p.set(v);
+    });
+    let mut ctx = Ctx {
+        memo,
+        side_journal: RefCell::new(Vec::new()),
         dom,
         styles,
         fonts,
         measure_cache: RefCell::new(HashMap::new()),
         measure_by_width: RefCell::new(HashMap::new()),
-        counters: RefCell::new(None),
+        counters: RefCell::new(memo_counters),
         intrinsic_probe: std::cell::Cell::new(false),
         relative_offsets: RefCell::new(HashMap::new()),
         used_end_margins: RefCell::new(HashMap::new()),
@@ -2494,6 +2566,16 @@ pub fn layout_document(
         },
     };
 
+    if let Some(m) = ctx.memo.take() {
+        LAYOUT_PHASES.with(|p| {
+            let mut v = p.get();
+            v.memo_hits = m.hits.get();
+            v.memo_misses = m.misses.get();
+            v.memo_bad = m.verify_bad.get();
+            p.set(v);
+        });
+        solve_memo::end(dom, m);
+    }
     LAYOUT_PHASES.with(|p| {
         let mut v = p.get();
         v.total_ns = t_all.elapsed_ns();
@@ -2517,6 +2599,12 @@ pub fn layout_document(
                 // The container to open next, and how hard it asked. A total cannot name a box.
                 worst_solve_probes = v.worst_solve_probes,
                 worst_solve_node = ?v.worst_solve_node,
+                intrinsic_inner_ms = ms(v.intrinsic_inner_ns),
+                intrinsic_inner_n = v.intrinsic_inner_n,
+                memo_hits = v.memo_hits,
+                memo_misses = v.memo_misses,
+                memo_bad = v.memo_bad,
+                memo_prep_ms = ms(v.memo_prep_ns),
                 // Whatever the named buckets do not account for gets its own column rather than
                 // being spread across them — the same rule `CASCADE PHASES` follows, and for the
                 // same reason: an instrument whose parts always sum to the whole cannot tell you it
@@ -5116,6 +5204,9 @@ impl Ctx<'_> {
         let mut up = self.static_pos_up.borrow_mut();
         for n in self.dom.descendants(root) {
             if let Some(p) = sp.get_mut(&n) {
+                self.journal(solve_memo::SideKey::StaticPos(n));
+                self.journal(solve_memo::SideKey::StaticRl(n));
+                self.journal(solve_memo::SideKey::StaticUp(n));
                 let (ex, ey) = (p.0, p.1);
                 *p = (v.px(ey, 0.0), v.py(ex));
                 // ⚠⚠⚠ **THE POINT IS TRANSPOSED AND SO IS THE CORRECTION THAT IS OWED ON IT.**
@@ -5147,6 +5238,7 @@ impl Ctx<'_> {
         let mut sp = self.static_pos.borrow_mut();
         for n in self.dom.descendants(root) {
             if let Some(p) = sp.get_mut(&n) {
+                self.journal(solve_memo::SideKey::StaticPos(n));
                 p.0 += dx;
                 p.1 += dy;
             }
@@ -5264,6 +5356,7 @@ impl Ctx<'_> {
                 // box, so there is no line start to resolve against, and inventing one would be a
                 // guess rather than a measurement.
                 if let Some((top, left)) = first {
+                    self.journal(solve_memo::SideKey::StaticPos(k));
                     self.static_pos.borrow_mut().insert(k, (left, top));
                     self.static_pos_writes.set(self.static_pos_writes.get() + 1);
                 }
@@ -5419,6 +5512,7 @@ impl Ctx<'_> {
                 if let Some(y) = bottom {
                     let seed_x = self.static_pos.borrow().get(&k).map(|p| p.0);
                     if let Some(x) = seed_x {
+                        self.journal(solve_memo::SideKey::StaticPos(k));
                         self.static_pos.borrow_mut().insert(k, (x, y));
                         self.static_pos_writes.set(self.static_pos_writes.get() + 1);
                     }
@@ -5461,6 +5555,7 @@ impl Ctx<'_> {
                 // the inline axis, so it subtracts in RTL.
                 let space = collapsed_space_before(k, last_inflow.copied());
                 let end = if rtl { end - space } else { end + space };
+                self.journal(solve_memo::SideKey::StaticPos(k));
                 self.static_pos.borrow_mut().insert(k, (end, top));
                 self.static_pos_writes.set(self.static_pos_writes.get() + 1);
             }
@@ -5551,8 +5646,10 @@ impl Ctx<'_> {
     /// `true` would pull a correctly-seeded LTR box one width to the left.
     fn mark_static_rl(&self, k: NodeId, rl: bool) {
         if rl {
+            self.journal(solve_memo::SideKey::StaticRl(k));
             self.static_pos_rl.borrow_mut().insert(k);
         } else {
+            self.journal(solve_memo::SideKey::StaticRl(k));
             self.static_pos_rl.borrow_mut().remove(&k);
         }
     }
@@ -6486,9 +6583,11 @@ impl Ctx<'_> {
             };
             match spec {
                 Some(v) => {
+                    self.journal(solve_memo::SideKey::PctH(node));
                     self.pct_container_h.borrow_mut().insert(node, v.max(0.0));
                 }
                 None => {
+                    self.journal(solve_memo::SideKey::PctH(node));
                     self.pct_container_h.borrow_mut().remove(&node);
                 }
             }
@@ -7246,6 +7345,7 @@ impl Ctx<'_> {
                 // Recorded BEFORE the translate, because after it the in-flow position is gone —
                 // see [`RELATIVE_OFFSETS`] for the scroll container that needs it back.
                 if !self.intrinsic_probe.get() {
+                    self.journal(solve_memo::SideKey::RelOff(node));
                     self.relative_offsets.borrow_mut().insert(node, (dx, dy));
                 }
                 boxx.translate(dx, dy);
@@ -7308,6 +7408,7 @@ impl Ctx<'_> {
         //    after a 200px child — reading 320 against Chrome's 270. *A start margin is already in
         //    the position; an end margin is not, and a collapse-through box's used margin is both.*
         if !self.intrinsic_probe.get() && boxx.rect.height > 0.0 {
+            self.journal(solve_memo::SideKey::EndMargin(node));
             self.used_end_margins
                 .borrow_mut()
                 .insert(node, effective_mb);
@@ -7518,6 +7619,7 @@ impl Ctx<'_> {
             let (sx, s_rl) = self.static_inline_start(node, cx, cw);
             for &k in &kids {
                 if self.kid_is_out_of_flow(k) {
+                    self.journal(solve_memo::SideKey::StaticPos(k));
                     self.static_pos.borrow_mut().insert(k, (sx, cy));
                     self.static_pos_writes.set(self.static_pos_writes.get() + 1);
                     self.mark_static_rl(k, s_rl);
@@ -7802,6 +7904,7 @@ impl Ctx<'_> {
                 // roots, JS-positioned dropdowns and tooltips, and every `.sr-only` accessibility
                 // node on the web.
                 let (sx, s_rl) = self.static_inline_start(node, cx, cw);
+                self.journal(solve_memo::SideKey::StaticPos(k));
                 self.static_pos
                     .borrow_mut()
                     .insert(k, (sx, cur_y + prev_margin.max(0.0)));
@@ -8503,6 +8606,7 @@ impl Ctx<'_> {
             let (dx, dy) = self.relative_offset(node, &s, cw, 0.0);
             if dx != 0.0 || dy != 0.0 {
                 if !self.intrinsic_probe.get() {
+                    self.journal(solve_memo::SideKey::RelOff(node));
                     self.relative_offsets.borrow_mut().insert(node, (dx, dy));
                 }
                 boxx.translate(dx, dy);
@@ -9674,6 +9778,41 @@ impl Ctx<'_> {
         }
         // After the cache check: a HIT must not pay for a clock. See `LayoutPhases`.
         let _phase = PhaseGuard::enter(Phase::Measure);
+        if self.memo.is_some() {
+            let mk = solve_memo::MemoKey {
+                site: solve_memo::Site::Measure,
+                node,
+                probe: self.intrinsic_probe.get(),
+                a: avail.to_bits(),
+                b: content_suggestion as u32,
+                c: 0,
+                d: 0,
+                e: 0,
+            };
+            let v = self.memoized(mk, 0.0, 0.0, || {
+                let (w, h, b) =
+                    self.measure_intrinsic_miss(node, avail_width, content_suggestion, key);
+                solve_memo::MemoVal::Measure(w, h, b)
+            });
+            let solve_memo::MemoVal::Measure(w, h, b) = v else {
+                unreachable!("a Measure key stores a Measure value")
+            };
+            self.measure_cache.borrow_mut().insert(key, (w, h, b));
+            return (w, h, b);
+        }
+        self.measure_intrinsic_miss(node, avail_width, content_suggestion, key)
+    }
+
+    /// The miss path of [`Self::measure_intrinsic_baselined_mode`]: lay `node`'s content out and
+    /// fill the per-pass caches.
+    fn measure_intrinsic_miss(
+        &self,
+        node: NodeId,
+        avail_width: Option<f32>,
+        content_suggestion: bool,
+        key: (NodeId, u32, bool),
+    ) -> (f32, f32, Option<f32>) {
+        let avail = avail_width.unwrap_or(1.0e6);
         // ⚠⚠ **A REPLACED ELEMENT HAS NO CHILDREN TO MEASURE, so measuring them reports ZERO.**
         //
         // This seam answers "how big does this flex/grid item want to be?" by laying the subtree out
@@ -12144,6 +12283,7 @@ impl Ctx<'_> {
         if self.intrinsic_probe.get() {
             return;
         }
+        self.journal(solve_memo::SideKey::Matrix(node));
         self.transform_matrix.borrow_mut().insert(node, *m);
         let mut pre = self.pre_transform_rect.borrow_mut();
         boxx.walk(&mut |b| {
@@ -12154,6 +12294,7 @@ impl Ctx<'_> {
                 // block for its out-of-flow descendants), which is the common case by far.
                 let s = self.style_of(n);
                 if Self::is_abs_containing_block(s) {
+                    self.journal(solve_memo::SideKey::PreRect(n));
                     pre.entry(n).or_insert(b.rect);
                 }
             }
@@ -13380,6 +13521,38 @@ impl Ctx<'_> {
         cw: f32,
         kids: &[NodeId],
     ) -> (BoxContent, f32) {
+        if self.memo.is_none() {
+            return self.layout_flex_or_grid_uncached(node, cx, cy, cw, kids);
+        }
+        let bits = |v: Option<f32>| v.map_or(u32::MAX, f32::to_bits);
+        let key = solve_memo::MemoKey {
+            site: solve_memo::Site::Solve,
+            node,
+            probe: self.intrinsic_probe.get(),
+            a: cw.to_bits(),
+            b: bits(self.pct_container_h.borrow().get(&node).copied()),
+            c: cx.fract().to_bits(),
+            d: cy.fract().to_bits(),
+            e: (bits(self.taffy_item_width.borrow().get(&node).copied()) as u64) << 32
+                | bits(self.taffy_item_height.borrow().get(&node).copied()) as u64,
+        };
+        match self.memoized(key, cx, cy, || {
+            let (c, h) = self.layout_flex_or_grid_uncached(node, cx, cy, cw, kids);
+            solve_memo::MemoVal::Solve(c, h)
+        }) {
+            solve_memo::MemoVal::Solve(c, h) => (c, h),
+            _ => unreachable!("a Solve key stores a Solve value"),
+        }
+    }
+
+    fn layout_flex_or_grid_uncached(
+        &self,
+        node: NodeId,
+        cx: f32,
+        cy: f32,
+        cw: f32,
+        kids: &[NodeId],
+    ) -> (BoxContent, f32) {
         // Mirrors `taffy_tree::flex_items`: a non-white-space text run is an ANONYMOUS item, so a
         // container holding only text ("<div style=display:flex>Label</div>") is not empty and must
         // not short-circuit to a zero box.
@@ -13570,6 +13743,7 @@ impl Ctx<'_> {
         if !self.intrinsic_probe.get() {
             let mut m = self.grid_tracks.borrow_mut();
             for (dn, tracks) in grid_tracks {
+                self.journal(solve_memo::SideKey::Tracks(dn));
                 m.insert(dn, tracks);
             }
         }
@@ -13737,6 +13911,7 @@ impl Ctx<'_> {
                 return false;
             }
         }
+        self.journal(solve_memo::SideKey::StaticPos(p.dom));
         self.static_pos.borrow_mut().insert(p.dom, (abs_x, abs_y));
         self.static_pos_writes.set(self.static_pos_writes.get() + 1);
         true
@@ -14272,15 +14447,38 @@ impl Ctx<'_> {
                     .borrow_mut()
                     .insert(p.dom, p.slot.height);
             }
-            let r = self.layout_block(
-                p.dom,
-                p.slot.width,
-                Some(p.slot.height),
-                abs_x,
-                abs_y,
-                0.0,
-                &mut item_floats,
-            );
+            let item_key = solve_memo::MemoKey {
+                site: solve_memo::Site::Item,
+                node: p.dom,
+                probe: self.intrinsic_probe.get(),
+                a: p.slot.width.to_bits(),
+                b: p.slot.height.to_bits(),
+                c: abs_x.fract().to_bits(),
+                d: abs_y.fract().to_bits(),
+                e: definite_h as u64,
+            };
+            let r = match self.memoized(item_key, abs_x, abs_y, || {
+                let r = self.layout_block(
+                    p.dom,
+                    p.slot.width,
+                    Some(p.slot.height),
+                    abs_x,
+                    abs_y,
+                    0.0,
+                    &mut item_floats,
+                );
+                solve_memo::MemoVal::Item(r.boxx, r.margin_top, r.margin_bottom, r.flow_bottom)
+            }) {
+                solve_memo::MemoVal::Item(boxx, margin_top, margin_bottom, flow_bottom) => {
+                    BlockResult {
+                        boxx,
+                        margin_top,
+                        margin_bottom,
+                        flow_bottom,
+                    }
+                }
+                _ => unreachable!("an Item key stores an Item value"),
+            };
             self.taffy_item_width.borrow_mut().remove(&p.dom);
             self.taffy_item_height.borrow_mut().remove(&p.dom);
             let mut boxx = r.boxx;
@@ -15441,6 +15639,7 @@ impl Ctx<'_> {
                     // asked about a containing block whose height had been erased one frame up.
                     let r = self.layout_block(node, cw, pch, 0.0, 0.0, 0.0, &mut fc);
                     if self.static_pos_writes.get() != static_before {
+                        self.journal(solve_memo::SideKey::AtomicOrigin(node));
                         self.atomic_static_origin
                             .borrow_mut()
                             .insert(node, (r.boxx.rect.x, r.boxx.rect.y));
@@ -17158,6 +17357,7 @@ impl Ctx<'_> {
         if !self.atomic_static_origin.borrow().is_empty() {
             for b in &atomic_boxes {
                 let Some(n) = b.node else { continue };
+                self.journal(solve_memo::SideKey::AtomicOrigin(n));
                 let prov = self.atomic_static_origin.borrow_mut().remove(&n);
                 if let Some((px, py)) = prov {
                     self.translate_static_positions(n, b.rect.x - px, b.rect.y - py);
@@ -18660,6 +18860,158 @@ mod tests {
         let styles = MinimalCascade.cascade(&dom, &sheets);
         let root = TEST_FONTS.with(|fonts| layout_document(&dom, &styles, fonts, width));
         (dom, root)
+    }
+
+    /// USABLE.1.b.a.a.a.a.a.a — **the next layout pass reuses every flex/grid subtree that did not
+    /// change, and re-lays-out the one that did.** Pass 2 grows the page above the row by a 20px
+    /// block (every clean card moves by an integer delta, so the translated replay path runs) and
+    /// edits one card's text (its subtree is dirty, so it must be laid out again). The result,
+    /// including the side outputs (grid tracks, relative offsets, used end margins), must equal a
+    /// fresh layout with the memo off. Red when `MemoPass::reusable` ignores dirtiness (the card's
+    /// new text never reaches the tree) or when the side outputs are not replayed.
+    #[test]
+    fn usable_1_b_8a_subtree_memo_reuses_clean_flex_items_and_relays_the_changed_one() {
+        let mut cards = String::new();
+        for i in 0..6 {
+            cards.push_str(&format!(
+                r#"<div class="card"><div class="in"><p id="p{i}">Story {i} headline text that wraps</p><span class="rel">r</span><i class="abs"></i></div><div class="g"><b>a</b><b>b</b></div></div>"#
+            ));
+        }
+        let html = format!(r#"<div id="top"></div><div id="row">{cards}</div>"#);
+        let css = "body{margin:0} #row{display:flex;flex-wrap:wrap;gap:10px}                    .card{width:250px;margin-bottom:7px} .in{display:flex;flex-direction:column}                    .rel{position:relative;top:3px;left:2px} .abs{position:absolute}                    .g{display:grid;grid-template-columns:1fr 2fr}";
+        let sheets = vec![Stylesheet::parse(css)];
+        let mut dom = manuk_html::parse(&html);
+        let lay = |dom: &Dom| {
+            let styles = MinimalCascade.cascade(dom, &sheets);
+            let root = TEST_FONTS.with(|fonts| layout_document(dom, &styles, fonts, 800.0));
+            (
+                format!("{root:?}"),
+                format!("{:?}", {
+                    let mut v: Vec<_> = grid_tracks().into_iter().collect();
+                    v.sort_by_key(|(n, _)| n.0);
+                    v
+                }),
+                format!("{:?}", {
+                    let mut v: Vec<_> = relative_offsets().into_iter().collect();
+                    v.sort_by_key(|(n, _)| n.0);
+                    v
+                }),
+                format!("{:?}", {
+                    let mut v: Vec<_> = used_end_margins().into_iter().collect();
+                    v.sort_by_key(|(n, _)| n.0);
+                    v
+                }),
+            )
+        };
+        let force = solve_memo::ForceMemo::on();
+        let _pass1 = lay(&dom);
+        // The edit: a 20px block above the row, and new text in card 3.
+        let top = dom.get_element_by_id(dom.root(), "top").expect("#top");
+        dom.set_attr(top, "style", "height:20px");
+        let filler = dom.create_element("div");
+        let t = dom.create_text("x");
+        dom.append_child(filler, t);
+        dom.append_child(top, filler);
+        let p3 = dom.get_element_by_id(dom.root(), "p3").expect("#p3");
+        let more = dom.create_text(" and now a much longer second sentence that adds lines");
+        dom.append_child(p3, more);
+        let memoized = lay(&dom);
+        let ph = layout_phases();
+        drop(force);
+        let fresh = lay(&dom);
+        assert!(
+            ph.memo_hits >= 5,
+            "the five unchanged cards are reused (hits {} misses {})",
+            ph.memo_hits,
+            ph.memo_misses
+        );
+        assert!(ph.memo_misses >= 1, "the edited card is laid out again");
+        assert_eq!(memoized.0, fresh.0, "fragment tree equals a fresh layout");
+        assert_eq!(memoized.1, fresh.1, "grid tracks equal a fresh layout");
+        assert_eq!(memoized.2, fresh.2, "relative offsets equal a fresh layout");
+        assert_eq!(memoized.3, fresh.3, "used end margins equal a fresh layout");
+    }
+
+    /// USABLE.1.b.a.a.a.a.a.a — **an entry survives a pass that reused its ancestor instead of
+    /// visiting it.** Pass 2 changes nothing, so the whole row is one hit and no card is laid out;
+    /// pass 3 appends a card, so the row is dirty and its five old cards must still find their
+    /// entries. Red without the carry-forward in `solve_memo::end` (pass 3 then has no hits below
+    /// the row), and the tree must still equal a fresh layout.
+    #[test]
+    fn usable_1_b_8a_memo_entries_survive_a_pass_that_reused_their_ancestor() {
+        let card = |i: usize| {
+            format!(
+                r#"<div class="card"><div class="in"><p>Story {i} headline text that wraps</p></div></div>"#
+            )
+        };
+        let cards: String = (0..5).map(card).collect();
+        let html = format!(r#"<div id="row">{cards}</div>"#);
+        let css = "body{margin:0} #row{display:flex;flex-wrap:wrap} .card{width:250px} \
+                   .in{display:flex;flex-direction:column}";
+        let sheets = vec![Stylesheet::parse(css)];
+        let mut dom = manuk_html::parse(&html);
+        let lay = |dom: &Dom| {
+            let styles = MinimalCascade.cascade(dom, &sheets);
+            let root = TEST_FONTS.with(|fonts| layout_document(dom, &styles, fonts, 800.0));
+            format!("{root:?}")
+        };
+        let force = solve_memo::ForceMemo::on();
+        lay(&dom);
+        lay(&dom);
+        let reused = layout_phases();
+        let row = dom.get_element_by_id(dom.root(), "row").expect("#row");
+        let new_card = dom.create_element("div");
+        dom.set_attr(new_card, "class", "card");
+        let t = dom.create_text("Story 5");
+        dom.append_child(new_card, t);
+        dom.append_child(row, new_card);
+        let memoized = lay(&dom);
+        let ph = layout_phases();
+        drop(force);
+        let fresh = lay(&dom);
+        assert_eq!(reused.memo_misses, 0, "pass 2 reuses everything");
+        assert!(
+            ph.memo_hits >= 5,
+            "the five old cards are reused under the dirty row (hits {} misses {})",
+            ph.memo_hits,
+            ph.memo_misses
+        );
+        assert_eq!(memoized, fresh, "fragment tree equals a fresh layout");
+    }
+
+    /// USABLE.1.b.a.a.a.a.a.a — **a style-only change dirties the subtree.** `class` is left out of
+    /// the DOM fingerprint (it acts through the cascade), so toggling it on one card changes only
+    /// that card's computed style; the memo must see it through the (stripped) style comparison and
+    /// lay the card out wide. Red when `solve_memo::begin` treats styles as equal.
+    #[test]
+    fn usable_1_b_8a_memo_sees_a_class_toggle_through_the_styles() {
+        let cards: String = (0..4)
+            .map(|i| format!(r#"<div class="card" id="c{i}"><div class="in"><p>Story {i} words</p></div></div>"#))
+            .collect();
+        let html = format!(r#"<div id="row">{cards}</div>"#);
+        let css = "body{margin:0} #row{display:flex;flex-wrap:wrap} .card{width:150px} \
+                   .wide{width:400px} .in{display:flex;flex-direction:column}";
+        let sheets = vec![Stylesheet::parse(css)];
+        let mut dom = manuk_html::parse(&html);
+        let lay = |dom: &Dom| {
+            let styles = MinimalCascade.cascade(dom, &sheets);
+            let root = TEST_FONTS.with(|fonts| layout_document(dom, &styles, fonts, 800.0));
+            format!("{root:?}")
+        };
+        let force = solve_memo::ForceMemo::on();
+        lay(&dom);
+        let c2 = dom.get_element_by_id(dom.root(), "c2").expect("#c2");
+        dom.set_attr(c2, "class", "card wide");
+        let memoized = lay(&dom);
+        let ph = layout_phases();
+        drop(force);
+        let fresh = lay(&dom);
+        assert!(
+            ph.memo_hits >= 1,
+            "the untouched cards are reused (hits {})",
+            ph.memo_hits
+        );
+        assert_eq!(memoized, fresh, "the widened card is laid out again");
     }
 
     /// USABLE.0.a.b.b — twitch.tv's shell: `html,body,.root{display:flex;flex-direction:column;

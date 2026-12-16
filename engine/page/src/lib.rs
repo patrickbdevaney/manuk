@@ -603,6 +603,9 @@ fn pass_memo_min_ms() -> u64 {
 pub fn forget_layout_memo() {
     LAST_LAYOUT.with(|c| c.borrow_mut().take());
     LAST_KEY_SEEN.with(|c| c.set(None));
+    // The subtree memo's entries and remembered styles (USABLE.1.b.a.a.a.a.a.a) are the same kind of
+    // leftover: a small next page never runs the memo, so nothing else would release them.
+    manuk_layout::forget_solve_memo();
 }
 
 /// Smallest layout (ms) that is stored. `MANUK_NO_PASS_MEMO=1` disables the memo (the gate's mutant).

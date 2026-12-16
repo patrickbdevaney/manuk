@@ -217,6 +217,7 @@
   - L40 · font-family resolution is memoed per list (RG.S1.a.a.a.b.a.b)
   - L43 · Literal-1.0 boxes under an opacity-0 ancestor (RG.S1.a.a.a.b.a.a.a)
   - L48 · relayout reuses the previous layout too (RG.S1.a.a.a.b.a.a.a.a.a)
+  - L57 · When the DOM grows, reuse the clean SUBTREES of the last layout (USABLE.1.b.a.a.a.a.a.a)
 
 ## A lean image-size probe must not rasterise, or ladder, an SVG
 `docs/wiki/a-lean-image-size-probe-must-not-rasterise-or-ladder-an-svg.md`
@@ -4053,4 +4054,4 @@
 
 
 ---
-3196 sections across 213 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3197 sections across 213 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

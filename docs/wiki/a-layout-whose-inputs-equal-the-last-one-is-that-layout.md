@@ -53,3 +53,25 @@ RG.S1.a.a.a.b.a.a.a.a.a.a: `Page::apply_images` receives only the NEW images (an
 RG.S1.a.a.a.b.a.a.a.a.a.a: `layout_key` no longer hashes hover/focus/active (layout reads none; the cascade carries them and its styles are compared whole), so a focus change that restyles nothing reuses the layout. Beds & Baths SLOW layouts 6 -> 5 (3 runs, chrome_ver=145.0.7632.116). Fixture `rg_s1_layout_key_ignores_focus_state`.
 
 - RG.S1.a.a.a.b.a.a.a.b.a.a: `reuse_for_restyle` compares styles after `propagate_body_overflow`, so a body scroll-lock toggle (overflow visible<->hidden/auto, html visible) reuses the memoed fragment tree instead of a slow layout.
+
+## When the DOM grows, reuse the clean SUBTREES of the last layout (USABLE.1.b.a.a.a.a.a.a)
+apnews (28.6k nodes) runs ~290 layouts per load, ~40 of them full ~380 ms passes. The DOM grows between them (comments, ads), so the
+whole-layout memo above never hits. `engine/layout/src/solve_memo.rs` memoizes three pure-ish calls ACROSS passes, per node:
+the taffy solve of a flex/grid container (`layout_flex_or_grid`), an intrinsic measure miss, and a placed item's `layout_block`.
+- Each pass (`begin`) fingerprints every node's own inputs: id, parent, children/shadow root/slot-assigned nodes, tag/ns/attrs except
+  `class`/`style`, text, counter values, and its computed style minus `custom_properties` (layout reads no custom property; they churn).
+  A post-order pass marks subtree-clean nodes. An entry is reused only if its node's subtree AND its parent are clean and the env hash
+  (viewport, ICB, font fingerprint, quirks, scrollbars, scripting) is unchanged. Vertical writing modes skip the memo.
+- Keys carry the call's inputs (width/slot/avail bits, percent-height base, probe flag, fractional x/y). A hit translates the stored box
+  by the integer position delta. Thread-local side outputs a call writes (static positions, relative offsets, tracks, used end margins,
+  transforms...) are journaled at each write site (`Ctx::journal`) and replayed on a hit; entries that recorded absolute transforms/rects
+  only hit at delta 0.
+- Entries of still-clean subtrees are carried into the next pass, even if an ancestor's hit meant they were not consulted.
+- Off below 1000 nodes. `MANUK_NO_SOLVE_MEMO=1` disables it (gate mutant); `MANUK_SOLVE_MEMO_VERIFY=1` recomputes every hit and logs
+  `SOLVE MEMO MISMATCH`; `MANUK_SOLVE_MEMO_WHY=1` logs why passes missed. Navigation drops it (`forget_layout_memo`).
+- Known cost: peak RSS on apnews is ~+500 MB above memo-off, a spike at the last full cascades (the memo's own data is ~70 MB); open
+  follow-up. A COLD single layout pays the memo's prep and stores: `manuk-wpt bench` large layout 78.7 -> 90.1 ms (memo off/on).
+  Remaining full passes are font-fingerprint changes (webfonts arriving) and an ad slot toggling `display`.
+- The memo keys on CONTENT, so laying out an identical document again (a bench's `copies`, its median-of-runs) is served from it.
+  `manuk-wpt bench` therefore calls `forget_solve_memo()` before every timed layout; without that, F2 read 12.3x (mid 17.4 -> 9.2 ms
+  while large stayed ~110 ms) and F1 0.62 — the instrument measuring its own repetition, not superlinear scaling.

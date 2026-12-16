@@ -10,7 +10,7 @@
 use std::time::{Duration, Instant};
 
 use manuk_css::{MinimalCascade, StyleEngine, Stylesheet};
-use manuk_layout::layout_document;
+use manuk_layout::{forget_solve_memo, layout_document};
 use manuk_paint::{CpuPainter, DisplayList, Painter};
 use manuk_text::FontContext;
 
@@ -72,8 +72,13 @@ pub fn bench_page(
 
     // Layout.
     let layout = time_median(runs, || {
+        // Every timed layout is a cold page load: the cross-pass subtree memo (USABLE.1.b.a.a.a.a.a.a)
+        // keys on content, so re-laying-out the same document would be served from it. A navigation
+        // drops it (`forget_layout_memo`); so does the bench.
+        forget_solve_memo();
         let _ = layout_document(&dom, &styles, fonts, vw);
     });
+    forget_solve_memo();
     let root = layout_document(&dom, &styles, fonts, vw);
 
     // Display list.
@@ -134,7 +139,12 @@ fn batch_ms(html: &str, copies: usize, vw: f32, vh: u32, fonts: &FontContext) ->
     let roots: Vec<_> = doms
         .iter()
         .zip(&styles)
-        .map(|(d, s)| layout_document(d, s, fonts, vw))
+        .map(|(d, s)| {
+            // `copies` identical documents: each must be laid out cold, not served from the
+            // content-keyed subtree memo of the previous copy (see `bench_page`).
+            forget_solve_memo();
+            layout_document(d, s, fonts, vw)
+        })
         .collect();
     total += t.elapsed();
     let t = Instant::now();
