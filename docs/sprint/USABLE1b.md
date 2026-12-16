@@ -53,3 +53,28 @@ Work saved on branch `wip/USABLE.1.b.a` (a stash commit: tree = engine/css/src/i
 ## USABLE.1.b.a.a (2026-12-16, chrome_ver=145.0.7632.116): exact deep test built, apnews gate NOT met; BLOCKED
 Branch `wip/USABLE.1.b.a.a` (= wip/USABLE.1.b.a + `SibKeys::deep` left key: an earlier unmoved sibling matching `L` proves `L ~ n` status unchanged). Unit tests pass (minimal 67, stylo 100; the earlier stylo failure no longer reproduces); loosening it turns `exact_sibling_status_spares_subtrees_when_an_earlier_sibling_stays` red.
 On apnews the big roots remain with `sib_only=true extra=true selfish=true fp_changed=false` (sizes 13717/26244/10898), so they are named by another expansion, not by deep_candidate. Wall: 3 runs hit a 200 s timeout at load 10-13 (fuzzers running), not informative.
+
+## USABLE.1.b.a.a.a (2026-12-16, chrome_ver=145.0.7632.116): big sibling re-walks gone, apnews still times out; BLOCKED
+Branch `wip/USABLE.1.b.a.a.a` (commit c220b892d; includes wip/USABLE.1.b.a + wip/USABLE.1.b.a.a). Not landed.
+- **Which expansion named the roots.** On the trace of this tree the 13.7k/10-11k roots had `sib_only=false extra=false`:
+  deep candidates from the sibling expansion. The deep entries reaching them came from two selector shapes:
+  `.Page-twoColumn .Page-main * ~ * .X` (the `*` key matches every node; `.Page-header-stickyWrap` is not under `.Page-main`)
+  and `div:nth-of-type(N) > div.TwoColumnContainer7030-container > div:nth-of-type(1) > div.PageListStandardH` (subject key `div`).
+- **Built.** (1) Deep entries carry the ancestor keys left of the sibling chain (a node with no ancestor matching them
+  cannot be the compound before or after) and the child/descendant chain down to the subject (a descendant is a subject
+  only if the chain fits between it and the root, backtracking). (2) The Stylo walk is selective under deep and prune
+  roots: below an element whose ComputedStyle AND ComputedValues (`same_style`) came out unchanged it descends only toward
+  chain-fitting subjects and `changed` nodes (whose subtree is walked whole). Tests: `a_deep_sibling_root_is_walked_only_toward_its_subjects`,
+  `a_deep_compound_needs_its_ancestors_before_it_rewalks_a_subtree`, `a_deep_root_restyles_only_subjects_its_child_chain_reaches`
+  (each red under its own mutation: 63 / 64 elements walked, or `<b>` differs from the full cascade). manuk-css minimal 67/67, stylo 103/103.
+- **apnews trace.** Elements walked under roots >1000: 197,334 (prior binary's trace) -> 38,266 (selective walk only) -> 21,535
+  (with ancestor + chain keys). `.Page-header-stickyWrap` is now a sib_only prune root (no big walk); `.Page-content`
+  is still a deep root but is walked selectively (<1000 elements). The remaining >1000 walks are under `.Page-body`
+  with `fp_changed=true` (its own attributes changed), which is legitimate. Literal gate item NOT met: `INCR rootwhy size>1000 fp_changed=false`
+  lines remain (18x stickyWrap as sib_only, 17x Page-content as deep), because roots are still named; they are just not walked whole.
+- **Still slow.** Render wall 74-95 s (4 runs, load 1.9-5.7); `scripts/human-scorecard.py` h10: engine:timeout 3/3 (60.2 s).
+  `MANUK_CASCADE_PROFILE=1`, one run, 300 passes, cascade 41.6 s: minimal 16.0 s, has 7.0 s, recover 5.4 s,
+  computed 5.2 s, element 3.6 s, unattributed 3.1 s, pseudo 0.9 s, flush 0.3 s. The MinimalCascade `cascade_subtrees` still walks every root's
+  FULL subtree (prune/deep roots included) and is now the largest share.
+- **Environment note.** Earlier attempts at this node were OOM-killed (rc 137): `/dev/shm/manuk-build/debug-incremental`
+  had grown to 9.1 GB (cap 4 GB) and was charged to backseat.slice (MemoryMax 9.6 GB). Flushed with `scripts/ramdisk.sh --flush`.
