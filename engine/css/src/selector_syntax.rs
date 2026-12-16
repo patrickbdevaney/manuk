@@ -638,7 +638,21 @@ fn matching(b: &[char], open: usize, o: char, c: char) -> usize {
 fn scan_ident(b: &[char], mut i: usize) -> usize {
     while i < b.len() {
         if b[i] == '\\' {
-            i += 2;
+            // css-syntax §4.3.7: 1-6 hex digits, then ONE optional whitespace that belongs to the
+            // escape (`\3a guce` is `:guce`, not `:` + a stray space). Anything else escapes itself.
+            let start = i + 1;
+            let mut j = start;
+            while j < b.len() && j - start < 6 && b[j].is_ascii_hexdigit() {
+                j += 1;
+            }
+            if j > start {
+                if j < b.len() && b[j].is_whitespace() {
+                    j += 1;
+                }
+                i = j;
+            } else {
+                i += 2;
+            }
             continue;
         }
         if !is_ident_char(b[i]) {
@@ -677,7 +691,7 @@ fn is_ident_char(c: char) -> bool {
 
 /// Decode CSS escapes: `\\` followed by 1–6 hex digits (and an optional single trailing whitespace)
 /// is that code point; `\\` followed by anything else is that character literally.
-fn css_unescape(text: &str) -> String {
+pub(crate) fn css_unescape(text: &str) -> String {
     let b: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0usize;

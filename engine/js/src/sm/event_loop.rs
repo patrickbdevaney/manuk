@@ -5431,14 +5431,21 @@ const PRELUDE: &str = r#"
                               { value: __navigation, enumerable: true, configurable: true });
       }
 
-      // `MessageChannel` — React's scheduler prefers it over setTimeout for yielding. Implemented on
-      // the microtask queue, which is the closest thing we have to "after the current task, before
-      // paint" and is what the schedulers actually want it for.
+      // `MessageChannel` — React's scheduler prefers it over setTimeout for yielding. A message is a
+      // **macrotask** (HTML: the posted-message task source), NOT a microtask.
+      //
+      // It used to ride the microtask queue ("after the current task, before paint"). That is exactly
+      // wrong for the one caller that matters: React's scheduler yields every 5 ms by posting a message
+      // and returning, expecting the event loop to run OTHER tasks — network completions, timers —
+      // before the message arrives. As a microtask the continuation ran before any of them, so a
+      // hydrating React app that suspended on a not-yet-delivered chunk spun forever on the
+      // microtask queue and the chunk could never arrive (login.yahoo.com: 0 px, preempted at the
+      // 5 s budget). Due-now (`ms` 0, no clamp) and FIFO, like a message from a real MessageChannel.
       if (typeof globalThis.MessageChannel === 'undefined') {
         globalThis.MessageChannel = function() {
           var p1 = { onmessage: null }, p2 = {};
-          p1.postMessage = function(d){ queueMicrotask(function(){ if (p2.onmessage) p2.onmessage({ data: d }); }); };
-          p2.postMessage = function(d){ queueMicrotask(function(){ if (p1.onmessage) p1.onmessage({ data: d }); }); };
+          p1.postMessage = function(d){ __enqueue(function(){ if (p2.onmessage) p2.onmessage({ data: d }); }, 0); };
+          p2.postMessage = function(d){ __enqueue(function(){ if (p1.onmessage) p1.onmessage({ data: d }); }, 0); };
           p1.close = function(){}; p2.close = function(){};
           p1.start = function(){}; p2.start = function(){};
           this.port1 = p1; this.port2 = p2;

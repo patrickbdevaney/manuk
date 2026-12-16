@@ -5354,26 +5354,61 @@ fn strip_attr_ns(name: &str) -> &str {
 /// `i`/`I` → case-insensitive; `s`/`S` → case-sensitive; absent → case-sensitive (author-attr default).
 fn parse_attr_value(raw: &str) -> (String, bool) {
     let raw = raw.trim();
-    let bytes = raw.as_bytes();
-    let (val_part, flag_part) = if matches!(bytes.first(), Some(b'"') | Some(b'\'')) {
-        let quote = bytes[0] as char;
-        match raw[1..].find(quote) {
-            // `close` is the byte index of the closing quote within `raw`.
-            Some(rel) => {
-                let close = 1 + rel;
-                (&raw[..=close], raw[close + 1..].trim())
-            }
-            None => (raw, ""),
+    let chars: Vec<char> = raw.chars().collect();
+    // Index just past the value token. A backslash escape belongs to the value, INCLUDING the one
+    // whitespace that terminates a hex escape: `[name=oath\3a guce]` is a single value `oath:guce`.
+    // (`[name=oath\:guce]` — the CMP idiom on login.yahoo.com — is the same rule with a non-hex escape;
+    // taking the value verbatim, backslashes and all, matched nothing and made that CMP throw.)
+    let escape_end = |mut i: usize| -> usize {
+        // `i` is at the backslash.
+        let start = i + 1;
+        let mut j = start;
+        while j < chars.len() && j - start < 6 && chars[j].is_ascii_hexdigit() {
+            j += 1;
         }
-    } else {
-        // Unquoted: the value runs to the first whitespace; anything after it is the flag.
-        match raw.find(char::is_whitespace) {
-            Some(i) => (&raw[..i], raw[i..].trim()),
-            None => (raw, ""),
+        if j > start {
+            if j < chars.len() && chars[j].is_whitespace() {
+                j += 1;
+            }
+            j
+        } else {
+            i = start + 1;
+            i.min(chars.len())
         }
     };
-    let ci = flag_part.eq_ignore_ascii_case("i");
-    let value = val_part.trim().trim_matches(['"', '\'']).to_string();
+    let (val_end, quoted) = if matches!(chars.first(), Some('"') | Some('\'')) {
+        let quote = chars[0];
+        let mut i = 1;
+        while i < chars.len() && chars[i] != quote {
+            i = if chars[i] == '\\' {
+                escape_end(i)
+            } else {
+                i + 1
+            };
+        }
+        ((i + 1).min(chars.len()), true)
+    } else {
+        // Unquoted: the value runs to the first unescaped whitespace; anything after it is the flag.
+        let mut i = 0;
+        while i < chars.len() && !chars[i].is_whitespace() {
+            i = if chars[i] == '\\' {
+                escape_end(i)
+            } else {
+                i + 1
+            };
+        }
+        (i, false)
+    };
+    let val_part: String = chars[..val_end].iter().collect();
+    let flag_part: String = chars[val_end..].iter().collect();
+    let ci = flag_part.trim().eq_ignore_ascii_case("i");
+    let value = if quoted {
+        let inner: String = val_part.chars().skip(1).collect();
+        let inner = inner.strip_suffix(chars[0]).unwrap_or(&inner).to_string();
+        selector_syntax::css_unescape(&inner)
+    } else {
+        selector_syntax::css_unescape(&val_part)
+    };
     (value, ci)
 }
 

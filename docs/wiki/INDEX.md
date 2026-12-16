@@ -358,6 +358,13 @@
 `docs/wiki/a-percent-width-image-contributes-its-natural-width.md`
 
 
+## A posted message is a macrotask, and attribute-selector values are unescaped
+`docs/wiki/a-posted-message-is-a-macrotask-and-attribute-selectors-unescape.md`
+
+  - L6 · The mechanism
+  - L18 · How it was found
+  - L24 · Measured
+
 ## A prelude whose source varies per page cannot be compiled once
 `docs/wiki/a-prelude-whose-source-varies-cannot-be-compiled-once.md`
 
@@ -4029,4 +4036,4 @@
 
 
 ---
-3188 sections across 209 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3191 sections across 210 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
