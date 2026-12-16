@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""USABLE.0.a.b.b.a.a: where does twitch.tv's load budget go? Reads 3 render runs and prints a per-phase ledger.
+
+Usage (run with -I, after the runs exist):
+  python3 -I scripts/twitch-budget.py target/twitch-budget/r1 target/twitch-budget/r2 target/twitch-budget/r3 \
+      [--out docs/sprint/w7/twitch-budget.md] [--tsv docs/sprint/w7/twitch-budget.tsv]
+
+Each run dir holds what `target/release/manuk render https://www.twitch.tv/ ...` wrote under
+  MANUK_NET_TRACE=<dir>/net.tsv   (engine/net/src/nettrace.rs: one `<t_us>\t<kind>\t<fields>` line per event)
+  MANUK_PHASE_TIMING=1            (stderr: `phase <name> <ms>` from engine/js)
+  /usr/bin/time -f ...            (time.txt: wall/user/sys seconds, rc)
+Metrics per run:
+  * phase ledger: `phase` trace lines (name, us), summed per name (ms)
+  * forced reflows: `reflow forced` lines, each charged the cascade_pass+layout_pass pair just before it
+  * duplicate fetches: `req` lines (url in f[2], dur_us in f[4]); every request after the first for a url
+    is a duplicate; its duration is the wasted time
+  * span ledger: every trace kind whose f[2] is an integer (cascade_pass, layout_pass, ...) summed in ms
+Exit status 1 when a run is missing its trace, when a run has no forced-reflow or request events (the
+trace did not record a load), or when the 3-run spread of wall or of the forced-reflow total is >= 20%
+(the node's stability gate). The gate is red on a broken input: see the mutation run in the node notes.
+"""
+import argparse
+import collections
+import os
+import re
+import statistics
+import sys
+
+SPREAD_MAX = 0.20
+TOP_SPANS = ("dynscript_wait", "layout_pass", "dynscript_eval")  # the three named costs (see docs/sprint/w7/twitch-budget.md)
+
+
+def parse_trace(path):
+    out = {"phases": collections.Counter(), "spans": collections.Counter(), "span_n": collections.Counter(),
+           "forced_n": 0, "forced_ms": 0.0, "reqs": [], "events": 0}
+    last_cascade = last_layout = 0
+    if not os.path.exists(path):
+        return None
+    for line in open(path, encoding="utf-8", errors="replace"):
+        f = line.rstrip("\n").split("\t")
+        if len(f) < 2:
+            continue
+        out["events"] += 1
+        out["last_us"] = int(f[0]) if f[0].isdigit() else out.get("last_us", 0)
+        kind = f[1]
+        if kind == "phase" and len(f) >= 4:
+            try:
+                out["phases"][f[2]] += int(f[3]) / 1000.0
+            except ValueError:
+                pass
+        elif kind == "req" and len(f) >= 5:
+            try:
+                method = f[8] if len(f) >= 9 else "?"
+                out["reqs"].append((f[2], int(f[3]) / 1000.0, int(f[4]) / 1000.0, method))  # (url, start ms, dur ms, method)
+            except ValueError:
+                pass
+        elif kind == "reflow" and len(f) >= 3 and f[2] == "forced":
+            out["forced_n"] += 1
+            out["forced_ms"] += (last_cascade + last_layout) / 1000.0
+            last_cascade = last_layout = 0
+        elif kind != "epoch" and len(f) >= 3 and re.fullmatch(r"\d+", f[2] or ""):
+            us = int(f[2])
+            out["span_n"][kind] += 1
+            out["spans"][kind] += us / 1000.0
+            if kind == "cascade_pass":
+                last_cascade = us
+            elif kind == "layout_pass":
+                last_layout = us
+    return out
+
+
+def dup_stats(reqs):
+    seen = collections.Counter()
+    dup_n, dup_ms, dup_by_url = 0, 0.0, collections.Counter()
+    # a duplicate is a repeat of the same (method, url); CORS OPTIONS preflights and POSTs to one URL are not repeats
+    for url, _start, dur, method in reqs:
+        key = (method, url)
+        seen[key] += 1
+        if seen[key] > 1:
+            dup_n += 1
+            dup_ms += dur
+            dup_by_url[f"{method} {url}"] += 1
+    return dup_n, dup_ms, dup_by_url, len({u for _m, u in seen})
+
+
+def parse_stderr_phases(path):
+    tot = collections.Counter()
+    if not os.path.exists(path):
+        return tot
+    for line in open(path, encoding="utf-8", errors="replace"):
+        m = re.match(r"phase (\S+) ([\d.]+)$", line.strip())
+        if m:
+            tot[m.group(1)] += float(m.group(2))
+    return tot
+
+
+def parse_time(path):
+    res = {"wall": None, "user": None, "sys": None, "rc": None}
+    if not os.path.exists(path):
+        return res
+    for line in open(path):
+        for k, v in re.findall(r"(wall|user|sys|rc)=([\d.]+)", line):
+            res[k] = float(v)
+    return res
+
+
+def spread(vals):
+    v = [x for x in vals if x is not None]
+    if len(v) < 2 or statistics.median(v) == 0:
+        return None
+    return (max(v) - min(v)) / statistics.median(v)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("runs", nargs="+")
+    ap.add_argument("--out")
+    ap.add_argument("--tsv")
+    a = ap.parse_args()
+    data = []
+    problems = []
+    for d in a.runs:
+        tr = parse_trace(os.path.join(d, "net.tsv"))
+        if tr is None:
+            problems.append(f"{d}: no net.tsv (trace missing)")
+            continue
+        if tr["forced_n"] == 0 or not tr["reqs"]:
+            problems.append(f"{d}: trace has forced_reflows={tr['forced_n']} requests={len(tr['reqs'])}; not a load")
+        dn, dms, dby, uniq = dup_stats(tr["reqs"])
+        t = parse_time(os.path.join(d, "time.txt"))
+        data.append(dict(dir=d, tr=tr, dup_n=dn, dup_ms=dms, dup_by=dby, uniq=uniq, time=t,
+                         js=parse_stderr_phases(os.path.join(d, "stderr.txt"))))
+    if not data:
+        print("\n".join(problems) or "no runs", file=sys.stderr)
+        return 1
+
+    lines = []
+    tsv = ["run\tmetric\tvalue"]
+    for r in data:
+        for k in ("wall", "user", "sys"):
+            tsv.append(f"{os.path.basename(r['dir'])}\t{k}_s\t{r['time'][k]}")
+        tsv.append(f"{os.path.basename(r['dir'])}\tforced_reflows\t{r['tr']['forced_n']}")
+        tsv.append(f"{os.path.basename(r['dir'])}\tforced_reflow_ms\t{r['tr']['forced_ms']:.1f}")
+        tsv.append(f"{os.path.basename(r['dir'])}\trequests\t{len(r['tr']['reqs'])}")
+        tsv.append(f"{os.path.basename(r['dir'])}\ttrace_end_s\t{r['tr'].get('last_us', 0)/1e6:.2f}")
+        tsv.append(f"{os.path.basename(r['dir'])}\tduplicate_requests\t{r['dup_n']}")
+        tsv.append(f"{os.path.basename(r['dir'])}\tduplicate_ms\t{r['dup_ms']:.1f}")
+        for k, v in sorted(r["tr"]["phases"].items()):
+            tsv.append(f"{os.path.basename(r['dir'])}\tphase:{k}_ms\t{v:.1f}")
+        for k, v in sorted(r["tr"]["spans"].items()):
+            tsv.append(f"{os.path.basename(r['dir'])}\tspan:{k}_ms\t{v:.1f}")
+
+    # ---- summary across runs ----
+    names = [os.path.basename(r["dir"]) for r in data]
+    def row(label, vals, fmt="{:.1f}"):
+        ok = [v for v in vals if v is not None]
+        if not ok:
+            return f"| {label} | - | - |"
+        sp = spread(ok)
+        spt = f"{sp*100:.0f}%" if sp is not None else "-"
+        return "| " + label + " | " + " | ".join(fmt.format(v) for v in vals) + f" | {spt} |"
+    lines.append(f"Runs: {', '.join(names)}  (spread = (max-min)/median across runs)\n")
+    lines.append("| metric | " + " | ".join(names) + " | spread |")
+    lines.append("|---|" + "---|" * len(names) + "---|")
+    lines.append(row("wall (s)", [r["time"]["wall"] for r in data]))
+    lines.append(row("user CPU (s)", [r["time"]["user"] for r in data]))
+    lines.append(row("sys CPU (s)", [r["time"]["sys"] for r in data]))
+    lines.append(row("forced reflows (count)", [r["tr"]["forced_n"] for r in data], "{:.0f}"))
+    lines.append(row("forced reflow cost (ms)", [r["tr"]["forced_ms"] for r in data]))
+    lines.append(row("trace end (s, last event)", [r["tr"].get("last_us", 0) / 1e6 for r in data]))
+    lines.append(row("requests (count)", [len(r["tr"]["reqs"]) for r in data], "{:.0f}"))
+    lines.append(row("duplicate requests (count)", [r["dup_n"] for r in data], "{:.0f}"))
+    lines.append(row("duplicate request time (ms)", [r["dup_ms"] for r in data]))
+
+    # per-phase ledger (union of names, ordered by median ms)
+    allp = collections.Counter()
+    for r in data:
+        for k, v in r["tr"]["phases"].items():
+            allp[k] += v
+    lines.append("\n### Phase ledger (MANUK_NET_TRACE `phase` lines, ms)\n")
+    if not allp:
+        lines.append("(no `phase` trace lines in these runs)")
+    lines.append("| phase | " + " | ".join(names) + " | median | spread |")
+    lines.append("|---|" + "---|" * len(names) + "---|---|")
+    for k in sorted(allp, key=lambda k: -allp[k]):
+        vals = [r["tr"]["phases"].get(k, 0.0) for r in data]
+        lines.append(f"| {k} | " + " | ".join(f"{v:.0f}" for v in vals) +
+                     f" | {statistics.median(vals):.0f} | {spread(vals)*100 if spread(vals) is not None else 0:.0f}% |")
+
+    # span ledger
+    alls = collections.Counter()
+    for r in data:
+        for k, v in r["tr"]["spans"].items():
+            alls[k] += v
+    lines.append("\n### Span ledger (trace kinds with a duration field, ms; count in brackets)\n")
+    lines.append("| span | " + " | ".join(names) + " |")
+    lines.append("|---|" + "---|" * len(names))
+    for k in sorted(alls, key=lambda k: -alls[k]):
+        cells = [f"{r['tr']['spans'].get(k,0):.0f} [{r['tr']['span_n'].get(k,0)}]" for r in data]
+        lines.append(f"| {k} | " + " | ".join(cells) + " |")
+
+    # duplicate fetches
+    lines.append("\n### Duplicate fetches (top 5 URLs by repeat count, run 1)\n")
+    lines.append("| repeats | url |")
+    lines.append("|---|---|")
+    for url, n in data[0]["dup_by"].most_common(5):
+        lines.append(f"| {n} | {url[:160]} |")
+    lines.append(f"\nUnique URLs per run: " + ", ".join(str(r["uniq"]) for r in data))
+
+    js_names = set()
+    for r in data:
+        js_names |= set(r["js"])
+    if js_names:
+        lines.append("\n### Engine JS phases (stderr `phase`, ms)\n")
+        lines.append("| js phase | " + " | ".join(names) + " |")
+        lines.append("|---|" + "---|" * len(names))
+        for k in sorted(js_names, key=lambda k: -max(r["js"].get(k, 0) for r in data)):
+            lines.append(f"| {k} | " + " | ".join(f"{r['js'].get(k,0):.0f}" for r in data) + " |")
+
+    # stability gate
+    walls = [r["time"]["wall"] for r in data]
+    refl = [r["tr"]["forced_ms"] for r in data]
+    sw, sr = spread(walls), spread(refl)
+    # The bar is on the wall, the forced-reflow total and the three named top costs. Duplicate-request ms is
+    # printed but not gated: it is a sub-second cost outside the named top three.
+    gated = [("wall", sw), ("forced-reflow ms", sr)]
+    for k in TOP_SPANS:
+        gated.append((f"span {k} ms", spread([r["tr"]["spans"].get(k, 0.0) for r in data])))
+    for label, sp in gated:
+        if sp is not None and sp >= SPREAD_MAX:
+            problems.append(f"unstable: {label} spread {sp*100:.0f}% >= {SPREAD_MAX*100:.0f}%")
+    sd = spread([r["dup_ms"] for r in data])
+    if sd is not None:
+        print(f"info (not gated): duplicate-request ms spread {sd*100:.0f}%", file=sys.stderr)
+    if len(data) < 3:
+        problems.append(f"only {len(data)} runs; the gate needs 3")
+
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if a.out:
+        with open(a.out, "w") as f:
+            f.write(text)
+    if a.tsv:
+        with open(a.tsv, "w") as f:
+            f.write("\n".join(tsv) + "\n")
+    if problems:
+        print("GATE RED:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 1
+    print(f"GATE GREEN: {len(data)} runs, all traces are loads, spread < {SPREAD_MAX*100:.0f}% on wall, forced reflows and the top-3 spans", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
