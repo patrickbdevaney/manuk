@@ -1,0 +1,8 @@
+date	probe	request	http_status	bytes	result	chrome_ver
+2026-12-16	curl-default-ua	curl/8 default UA, no Accept	503	2671	"Sorry! Something went wrong!" page	145.0.7632.116
+2026-12-16	manuk-ua-bare	Manuk UA, no Accept headers	202	0	empty body (no challenge)	145.0.7632.116
+2026-12-16	chrome-ua-bare	Chrome UA, no Accept headers	202	0	empty body (no challenge)	145.0.7632.116
+2026-12-16	chrome-ua-accept	Chrome UA + Accept + Accept-Language	202	2007	AWS WAF JS challenge page (awsWafCookieDomainList, challenge.js from *.token.awswaf.com)	145.0.7632.116
+2026-12-16	engine-default-headers	Manuk UA + engine default Accept/Accept-Language/Accept-Encoding (net/src/lib.rs:3028-3034), 3 replays	202	2007	AWS WAF JS challenge page, same as above (fixture USABLE0ba-amazon-waf-202.html, differs only in per-request gokuProps token)	145.0.7632.116
+2026-12-16	engine-render-x5	manuk render --gui-path, 5 runs	-	-	5/5 identical: 435px content, "Click the button below to continue shopping" page (top colour share 0.912)	145.0.7632.116
+2026-12-14	scorecard-USABLE0b-h20	scripts/human-scorecard.py --runs 3 (adjudication 2026-12-14)	-	-	2 runs interstitial, 1 run blank	145.0.7632.116
