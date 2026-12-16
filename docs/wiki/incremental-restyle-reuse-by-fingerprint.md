@@ -119,3 +119,5 @@ chrome_ver=145.0.7632.116).
 - USABLE.1.b.a.a.a.b: the MinimalCascade pass under the Stylo walk (`cascade_subtrees_selective`) follows the same prune/deep
   `need` sets as the Stylo walk, so a pruned sibling subtree keeps its old minimal entries instead of being re-derived whole.
   apnews, `MANUK_CASCADE_PROFILE=1`, 3 runs, ~293 passes: sum of `minimal_ms` 16024 -> 3916 / 3847 / 3954 (chrome_ver=145.0.7632.116).
+
+**Test counters are per-thread.** In `cfg(test)` builds `INCR_PASSES/FULL/RESTYLED/MISMATCH` (`incr::Ctr`) count per thread, so a test that diffs `incr_stats()` cannot be disturbed by another test running a pass in parallel (an unlocked bump made `pass was not incremental` flake). Release builds keep the global atomics.

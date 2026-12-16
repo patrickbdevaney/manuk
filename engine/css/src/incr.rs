@@ -1389,12 +1389,57 @@ pub(crate) fn incr_plan_ex(
 #[cfg(test)]
 pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(crate) static INCR_PASSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub(crate) static INCR_FULL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-pub(crate) static INCR_RESTYLED: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
-pub(crate) static INCR_MISMATCH: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
+/// A process-global counter; in test builds it counts per thread, so a test that diffs it is not
+/// disturbed by another test running a pass in parallel (the cascade bumps it on the calling thread).
+pub(crate) struct Ctr {
+    #[cfg(not(test))]
+    v: std::sync::atomic::AtomicU64,
+    #[cfg(test)]
+    idx: usize,
+}
+
+#[cfg(test)]
+thread_local! {
+    static TL_CTRS: [std::cell::Cell<u64>; 4] = const { [const { std::cell::Cell::new(0) }; 4] };
+}
+
+impl Ctr {
+    #[cfg(not(test))]
+    const fn new(_idx: usize) -> Ctr {
+        Ctr {
+            v: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+    #[cfg(test)]
+    const fn new(idx: usize) -> Ctr {
+        Ctr { idx }
+    }
+    #[cfg(not(test))]
+    pub(crate) fn fetch_add(&self, n: u64, o: std::sync::atomic::Ordering) -> u64 {
+        self.v.fetch_add(n, o)
+    }
+    #[cfg(not(test))]
+    pub(crate) fn load(&self, o: std::sync::atomic::Ordering) -> u64 {
+        self.v.load(o)
+    }
+    #[cfg(test)]
+    pub(crate) fn fetch_add(&self, n: u64, _o: std::sync::atomic::Ordering) -> u64 {
+        TL_CTRS.with(|c| {
+            let old = c[self.idx].get();
+            c[self.idx].set(old + n);
+            old
+        })
+    }
+    #[cfg(test)]
+    pub(crate) fn load(&self, _o: std::sync::atomic::Ordering) -> u64 {
+        TL_CTRS.with(|c| c[self.idx].get())
+    }
+}
+
+pub(crate) static INCR_PASSES: Ctr = Ctr::new(0);
+pub(crate) static INCR_FULL: Ctr = Ctr::new(1);
+pub(crate) static INCR_RESTYLED: Ctr = Ctr::new(2);
+pub(crate) static INCR_MISMATCH: Ctr = Ctr::new(3);
 
 /// `(incremental passes, full passes, nodes restyled by incremental passes, verify mismatches)`.
 pub fn incr_stats() -> (u64, u64, u64, u64) {
