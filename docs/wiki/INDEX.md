@@ -365,6 +365,13 @@
   - L18 · How it was found
   - L24 · Measured
 
+## A preempted promise job must not leave the rest of the queue unarmed
+`docs/wiki/a-preempted-promise-job-must-not-leave-the-queue-unarmed.md`
+
+  - L6 · The mechanism
+  - L19 · The fix
+  - L28 · Measured
+
 ## A prelude whose source varies per page cannot be compiled once
 `docs/wiki/a-prelude-whose-source-varies-cannot-be-compiled-once.md`
 
@@ -4036,4 +4043,4 @@
 
 
 ---
-3191 sections across 210 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3194 sections across 211 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

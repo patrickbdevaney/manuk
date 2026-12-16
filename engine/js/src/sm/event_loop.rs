@@ -8839,6 +8839,12 @@ fn microtask_checkpoint(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> 
     trace_stage("job_queue::drain");
     unsafe { crate::job_queue::drain(raw_cx) };
     trace_stage("after job_queue::drain");
+    // `run_jobs` swallows a terminated promise job like a throw, so a cut there is invisible to the
+    // `Result` this function returns. Report it, so `preempt_aware` stops the drain here instead of
+    // draining `queueMicrotask` past an expired budget (USABLE.1.a.b).
+    if crate::watchdog::fired() {
+        return Err("a promise job was preempted by the script deadline".to_string());
+    }
     // A native reaction may have called `queueMicrotask`; drain again so the checkpoint is
     // a fixed point rather than one pass.
     drain_micro(rt, global)?;
@@ -9008,7 +9014,8 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
         );
         note_drain_stopped_short();
     } else {
-        microtask_checkpoint(rt, global)?;
+        // A cut inside this last checkpoint is still a cut, not a page error.
+        preempt_aware(microtask_checkpoint(rt, global))?;
     }
     // The per-drain distribution, which is how the budget above was chosen rather than guessed. A
     // converging page's drain is tens of tasks and single-digit milliseconds; anything that shows up
@@ -9462,7 +9469,7 @@ where
         );
         note_drain_stopped_short();
     } else {
-        microtask_checkpoint(rt, global)?; // final checkpoint
+        preempt_aware(microtask_checkpoint(rt, global))?; // final checkpoint; a cut is not a page error
     }
     tracing::debug!(
         count,

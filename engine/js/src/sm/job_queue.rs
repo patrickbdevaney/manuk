@@ -101,6 +101,12 @@ unsafe extern "C" fn run_jobs(cx: *mut RawJSContext) {
         // A job that throws must not abort the drain (spec "run the jobs").
         if !JS::RunJSMicroTask(cx, job.handle().into()) {
             mozjs::rust::wrappers2::JS_ClearPendingException(&wrap_cx(cx));
+            // ...but a job the WATCHDOG terminated is not a throw (USABLE.1.a.b). Running the rest
+            // of the queue past an expired budget is the unbounded post-preempt spin; the remaining
+            // jobs stay queued for the next checkpoint, which runs under a fresh budget.
+            if crate::watchdog::fired() {
+                break;
+            }
         }
     }
 }

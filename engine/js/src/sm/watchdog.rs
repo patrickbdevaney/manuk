@@ -115,11 +115,15 @@ unsafe extern "C" fn interrupt_cb(_cx: *mut JSContext) -> bool {
     let deadline = DEADLINE.load(Ordering::SeqCst);
     if deadline != 0 && now_ms() >= deadline {
         FIRED.store(true, Ordering::SeqCst);
-        // Disarm at the moment of decision, on the JS thread. The drain still has to run its final
-        // microtask checkpoint and the page still has to service events; leaving the deadline armed
-        // would terminate all of that too, and "we cut the runaway" would silently become "we cut
-        // the page".
-        DEADLINE.store(0, Ordering::SeqCst);
+        // ⚠ The deadline STAYS ARMED until the owning `ScriptDeadline` drops (USABLE.1.a.b). It used
+        // to be disarmed here, on the theory that the drain still had JS to run — but every drain
+        // that sees a cut stops at once and skips its final checkpoint, so the only JS left under
+        // the guard was JS nobody bounded: `job_queue::run_jobs` swallows a terminated job like any
+        // throw and runs the REST of the queue, then the checkpoint drains `queueMicrotask`. With
+        // the deadline at 0, a self-rescheduling microtask chain spun there at 100 % CPU with
+        // nothing armed (login.yahoo.com, ~2 in 9 runs, >2 min). Armed, the watchdog keeps asking
+        // every `POLL_MS`, so anything still running under an expired guard is cut within one poll;
+        // the page's next phase arms a fresh guard and a fresh budget, as before.
         return false;
     }
     true
