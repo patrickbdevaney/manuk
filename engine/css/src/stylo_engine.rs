@@ -2719,6 +2719,27 @@ fn profiling() -> bool {
     *ON.get_or_init(|| std::env::var("MANUK_CASCADE_PROFILE").is_ok_and(|v| v != "0"))
 }
 
+/// A stopwatch that cannot panic. `std::time::Instant::now()` PANICS on `wasm32-unknown-unknown`
+/// (no clock), which took down the whole browser demo's cascade for four months (G_DEMO_LIVE, W7.DEMO.1).
+/// On wasm this reads 0: a measurement must never be able to break the thing it measures.
+pub(crate) struct WallTimer(#[cfg(not(target_arch = "wasm32"))] std::time::Instant);
+impl WallTimer {
+    #[inline]
+    pub(crate) fn start() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        return WallTimer(std::time::Instant::now());
+        #[cfg(target_arch = "wasm32")]
+        return WallTimer();
+    }
+    #[inline]
+    pub(crate) fn elapsed_us(&self) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.0.elapsed().as_micros() as u64;
+        #[cfg(target_arch = "wasm32")]
+        return 0;
+    }
+}
+
 /// Run `f`, adding its duration to `slot` when profiling is on.
 ///
 /// ⚠ `Instant::now()` PANICS on `wasm32-unknown-unknown` — there is no clock there. One
@@ -3861,12 +3882,12 @@ fn cascade_pseudo(
     // and a `*::before` in the universal bucket makes that EVERY element on the page. Split three
     // ways because they are three different fixes — a merge, an allocation, and Stylo's whole
     // computed-value pipeline.
-    let t_merge = std::time::Instant::now();
+    let t_merge = WallTimer::start();
     let arc = ServoArc::new(lock.wrap(merge_ascending(&ascending)));
-    let us_merge = t_merge.elapsed().as_micros() as u64;
-    let t_compute = std::time::Instant::now();
+    let us_merge = t_merge.elapsed_us();
+    let t_compute = WallTimer::start();
     let cv = stylist.compute_for_declarations::<StyloElement>(guards, parent_cv, arc);
-    let us_compute = t_compute.elapsed().as_micros() as u64;
+    let us_compute = t_compute.elapsed_us();
     use stylo::values::generics::counters::{Content, ContentItem};
     // ⚠⚠⚠ **THE `content` TEST MOVED ABOVE `to_computed_style`, AND THAT REORDER IS THE FIX.**
     // Only a pseudo whose `content` produced something generates a box at all — and the test reads
@@ -3887,9 +3908,9 @@ fn cascade_pseudo(
     if !is_first_letter && matches!(raw_content, Content::Normal | Content::None) {
         return None;
     }
-    let t_to_cs = std::time::Instant::now();
+    let t_to_cs = WallTimer::start();
     let mut cs = to_computed_style(&cv);
-    let us_to_cs = t_to_cs.elapsed().as_micros() as u64;
+    let us_to_cs = t_to_cs.elapsed_us();
     add_pseudo_tail(us_merge, us_compute, us_to_cs);
     if is_first_letter {
         return Some(cs);

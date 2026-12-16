@@ -486,11 +486,33 @@ enum Phase {
     Abs,
 }
 
+/// `std::time::Instant::now()` PANICS on `wasm32-unknown-unknown`; the layout phase ledger used it
+/// unconditionally from 2026-08-15 and so took down the whole browser demo's paint (W7.DEMO.1,
+/// G_DEMO_LIVE). On wasm this clock reads 0 — a measurement must never break what it measures.
+#[derive(Clone, Copy)]
+struct PhaseClock(#[cfg(not(target_arch = "wasm32"))] std::time::Instant);
+impl PhaseClock {
+    #[inline]
+    fn now() -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        return PhaseClock(std::time::Instant::now());
+        #[cfg(target_arch = "wasm32")]
+        return PhaseClock();
+    }
+    #[inline]
+    fn elapsed_ns(&self) -> u128 {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.0.elapsed().as_nanos();
+        #[cfg(target_arch = "wasm32")]
+        return 0;
+    }
+}
+
 /// Charges its region to `phase` **only if no other region is already being charged**.
 struct PhaseGuard {
     phase: Phase,
     /// `None` when an enclosing region already owns the clock — then this guard is inert.
-    start: Option<std::time::Instant>,
+    start: Option<PhaseClock>,
     /// `measure_hits + measure_n` on the way in, so the drop can difference it. Only meaningful for
     /// a charged `Taffy` region.
     probes_at_entry: u64,
@@ -505,7 +527,7 @@ impl PhaseGuard {
         });
         Self {
             phase,
-            start: (depth == 0).then(std::time::Instant::now),
+            start: (depth == 0).then(PhaseClock::now),
             // Hits AND misses: the question is how many times taffy ASKED, and a memo that turns a
             // subtree layout into a lookup changes the price of a probe, not the count.
             // Only a CHARGED guard reads it. An inert nested guard is entered on the hot path and
@@ -519,7 +541,7 @@ impl Drop for PhaseGuard {
     fn drop(&mut self) {
         PHASE_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
         let Some(start) = self.start else { return };
-        let ns = start.elapsed().as_nanos();
+        let ns = start.elapsed_ns();
         LAYOUT_PHASES.with(|p| {
             let mut v = p.get();
             match self.phase {
@@ -2357,7 +2379,7 @@ pub fn layout_document(
     LAYOUT_PHASES.with(|p| p.set(LayoutPhases::default()));
     MEASURE_HITS.with(|c| c.set(0));
     PHASE_DEPTH.with(|d| d.set(0));
-    let t_all = std::time::Instant::now();
+    let t_all = PhaseClock::now();
     // ⚠⚠⚠ **`writing-mode` IS A COORDINATE SYSTEM, AND IT IS RESOLVED HERE, ONCE, BEFORE LAYOUT
     // RUNS.** A vertical subtree is laid out by the ordinary horizontal engine on TRANSPOSED
     // styles and mapped back afterwards — see `writing_mode` for the measurement and the two maps.
@@ -2474,7 +2496,7 @@ pub fn layout_document(
 
     LAYOUT_PHASES.with(|p| {
         let mut v = p.get();
-        v.total_ns = t_all.elapsed().as_nanos();
+        v.total_ns = t_all.elapsed_ns();
         p.set(v);
         v.measure_hits = MEASURE_HITS.with(|c| c.get());
         if layout_profiling() {
