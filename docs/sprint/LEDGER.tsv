@@ -695,3 +695,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-16 14:16:36	W7.DEMO.1	sonnet	1	0	full	86	58030	2070500	2128616	17058	43	0.6099220000000001	1926512	0a5c01ba-3a22-4ef5-a704-3b9f87479a5e	False	21914	11959	145.0.7632.116
 2026-12-16 14:45:25	USABLE.1.b.a.a.a.b.b	sonnet	1	137	pack											22090	11959	145.0.7632.116
 2026-12-16 15:55:58	USABLE.1.b.a.a.a.b.b	sonnet	1	137	full											22191	11959	145.0.7632.116
+2026-12-16 16:15:51	USABLE.1.b.a.a.a.b.b	sonnet	1	137	pack											22183	11959	145.0.7632.116
