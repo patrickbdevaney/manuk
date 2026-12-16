@@ -5762,6 +5762,10 @@ pub trait StyleEngine {
     fn cascade(&self, dom: &Dom, sheets: &[Stylesheet]) -> StyleMap;
 }
 
+/// Nodes the incremental minimal cascade re-derived (USABLE.1.b.a.a.a.b; tests read the delta).
+pub(crate) static MINIMAL_DERIVED: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 /// From-scratch cascade over the documented subset. See module docs.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MinimalCascade;
@@ -6429,6 +6433,75 @@ impl MinimalCascade {
                 .and_then(|p| map.get(&p).map(|a| (**a).clone()))
                 .unwrap_or_else(ComputedStyle::initial);
             self.cascade_node(dom, r, &parent_style, &index, map);
+        }
+    }
+
+    /// USABLE.1.b.a.a.a.b — [`Self::cascade_subtrees`] with the Stylo walk's selective rule: a root in
+    /// `needs` (a prune or deep sibling root; value = `(need, full)` as `incr::selective_need` builds it)
+    /// is restyled alone, and below an element whose style came out unchanged only the `need` children
+    /// are descended into (a `full` node is walked whole). Every other root is walked whole.
+    pub(crate) fn cascade_subtrees_selective(
+        &self,
+        dom: &Dom,
+        sheets: &[Stylesheet],
+        roots: &[NodeId],
+        needs: &std::collections::HashMap<
+            NodeId,
+            (
+                std::collections::HashSet<NodeId>,
+                std::collections::HashSet<NodeId>,
+            ),
+        >,
+        map: &mut StyleMap,
+    ) {
+        let _has_memo = HasMemoScope::new();
+        let scoped: Vec<ScopedSheet> = sheets
+            .iter()
+            .cloned()
+            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .collect();
+        let index = Self::build_index(&scoped);
+        let init = ComputedStyle::initial();
+        for &r in roots {
+            let parent_of = |n: NodeId, map: &StyleMap| {
+                dom.parent(n)
+                    .and_then(|p| map.get(&p).map(|a| (**a).clone()))
+                    .unwrap_or_else(|| init.clone())
+            };
+            let Some(need) = needs.get(&r) else {
+                let ps = parent_of(r, map);
+                self.cascade_node(dom, r, &ps, &index, map);
+                MINIMAL_DERIVED.fetch_add(
+                    dom.flat_descendants(r).len() as u64 + 1,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+                continue;
+            };
+            let mut stack: Vec<(NodeId, bool)> = vec![(r, true)];
+            while let Some((node, selective)) = stack.pop() {
+                if node != r && need.1.contains(&node) {
+                    let ps = parent_of(node, map);
+                    self.cascade_node(dom, node, &ps, &index, map);
+                    MINIMAL_DERIVED.fetch_add(
+                        dom.flat_descendants(node).len() as u64 + 1,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                    continue;
+                }
+                let ps = parent_of(node, map);
+                let old = map.get(&node).cloned();
+                self.cascade_node_inner(dom, node, &ps, &index, map, false);
+                MINIMAL_DERIVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let moved = match (&old, map.get(&node)) {
+                    (Some(o), Some(n)) => o != n,
+                    _ => true,
+                };
+                for k in dom.flat_children(node).into_iter().rev() {
+                    if moved || !selective || need.0.contains(&k) {
+                        stack.push((k, selective));
+                    }
+                }
+            }
         }
     }
 

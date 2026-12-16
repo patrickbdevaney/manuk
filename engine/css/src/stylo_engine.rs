@@ -1402,6 +1402,14 @@ pub fn cascade_via_stylo_sized(
             }
         }
     }
+    // selective roots -> (need, full) sets, built once per pass for both walks
+    let mut needs: std::collections::HashMap<
+        NodeId,
+        (
+            std::collections::HashSet<NodeId>,
+            std::collections::HashSet<NodeId>,
+        ),
+    > = std::collections::HashMap::new();
     if let Some((c, mut roots, removed)) = plan.take() {
         let IncrCache {
             walk,
@@ -1429,8 +1437,29 @@ pub fn cascade_via_stylo_sized(
             m.remove(n);
             parent_cv.remove(n);
         }
+        // USABLE.1.b.a.a.a.b: the minimal cascade follows the same selective set as the Stylo walk below
+        // (a pruned subtree keeps its old minimal entries, which `recover` reads).
+        let sib_keys = if deep_roots.is_empty() {
+            None
+        } else {
+            // the same sheets the planner read (the sized pass adds its `@container` rule bodies)
+            Some(crate::incr::SibKeys::of(if sized {
+                &planner_sheets
+            } else {
+                sheets
+            }))
+        };
+        for &r in &roots {
+            if deep_roots.contains(&r) || prune_roots.contains(&r) {
+                let need = match (&sib_keys, deep_roots.contains(&r)) {
+                    (Some(k), true) => crate::incr::selective_need(k, dom, r, &plan_changed),
+                    _ => Default::default(),
+                };
+                needs.insert(r, need);
+            }
+        }
         timed(&mut ph.minimal_ns, || {
-            MinimalCascade.cascade_subtrees(dom, sheets, &roots, &mut m)
+            MinimalCascade.cascade_subtrees_selective(dom, sheets, &roots, &needs, &mut m)
         });
         minimal = m;
         // Restyled without its subtree (its `::before`/`::after` rules may name the flipped class).
@@ -1447,16 +1476,6 @@ pub fn cascade_via_stylo_sized(
     // stops being remembered in the same instant it stops being cascaded.
     let mut next_prev: std::collections::HashMap<NodeId, ServoArc<ComputedValues>> =
         std::collections::HashMap::new();
-    let sib_keys = if deep_roots.is_empty() {
-        None
-    } else {
-        // the same sheets the planner read (the sized pass adds its `@container` rule bodies)
-        Some(crate::incr::SibKeys::of(if sized {
-            &planner_sheets
-        } else {
-            sheets
-        }))
-    };
     let no_need: (
         std::collections::HashSet<NodeId>,
         std::collections::HashSet<NodeId>,
@@ -1468,10 +1487,7 @@ pub fn cascade_via_stylo_sized(
         // under it; a prune root: none, its changed descendants are roots of their own), so the walk
         // descends only toward them. A changed node under a deep root has its subtree walked whole.
         let selective_root = deep_roots.contains(&walk_root) || prune_roots.contains(&walk_root);
-        let need = match (&sib_keys, deep_roots.contains(&walk_root)) {
-            (Some(k), true) => crate::incr::selective_need(k, dom, walk_root, &plan_changed),
-            _ => Default::default(),
-        };
+        let need = needs.remove(&walk_root).unwrap_or_default();
         let need = if selective_root { &need } else { &no_need };
         let mut stack: Vec<(NodeId, bool)> = vec![(walk_root, selective_root)];
         while let Some((node, selective)) = stack.pop() {
@@ -6760,6 +6776,33 @@ mod incr_tests {
         assert!(
             walked < 40,
             "walked {walked} elements: #big was walked whole"
+        );
+    }
+
+    /// USABLE.1.b.a.a.a.b (apnews): the MinimalCascade pass under the Stylo walk (16 s of 41 s over 300
+    /// passes) walked every root's full subtree. It now follows the same prune set: a sibling whose
+    /// style did not move keeps its old minimal entries, so the 60 spans are not re-derived.
+    #[test]
+    fn the_minimal_pass_does_not_rederive_a_pruned_sibling_subtree() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let spans = "<span>x</span>".repeat(60);
+        let html = format!(
+            "<html><head><style>i ~ * {{ color: red }}</style></head><body>\
+             <i id=f></i><i id=g></i><div id=big>{spans}</div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let (body, f) = (dom.parent(by_id(&dom, "g")).unwrap(), by_id(&dom, "f"));
+        dom.remove_child(body, f);
+        let d0 = crate::MINIMAL_DERIVED.load(std::sync::atomic::Ordering::Relaxed);
+        check(&dom, &sheets, "first sibling removed");
+        let d = crate::MINIMAL_DERIVED.load(std::sync::atomic::Ordering::Relaxed) - d0;
+        assert!(
+            d < 40,
+            "minimal pass re-derived {d} nodes: #big walked whole"
         );
     }
 

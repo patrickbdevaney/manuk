@@ -116,3 +116,6 @@ chrome_ver=145.0.7632.116).
   roots>1000: 197334 -> 21535). `MANUK_INCR_VERIFY=1` + `MANUK_INCR_TRACE=1` on apnews gives 0 `INCR MISMATCH`.
 - `incr::tests` share global pass counters and `TEST_LOCK`; a same-binary run flaked "pass was not incremental" before this
   change too (27/80 on main), so read a single red there as a race, not as a restyle regression.
+- USABLE.1.b.a.a.a.b: the MinimalCascade pass under the Stylo walk (`cascade_subtrees_selective`) follows the same prune/deep
+  `need` sets as the Stylo walk, so a pruned sibling subtree keeps its old minimal entries instead of being re-derived whole.
+  apnews, `MANUK_CASCADE_PROFILE=1`, 3 runs, ~293 passes: sum of `minimal_ms` 16024 -> 3916 / 3847 / 3954 (chrome_ver=145.0.7632.116).
