@@ -960,6 +960,9 @@ fn container_vars_block(
     ))
 }
 
+/// Walk roots whose subtree was skipped because their own style did not move (USABLE.1.b.a).
+pub static PRUNED_SUBTREES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// [`cascade_via_stylo`] with the previous layout pass's per-node **content-box** sizes, which
 /// is what makes `@container` rules live: conditions are evaluated per element against its
 /// nearest ancestor container (Stylo's own `ContainerCondition::matches`, driven through our
@@ -1093,6 +1096,13 @@ pub fn cascade_via_stylo_sized(
     let mut spare: Option<IncrCache> = None;
     // `<html>`'s class list changed and the planner wants to leave `<html>` out of the walk.
     let mut html_flipped = false;
+    // USABLE.1.b.a: roots that are only in the plan because a sibling's position MIGHT have moved their
+    // style (see `incr_plan_ex`): the walk skips their subtree when their own style came out unchanged.
+    let mut prune_roots: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+    // USABLE.1.b.a.a.a: roots that are here only because a deep structural compound (`L ~ n d`) MIGHT
+    // have changed what they match; walked selectively (see `crate::incr::selective_need`).
+    let mut deep_roots: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+    let mut plan_changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     if incr_on {
         slots = slot_tl.with(|c| std::mem::take(&mut *c.borrow_mut()));
         if force_full {
@@ -1164,7 +1174,7 @@ pub fn cascade_via_stylo_sized(
                             .map(|(n, _)| *n),
                     );
                 }
-                crate::incr::incr_plan(
+                crate::incr::incr_plan_ex(
                     &c.fp,
                     incr_sib,
                     dom,
@@ -1173,12 +1183,18 @@ pub fn cascade_via_stylo_sized(
                     prep.ignore_html,
                     sheets_seen,
                     None,
+                    &prep.extra,
+                    Some(&mut prune_roots),
+                    Some(&mut deep_roots),
                 )
             } else {
                 None
             };
             match planned {
-                Some((roots, removed, _)) => plan = Some((c, roots, removed)),
+                Some((roots, removed, changed)) => {
+                    plan_changed = changed;
+                    plan = Some((c, roots, removed))
+                }
                 // untouched by this pass: stays as the second slot
                 None => spare = Some(c),
             }
@@ -1431,9 +1447,34 @@ pub fn cascade_via_stylo_sized(
     // stops being remembered in the same instant it stops being cascaded.
     let mut next_prev: std::collections::HashMap<NodeId, ServoArc<ComputedValues>> =
         std::collections::HashMap::new();
+    let sib_keys = if deep_roots.is_empty() {
+        None
+    } else {
+        // the same sheets the planner read (the sized pass adds its `@container` rule bodies)
+        Some(crate::incr::SibKeys::of(if sized {
+            &planner_sheets
+        } else {
+            sheets
+        }))
+    };
+    let no_need: (
+        std::collections::HashSet<NodeId>,
+        std::collections::HashSet<NodeId>,
+    ) = Default::default();
     for walk_root in walk_roots {
-        let mut stack: Vec<NodeId> = vec![walk_root];
-        while let Some(node) = stack.pop() {
+        let walked_before_root = walked;
+        // USABLE.1.b.a.a.a — a SELECTIVE walk: below an element whose style came out unchanged only the
+        // nodes in `need` can have moved (a deep root: its compounds' subjects and the changed nodes
+        // under it; a prune root: none, its changed descendants are roots of their own), so the walk
+        // descends only toward them. A changed node under a deep root has its subtree walked whole.
+        let selective_root = deep_roots.contains(&walk_root) || prune_roots.contains(&walk_root);
+        let need = match (&sib_keys, deep_roots.contains(&walk_root)) {
+            (Some(k), true) => crate::incr::selective_need(k, dom, walk_root, &plan_changed),
+            _ => Default::default(),
+        };
+        let need = if selective_root { &need } else { &no_need };
+        let mut stack: Vec<(NodeId, bool)> = vec![(walk_root, selective_root)];
+        while let Some((node, selective)) = stack.pop() {
             // Push children (reverse so we pop them in document order).
             // **The FLAT tree.** Walking `children()` skips shadow roots entirely — they hang off the
             // host in their own field — so every node inside every web component went unstyled. And an
@@ -1441,9 +1482,11 @@ pub fn cascade_via_stylo_sized(
             // whole component produced ZERO boxes. Lit rendered nothing; so does every design system on
             // the web.
             let kids: Vec<NodeId> = dom.flat_children(node);
+            let stack_before_kids = stack.len();
+            let kids_selective = selective && !need.1.contains(&node);
             if self_only != Some(node) {
                 for &k in kids.iter().rev() {
-                    stack.push(k);
+                    stack.push((k, kids_selective));
                 }
             }
             if !dom.is_element(node) {
@@ -1753,6 +1796,19 @@ pub fn cascade_via_stylo_sized(
                     .map(Box::new);
                 });
             }
+            if kids_selective
+                && self_only != Some(node)
+                && map.get(&node).is_some_and(|old| **old == cs)
+                && parent_cv.get(&node).is_some_and(|old| same_style(old, &cv))
+            {
+                stack.truncate(stack_before_kids);
+                for &k in kids.iter().rev() {
+                    if need.0.contains(&k) {
+                        stack.push((k, true));
+                    }
+                }
+                PRUNED_SUBTREES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
             map.insert(node, std::sync::Arc::new(cs));
             // On the sized re-pass, publish this element's ComputedValues into Stylo's own data cell:
             // that is where `ContainerCondition::matches` reads an ancestor's `container-type`/`-name`
@@ -1764,6 +1820,23 @@ pub fn cascade_via_stylo_sized(
                 }
             }
             parent_cv.insert(node, cv);
+        }
+        if incr && walked - walked_before_root > 1000 && crate::incr::env_on("MANUK_INCR_TRACE") {
+            eprintln!(
+                "INCR bigroot: walked {} under {:?} prune={} attrs={:?}",
+                walked - walked_before_root,
+                walk_root,
+                prune_roots.contains(&walk_root),
+                dom.element(walk_root).map(|e| e
+                    .attrs
+                    .iter()
+                    .map(|a| format!(
+                        "{}={}",
+                        a.name,
+                        a.value.chars().take(30).collect::<String>()
+                    ))
+                    .collect::<Vec<_>>())
+            );
         }
     }
     if sized {
@@ -6659,6 +6732,127 @@ mod incr_tests {
         }
         assert_eq!(after.0, before.0 + 1, "{what}: pass was not incremental");
         after.2 - before.2
+    }
+
+    /// USABLE.1.b.a (apnews): a later sibling of a moved node whose style a structural selector MIGHT
+    /// have moved was re-walked whole (two subtrees of 11-13k nodes, ~2.5 s per pass). When its own
+    /// style comes out unchanged the walk now leaves its subtree alone; the result equals the full
+    /// cascade either way, and a sibling whose style DID move is still walked whole.
+    #[test]
+    fn a_sibling_whose_style_did_not_move_keeps_its_subtree_unwalked() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let spans = "<span>x</span>".repeat(60);
+        let html = format!(
+            "<html><head><style>i ~ * {{ color: red }} i ~ .z {{ opacity: .5 }}</style></head><body>\
+             <i id=f></i><i id=g></i><div id=big>{spans}</div><div id=z class=z><b>t</b></div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let (body, f) = (dom.parent(by_id(&dom, "g")).unwrap(), by_id(&dom, "f"));
+        dom.remove_child(body, f);
+        let pruned0 = PRUNED_SUBTREES.load(std::sync::atomic::Ordering::Relaxed);
+        let walked = check(&dom, &sheets, "first sibling removed");
+        let pruned = PRUNED_SUBTREES.load(std::sync::atomic::Ordering::Relaxed) - pruned0;
+        assert!(pruned >= 1, "no subtree was pruned");
+        assert!(
+            walked < 40,
+            "walked {walked} elements: #big was walked whole"
+        );
+    }
+
+    /// USABLE.1.b.a.a.a (apnews): a later sibling of a moved node that a DEEP structural compound
+    /// reaches (`.q ~ div .s`: what `div` matches decides `.s` below it) was re-walked whole: on apnews
+    /// two subtrees of 10-14k nodes per pass. It is now walked selectively: the root, the subjects of
+    /// the compound below it and their ancestors, and the children of any element whose style moved
+    /// (`.s` turns red, so its `<i>` inherits). Equal to the full cascade either way. Two arms: the root
+    /// reached by sibling expansion (`#x` sits between), and the root whose own neighbour moved.
+    #[test]
+    fn a_deep_sibling_root_is_walked_only_toward_its_subjects() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let spans = "<span><em>x</em></span>".repeat(60);
+        for (between, what) in [("<x id=x></x>", "expansion"), ("", "neighbour")] {
+            let html = format!(
+                "<html><head><style>.q ~ div .s {{ color: red }} x {{ display: block }}</style></head><body>\
+                 <p id=a class=q></p>{between}<div id=big>{spans}<b class=s><i>t</i></b></div></body></html>"
+            );
+            let mut dom = manuk_html::parse(&html);
+            let sheets = MinimalCascade::collect_style_elements(&dom);
+            let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+            let a = by_id(&dom, "a");
+            let body = dom.parent(a).unwrap();
+            dom.remove_child(body, a);
+            let walked = check(&dom, &sheets, what);
+            assert!(
+                walked < 30,
+                "{what}: walked {walked} elements: #big was walked whole"
+            );
+        }
+    }
+
+    /// USABLE.1.b.a.a.a (apnews): `.main .q ~ div span` can only move spans below a `div` that sits
+    /// under `.main`. A `div` outside it whose earlier sibling went away is no deep root: its 60 spans
+    /// stay unwalked. Inside `.main` the same removal still restyles them (equal to the full cascade).
+    #[test]
+    fn a_deep_compound_needs_its_ancestors_before_it_rewalks_a_subtree() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let spans = "<span>x</span>".repeat(60);
+        let html = format!(
+            "<html><head><style>.main .q ~ div span {{ color: red }}</style></head><body>\
+             <section class=main><p id=in class=q></p><x></x><div>{spans}</div></section>\
+             <p id=out class=q></p><x></x><div id=big>{spans}</div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let out = by_id(&dom, "out");
+        let body = dom.parent(out).unwrap();
+        dom.remove_child(body, out);
+        let walked = check(&dom, &sheets, "outside .main");
+        assert!(
+            walked < 20,
+            "walked {walked} elements: the spans outside .main were re-walked"
+        );
+        let inside = by_id(&dom, "in");
+        let main = dom.parent(inside).unwrap();
+        dom.remove_child(main, inside);
+        let walked = check(&dom, &sheets, "inside .main");
+        assert!(
+            walked >= 60,
+            "walked {walked}: the spans inside .main must be restyled"
+        );
+    }
+
+    /// USABLE.1.b.a.a.a (apnews `div:nth-of-type(10) > div.T > div:nth-of-type(1) > div.X`): below a
+    /// deep root only the elements the selector's chain can reach are subjects. `.q ~ div > section >
+    /// span` reaches the one span inside `<section>`, not the 60 spans directly under the `div`.
+    #[test]
+    fn a_deep_root_restyles_only_subjects_its_child_chain_reaches() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let spans = "<span>x</span>".repeat(60);
+        let html = format!(
+            "<html><head><style>.q ~ div > section > span {{ color: red }}</style></head><body>\
+             <p id=a class=q></p><x></x><div id=big>{spans}<section><span>t</span></section></div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let a = by_id(&dom, "a");
+        let body = dom.parent(a).unwrap();
+        dom.remove_child(body, a);
+        let walked = check(&dom, &sheets, "child chain");
+        assert!(
+            walked < 20,
+            "walked {walked} elements: spans the chain cannot reach were walked"
+        );
     }
 
     /// W7.H1.a.a.a (npr.org): the sized `@container` pass is incremental too, and must equal the

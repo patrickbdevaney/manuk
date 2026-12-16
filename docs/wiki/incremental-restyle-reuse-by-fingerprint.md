@@ -110,3 +110,9 @@ chrome_ver=145.0.7632.116).
 - The before-change and running tables are keyed by `NodeId`, so they are swapped per `Dom::serial`
   (`transition::enter_document`). Anything that asks `any_running_realtime` or drains events sees the current document only.
 - The seven transition/animation page tests need `--features stylo,spidermonkey`; without it they do not compile.
+- USABLE.1.b.a.a.a.a: a sibling-combinator pass re-walks the *selected* roots selectively. Deep/prune sibling roots
+  (`sib_only`) are walked only where a sibling-sensitive rule can reach, and deep keys are tightened by ancestor and
+  child-chain, so a DOM mutation on apnews no longer re-walks whole 11-14k-node sibling subtrees (elements walked under
+  roots>1000: 197334 -> 21535). `MANUK_INCR_VERIFY=1` + `MANUK_INCR_TRACE=1` on apnews gives 0 `INCR MISMATCH`.
+- `incr::tests` share global pass counters and `TEST_LOCK`; a same-binary run flaked "pass was not incremental" before this
+  change too (27/80 on main), so read a single red there as a race, not as a restyle regression.

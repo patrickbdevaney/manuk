@@ -11,6 +11,11 @@ pub(crate) fn env_on(name: &str) -> bool {
 }
 
 #[inline]
+/// Same own content, different neighbours (see [`incr_fingerprints`]).
+pub(crate) fn sib_moved_only(old: u64, new: u64) -> bool {
+    old != new && old >> 32 == new >> 32
+}
+
 fn fnv(h: &mut u64, bytes: &[u8]) {
     for &b in bytes {
         *h ^= b as u64;
@@ -625,17 +630,20 @@ pub(crate) fn incr_fingerprints(
             _ => fnv(&mut h, b"O"),
         }
         // The document element's siblings are the doctype and comments: no selector can see them.
+        // The fingerprint is two 32-bit halves: the node's OWN content (high) and its neighbours' ids
+        // (low), so a plan can tell "this node changed" from "only a neighbour moved" ([`sib_moved_only`]).
+        let mut hs = 0xcbf2_9ce4_8422_2325u64;
         if sib != 0 && dom.parent(n) != Some(dom.root()) {
             fnv(
-                &mut h,
+                &mut hs,
                 &dom.prev_sibling(n).map_or(0, |p| p.0).to_le_bytes(),
             );
             fnv(
-                &mut h,
+                &mut hs,
                 &dom.next_sibling(n).map_or(0, |p| p.0).to_le_bytes(),
             );
         }
-        out.push((n, h));
+        out.push((n, (h & 0xFFFF_FFFF_0000_0000) | (hs >> 32)));
     }
     out
 }
@@ -645,6 +653,8 @@ pub(crate) fn incr_fingerprints(
 /// of the selector — a superset). A compound is position-sensitive when it is the right side of `+`/`~`, or
 /// carries `:nth-*`/`:first/last/only-*` (possibly inside `:not()`/`:is()`). `all` = a bare compound
 /// (`*`, `:nth-child(odd)`) is position-sensitive, so every element is a candidate.
+type Key = (Option<String>, Option<String>, Vec<String>);
+
 #[derive(Default)]
 pub(crate) struct SibKeys {
     all: bool,
@@ -652,8 +662,24 @@ pub(crate) struct SibKeys {
     /// The sensitive compounds that are NOT the subject of their selector (`a + b c`: `b`). A node
     /// they match can change what its DESCENDANTS match, so it is re-walked whole; every other
     /// sensitive match (the subject) only changes its own style and can be settled alone.
-    deep_all: bool,
-    deep: Vec<(Option<String>, Option<String>, Vec<String>)>,
+    ///
+    /// Each entry carries the loose key of its selector's SUBJECT too (`Key`, second): the descendants
+    /// can only move if the subtree holds an element the subject could match, so a candidate whose
+    /// subtree holds none is settled alone like a subject match. (apnews: `.a .b * ~ * .c` made every
+    /// later sibling of every inserted ad — two subtrees of 11-13k nodes — re-walk whole, ~2.5 s each.)
+    ///
+    /// The fourth field (USABLE.1.b.a.a.a): the keys of the compounds that must be ANCESTORS of the
+    /// sensitive one (`.a .b * ~ * .c`: `.a`, `.b`). The planner never re-walks a node whose ancestors'
+    /// attributes moved as a sibling root (such an ancestor is a `changed` root above it, and an
+    /// `<html>` class flip lists what it reaches), so a node with no ancestor matching one of them
+    /// cannot match the compound before or after the mutation. (apnews: the `* ~ *` entries reached
+    /// `.Page-header-stickyWrap`, which is not under `.Page-main`.)
+    ///
+    /// The fifth: the compounds from the sensitive one down to the subject, each with "joined to the
+    /// one above by `>`" (`None` when a sibling combinator sits in between): a subject below the node
+    /// can only move if the chain can be laid between them (apnews:
+    /// `div:nth-of-type(10) > div.TwoColumnContainer7030-container > div:nth-of-type(1) > div.X`).
+    deep: Vec<(Key, Key, Option<Key>, Vec<Key>, Option<Vec<(Key, bool)>>)>,
     /// compounds carrying a `:has(...)`: the elements whose style reads what is below/after them
     has_all: bool,
     has_loose: Vec<(Option<String>, Option<String>, Vec<String>)>,
@@ -758,7 +784,18 @@ impl SibKeys {
                     let deep = i + 1 < sel.parts.len();
                     if part.tag.is_none() && part.id.is_none() && part.classes.is_empty() {
                         k.all = true;
-                        k.deep_all |= deep;
+                        if deep {
+                            let e = (
+                                Key::default(),
+                                Self::subject_key(sel),
+                                Self::left_key(sel, i),
+                                Self::ancestor_keys(sel, i),
+                                Self::down_chain(sel, i),
+                            );
+                            if !k.deep.contains(&e) {
+                                k.deep.push(e);
+                            }
+                        }
                         continue;
                     }
                     let key = (
@@ -766,8 +803,17 @@ impl SibKeys {
                         part.id.clone(),
                         part.classes.clone(),
                     );
-                    if deep && !k.deep.contains(&key) {
-                        k.deep.push(key.clone());
+                    if deep {
+                        let e = (
+                            key.clone(),
+                            Self::subject_key(sel),
+                            Self::left_key(sel, i),
+                            Self::ancestor_keys(sel, i),
+                            Self::down_chain(sel, i),
+                        );
+                        if !k.deep.contains(&e) {
+                            k.deep.push(e);
+                        }
                     }
                     if seen.insert(key.clone()) {
                         k.loose.push(key);
@@ -791,16 +837,179 @@ impl SibKeys {
     }
 
     /// Like [`candidate`](Self::candidate) but only for the compounds whose match can move a descendant.
+    /// `L ~ n` with plain compounds: `n` matches exactly when SOME earlier sibling matches `L`. Then an
+    /// earlier sibling that matches `L` and did not move proves `n`'s match did not change (it matched
+    /// before and still does), so the subtree below `n` cannot have moved. `None`: no such shortcut.
+    fn left_key(sel: &crate::Selector, i: usize) -> Option<Key> {
+        let (me, l) = (sel.parts.get(i)?, sel.parts.get(i.checked_sub(1)?)?);
+        let plain = |p: &crate::Compound| p.pseudos.is_empty() && p.attrs.is_empty();
+        (matches!(
+            sel.combinators.get(i - 1),
+            Some(crate::Combinator::SubsequentSibling)
+        ) && plain(me)
+            && plain(l))
+        .then(|| {
+            (
+                l.tag.as_ref().map(|t| t.to_ascii_lowercase()),
+                l.id.clone(),
+                l.classes.clone(),
+            )
+        })
+    }
+
+    /// The keys of the compounds left of the sensitive compound `i`'s sibling chain that are joined to
+    /// it by descendant/child combinators only: each must match some ancestor of the node `i` matches.
+    fn ancestor_keys(sel: &crate::Selector, i: usize) -> Vec<Key> {
+        use crate::Combinator as C;
+        let mut j = i;
+        while j > 0
+            && matches!(
+                sel.combinators.get(j - 1),
+                Some(C::NextSibling | C::SubsequentSibling)
+            )
+        {
+            j -= 1;
+        }
+        let mut out = Vec::new();
+        while j > 0 && matches!(sel.combinators.get(j - 1), Some(C::Descendant | C::Child)) {
+            j -= 1;
+            if let Some(p) = sel.parts.get(j) {
+                let k = (
+                    p.tag.as_ref().map(|t| t.to_ascii_lowercase()),
+                    p.id.clone(),
+                    p.classes.clone(),
+                );
+                if k != Key::default() {
+                    out.push(k);
+                }
+            }
+        }
+        out
+    }
+
+    /// The parts below the sensitive compound `i`, each `(key, joined by '>' to the part above)`; `None`
+    /// if a sibling combinator joins any of them (then only the subject key is checked).
+    fn down_chain(sel: &crate::Selector, i: usize) -> Option<Vec<(Key, bool)>> {
+        use crate::Combinator as C;
+        let mut out = Vec::new();
+        for j in i + 1..sel.parts.len() {
+            let child = match sel.combinators.get(j - 1)? {
+                C::Child => true,
+                C::Descendant => false,
+                C::NextSibling | C::SubsequentSibling => return None,
+            };
+            let p = &sel.parts[j];
+            out.push((
+                (
+                    p.tag.as_ref().map(|t| t.to_ascii_lowercase()),
+                    p.id.clone(),
+                    p.classes.clone(),
+                ),
+                child,
+            ));
+        }
+        (!out.is_empty()).then_some(out)
+    }
+
+    /// Can `d` (strictly below `r`) be the subject of a selector whose sensitive compound is `r` and
+    /// whose parts below it are `down`? Loose keys, full backtracking: a necessary condition only.
+    fn down_fits(
+        dom: &Dom,
+        r: NodeId,
+        d: NodeId,
+        down: &Option<Vec<(Key, bool)>>,
+        subj: &Key,
+    ) -> bool {
+        fn up(dom: &Dom, r: NodeId, x: NodeId, down: &[(Key, bool)], j: usize) -> bool {
+            let child = down[j].1;
+            if j == 0 {
+                return !child || dom.parent(x) == Some(r);
+            }
+            let fits = |a: NodeId| {
+                dom.element(a)
+                    .is_some_and(|e| SibKeys::key_matches(&down[j - 1].0, e))
+                    && up(dom, r, a, down, j - 1)
+            };
+            if child {
+                return dom.parent(x).is_some_and(|p| p != r && fits(p));
+            }
+            let mut cur = dom.parent(x);
+            while let Some(a) = cur {
+                if a == r {
+                    return false;
+                }
+                if fits(a) {
+                    return true;
+                }
+                cur = dom.parent(a);
+            }
+            false
+        }
+        if !dom.element(d).is_some_and(|e| Self::key_matches(subj, e)) {
+            return false;
+        }
+        match down {
+            Some(dn) => up(dom, r, d, dn, dn.len() - 1),
+            None => true,
+        }
+    }
+
+    /// Does every key in `anc` match some ancestor of `n`?
+    fn ancestors_match(dom: &Dom, n: NodeId, anc: &[Key]) -> bool {
+        anc.iter().all(|k| {
+            let mut cur = dom.parent(n);
+            while let Some(a) = cur {
+                if dom.element(a).is_some_and(|e| Self::key_matches(k, e)) {
+                    return true;
+                }
+                cur = dom.parent(a);
+            }
+            false
+        })
+    }
+
+    fn subject_key(sel: &crate::Selector) -> Key {
+        sel.parts.last().map_or_else(Key::default, |p| {
+            (
+                p.tag.as_ref().map(|t| t.to_ascii_lowercase()),
+                p.id.clone(),
+                p.classes.clone(),
+            )
+        })
+    }
+
+    fn key_matches(key: &Key, el: &manuk_dom::ElementData) -> bool {
+        let (tag, id, classes) = key;
+        tag.as_ref().is_none_or(|t| el.name.eq_ignore_ascii_case(t))
+            && id.as_ref().is_none_or(|i| el.id() == Some(i.as_str()))
+            && classes.iter().all(|c| el.has_class(c))
+    }
+
+    /// Like [`candidate`](Self::candidate) but only for the compounds whose match can move a descendant:
+    /// the node matches a non-subject sensitive compound AND its subtree holds an element the selector's
+    /// subject could match.
     fn deep_candidate(&self, dom: &Dom, n: NodeId) -> bool {
+        self.deep_candidate_given(dom, n, &[])
+    }
+
+    /// [`deep_candidate`](Self::deep_candidate) knowing `stable`: earlier siblings of `n` that were
+    /// there before the mutation, unmoved, in order.
+    fn deep_candidate_given(&self, dom: &Dom, n: NodeId, stable: &[NodeId]) -> bool {
         let Some(el) = dom.element(n) else {
             return false;
         };
-        self.deep_all
-            || self.deep.iter().any(|(tag, id, classes)| {
-                tag.as_ref().is_none_or(|t| el.name.eq_ignore_ascii_case(t))
-                    && id.as_ref().is_none_or(|i| el.id() == Some(i.as_str()))
-                    && classes.iter().all(|c| el.has_class(c))
-            })
+        self.deep.iter().any(|(key, subj, left, anc, down)| {
+            Self::key_matches(key, el)
+                && Self::ancestors_match(dom, n, anc)
+                && !left.as_ref().is_some_and(|l| {
+                    stable
+                        .iter()
+                        .any(|&s| dom.element(s).is_some_and(|e| Self::key_matches(l, e)))
+                })
+                && dom
+                    .descendants(n)
+                    .any(|d| d != n && Self::down_fits(dom, n, d, down, subj))
+        })
     }
 
     fn candidate(&self, dom: &Dom, n: NodeId) -> bool {
@@ -855,8 +1064,116 @@ pub(crate) fn incr_has_checks(
     out.into_iter().collect()
 }
 
+/// USABLE.1.b.a.a.a: what a selective walk of the deep sibling root `r` must restyle even where the
+/// parent's style did not move: the elements below `r` that a deep compound matching `r` has as its
+/// subject (by loose key) and the `changed` nodes below `r`, plus every ancestor between them and `r`
+/// (the walk reaches them through it). The second set: the `changed` nodes below `r`, whose whole
+/// subtree is walked (their own attributes may have moved, so may every descendant selector).
+pub(crate) fn selective_need(
+    keys: &SibKeys,
+    dom: &Dom,
+    r: NodeId,
+    changed: &std::collections::HashSet<NodeId>,
+) -> (
+    std::collections::HashSet<NodeId>,
+    std::collections::HashSet<NodeId>,
+) {
+    let mut need = std::collections::HashSet::new();
+    let mut full = std::collections::HashSet::new();
+    let Some(rel) = dom.element(r) else {
+        return (need, full);
+    };
+    let subjects: Vec<(&Key, &Option<Vec<(Key, bool)>>)> = keys
+        .deep
+        .iter()
+        .filter(|(k, _, _, anc, _)| {
+            SibKeys::key_matches(k, rel) && SibKeys::ancestors_match(dom, r, anc)
+        })
+        .map(|(_, subj, _, _, down)| (subj, down))
+        .collect();
+    let is_subject = |d: NodeId| {
+        subjects
+            .iter()
+            .any(|(subj, down)| SibKeys::down_fits(dom, r, d, down, subj))
+    };
+    // flat-tree parents (a shadow root's children hang off the host there)
+    let mut par: std::collections::HashMap<NodeId, NodeId> = std::collections::HashMap::new();
+    let mut stack = vec![r];
+    let mut order = Vec::new();
+    while let Some(n) = stack.pop() {
+        for k in dom.flat_children(n) {
+            par.insert(k, n);
+            stack.push(k);
+        }
+        if n != r {
+            order.push(n);
+        }
+    }
+    for d in order {
+        let hit = changed.contains(&d) || is_subject(d);
+        if !hit {
+            continue;
+        }
+        if changed.contains(&d) {
+            full.insert(d);
+        }
+        let mut cur = Some(d);
+        while let Some(x) = cur {
+            if x == r || !need.insert(x) {
+                break;
+            }
+            cur = par.get(&x).copied();
+        }
+    }
+    if env_on("MANUK_INCR_TRACE") && need.len() > 200 {
+        let subj_hits = need.iter().filter(|&&d| is_subject(d)).count();
+        eprintln!(
+            "INCR selective: need={} full={} subject_hits={} subjects={:?}",
+            need.len(),
+            full.len(),
+            subj_hits,
+            subjects
+        );
+    }
+    (need, full)
+}
+
+fn keys_deep_for(sheets: &[Stylesheet], dom: &Dom, n: NodeId) -> bool {
+    SibKeys::of(sheets).deep_candidate(dom, n)
+}
+
 /// The subtree roots to re-walk and the nodes that left the document, or `None` = do the full cascade.
 pub(crate) fn incr_plan(
+    cache_fp: &std::collections::HashMap<NodeId, u64>,
+    cache_sib: u8,
+    dom: &Dom,
+    new_fp: &[(NodeId, u64)],
+    extra: &[NodeId],
+    ignore_html: bool,
+    sheets: &[Stylesheet],
+    settle: Option<&mut Vec<NodeId>>,
+) -> Option<(Vec<NodeId>, Vec<NodeId>, std::collections::HashSet<NodeId>)> {
+    incr_plan_ex(
+        cache_fp,
+        cache_sib,
+        dom,
+        new_fp,
+        extra,
+        ignore_html,
+        sheets,
+        settle,
+        &[],
+        None,
+        None,
+    )
+}
+
+/// [`incr_plan`] plus `prunable`: the roots that are only here because a structural selector MIGHT have
+/// moved them (an unchanged sibling of a moved node, no deep compound reaching its subtree). Their own
+/// style is all that can have moved: the walk restyles such a root and leaves its subtree alone when
+/// that style came out unchanged. A root that is `changed` for any other reason is never listed.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn incr_plan_ex(
     cache_fp: &std::collections::HashMap<NodeId, u64>,
     cache_sib: u8,
     dom: &Dom,
@@ -868,11 +1185,40 @@ pub(crate) fn incr_plan(
     // that can have moved (see `SibKeys::deep`), is pushed here for the caller to settle alone
     // instead of being re-walked whole. `None`: every such sibling is a root.
     mut settle: Option<&mut Vec<NodeId>>,
+    // The part of `extra` that names elements one by one (sheet-rule hits); the rest of `extra` (a
+    // resized container, a running animation) can move descendants it does not name.
+    selfish_extra: &[NodeId],
+    prunable: Option<&mut std::collections::HashSet<NodeId>>,
+    // USABLE.1.b.a.a.a: `Some`: the roots that are here only because a deep structural compound
+    // (`L ~ n d`) MIGHT have changed what `n` matches. Below such a root only the selector's subjects,
+    // the `changed` nodes and the children of an element whose style moved can move (see
+    // [`selective_need`]); the caller walks it selectively instead of whole.
+    selective: Option<&mut std::collections::HashSet<NodeId>>,
 ) -> Option<(Vec<NodeId>, Vec<NodeId>, std::collections::HashSet<NodeId>)> {
+    let mut sib_only: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+    // Nodes in `changed` only through a sibling move that a deep compound might see.
+    let mut deep_sib: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     let mut changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+    let mut fp_changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     for (n, h) in new_fp {
-        if cache_fp.get(n) != Some(h) {
-            changed.insert(*n);
+        match cache_fp.get(n) {
+            Some(o) if o == h => {}
+            // only a neighbour moved: its own style may have (a structural selector), its subtree
+            // only if the sheets say so — the same case as a sibling the expansion below adds
+            Some(&o) if sib_moved_only(o, *h) && !keys_deep_for(sheets, dom, *n) => {
+                changed.insert(*n);
+                sib_only.insert(*n);
+            }
+            // only a neighbour moved, and a deep compound may reach its subtree
+            Some(&o) if sib_moved_only(o, *h) => {
+                changed.insert(*n);
+                fp_changed.insert(*n);
+                deep_sib.insert(*n);
+            }
+            _ => {
+                changed.insert(*n);
+                fp_changed.insert(*n);
+            }
         }
     }
     let live: std::collections::HashSet<NodeId> = new_fp.iter().map(|(n, _)| *n).collect();
@@ -907,13 +1253,29 @@ pub(crate) fn incr_plan(
             } else {
                 last + 1
             };
+            let mut stable: Vec<NodeId> = Vec::new();
+            for &k in &kids[..from] {
+                if !snapshot.contains(&k) && cache_fp.contains_key(&k) {
+                    stable.push(k);
+                }
+            }
             for &k in &kids[from..to] {
+                let deep = !snapshot.contains(&k) && keys.deep_candidate_given(dom, k, &stable);
+                if !snapshot.contains(&k) && cache_fp.contains_key(&k) {
+                    stable.push(k);
+                }
                 if snapshot.contains(&k) {
                     changed.insert(k);
                 } else if keys.candidate(dom, k) {
+                    if deep {
+                        deep_sib.insert(k);
+                    }
                     match settle.as_deref_mut() {
-                        Some(v) if !keys.deep_candidate(dom, k) => v.push(k),
+                        Some(v) if !deep => v.push(k),
                         _ => {
+                            if !deep {
+                                sib_only.insert(k);
+                            }
                             changed.insert(k);
                         }
                     }
@@ -922,6 +1284,14 @@ pub(crate) fn incr_plan(
         }
     }
     changed.extend(extra.iter().copied());
+    // A node named only by a sheet-rule hit (a rule that newly matches it) is listed per ELEMENT: its descendants are listed too when they are affected, so it
+    // only needs its subtree walked if its own style moves, exactly like a sibling.
+    sib_only.extend(
+        selfish_extra
+            .iter()
+            .copied()
+            .filter(|n| !fp_changed.contains(n)),
+    );
     if ignore_html {
         if let Some(de) = dom.children(dom.root()).find(|&c| dom.is_element(c)) {
             if !extra.contains(&de) {
@@ -964,7 +1334,7 @@ pub(crate) fn incr_plan(
         let mut cur = dom.parent(c);
         let mut covered = false;
         while let Some(p) = cur {
-            if changed.contains(&p) {
+            if changed.contains(&p) && !sib_only.contains(&p) {
                 covered = true;
                 break;
             }
@@ -973,6 +1343,44 @@ pub(crate) fn incr_plan(
         if !covered {
             roots.push(c);
         }
+    }
+    if env_on("MANUK_INCR_TRACE") {
+        for &r in &roots {
+            let sz = dom.flat_descendants(r).len();
+            if sz > 1000 {
+                if let Some(el) = dom.element(r) {
+                    for (k, subj, l, anc, _) in &SibKeys::of(sheets).deep {
+                        if SibKeys::key_matches(k, el) && SibKeys::ancestors_match(dom, r, anc) {
+                            eprintln!("INCR rootdeep key={k:?} subj={subj:?} left={l:?}");
+                        }
+                    }
+                }
+                eprintln!(
+                    "INCR rootwhy size={sz} fp_changed={} sib_only={} extra={} selfish={} parent_in_changed={}",
+                    fp_changed.contains(&r),
+                    sib_only.contains(&r),
+                    extra.contains(&r),
+                    selfish_extra.contains(&r),
+                    dom.parent(r).is_some_and(|p| changed.contains(&p))
+                );
+            }
+        }
+    }
+    if let Some(out) = selective {
+        out.extend(
+            roots
+                .iter()
+                .copied()
+                .filter(|r| deep_sib.contains(r) && !extra.contains(r)),
+        );
+    }
+    if let Some(out) = prunable {
+        out.extend(
+            roots
+                .iter()
+                .copied()
+                .filter(|r| sib_only.contains(r) && !fp_changed.contains(r)),
+        );
     }
     Some((roots, removed, changed))
 }
@@ -1166,6 +1574,59 @@ mod tests {
         check(&dom, &sheets, "sheet inserted mid-list");
         sheets.remove(0);
         check(&dom, &sheets, "first sheet removed");
+    }
+
+    /// USABLE.1.b.a: a bare non-subject sensitive compound (`i ~ * .tgt`) used to make EVERY later
+    /// sibling of a changed node re-walk whole (apnews: two 11-13k-node subtrees, ~2.5 s per pass).
+    /// A later sibling whose subtree holds nothing the subject (`.tgt`) could match settles alone; one
+    /// that does hold it is still re-walked, and both equal the full cascade.
+    #[test]
+    fn bare_deep_sibling_compound_does_not_rewalk_subtrees_without_a_subject() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let spans = "<span>x</span>".repeat(60);
+        let html = format!(
+            "<html><head><style>i ~ * .tgt {{ color: red }}</style></head><body>\
+             <i id=f></i><i id=g></i><div id=big>{spans}</div><div id=hit><b class=tgt>t</b></div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = MinimalCascade.cascade_incremental(&dom, &sheets, 800.0, 600.0);
+        let (body, f) = (dom.parent(by_id(&dom, "g")).unwrap(), by_id(&dom, "f"));
+        dom.remove_child(body, f);
+        let walked = check(&dom, &sheets, "first sibling removed");
+        // #big (61 nodes) must not be re-walked; #hit (3) holds a `.tgt` and may be
+        assert!(
+            walked < 30,
+            "re-walked {walked} nodes: #big was walked whole"
+        );
+    }
+
+    /// USABLE.1.b.a.a: `* ~ *  .tgt` — inserting a sibling AFTER an existing earlier one cannot move any
+    /// later sibling's match (it still has an earlier sibling), so the later subtree (which DOES hold a
+    /// `.tgt`) is not re-walked; inserting at the front can (the old first child gains an earlier one).
+    #[test]
+    fn exact_sibling_status_spares_subtrees_when_an_earlier_sibling_stays() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let spans = "<span><b class=tgt>t</b></span>".repeat(40);
+        let html = format!(
+            "<html><head><style>.w * ~ * .tgt {{ color: red }}</style></head><body><div class=w>\
+             <i id=a></i><i id=c></i><i id=b></i><div id=big>{spans}</div></div></body></html>"
+        );
+        let mut dom = manuk_html::parse(&html);
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = MinimalCascade.cascade_incremental(&dom, &sheets, 800.0, 600.0);
+        let w = dom.parent(by_id(&dom, "a")).unwrap();
+        let x = dom.create_element("u");
+        dom.insert_before(w, x, by_id(&dom, "b"));
+        let walked = check(&dom, &sheets, "inserted between c and b");
+        assert!(
+            walked < 30,
+            "re-walked {walked} nodes: #big was walked whole"
+        );
+        // at the front the old first child gains an earlier sibling: still equal to the full cascade
+        let x2 = dom.create_element("u");
+        dom.insert_before(w, x2, by_id(&dom, "a"));
+        check(&dom, &sheets, "inserted at the front");
     }
 
     #[test]
