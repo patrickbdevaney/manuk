@@ -684,3 +684,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-16 10:28:44	USABLE.1.b.a.a.a.a.a	haiku	0	137	pack											22808	11959	145.0.7632.116
 2026-12-16 10:47:34	USABLE.1.b.a.a.a.a.a	haiku	0	137	full											22805	14726	145.0.7632.116
 2026-12-16 10:55:39	USABLE.1.b.a.a.a.a.a	haiku	0	137	pack											22837	14726	145.0.7632.116
+2026-12-16 11:03:02	USABLE.1.b.a.a.a.a.a	haiku	0	137	full											22782	14726	145.0.7632.116
