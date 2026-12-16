@@ -15248,6 +15248,7 @@ impl PageContext {
                 continue;
             }
             run_one_script(runtime, raw_cx, global.handle(), node, &src, is_module);
+            drop_external_script_text(dom, &ctx.external_scripts, node);
             ctx.ran.borrow_mut().insert(node);
             ctx.fire_external_script_load(runtime, raw_cx, global.handle(), dom, node);
             ran += 1;
@@ -15436,6 +15437,7 @@ impl PageContext {
         let mut ran = 0usize;
         for (node, src, is_module) in pending {
             run_one_script(runtime, raw_cx, global.handle(), node, &src, is_module);
+            drop_external_script_text(dom, &self.external_scripts, node);
             self.ran.borrow_mut().insert(node);
             self.fire_external_script_load(runtime, raw_cx, global.handle(), dom, node);
             ran += 1;
@@ -18093,6 +18095,25 @@ pub(crate) fn script_type_is_classic_js(ty: Option<&str>) -> bool {
         "text/javascript1.7",
     ];
     CLASSIC.iter().any(|c| t.eq_ignore_ascii_case(c))
+}
+
+/// **An executed `<script src>` keeps no child nodes** (USABLE.0.a.b). The host places the fetched
+/// source in the element as a text child so the collector can read it; once it has run, Chrome's
+/// element has `textContent === ""`. React hydrating `<head>` throws a hydration mismatch on a
+/// script that still has a child, then retries forever (login.yahoo.com: 3.5 GB, 0 px page).
+/// `MANUK_SCRIPT_TEXT_CHILD=1` restores the old behaviour (mutation hook for the gate).
+fn drop_external_script_text(
+    dom: &mut Dom,
+    external: &std::collections::HashSet<NodeId>,
+    node: NodeId,
+) {
+    if !external.contains(&node) || std::env::var_os("MANUK_SCRIPT_TEXT_CHILD").is_some() {
+        return;
+    }
+    let kids: Vec<NodeId> = dom.children(node).collect();
+    for k in kids {
+        dom.remove_child(node, k);
+    }
 }
 
 /// `inlined` names the `<script src>` nodes whose source was FETCHED AND PLACED IN THE ELEMENT by

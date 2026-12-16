@@ -285,6 +285,13 @@
   - L28 · Three details that keep it scoped
   - L43 · What it cost to find, which is the reusable part
 
+## An executed `<script src>` element keeps no child nodes
+`docs/wiki/an-executed-script-src-element-keeps-no-children.md`
+
+  - L5 · The mechanism
+  - L11 · Why it matters
+  - L16 · What this does not fix, measured
+
 ## An external script keeps its `src`
 `docs/wiki/an-external-script-keeps-its-src.md`
 
@@ -4022,4 +4029,4 @@
 
 
 ---
-3185 sections across 208 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3188 sections across 209 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

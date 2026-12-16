@@ -1185,4 +1185,4 @@ tick	sha	epoch	iso	delta_s	shape	wall_s	files	added	deleted	gates	claims	wpt_pas
 1513	a4770f10	1789160629	2026-09-11T17:03:49-04:00	1767	instrument	465	7	241	42	583	81	3896	6960	0	642	0	the oracle renders every site from `file://`, so a self-hosted webfont is CORS-blocked (2026-09-11)
 1514	e1c65241	1789162288	2026-09-11T17:31:28-04:00	1659	instrument	465	8	273	42	583	81	3896	6960	0	642	0	one flag, and two refusal cohorts stop existing (2026-09-11)
 1515	8dc0f404	1789163678	2026-09-11T17:54:38-04:00	1390	instrument	465	8	363	44	583	81	3896	6960	0	642	0	the reference got honest in both directions (2026-09-11)
-1516	01acb3b90	1797292156	2026-12-14T18:49:16-05:00	8128478	instrument	250	6	118	4	641	81	3896	6960	0	643	0	the loop re-derived a rule it had already banked (2026-09-11)
+1516	53aa2a9cc	1797393336	2026-12-15T22:55:36-05:00	8229658	instrument	250	5	113	2	643	81	3896	6960	0	643	0	the loop re-derived a rule it had already banked (2026-09-11)
