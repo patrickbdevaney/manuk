@@ -121,3 +121,11 @@ chrome_ver=145.0.7632.116).
   apnews, `MANUK_CASCADE_PROFILE=1`, 3 runs, ~293 passes: sum of `minimal_ms` 16024 -> 3916 / 3847 / 3954 (chrome_ver=145.0.7632.116).
 
 **Test counters are per-thread.** In `cfg(test)` builds `INCR_PASSES/FULL/RESTYLED/MISMATCH` (`incr::Ctr`) count per thread, so a test that diffs `incr_stats()` cannot be disturbed by another test running a pass in parallel (an unlocked bump made `pass was not incremental` flake). Release builds keep the global atomics.
+
+- USABLE.1.b.a.a.a.b.b: `finish_passes` no longer deep-copies every style each pass. The `:has()` supplement is bucketed by the
+  subject compound's key (`RelativeIndex`: id/class/tag/universal, lowercased) and clones a style only on a hit; the property
+  recovery keeps `RecMap` (input Arc, MinimalCascade Arc, output Arc per node) and reuses last pass's output when both inputs are
+  pointer-identical; opacity fold and legacy block align `make_mut` only when they change something. apnews, `MANUK_CASCADE_PROFILE=1`,
+  3 runs, ~302 passes: has_ms+recover_ms 12.4 s -> 3.1 s (1119/1091/1087 + 1955/1951/1959 ms) at load 2.4 (chrome_ver=145.0.7632.116).
+  ⚠ Known and NOT fixed: the incremental MinimalCascade does not re-run for a `:has()` subject whose witness changed, so a recovered
+  property (`visibility`, …) set by a `:has()` rule stays stale until its own subtree is restyled. Tests keep `:has()` to Stylo-held properties.

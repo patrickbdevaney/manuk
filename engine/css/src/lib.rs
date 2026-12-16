@@ -3665,6 +3665,17 @@ pub fn apply_relative_rules(
             }
         }
     }
+    apply_relative_winners(winners, style, parent_font_size)
+}
+
+/// `(specificity, source order, declaration)` of one matching `:has()` rule declaration.
+pub type RelativeWinner<'a> = (u32, usize, &'a Declaration);
+
+fn apply_relative_winners(
+    mut winners: Vec<RelativeWinner<'_>>,
+    style: &mut ComputedStyle,
+    parent_font_size: f32,
+) -> usize {
     if winners.is_empty() {
         return 0;
     }
@@ -3675,6 +3686,104 @@ pub fn apply_relative_rules(
         apply_declaration(style, d, parent_font_size);
     }
     n
+}
+
+/// ⚠ **USABLE.1.b.a.a.a.b.b — the `:has()` rules bucketed by the key of their SUBJECT compound**, the same
+/// bucketing `RuleIndex` gives the ordinary cascade. [`apply_relative_rules`] asked every `:has()` rule
+/// about every element (apnews: ~23 ms a pass over ~300 passes); a rule whose subject names `.card` or
+/// `section` cannot match an element that is neither, so only those candidates are asked. Class and tag
+/// keys are lowercased on both sides, so a quirks-mode case-insensitive match is never skipped.
+pub struct RelativeIndex<'a> {
+    rules: Vec<RelativeRule<'a>>,
+    by_id: std::collections::HashMap<String, Vec<usize>>,
+    by_class: std::collections::HashMap<String, Vec<usize>>,
+    by_tag: std::collections::HashMap<String, Vec<usize>>,
+    universal: Vec<usize>,
+}
+
+impl<'a> RelativeIndex<'a> {
+    pub fn new(rules: Vec<RelativeRule<'a>>) -> Self {
+        let mut ix = RelativeIndex {
+            rules: Vec::new(),
+            by_id: Default::default(),
+            by_class: Default::default(),
+            by_tag: Default::default(),
+            universal: Vec::new(),
+        };
+        for (i, r) in rules.iter().enumerate() {
+            let key = r.sel.parts.last();
+            match key {
+                _ if r.sel.slotted => ix.universal.push(i),
+                Some(c) if c.id.is_some() => ix
+                    .by_id
+                    .entry(c.id.clone().unwrap().to_ascii_lowercase())
+                    .or_default()
+                    .push(i),
+                Some(c) if !c.classes.is_empty() => ix
+                    .by_class
+                    .entry(c.classes[0].to_ascii_lowercase())
+                    .or_default()
+                    .push(i),
+                Some(c) if c.tag.as_deref().is_some_and(|t| t != "*") => ix
+                    .by_tag
+                    .entry(c.tag.clone().unwrap().to_ascii_lowercase())
+                    .or_default()
+                    .push(i),
+                _ => ix.universal.push(i),
+            }
+        }
+        ix.rules = rules;
+        ix
+    }
+
+    /// The declarations of every `:has()` rule that matches `node`.
+    pub fn winners(&self, dom: &Dom, node: NodeId) -> Vec<RelativeWinner<'a>> {
+        let mut out: Vec<RelativeWinner<'a>> = Vec::new();
+        let mut ask = |i: usize| {
+            let r = &self.rules[i];
+            if selector_matches(r.sel, dom, node) {
+                for d in r.decls {
+                    out.push((r.spec, r.order, d));
+                }
+            }
+        };
+        for &i in &self.universal {
+            ask(i);
+        }
+        if let Some(el) = dom.element(node) {
+            if !self.by_id.is_empty() {
+                if let Some(id) = el.attr("id") {
+                    if let Some(v) = self.by_id.get(&id.to_ascii_lowercase()) {
+                        v.iter().for_each(|&i| ask(i));
+                    }
+                }
+            }
+            if !self.by_class.is_empty() {
+                for c in el.classes() {
+                    if let Some(v) = self.by_class.get(&c.to_ascii_lowercase()) {
+                        v.iter().for_each(|&i| ask(i));
+                    }
+                }
+            }
+        }
+        if !self.by_tag.is_empty() {
+            if let Some(tag) = dom.tag_name(node) {
+                if let Some(v) = self.by_tag.get(&tag.to_ascii_lowercase()) {
+                    v.iter().for_each(|&i| ask(i));
+                }
+            }
+        }
+        out
+    }
+
+    /// Apply [`Self::winners`] to `style`; returns how many declarations applied.
+    pub fn apply(
+        winners: Vec<RelativeWinner<'a>>,
+        style: &mut ComputedStyle,
+        parent_font_size: f32,
+    ) -> usize {
+        apply_relative_winners(winners, style, parent_font_size)
+    }
 }
 
 /// An `@font-face` rule: the family name it defines and its candidate source URLs.
@@ -10672,6 +10781,36 @@ pub mod stylo_traits;
 
 #[cfg(test)]
 mod tests {
+    /// USABLE.1.b.a.a.a.b.b — the subject-keyed `:has()` index asks fewer rules but must answer exactly what
+    /// asking every rule answers, for each bucket (id, class, tag, universal) and a case-different class.
+    #[test]
+    fn relative_index_winners_equal_the_linear_scan() {
+        let dom = manuk_html::parse(
+            "<html><body><div class=Card id=A><img></div><section class='x card'><b>1</b></section>\
+             <p id=a><u>1</u></p><span><i>2</i></span><div class=card><p>no witness</p></div></body></html>",
+        );
+        let sheet = Stylesheet::parse(
+            ".card:has(img){color:red} section:has(> b){opacity:.5} #a:has(u){margin-left:3px}\
+             :has(> i){margin-top:2px} div:has(img){width:9px} .x:has(b){height:4px}",
+        );
+        let rules = collect_relative_rules(&[&sheet]);
+        let index = RelativeIndex::new(collect_relative_rules(&[&sheet]));
+        let mut seen = 0;
+        for n in dom.flat_descendants(dom.root()) {
+            if !dom.is_element(n) {
+                continue;
+            }
+            let mut want = ComputedStyle::initial();
+            let mut got = ComputedStyle::initial();
+            let a = apply_relative_rules(&rules, &dom, n, &mut want, 16.0);
+            let b = RelativeIndex::apply(index.winners(&dom, n), &mut got, 16.0);
+            assert_eq!(a, b, "declarations applied to {n:?}");
+            assert_eq!(want, got, "style of {n:?}");
+            seen += a;
+        }
+        assert!(seen >= 5, "the fixture must exercise every bucket ({seen})");
+    }
+
     use super::*;
 
     /// CSS Syntax: end of input closes an open block. There is no brace to drop, so nothing is lost.
