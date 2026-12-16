@@ -78,3 +78,34 @@ Branch `wip/USABLE.1.b.a.a.a` (commit c220b892d; includes wip/USABLE.1.b.a + wip
   FULL subtree (prune/deep roots included) and is now the largest share.
 - **Environment note.** Earlier attempts at this node were OOM-killed (rc 137): `/dev/shm/manuk-build/debug-incremental`
   had grown to 9.1 GB (cap 4 GB) and was charged to backseat.slice (MemoryMax 9.6 GB). Flushed with `scripts/ramdisk.sh --flush`.
+
+## USABLE.1.b.a.a.a.b.a — re-measure at load<3 after the minimal-pass prune (2026-12-16, chrome_ver=145.0.7632.116)
+
+Build: target/release/manuk from 11:25 (includes 059cd058d; 04173ca01 only changes `cfg(test)` counters). Each step began at
+1-min loadavg < 3 (2.48-2.86; another session's codec_measure/kimi_run still running on the host).
+
+- `scripts/human-scorecard.py` (h10 only, 3 runs): broken engine:timeout 3/3, cold 60.31/60.28/60.26 s. Still red.
+- `manuk render https://apnews.com/ --gui-path` untimed, 3 runs: wall 65.3/65.3/66.5 s (user 59.5/59.0/59.2 s, sys 1.8 s,
+  0-3 major faults, RSS 2.6-2.7 GB). Gate wall < 50 s not met; same as the 65.9-66.4 s measured at load 7, so the earlier
+  figure was not inflated by host load.
+- `MANUK_CASCADE_PROFILE=1 MANUK_LAYOUT_PROFILE=1`, 3 runs (wall 67.2/67.6/66.1 s). Phase sums per run
+  (target/u1baaaba/sum.py; a log without the profile vars sums to 0 passes):
+
+| phase | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| cascade total (301-302 passes) | 31.6 s | 31.1 s | 31.1 s |
+| . has | 7.5 | 7.3 | 7.2 |
+| . recover | 5.9 | 5.7 | 5.6 |
+| . computed | 5.3 | 5.3 | 5.4 |
+| . minimal | 4.7 | 4.7 | 4.7 |
+| . element | 3.8 | 3.8 | 3.8 |
+| . unattributed | 3.2 | 3.2 | 3.1 |
+| . pseudo + flush | 1.2 | 1.2 | 1.2 |
+| layout total (293 passes) | 17.2 s | 17.3 s | 17.1 s |
+| . taffy | 15.8 | 15.9 | 15.7 |
+| outside cascade+layout | ~18.4 s | ~19.2 s | ~17.9 s |
+
+minimal fell 16.0 s -> 4.7 s, as in USABLE.1.b.a.a.a.b. Six passes per load have computed_ms > 500 ms; they look like full
+cascades, about 2.4-2.7 s each. Layout runs taffy at about 0.4 s on nearly every one of the 293 passes, so it is now the
+largest single phase. :has (7.3 s) and recover (5.7 s) come next. About 18 s of wall falls outside both profilers
+(scripts were 5-6 s in USABLE.1.b.a.a.a.a.a).
