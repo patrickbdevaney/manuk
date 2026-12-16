@@ -24,3 +24,28 @@ Each cut was real, but the next whole-document restyle took its place: the cost 
 custom elements (console shows connectedCallback of a Leaderboard element). If it has shadow roots every restyle is a
 full 28k-node cascade. Verify first (log `all_shadow_roots().len()`), then either support incremental restyle with
 shadow roots or cache the per-sheet stylist rebuild (cascade is 2.4-5 s when n_sheets changes, 0.3 s otherwise).
+
+## USABLE.1.b.a (2026-12-16, chrome_ver=145.0.7632.116): shadow-root hypothesis REFUTED; gate NOT met; node BLOCKED
+Work saved on branch `wip/USABLE.1.b.a` (a stash commit: tree = engine/css/src/incr.rs + stylo_engine.rs).
+- **Shadow roots: no.** `MANUK_INCR_TRACE` on apnews: `shadow_roots=0 incr_on=true` on every one of 55 passes. The
+  incremental cascade is on; the hypothesis in the parent note is wrong.
+- **Where the 2.5 s passes come from.** Not full cascades (those are ~8 and cost 2.5-3 s). ~25 *incremental* passes walk
+  ~10k elements: `incr_plan` names two whole subtrees (`.Page-header-stickyWrap` 13.7k nodes, `.Page-content` 10.8k nodes) as
+  roots although nothing in them changed (fp_changed=false, not in `extra`). They come from sibling expansion
+  (`cache_sib & SIB_LATER`): an ad inserted under `.Page-body` makes every later sibling a root, because the Stylo path
+  passes `settle = None` (every sibling candidate becomes a whole-subtree root) and the sheets contain a bare sensitive
+  compound with a descendant part (`.Page-twoColumn .Page-main * ~ * .PageList-header-alternativedivider`, so
+  `all` and `deep_all` are true). Cascade total on one traced run: 72.8 s of ~100 s wall over 297 passes, 25 of them > 1 s.
+- **What was built (on the branch, correct, unit-tested, no effect on apnews wall: 100-112 s vs 104-105 s before, load 3.5-5.7)**:
+  1. `SibKeys::deep` carries the selector's subject key; a deep candidate whose subtree holds no possible subject settles
+     alone (Minimal path; test `bare_deep_sibling_compound_does_not_rewalk_subtrees_without_a_subject`, red when mutated).
+  2. Stylo path: `incr_plan_ex` returns `prunable` roots (sibling-only changes, fingerprint split into own/neighbour halves,
+     sheet-rule hits); the walk skips a prunable root's subtree when its own `ComputedStyle` came out equal
+     (`PRUNED_SUBTREES`; test `a_sibling_whose_style_did_not_move_keeps_its_subtree_unwalked`). ~90 small roots/pass pruned.
+  The two big roots stay: both ARE `deep_candidate` by the loose key test, so they are walked whole. Nothing landed.
+- **Pre-existing failure found**: `cargo test -p manuk-css --features stylo --lib html_class_flip_the_minimal_cascade_cannot_see_is_not_reused`
+  fails at HEAD (`html::before appears with the class: pass was not incremental`), independent of this work.
+- **Next (USABLE.1.b.a.a)**: make the deep test exact instead of loose: a deep sensitive compound `L ~ n` / `:nth-*` only
+  moves n's descendants if n's match status changed, so test that with real selector matching on n (before/after the
+  mutation) instead of by tag/class key; or, in the Stylo path, restyle a deep candidate alone first and walk its subtree
+  only if its style moved AND a descendant could match the subject. Then cherry-pick the branch.
