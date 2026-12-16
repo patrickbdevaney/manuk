@@ -47,3 +47,7 @@ date	target	corpus_files	corpus_bytes	seed_files
 2026-12-15	media_audio	12794	8666903	6
 2026-12-15	media_demux	5023	4282489	3
 2026-12-15	url_policy	20763	1425328	6
+2026-12-16	audio_stream	4651	12199977	7
+2026-12-16	html5_fork	7377	3652640	8
+2026-12-16	html_parse	10497	2177092	8
+2026-12-16	css_parse	9169	1291340	4
