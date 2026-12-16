@@ -354,6 +354,12 @@
   - L188 · ⚠ The instrument's own first reading was contaminated, and the second is the one above
   - L204 · ⚠ And the histogram key had a space in it
 
+## A flex/grid container's `height:<percentage>` must reach taffy as a length
+`docs/wiki/a-percent-height-flex-container-needs-a-definite-height-for-taffy.md`
+
+  - L5 · The mechanism
+  - L13 · Measured
+
 ## A percentage-width image contributes its natural width, not zero
 `docs/wiki/a-percent-width-image-contributes-its-natural-width.md`
 
@@ -4043,4 +4049,4 @@
 
 
 ---
-3194 sections across 211 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3196 sections across 212 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

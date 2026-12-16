@@ -1911,6 +1911,13 @@ struct Ctx<'a> {
     /// mirror was left, which is this project's most-repeated shape: **the forgotten copy is never
     /// the main path, it is the other axis.**
     taffy_item_height: RefCell<HashMap<NodeId, f32>>,
+    /// **A flex/grid container's `height: <percentage>` against a DEFINITE containing block, as a
+    /// length.** `layout_flex_or_grid` handed taffy only `Dim::Px` heights, so `body { display:flex;
+    /// flex-direction:column; height:100% }` (twitch.tv's whole shell) left the container auto-sized
+    /// and its `height:100%` child collapsed to 0: the page painted a blank gray window although its
+    /// DOM was complete. `layout_block` knows the containing block's height (`pch`); it records the
+    /// resolved value here, keyed by the container, for the taffy hand-off to read.
+    pct_container_h: RefCell<HashMap<NodeId, f32>>,
     /// **Static positions of out-of-flow boxes** — where an `absolute` box *would* have gone had it
     /// stayed in flow. Recorded as normal flow walks past it, because that is the only moment the
     /// information exists.
@@ -2377,6 +2384,7 @@ pub fn layout_document(
         max_content_of_content_cache: RefCell::new(HashMap::new()),
         taffy_item_width: RefCell::new(HashMap::new()),
         taffy_item_height: RefCell::new(HashMap::new()),
+        pct_container_h: RefCell::new(HashMap::new()),
         static_pos: RefCell::new(HashMap::new()),
         static_pos_rl: RefCell::new(HashSet::new()),
         static_pos_up: RefCell::new(HashSet::new()),
@@ -6440,6 +6448,29 @@ impl Ctx<'_> {
             Some(border_box) => Some((border_box - pt - pb - bt - bb).max(0.0)),
             None => specified_definite_h,
         };
+        // A percentage/calc height on a flex/grid container resolves here (we have `pch`); record the
+        // specified length so the taffy root is pinned to it. See `pct_container_h`.
+        if matches!(
+            s.display,
+            Display::Flex | Display::InlineFlex | Display::Grid | Display::InlineGrid
+        ) && !s.writing_mode.is_vertical()
+            && std::env::var_os("MANUK_PCT_FLEX_H_OFF").is_none()
+            && self.taffy_item_height.borrow().get(&node).is_none()
+        {
+            let spec = match s.height {
+                Dim::Percent(pct) => pch.map(|h| h * pct / 100.0),
+                Dim::Calc { .. } => pch.map(|h| s.height.resolve(h, 0.0)),
+                _ => None,
+            };
+            match spec {
+                Some(v) => {
+                    self.pct_container_h.borrow_mut().insert(node, v.max(0.0));
+                }
+                None => {
+                    self.pct_container_h.borrow_mut().remove(&node);
+                }
+            }
+        }
 
         // Hoisted above the width override below, which needs it: `gutter_x` is a pure function of
         // `overflow-x` and `scrollbar-width` and depends on no size, so moving it earlier changes
@@ -13392,6 +13423,9 @@ impl Ctx<'_> {
             };
             match block {
                 Dim::Px(p) => Some(p),
+                Dim::Percent(_) | Dim::Calc { .. } if !s.writing_mode.is_vertical() => {
+                    self.pct_container_h.borrow().get(&node).copied()
+                }
                 _ => None,
             }
         };
@@ -18604,6 +18638,25 @@ mod tests {
         let styles = MinimalCascade.cascade(&dom, &sheets);
         let root = TEST_FONTS.with(|fonts| layout_document(&dom, &styles, fonts, width));
         (dom, root)
+    }
+
+    /// USABLE.0.a.b.b — twitch.tv's shell: `html,body,.root{display:flex;flex-direction:column;
+    /// height:100%}`. `body` is a flex container whose `height:100%` is definite, so its `height:100%`
+    /// child is the viewport height, not 0. Red with `MANUK_PCT_FLEX_H_OFF=1` (child collapses to its content, 0).
+    #[test]
+    fn usable_0_a_b_b_percent_height_flex_container_gives_percent_children_a_height() {
+        let html = r#"<div id="root"><div id="nav"></div></div>"#;
+        let css = "html,body,#root{margin:0;display:flex;flex-direction:column;height:100%}\
+                   #nav{position:absolute;height:50px;width:100%}";
+        let (dom, root) = layout_html(html, css, 800.0);
+        let rects = root.node_rects(&dom);
+        let id = dom.get_element_by_id(dom.root(), "root").expect("#root");
+        let icb_h = manuk_css::values::icb_size().1;
+        assert!(icb_h > 100.0);
+        assert_eq!(
+            rects[&id].height, icb_h,
+            "#root fills body's percentage height"
+        );
     }
 
     /// RG.S1.a.a.a.b.a.a.a.b.a — `body{overflow:hidden}` (html visible) propagates to the viewport,

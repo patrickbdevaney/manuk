@@ -362,6 +362,10 @@ fn cmd_render(args: &[String]) -> Result<()> {
                             );
                         }
                     }
+                    // Diagnostic: MANUK_RENDER_EVAL=<js> runs after load; `console.warn(..)` prints it.
+                    if let Ok(js) = std::env::var("MANUK_RENDER_EVAL") {
+                        p.eval_for_test(&js);
+                    }
                     if std::env::var_os("MANUK_RENDER_DIAG").is_some() {
                         let t = p.visible_text();
                         eprintln!(
