@@ -20,3 +20,16 @@ fn every_fuzz_repro_is_survived() {
     }
     assert!(seen >= 2, "no repros replayed from {dir}");
 }
+
+/// W7.S5.t.css_parse.20261216: `@supports` conditions sliced `c[i..]` at every byte, which panics when `i` is
+/// inside a multibyte character (nine nightly artifacts, one site).
+#[test]
+fn a_supports_condition_with_multibyte_text_parses() {
+    for css in [
+        "@supports (a:b) \u{04CB} and (c:d) { p { color: red } }",
+        "@supports \u{04CB}x or \u{04CB}\u{04CB} { p { color: red } }",
+        "@supports not \u{04CB} { p { color: red } }",
+    ] {
+        std::hint::black_box(Stylesheet::parse(css));
+    }
+}

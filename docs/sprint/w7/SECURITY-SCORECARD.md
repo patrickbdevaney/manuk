@@ -383,3 +383,18 @@ before it wrote its rows, so it had no triage node.
   rebuilt, all four go RED (rc=124 at 20,008 ms); restored and rebuilt, all GREEN. The 12 table-text repros: 0 failing.
 - **No fix row for the parser.** Not counting timeouts that replay clean is row W7.S5.t.audio_stream.20261214.a.
 - Originals moved to `fuzz/artifacts/html5_fork-triaged-2026-12-14/`.
+
+## css_parse triage, 2026-12-16 nightly (W7.S5.t.css_parse.20261216, chrome_ver=145.0.7632.116)
+
+Nine `crash-*` files (129-307 B, written 03:21-03:43) in `fuzz/artifacts/css_parse`, **one distinct site, a real engine
+bug: `supports_condition_matches` (`engine/css/src/lib.rs:4428`) sliced `c[i..]` at every byte offset to look for
+`" and "` / `" or "`, which panics ("start byte index N is not a char boundary") when `i` falls inside a multibyte
+character.** All nine are `@supports` conditions containing multibyte text (e.g. `U+04CB`); replaying each against the
+nightly's target gave the same panic location. Any page whose `@supports` condition held a non-ASCII character aborted the
+parse.
+
+- **Fix.** Compare bytes (`b[i..].starts_with(b" and ")`); the separators are ASCII so the split points stay on char boundaries.
+- **Repro.** `fuzz-repros/css_parse/supports-condition-multibyte-char-boundary` (the 129 B `crash-f26d15d3...`), replayed by
+  `engine/css/tests/hostile.rs`, plus `a_supports_condition_with_multibyte_text_parses`. Red-then-green: before the fix both
+  tests panic at lib.rs:4428:24; after, both pass, and all nine original artifacts parse without a panic (one-off replay).
+- Originals moved to `fuzz/artifacts/css_parse-triaged-2026-12-16/`.

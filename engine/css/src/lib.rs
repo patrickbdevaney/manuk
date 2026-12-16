@@ -4425,8 +4425,8 @@ fn supports_condition_matches(cond: &str) -> bool {
             _ => {}
         }
         if depth == 0 {
-            let and = c[i..].starts_with(" and ");
-            let or = c[i..].starts_with(" or ");
+            let and = b[i..].starts_with(b" and ");
+            let or = b[i..].starts_with(b" or ");
             if (and && op != Some(false)) || (or && op != Some(true)) {
                 op.get_or_insert(and);
                 parts.push(&c[start..i]);

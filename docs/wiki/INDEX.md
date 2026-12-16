@@ -3420,6 +3420,10 @@
   - L63 · 3. An escaped bracket is an ident character
   - L76 · How the expectations were arbitrated
 
+## Search for ASCII separators in CSS text as bytes, never by slicing the `&str`
+`docs/wiki/slice-ascii-separators-as-bytes-not-str.md`
+
+
 ## SpiderMonkey 153 owns the microtask queue and walks the module graph
 `docs/wiki/spidermonkey-153-owns-the-microtask-queue-and-the-module-graph.md`
 
@@ -4049,4 +4053,4 @@
 
 
 ---
-3196 sections across 212 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3196 sections across 213 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
