@@ -49,3 +49,7 @@ Work saved on branch `wip/USABLE.1.b.a` (a stash commit: tree = engine/css/src/i
   moves n's descendants if n's match status changed, so test that with real selector matching on n (before/after the
   mutation) instead of by tag/class key; or, in the Stylo path, restyle a deep candidate alone first and walk its subtree
   only if its style moved AND a descendant could match the subject. Then cherry-pick the branch.
+
+## USABLE.1.b.a.a (2026-12-16, chrome_ver=145.0.7632.116): exact deep test built, apnews gate NOT met; BLOCKED
+Branch `wip/USABLE.1.b.a.a` (= wip/USABLE.1.b.a + `SibKeys::deep` left key: an earlier unmoved sibling matching `L` proves `L ~ n` status unchanged). Unit tests pass (minimal 67, stylo 100; the earlier stylo failure no longer reproduces); loosening it turns `exact_sibling_status_spares_subtrees_when_an_earlier_sibling_stays` red.
+On apnews the big roots remain with `sib_only=true extra=true selfish=true fp_changed=false` (sizes 13717/26244/10898), so they are named by another expansion, not by deep_candidate. Wall: 3 runs hit a 200 s timeout at load 10-13 (fuzzers running), not informative.
