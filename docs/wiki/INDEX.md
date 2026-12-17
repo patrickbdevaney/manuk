@@ -478,6 +478,12 @@
   - L49 · Bug 3, found on the way — inline fragments are not in physical coordinates
   - L58 · The gate now
 
+## A settle budget is a wall deadline the script loop reads
+`docs/wiki/a-settle-budget-is-a-wall-deadline-the-script-loop-reads.md`
+
+  - L5 · The gap
+  - L14 · The rule
+
 ## A shorthand resets what it does not name (MinimalCascade: `background`, `float`)
 `docs/wiki/a-shorthand-resets-what-it-does-not-name.md`
 
@@ -4060,4 +4066,4 @@
 
 
 ---
-3199 sections across 214 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3201 sections across 215 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -3360,6 +3360,35 @@ pub static LAYOUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 /// What the cached a11y tree was built from: DOM mutation sequence, style/layout generation, focus, zoom.
 type A11yKey = (u64, u64, u64, Option<manuk_dom::NodeId>, u32);
 
+thread_local! {
+    /// USABLE.1.d: wall deadline of the settle phase in progress on this thread, if any.
+    static SETTLE_DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Scope guard publishing the settle phase's wall deadline; restores the outer one on drop.
+/// `MANUK_NO_SETTLE_DEADLINE=1` disables it (the gate's red control: the old unbounded behaviour).
+struct SettleDeadline(Option<std::time::Instant>);
+impl SettleDeadline {
+    fn set(at: std::time::Instant) -> Self {
+        let at = if std::env::var_os("MANUK_NO_SETTLE_DEADLINE").is_some() {
+            None
+        } else {
+            Some(at)
+        };
+        SettleDeadline(SETTLE_DEADLINE.with(|c| c.replace(at)))
+    }
+    fn passed() -> bool {
+        SETTLE_DEADLINE
+            .with(|c| c.get())
+            .is_some_and(|d| std::time::Instant::now() >= d)
+    }
+}
+impl Drop for SettleDeadline {
+    fn drop(&mut self) {
+        SETTLE_DEADLINE.with(|c| c.set(self.0));
+    }
+}
+
 pub struct Page {
     /// CPU.2: the last `a11y_tree()` and the state it was built from. Every input of the tree (DOM, computed
     /// styles, fragment tree, focus) moves `A11yKey`, so a hit is byte-identical to a rebuild.
@@ -6383,6 +6412,10 @@ impl Page {
             return;
         }
         let started = std::time::Instant::now();
+        // USABLE.1.d: the budget below was only checked BETWEEN steps, and the dynamic-script loop inside a
+        // step runs every queued script with a ~1.8 s drain each (bestbuy: 40+ scripts, 60 s+). Publish it
+        // as a wall deadline that loop reads between scripts.
+        let _settle_deadline = SettleDeadline::set(started + budget);
         // The virtual clock stops at the load horizon, so an interval armed at load (an
         // infinite-scroll feed's 500 ms poll) would never fire again. Each round opens the clock a
         // further SLICE_MS, runs what became due, then performs the requests that produced.
@@ -8438,6 +8471,7 @@ impl Page {
             // round never runs, so it is not fetched early either.
             let prefetch = round + 1 < max_rounds && dyn_script_prefetch_enabled();
             let mut any = false;
+            let mut out_of_time = false;
             loop {
                 // PERF.1.2.b.b: the time this round spends waiting on the next script's bytes.
                 let w0 = std::time::Instant::now();
@@ -8447,6 +8481,14 @@ impl Page {
                     break;
                 };
                 trace_span("dynscript_wait", w0);
+                if SettleDeadline::passed() {
+                    tracing::warn!(
+                        ran,
+                        "settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d)"
+                    );
+                    out_of_time = true;
+                    break;
+                }
                 // A runtime-fetched script is a script round like any other: it arms the forced-reflow
                 // hook so its geometry reads see the nodes it just appended (G_RUNTIME_SCRIPT_READS_FRESH_GEOMETRY).
                 let _reflow = ReflowScope::install(
@@ -8557,7 +8599,7 @@ impl Page {
                     }
                 }
             }
-            if !any {
+            if !any || out_of_time {
                 break;
             }
             // **STOP ASKING A PAGE THAT HAS ALREADY ANSWERED.**
