@@ -28,3 +28,27 @@ does NOT change: after the fix the preempt stack lands in a different frame (`o@
 (textContent set 5 us, childNodes get 0.3 us, appendChild 2.3 us) show no single slow primitive.
 No page moved broken -> usable this node. twitch h14: the kpsdk fingerprint script (VM-obfuscated, runs in an iframe) reads
 `.TextEncoder` of a null `e()`; not decoded without more tooling.
+
+## Round 3 re-measure and close (2026-12-17)
+Command: `MANUK_CHROME_PIN=145.0.7632.116 scripts/human-scorecard.py --runs 3 --ref-retry --manuk <bin>`, release `manuk`
+built from a clean worktree at shared-tree HEAD 3460596e9, whose non-docs tree equals origin 0592e0380 (includes 4050cfb66
+USABLE.1.a.a, dbe7ff35a, 059cd058d; NOT the later 5e415ca8f, 317047b2d, a3ef60366, 52394098a), fresh Chrome references, chrome_ver=145.0.7632.116, memory PSI some avg300 <= 9 throughout. Raw log: `USABLE1-round3-scorecard.log`.
+SCOREBOARD rows 2026-12-17T14:55:00 (task human-corpus runs 1-3, task h18 runs 1-3).
+
+| | USABLE.0 | USABLE.1 round 2 | USABLE.1 round 3 (now) |
+|---|---|---|---|
+| usable % | 42.2-46.5 | 43.5-46.7 | 41.7-43.5 |
+| degraded % | 27.9-30.2 | 30.4-33.3 | 34.8-37.0 |
+| broken % | 23.3-28.9 | 22.2-26.1 | 19.6-22.9 |
+
+Broken <= 10 %: NOT met. Gate met through its second clause: the named cause (h18 login.yahoo.com, SPA renders nothing)
+moved broken (engine-blank 2/3, timeout 1/3) -> usable 3/3 (D=6.1, cold 3.5-5.7 s). Red: the same scorecard on h18 alone
+with `--manuk /bin/true` -> broken 3/3 (engine:rc=0).
+
+Other movements (round 2 -> 3): h14 twitch engine-blank 3/3 -> degraded 2/3 + broken(D=64.7) 1/3; h25 wikipedia broken -> usable 3/3
+(reference no longer carries the donation banner). Newly broken: h21 ebay (D=72-97) — eyeballed, a rubric artifact: Chrome's
+reference got ebay's "SORRY, something went wrong" page while manuk rendered the full home page; h20 amazon (engine-blank 1, D=118.8 x2)
+— amazon served manuk its "Click the button below to continue shopping" bot interstitial (page rendered correctly, server-side
+gate); h52 bestbuy engine:timeout 3/3 (60 s; no Chrome reference either). Still broken 3/3: h07 bbc, h24 target, h38 npmjs
+(reference-side artifacts per USABLE0/round 2), h09 guardian (D=99.7, not eyeballed), h10 apnews (timeout, USABLE.1.b chain), h36 stackoverflow (engine-blank).
+Unlanded: the O(n^2) childNodes snapshot fix remains on branch wip/USABLE.1 (moves no page) -> USABLE.1.c.
