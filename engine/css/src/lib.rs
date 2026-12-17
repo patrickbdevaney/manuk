@@ -3369,7 +3369,15 @@ pub(crate) fn html_style_unmoved(
             .push(MinimalCascade.style_of_root_alone(dom, sheets, html));
         Vec::new()
     });
-    let v = styles.into_inner();
+    let mut v = styles.into_inner();
+    // The pseudo-element boxes are not inherited by anything: `<html>::before` appearing with the class
+    // leaves every descendant's style alone, and the Stylo path re-attaches the generated boxes when it
+    // restyles `<html>` by itself. Only what the descendants inherit decides.
+    for s in v.iter_mut().flatten() {
+        s.before = None;
+        s.after = None;
+        s.first_letter = None;
+    }
     v.len() == 2 && v[0].is_some() && v[0] == v[1]
 }
 
