@@ -146,3 +146,26 @@ DCL, load), 0.9 s deferred; 1.5-1.8 s of image decode/apply; 0.7 s stylesheet ap
 (1) after load, `fetch_and_apply_stylesheets` triggers 2 cascade passes that cost 4.9 s and re-applies 3 sheets that the
 gui-path prefetch had presumably already applied; (2) settle_async makes 262 cascade + 257 layout passes, so about 11 s of
 cascade+layout comes from roughly one restyle per timer tick.
+
+## USABLE.1.b re-dispatch (2026-12-17, chrome_ver=145.0.7632.116): main-thread sampling profile of apnews
+
+The loop re-dispatched the parent from a diverged local main; origin keeps it BLOCKED (open work is in its children).
+Before that was noticed, a sampling profile was taken, which no earlier node had (perf is blocked: `perf_event_paranoid=4`).
+- **Method.** Unstripped build (`CARGO_TARGET_DIR=target/prof CARGO_PROFILE_RELEASE_STRIP=false CARGO_PROFILE_RELEASE_LTO=false
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`, 4 min). gdb launches the render (yama `ptrace_scope=1` allows a parent tracer),
+  and a shell loop sends SIGWINCH every 0.3 s; `handle SIGWINCH stop print nopass` (note that `noprint` implies `nostop`).
+  Each stop dumps `thread apply all bt 40`. Scripts, the 217 samples and a matching `MANUK_NET_TRACE` are in `target/u1b-prof/`
+  (`an.py samples.txt manuk` gives inclusive counts; `callers.py samples.txt <regex>` gives call chains).
+- **Engine caveat.** The binary was built from the shared tree: local main plus the 5e415ca8f css WIP. It lacks 317047b2d
+  (iframe slot eviction), a3ef60366 (layout solve memo) and 27c91b101. Shares on origin/main will differ. The cascade code
+  named below is byte-identical on origin.
+- **Main thread busy in 206 of 217 samples.** `cascade_via_stylo_sized` 111. Inside it: `fold_effective_opacity::walk` **32**
+  (29 of them in `Arc::make_mut` -> `ComputedStyle::clone` -> `Vec::clone`), `to_computed_style` thread-local HashSet 18,
+  Stylo `from_str` 8, `:has` winners 5. `container_query_recascade` 33 (it calls the cascade again). Layout (taffy grid
+  intrinsic track sizing) ~60. JS ~33. Of all 284 cascade/layout passes, 28 are forced reflows (`MANUK_NET_TRACE` `reflow forced`),
+  and their full layouts cost 11.4 s on this binary.
+- **Why the fold is hot.** 5e415ca8f made the fold clone a style only when the fold changes it. But every element under a
+  translucent ancestor still gets a whole-`ComputedStyle` deep copy (custom-property `Vec` included) on **every** pass,
+  even when neither its input Arc nor its ancestors' opacity moved. The fix has the same shape as `RecMap`: keep
+  (input Arc, parent effective opacity, output Arc) per node and reuse the output when the input is `ptr_eq` and the parent
+  value is equal. Filed as USABLE.1.b.b.
