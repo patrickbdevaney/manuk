@@ -42,7 +42,11 @@ const DEFAULT_WIDTH: u32 = 1024;
 /// Cap the headless canvas height so a very long page can't allocate absurd memory.
 const MAX_RENDER_HEIGHT: u32 = 20_000;
 
+/// USABLE.1.b.a.a.a.b.a.a: when `main` began, so `MANUK_RENDER_PHASES` attributes the whole process wall.
+static PROCESS_T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 fn main() -> Result<()> {
+    PROCESS_T0.get_or_init(std::time::Instant::now);
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -299,6 +303,31 @@ fn cmd_render(args: &[String]) -> Result<()> {
     // (prefetch_document -> blocking scripts -> deferred/async/module scripts), so a client-rendered
     // page shows what a person sees. The default streaming path never runs deferred scripts.
     let gui_path = args.iter().any(|a| a == "--gui-path");
+    // USABLE.1.b.a.a.a.b.a.a: `MANUK_RENDER_PHASES=1` prints one `RENDER PHASE name=.. ms=..` line per
+    // named stage of this render and a `RENDER PHASES total` line; the stages tile the wall from `main`
+    // (the first bucket is runtime + font setup) to the page's teardown. `scripts/render-phases.py`
+    // charges the cascade/layout profile lines to the stage they ran in. Off (unset) it prints nothing,
+    // so a log without it attributes 0 ms.
+    let phases_on = std::env::var("MANUK_RENDER_PHASES").is_ok_and(|v| v != "0");
+    let ph_start = *PROCESS_T0.get_or_init(std::time::Instant::now);
+    let mut ph_last = ph_start;
+    let mut cpu_last = 0.0;
+    let mut ph = |name: &str| {
+        if phases_on {
+            let now = std::time::Instant::now();
+            // Process CPU (all threads, user+sys) spent in the stage; wall - cpu is time no thread ran
+            // (network waits, timers, idle drains) when the stage is single-threaded.
+            let cpu = process_cpu_ms();
+            eprintln!(
+                "RENDER PHASE name={name} ms={:.1} cpu_ms={:.0}",
+                (now - ph_last).as_secs_f64() * 1000.0,
+                cpu - cpu_last
+            );
+            ph_last = now;
+            cpu_last = cpu;
+        }
+    };
+    ph("startup_runtime_fonts");
     // W7.H3: the GUI-path render is the human view, so it blocks like the GUI does.
     if gui_path {
         manuk_net::humanblock::set_enabled(
@@ -316,10 +345,13 @@ fn cmd_render(args: &[String]) -> Result<()> {
     let mut hops = 0u32;
     let (mut page, first_paint) = if gui_path {
         loop {
-            match rt.block_on(manuk_page::prefetch_document(&doc_url))? {
+            let pre = rt.block_on(manuk_page::prefetch_document(&doc_url))?;
+            ph("prefetch_document");
+            match pre {
                 manuk_page::Loaded::Prefetched(pre) => {
                     let mut p =
                         manuk_page::Page::from_prefetched_blocking_only(*pre, &fonts, width as f32);
+                    ph("blocking_scripts_and_first_cascade");
                     if let Some(next) = render_nav_target(&p, &doc_url, true) {
                         if follow_nav && hops < 5 {
                             hops += 1;
@@ -332,10 +364,12 @@ fn cmd_render(args: &[String]) -> Result<()> {
                     let diag = std::env::var_os("MANUK_RENDER_DIAG").is_some();
                     let t0 = std::time::Instant::now();
                     p.run_deferred_scripts(&fonts, width as f32);
+                    ph("deferred_scripts");
                     if diag {
                         eprintln!("diag deferred done at {:?}", t0.elapsed());
                     }
                     p.fire_lifecycle("DOMContentLoaded", &fonts, width as f32);
+                    ph("dom_content_loaded");
                     if diag {
                         eprintln!("diag DCL done at {:?}", t0.elapsed());
                     }
@@ -346,10 +380,12 @@ fn cmd_render(args: &[String]) -> Result<()> {
                         width as f32,
                         std::time::Duration::from_secs(8),
                     ));
+                    ph("settle_async");
                     if diag {
                         eprintln!("diag settle done at {:?}", t0.elapsed());
                     }
                     p.fire_lifecycle("load", &fonts, width as f32);
+                    ph("load_event");
                     if diag {
                         eprintln!("diag load done at {:?}", t0.elapsed());
                     }
@@ -399,15 +435,19 @@ fn cmd_render(args: &[String]) -> Result<()> {
     }
     let final_url = page.final_url.clone();
     // Fetch + apply render-blocking external stylesheets (<link rel=stylesheet>).
+    ph("post_load_misc");
     let sheets = rt.block_on(page.fetch_and_apply_stylesheets(&fonts, width as f32));
+    ph("external_stylesheets");
     if sheets > 0 {
         println!("  styles: {sheets} external stylesheet(s) applied");
     }
     // Fetch + decode + paint images (and size undimensioned ones to natural).
     let imgs = rt.block_on(page.fetch_and_apply_images(&fonts, width as f32));
+    ph("images_fetch_decode_apply");
     // Icons: an empty element with a background-colour shaped by `mask-image`. Without the mask
     // the background paints as a solid block.
     rt.block_on(page.fetch_and_apply_masks());
+    ph("masks");
     // W7.H5: the window's post-paint image task also fetches CSS `url()` backgrounds
     // (`Page::pending_background_urls` -> `apply_images_by_url`); the GUI-path render runs the same
     // two calls so the scorecard measures what a person sees. `MANUK_NO_BG_IMAGES=1` is the red control.
@@ -420,6 +460,7 @@ fn cmd_render(args: &[String]) -> Result<()> {
     } else {
         imgs
     };
+    ph("background_images");
     if imgs > 0 {
         println!("  images: {imgs} decoded");
     }
@@ -449,7 +490,9 @@ fn cmd_render(args: &[String]) -> Result<()> {
     frame.begin();
     let canvas = page.paint(&fonts, width, height);
     let frame_ms = frame.end().map(|d| d.as_secs_f64() * 1000.0);
+    ph("paint_raster");
     canvas.save_png(out)?;
+    ph("png_write");
 
     println!("Rendered: {}", page.title);
     println!("  url:    {final_url}");
@@ -467,7 +510,32 @@ fn cmd_render(args: &[String]) -> Result<()> {
         );
     }
     println!("  wrote:  {out}");
+    ph("report");
+    // The page (DOM, styles, layout tree, decoded images) is freed here rather than at the closing
+    // brace so its teardown is a named bucket too.
+    drop(canvas);
+    drop(page);
+    ph("teardown");
+    if phases_on {
+        eprintln!(
+            "RENDER PHASES total_ms={:.1}",
+            ph_start.elapsed().as_secs_f64() * 1000.0
+        );
+    }
     Ok(())
+}
+
+/// User+system CPU of this whole process since exec, in ms (`/proc/self/stat` utime+stime, 10 ms
+/// ticks); 0 where procfs is unavailable.
+fn process_cpu_ms() -> f64 {
+    let Ok(stat) = std::fs::read_to_string("/proc/self/stat") else {
+        return 0.0;
+    };
+    // Fields after the `(comm)`, which may itself contain spaces: state is field 3, utime 14, stime 15.
+    let rest = stat.rsplit_once(')').map_or("", |(_, r)| r);
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    let tick = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    (tick(11) + tick(12)) * 10.0
 }
 
 /// W7.H5.2: the navigation the human view would take now, under the window's own rules
