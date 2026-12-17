@@ -702,6 +702,32 @@ struct IncrCache {
     rec: RecMap,
 }
 
+/// USABLE.1.b.a.a.a.a.a.b — keep at most [`crate::incr::INCR_SLOTS`] caches, newest first. The slots are
+/// per thread, not per document, and a page runs tiny documents through the same cascade (apnews: 4-43
+/// node `<iframe>` pages at 300x150 / 300x600, each a different viewport so never reusable by the main
+/// document): every one of them pushed the 26k-node main document's cache out, and its next pass was a
+/// whole non-incremental cascade (4-5 per load, 16-20 s). Over capacity, the smallest cache goes (the
+/// older of equals) when it is at least [`SMALL_DOC_RATIO`] times smaller than the largest; else the oldest.
+fn evict_slots(slots: &mut Vec<IncrCache>) {
+    const SMALL_DOC_RATIO: usize = 8;
+    while slots.len() > crate::incr::INCR_SLOTS {
+        let big = slots.iter().map(|c| c.fp.len()).max().unwrap_or(0);
+        let (small_i, small) = slots
+            .iter()
+            .enumerate()
+            .rev()
+            .min_by_key(|(_, c)| c.fp.len())
+            .map(|(i, c)| (i, c.fp.len()))
+            .unwrap();
+        let victim = if small * SMALL_DOC_RATIO <= big {
+            small_i
+        } else {
+            slots.len() - 1
+        };
+        slots.remove(victim);
+    }
+}
+
 thread_local! {
     static INCR: std::cell::RefCell<Vec<IncrCache>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The sized `@container` re-pass keeps its own slots: it matches rules the unsized pass holds off,
@@ -1911,7 +1937,7 @@ pub fn cascade_via_stylo_sized(
         if let Some(sp) = spare {
             slots.insert(1.min(slots.len()), sp);
         }
-        slots.truncate(crate::incr::INCR_SLOTS);
+        evict_slots(&mut slots);
         slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
@@ -7078,6 +7104,37 @@ mod incr_tests {
             crate::incr::incr_stats().0,
             before.0 + 1,
             "pass was not incremental"
+        );
+    }
+
+    /// USABLE.1.b.a.a.a.a.a.b — tiny documents (iframes at another viewport) pass through the same
+    /// thread-local slots; they must not evict the main document's cache, or its next restyle is a whole
+    /// non-incremental cascade (apnews: 4-5 per load).
+    #[test]
+    fn tiny_documents_do_not_evict_the_main_documents_cache() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut body = String::from("<style>p{color:red}</style>");
+        for i in 0..200 {
+            body.push_str(&format!("<div><p id=p{i}>x</p></div>"));
+        }
+        let mut main = manuk_html::parse(&body);
+        let main_sheets = MinimalCascade::collect_style_elements(&main);
+        let _ = cascade_via_stylo(&main, &main_sheets, 1024.0, 720.0);
+        for (w, h) in [(300.0, 150.0), (300.0, 600.0), (300.0, 150.0)] {
+            let tiny = manuk_html::parse("<p>hi</p>");
+            let ts = MinimalCascade::collect_style_elements(&tiny);
+            let _ = cascade_via_stylo(&tiny, &ts, w, h);
+        }
+        let p = by_id(&main, "p3");
+        main.set_attr(p, "class", "z");
+        let before = crate::incr::incr_stats();
+        let _ = cascade_via_stylo(&main, &main_sheets, 1024.0, 720.0);
+        assert_eq!(
+            crate::incr::incr_stats().0,
+            before.0 + 1,
+            "the main document's restyle after tiny documents was not incremental"
         );
     }
 
