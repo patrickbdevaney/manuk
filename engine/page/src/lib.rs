@@ -8395,9 +8395,15 @@ impl Page {
         max_rounds: usize,
     ) -> usize {
         let mut ran = 0usize;
-        // Scoped to this run of rounds, not to the navigation: a flag whose reset lives somewhere
-        // else eventually leaks and silently stops a healthy page from running its scripts.
-        manuk_js::event_loop::clear_convergence_state();
+        // **The give-up flag is scoped to the NAVIGATION, not to this call** (reset in `load_async` and
+        // `from_prefetched_inner`). This method is called from two sites — `finish_loading`'s dynamic
+        // phase and its post-fetch settle — and a reset here let each call start a fresh round for a
+        // page the first call had already declared non-converging: G_DRAIN_BOUNDS_THE_PAGE saw 2
+        // chained scripts execute instead of 1. A page that already gave up starts no new round.
+        #[cfg(feature = "spidermonkey")]
+        if manuk_js::event_loop::page_stopped_converging() {
+            return 0;
+        }
         let mut warmed: std::collections::HashSet<String> = std::collections::HashSet::new();
         for round in 0..max_rounds {
             // Links a script inserted since the last round: fetch them, then tell the page.
@@ -10523,6 +10529,9 @@ impl Page {
     }
 
     fn from_prefetched_inner(pre: Prefetched, fonts: &FontContext, viewport_width: f32) -> Page {
+        // A new page: forget the previous navigation's "a drain gave up" (see `load_async`).
+        #[cfg(feature = "spidermonkey")]
+        manuk_js::event_loop::clear_convergence_state();
         let Prefetched {
             dom,
             final_url,

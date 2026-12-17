@@ -40,6 +40,8 @@ use std::net::TcpListener;
 fn script_for(n: u32) -> String {
     format!(
         "(function () {{\n\
+         \x20 var d = document.getElementById('d');\n\
+         \x20 d.setAttribute('data-ran', (d.getAttribute('data-ran') || '') + '{n},');\n\
          \x20 var i = 0;\n\
          \x20 (function spin() {{ i++; setTimeout(spin, 0); }})();\n\
          \x20 if ({n} < 4) {{\n\
@@ -139,13 +141,25 @@ fn a_page_that_spins_and_injects_costs_the_ceiling_once_not_once_per_round() {
     );
 
     // ── THE SUBJECT.
-    let hits = rt.block_on(async {
+    let (hits, fetched) = rt.block_on(async {
         manuk_js::event_loop::clear_convergence_state();
         let mut p = manuk_page::Page::load_async(HTML, &base, &fonts, 800.0).await;
         p.finish_loading(&fonts, 800.0).await;
-        manuk_js::event_loop::drain_ceiling_hits()
+        // Count scripts that EXECUTED, not requests served: the dynamic-script round prefetches the
+        // next script's bytes while the current one runs (PERF.1.2.b.b), so a served request is not
+        // a round started. Each chain script stamps its index on #d when it runs.
+        let dom = p.dom();
+        let d = dom.get_element_by_id(dom.root(), "d").expect("#d");
+        let ran = dom
+            .element(d)
+            .and_then(|e| e.attr("data-ran").map(str::to_string))
+            .unwrap_or_default();
+        (
+            manuk_js::event_loop::drain_ceiling_hits(),
+            ran.split(',').filter(|s| !s.is_empty()).count(),
+        )
     });
-    let fetched = served.load(std::sync::atomic::Ordering::SeqCst);
+    let _requests = served.load(std::sync::atomic::Ordering::SeqCst);
     println!(
         "DRAIN PROBE: spins+injects gave up {hits} time(s); {fetched} chained script(s) served"
     );
@@ -170,7 +184,7 @@ fn a_page_that_spins_and_injects_costs_the_ceiling_once_not_once_per_round() {
     //    the one that cannot be satisfied by anything else.
     assert!(
         fetched <= 1,
-        "G_DRAIN_BOUNDS_THE_PAGE: {fetched} chained scripts were served, so the round loop kept \
+        "G_DRAIN_BOUNDS_THE_PAGE: {fetched} chained scripts executed, so the round loop kept \
          starting rounds for a page that had already reported it was not converging. Each round costs \
          a full drain ceiling. Measured on a real site (t666): 17 give-ups and `finish_loading` at \
          39.9s against its own 12s budget — which the outer `tokio::time::timeout` CANNOT enforce, \

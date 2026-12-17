@@ -314,6 +314,12 @@
   - L72 · ⚠ TWO MUTATIONS CAME BACK GREEN, AND THEY CHANGED BOTH THE CODE AND THE GATE
   - L88 · Where it is
 
+## A page that already gave up gets no new dynamic-script round
+`docs/wiki/a-nonconverging-page-gets-no-new-script-round.md`
+
+  - L6 · What had rotted
+  - L15 · The fix
+
 ## An option is not hidden by a stylesheet
 `docs/wiki/an-option-is-not-hidden-by-a-stylesheet.md`
 
@@ -4054,4 +4060,4 @@
 
 
 ---
-3197 sections across 213 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3199 sections across 214 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
