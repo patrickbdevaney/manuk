@@ -32,9 +32,14 @@ Measured against pinned headless Chrome 145.0.7632.116 and Lightpanda 1.0.6 on t
 | **memory per agent**, 50 agents on local pages | **12.4 MB** | 190 MB |
 | **task pass**, the project's 40-task suite (Haiku, 3 runs) | **39 of 40**, 0 engine-caused failures | 38 of 40 |
 | **tokens per task** | 6,750 | 6,918 (Lightpanda: 10,736) |
+| **whole task, end to end** (Haiku; median seconds per task, model thinking included) | **7.0 s** | 10.0 s |
 
 - **About 26x faster per action and 6x the throughput** of driving Chrome over MCP, at **about a quarter of the memory
-  per agent**, with the same or better task pass rate.
+  per agent**, with the same or better task pass rate. These per-action numbers are the browser's own time. With a
+  model in the loop, the model's thinking dominates today: end to end with Haiku a task takes 7.0 s against 10.0 s
+  (median), and the averages are about equal because of a long tail on our side. The engine's lead grows as inference
+  gets faster, because the browser is then most of the wait; measuring that end to end with a fast model is an open
+  target.
 - **Fork a loaded page in 4.8 ms.** 64 of 64 sessions forked from one page with a 3.9 MB DOM acted independently, at
   a median of 8.7 MB private memory each.
 - **Deterministic replay.** With `--deterministic`, the page's accessibility tree was identical on 10 of 10 runs, idle
