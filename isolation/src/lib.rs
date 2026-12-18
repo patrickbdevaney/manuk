@@ -137,6 +137,10 @@ pub struct Renderer {
     streams: std::collections::HashMap<u64, StreamGate>,
     /// W7.H6.5: longest silence tolerated on the socket (read or write) before the renderer counts as hung.
     deadline: Option<std::time::Duration>,
+    /// FL.S1: the submitting page of a cross-site form POST, recorded by the broker (never taken from the renderer).
+    /// Consumed by the first `PostDocument` this renderer makes, so the POST goes out with that page as the SameSite
+    /// initiator even though this fresh renderer never showed it.
+    pub post_initiator: Option<String>,
 }
 
 /// ORB state of one streamed response (`cross_site` page requests only; documents are navigations).
@@ -227,6 +231,7 @@ impl Renderer {
             r: BufReader::new(broker_end),
             w,
             denied: vec![],
+            post_initiator: None,
             ws_ids: Default::default(),
             streams: Default::default(),
             served: vec![],
@@ -344,15 +349,27 @@ impl Renderer {
         fetcher: &mut dyn Fetcher,
     ) -> manuk_net::transport::NetReply {
         use manuk_net::transport::{NetReply, NetReq};
+        let mut req = req;
+        // FL.S1: a cross-site POST navigation. The broker, not the renderer, says who submitted the form.
+        let mut post_trusted = false;
+        if let NetReq::PostDocument { url, initiator, .. } = &mut req {
+            if site_of(url).as_deref() == Some(self.site.as_str()) {
+                if let Some(i) = self.post_initiator.take() {
+                    *initiator = Some(i);
+                    post_trusted = true;
+                }
+            }
+        }
         let mine = |u: &str| site_of(u).as_deref() == Some(self.site.as_str());
         let (url, allowed) = match &req {
             NetReq::FetchFrom { url, initiator } => {
                 (url.clone(), mine(initiator.as_deref().unwrap_or(url)))
             }
             NetReq::FetchDocument { url } => (url.clone(), mine(url)),
-            NetReq::PostDocument { url, initiator, .. } => {
-                (url.clone(), mine(initiator.as_deref().unwrap_or(url)))
-            }
+            NetReq::PostDocument { url, initiator, .. } => (
+                url.clone(),
+                post_trusted || mine(initiator.as_deref().unwrap_or(url)),
+            ),
             NetReq::Request { url, initiator, .. } => {
                 (url.clone(), initiator.as_deref().is_some_and(&mine))
             }
@@ -1045,6 +1062,9 @@ pub struct IsoTab {
     fonts: manuk_text::FontContext,
     /// Gate-only mutation: a dead renderer is NOT turned into a crash page (the tab keeps its error and paints nothing).
     pub skip_crash_page: bool,
+    pending_post_initiator: Option<String>,
+    /// Gate-only mutation: do not tell the broker who submitted a cross-site POST (the CSRF hole the gate guards).
+    pub drop_post_initiator: bool,
 }
 
 fn crash_reason(e: &RendererError) -> String {
@@ -1100,6 +1120,8 @@ impl IsoTab {
             downloaded: None,
             fonts: manuk_text::FontContext::new(),
             skip_crash_page: false,
+            pending_post_initiator: None,
+            drop_post_initiator: false,
         }
     }
 
@@ -1141,13 +1163,12 @@ impl IsoTab {
         h: u32,
     ) -> Result<(), RendererError> {
         let url = post.url.clone();
-        // A cross-site POST would reach a fresh renderer that does not know who submitted it, so the request
-        // would carry the target's SameSite cookies (CSRF). Refused until the broker carries the initiator.
-        if self.renderer.as_ref().map(|r| r.site.as_str()) != site_of(&url).as_deref() {
-            return Err(RendererError::Protocol(
-                "cross-site form POST is not supported in an isolated tab".into(),
-            ));
-        }
+        // A cross-site POST reaches a fresh renderer that never showed the submitting page. The broker records who
+        // submitted (this tab's current URL) and hands it to the new renderer's side of the seam, so the request
+        // withholds the target's SameSite cookies (CSRF); the renderer cannot choose it.
+        let cross = self.renderer.as_ref().map(|r| r.site.as_str()) != site_of(&url).as_deref();
+        let initiator = (cross && !self.url.is_empty()).then(|| self.url.clone());
+        self.pending_post_initiator = initiator.filter(|_| !self.drop_post_initiator);
         self.load_with(&url, w, h, Some(post))
     }
 
@@ -1169,6 +1190,9 @@ impl IsoTab {
             let r = Renderer::spawn(&self.exe, &site)
                 .map_err(|e| RendererError::Protocol(e.to_string()))?;
             self.renderer = Some(r);
+        }
+        if let (Some(r), Some(i)) = (self.renderer.as_mut(), self.pending_post_initiator.take()) {
+            r.post_initiator = Some(i);
         }
         let previous = std::mem::replace(&mut self.url, url.to_string());
         match self.ask(proto::TabReq::Load {

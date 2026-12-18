@@ -37,6 +37,16 @@ fn serve() -> u16 {
                 let Ok(n) = s.read(&mut buf) else { return };
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
                 let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let cookie = req
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Cookie: ").or_else(|| l.strip_prefix("cookie: ")))
+                    .unwrap_or("none")
+                    .to_string();
+                let set = if path == "/setcookie" {
+                    "set-cookie: sid=secret; SameSite=Lax; Path=/\r\n"
+                } else {
+                    ""
+                };
                 // A POST echoes its body as the title (the body may arrive in a second packet).
                 let body = if req.starts_with("POST") {
                     let mut got = req.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
@@ -44,13 +54,13 @@ fn serve() -> u16 {
                         let n = s.read(&mut buf).unwrap_or(0);
                         got = String::from_utf8_lossy(&buf[..n]).to_string();
                     }
-                    format!("<html><head><title>posted {got}</title></head><body>ok</body></html>")
+                    format!("<html><head><title>posted {got} cookie={cookie}</title></head><body>ok</body></html>")
                 } else {
                     page(&path)
                 };
                 let _ = write!(
                     s,
-                    "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\n{set}content-length: {}\r\nconnection: close\r\n\r\n{body}",
                     body.len()
                 );
             });
@@ -223,14 +233,45 @@ fn typing_text_runs_absolute_scroll_and_form_post() {
     let post = out.post.expect("a method=post form submits as a POST");
     assert_eq!(post.body, "u=abc+d");
 
-    // A cross-site POST is refused (no initiator would reach the new renderer), and the tab keeps its page.
-    let mut cross = post.clone();
-    cross.url = format!("http://localhost:{port}/echo");
-    let e = t.load_post(cross, W, H).expect_err("cross-site POST");
-    assert!(format!("{e:?}").contains("cross-site"), "{e:?}");
-    assert_eq!(t.state, TabState::Live);
-    assert_eq!(t.url, url);
-
     t.load_post(post, W, H).expect("same-site POST");
-    assert_eq!(t.title, "posted u=abc+d");
+    assert!(t.title.starts_with("posted u=abc+d"), "{}", t.title);
+}
+
+/// FL.S1: a cross-site `<form method=post>` from an isolated tab reaches the server and renders the reply, with the
+/// SUBMITTING page as the broker-verified initiator: the target's SameSite=Lax cookie is withheld. A same-site POST
+/// still carries it. Mutation: `drop_post_initiator` (no initiator) sends the cookie, which is the CSRF hole.
+fn cross_site_post(drop_initiator: bool) -> Result<(String, String), String> {
+    let port = serve();
+    let mut t = IsoTab::new(exe(), fetcher());
+    t.drop_post_initiator = drop_initiator;
+    // The target site (localhost) holds a session cookie.
+    t.load(&format!("http://localhost:{port}/setcookie"), W, H).map_err(|e| format!("{e:?}"))?;
+    // Same-site POST from the target's own page: cookie travels.
+    let post = |host: &str| manuk_isolation::proto::PostForm {
+        url: format!("http://{host}:{port}/echo"),
+        content_type: "application/x-www-form-urlencoded".into(),
+        body: "u=1".into(),
+    };
+    t.load_post(post("localhost"), W, H).map_err(|e| format!("{e:?}"))?;
+    let same = t.title.clone();
+    // The attacker's page (a different site) submits to the target.
+    t.load(&format!("http://127.0.0.1:{port}/form"), W, H).map_err(|e| format!("{e:?}"))?;
+    t.load_post(post("localhost"), W, H).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(t.state, TabState::Live);
+    assert_eq!(t.url, format!("http://localhost:{port}/echo"));
+    Ok((same, t.title.clone()))
+}
+
+#[test]
+fn cross_site_form_post_withholds_samesite_cookie() {
+    let (same, cross) = cross_site_post(false).expect("cross-site POST works");
+    assert!(same.contains("cookie=sid=secret"), "same-site POST keeps the cookie: {same}");
+    assert!(cross.starts_with("posted u=1"), "reply rendered: {cross}");
+    assert!(cross.contains("cookie=none"), "cross-site POST must not carry SameSite=Lax: {cross}");
+}
+
+#[test]
+fn mutation_no_initiator_sends_the_cookie() {
+    let (_, cross) = cross_site_post(true).expect("posts");
+    assert!(cross.contains("cookie=sid=secret"), "red control: {cross}");
 }
