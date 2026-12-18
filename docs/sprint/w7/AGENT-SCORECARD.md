@@ -143,3 +143,19 @@ Engine-attributed failure classes (each has a follow-up row FL.A1.a-g):
 7. **constraint validation (C07)** and **shadow-root accessible name (G02)**: `required` does not block submit; an input inside a shadow root has no label name.
 
 Controls: `--mutate skip_click` -> 9/60 pass, none of them contains a click step; `--mutate no_restart` turns A02 (session cookie must be dropped on restart) red. Harness notes: both arms were fixed once before measuring (beacons via fetch because the lean profile defers `new Image()`; Playwright frame refs `f1e3`; uploads under the repo root).
+
+## A5 — reliability soak (FL.A5, finish-line row A5), 1,000 model-free flows on one manuk-mcp process tree, chrome_ver=145.0.7632.116
+
+Source: `docs/sprint/fl/A5-SOAK.md`, `docs/sprint/fl/a5-summary.json`, per-flow `docs/sprint/fl/a5-flows.tsv`. Command:
+`python3 -I bench/agent-tasks/full-browser/soak.py --flows 1000`. One run (n=1); the 3-run band is FL.A5.c.
+
+| metric (per 1,000 flows) | value | bar |
+|---|---|---|
+| crashes | 0 | 0 |
+| hangs (step > 60 s) | 0 | 0 |
+| RSS slope, process tree | +5.04 MB per 100 flows (37.5 -> 84.5 MB over 1,000 flows) | not a bar; leak signal, attribution FL.A5.a |
+| fds / threads | 10 -> 10 / 15 -> 17 | not a bar |
+| replay: pass bit identical to cycle 1 | 982/1000 (all 18 misses: B04, shared-profile login state) | 100% identical: NOT MET as written |
+
+Controls: `--inject crash@5` -> 1 crash counted; `--inject hang@5 --call-timeout 5` -> 1 hang counted. The 40-task suite is not in
+this soak (model-driven, live sites); see FL.A5.d.
