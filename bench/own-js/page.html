@@ -1,7 +1,7 @@
 <!doctype html><html><body><pre id="r">pending</pre>
 <script src="kernels.js"></script>
 <script>
-var K=[["fib27","fib(27)"],["prop1m","prop(1000000)"],["strb20k","strb(20000)"],["asum200k","asum(200000)"]];
+var K=[["fib27","fib(27)"],["prop1m","prop(1000000)"],["strb20k","strb(20000)"],["asum200k","asum(200000)"],["clos1m","clos(1000000)"]];
 for(var i=0;i<K.length;i++){var s=performance.now();var v=(0,eval)(K[i][1]);var ms=performance.now()-s;
  var p=document.createElement('h1');p.textContent='M '+K[i][0]+' '+ms.toFixed(2)+' C '+v;document.body.appendChild(p);}
 </script></body></html>

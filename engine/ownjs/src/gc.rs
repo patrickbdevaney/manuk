@@ -13,6 +13,8 @@ pub enum Kind {
     Plain,
     Array(Vec<Value>),
     Func(u32),
+    /// function id + environment value (an Array-kind cell, slot 0 = parent env)
+    Closure(u32, Value),
     Native(u32),
 }
 pub struct Obj {
@@ -160,6 +162,11 @@ impl Heap {
                             if v.is_heap() {
                                 work.push(v.handle());
                             }
+                        }
+                    }
+                    if let Kind::Closure(_, e) = &o.kind {
+                        if e.is_heap() {
+                            work.push(e.handle());
                         }
                     }
                     if let Some(d) = &o.dict {

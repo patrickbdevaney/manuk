@@ -10,55 +10,248 @@ use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Op {
-    Move { d: u16, s: u16 },
-    LoadK { d: u16, k: u16 },
-    LoadInt { d: u16, i: i32 },
-    LoadUndef { d: u16 },
-    LoadNull { d: u16 },
-    LoadBool { d: u16, b: bool },
-    Add { d: u16, a: u16, b: u16 },
-    Sub { d: u16, a: u16, b: u16 },
-    Mul { d: u16, a: u16, b: u16 },
-    Div { d: u16, a: u16, b: u16 },
-    Mod { d: u16, a: u16, b: u16 },
-    AddI { d: u16, a: u16, i: i16 },
-    SubI { d: u16, a: u16, i: i16 },
-    BitAnd { d: u16, a: u16, b: u16 },
-    BitOr { d: u16, a: u16, b: u16 },
-    BitXor { d: u16, a: u16, b: u16 },
-    Shl { d: u16, a: u16, b: u16 },
-    Shr { d: u16, a: u16, b: u16 },
-    UShr { d: u16, a: u16, b: u16 },
-    Lt { d: u16, a: u16, b: u16 },
-    Le { d: u16, a: u16, b: u16 },
-    Eq { d: u16, a: u16, b: u16 },
-    SEq { d: u16, a: u16, b: u16 },
-    Neg { d: u16, a: u16 },
-    Not { d: u16, a: u16 },
-    BitNot { d: u16, a: u16 },
-    TypeOf { d: u16, a: u16 },
-    ToNum { d: u16, a: u16 },
-    Jmp { t: u32 },
-    JmpT { c: u16, t: u32 },
-    JmpF { c: u16, t: u32 },
-    JLt { a: u16, b: u16, t: u16 },
-    JLe { a: u16, b: u16, t: u16 },
-    JNLt { a: u16, b: u16, t: u16 },
-    JNLe { a: u16, b: u16, t: u16 },
-    GetGlobal { d: u16, ic: u16 },
-    SetGlobal { s: u16, ic: u16 },
-    GetProp { d: u16, o: u16, ic: u16 },
-    SetProp { o: u16, s: u16, ic: u16 },
-    GetLen { d: u16, o: u16, ic: u16 },
-    GetElem { d: u16, o: u16, k: u16 },
-    SetElem { o: u16, k: u16, s: u16 },
-    NewObj { d: u16 },
-    NewArr { d: u16 },
-    ArrPush { a: u16, s: u16 },
-    Call { d: u16, a: u16, argc: u16 },
-    Ret { r: u16 },
+    Move {
+        d: u16,
+        s: u16,
+    },
+    LoadK {
+        d: u16,
+        k: u16,
+    },
+    LoadInt {
+        d: u16,
+        i: i32,
+    },
+    LoadUndef {
+        d: u16,
+    },
+    LoadNull {
+        d: u16,
+    },
+    LoadBool {
+        d: u16,
+        b: bool,
+    },
+    Add {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Sub {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Mul {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Div {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Mod {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    AddI {
+        d: u16,
+        a: u16,
+        i: i16,
+    },
+    SubI {
+        d: u16,
+        a: u16,
+        i: i16,
+    },
+    BitAnd {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    BitOr {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    BitXor {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Shl {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Shr {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    UShr {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Lt {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Le {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Eq {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    SEq {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Neg {
+        d: u16,
+        a: u16,
+    },
+    Not {
+        d: u16,
+        a: u16,
+    },
+    BitNot {
+        d: u16,
+        a: u16,
+    },
+    TypeOf {
+        d: u16,
+        a: u16,
+    },
+    ToNum {
+        d: u16,
+        a: u16,
+    },
+    Jmp {
+        t: u32,
+    },
+    JmpT {
+        c: u16,
+        t: u32,
+    },
+    JmpF {
+        c: u16,
+        t: u32,
+    },
+    JLt {
+        a: u16,
+        b: u16,
+        t: u16,
+    },
+    JLe {
+        a: u16,
+        b: u16,
+        t: u16,
+    },
+    JNLt {
+        a: u16,
+        b: u16,
+        t: u16,
+    },
+    JNLe {
+        a: u16,
+        b: u16,
+        t: u16,
+    },
+    GetGlobal {
+        d: u16,
+        ic: u16,
+    },
+    SetGlobal {
+        s: u16,
+        ic: u16,
+    },
+    GetProp {
+        d: u16,
+        o: u16,
+        ic: u16,
+    },
+    SetProp {
+        o: u16,
+        s: u16,
+        ic: u16,
+    },
+    GetLen {
+        d: u16,
+        o: u16,
+        ic: u16,
+    },
+    GetElem {
+        d: u16,
+        o: u16,
+        k: u16,
+    },
+    SetElem {
+        o: u16,
+        k: u16,
+        s: u16,
+    },
+    NewObj {
+        d: u16,
+    },
+    NewArr {
+        d: u16,
+    },
+    ArrPush {
+        a: u16,
+        s: u16,
+    },
+    Call {
+        d: u16,
+        a: u16,
+        argc: u16,
+    },
+    /// d = new environment [parent, undefined x n]; parent is the env of the running closure (callee slot, base-1).
+    MkEnv {
+        d: u16,
+        n: u16,
+    },
+    /// d = env the running closure was created with (undefined for a plain function).
+    LoadEnvIn {
+        d: u16,
+    },
+    ParentEnv {
+        d: u16,
+        e: u16,
+    },
+    GetEnv {
+        d: u16,
+        e: u16,
+        i: u16,
+    },
+    SetEnv {
+        e: u16,
+        i: u16,
+        s: u16,
+    },
+    /// d = closure over function constant k with environment register e.
+    MkClosure {
+        d: u16,
+        k: u16,
+        e: u16,
+    },
+    Ret {
+        r: u16,
+    },
     RetUndef,
-    Throw { r: u16 },
+    Throw {
+        r: u16,
+    },
 }
 pub struct Func {
     pub code: Rc<[Op]>,
@@ -77,7 +270,9 @@ struct Fs {
     code: Vec<Op>,
     consts: Vec<Value>,
     locals: HashMap<String, u16>,
-    outer: HashSet<String>,
+    captured: HashMap<String, u16>,
+    own_env: bool,
+    env_reg: Option<u16>,
     next: u16,
     max: u16,
     base: u16,
@@ -87,6 +282,133 @@ struct Fs {
 enum Place {
     Local(u16),
     Global(String),
+    Env { hops: u16, idx: u16 },
+}
+#[derive(Default, Clone)]
+struct Info {
+    captured: Vec<String>,
+    uses_outer: bool,
+}
+fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
+    match e {
+        Expr::Ident(n) => {
+            refs.insert(n.clone());
+        }
+        Expr::Arr(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
+        Expr::Obj(v) => v.iter().for_each(|(_, x)| walk_expr(x, refs, kids)),
+        Expr::Func(f) => kids.push(f.clone()),
+        Expr::Member(a, _) | Expr::Unary(_, a) => walk_expr(a, refs, kids),
+        Expr::Index(a, b) | Expr::Bin(_, a, b) | Expr::Logic(_, a, b) | Expr::Assign(_, a, b) => {
+            walk_expr(a, refs, kids);
+            walk_expr(b, refs, kids);
+        }
+        Expr::Call(c, args) => {
+            walk_expr(c, refs, kids);
+            args.iter().for_each(|x| walk_expr(x, refs, kids));
+        }
+        Expr::Cond(a, b, c) => {
+            walk_expr(a, refs, kids);
+            walk_expr(b, refs, kids);
+            walk_expr(c, refs, kids);
+        }
+        Expr::Update { target, .. } => walk_expr(target, refs, kids),
+        Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::This => {}
+    }
+}
+fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
+    match s {
+        Stmt::Var(v) => {
+            for (n, e) in v {
+                refs.insert(n.clone());
+                if let Some(e) = e {
+                    walk_expr(e, refs, kids);
+                }
+            }
+        }
+        Stmt::Expr(e) | Stmt::Throw(e) => walk_expr(e, refs, kids),
+        Stmt::If(c, a, b) => {
+            walk_expr(c, refs, kids);
+            walk_stmt(a, refs, kids);
+            if let Some(b) = b {
+                walk_stmt(b, refs, kids);
+            }
+        }
+        Stmt::For(i, c, u, b) => {
+            if let Some(i) = i {
+                walk_stmt(i, refs, kids);
+            }
+            if let Some(c) = c {
+                walk_expr(c, refs, kids);
+            }
+            if let Some(u) = u {
+                walk_expr(u, refs, kids);
+            }
+            walk_stmt(b, refs, kids);
+        }
+        Stmt::While(c, b) | Stmt::DoWhile(b, c) => {
+            walk_expr(c, refs, kids);
+            walk_stmt(b, refs, kids);
+        }
+        Stmt::Return(e) => {
+            if let Some(e) = e {
+                walk_expr(e, refs, kids);
+            }
+        }
+        Stmt::Block(b) => b.iter().for_each(|x| walk_stmt(x, refs, kids)),
+        Stmt::FuncDecl(f) => kids.push(f.clone()),
+        Stmt::Break | Stmt::Continue | Stmt::Empty => {}
+    }
+}
+/// Capture analysis. Returns the free names of the function; records, per function, which of its own
+/// declarations are captured by a nested function (they live in a heap environment) and whether it (or a
+/// descendant) reads a name declared by an enclosing function.
+fn analyze(
+    key: Option<*const FuncDef>,
+    params: &[String],
+    body: &[Stmt],
+    scopes: &mut Vec<HashSet<String>>,
+    out: &mut HashMap<usize, Info>,
+) -> HashSet<String> {
+    let mut decl: Vec<String> = vec![];
+    if key.is_some() {
+        decl.extend(params.iter().cloned());
+        let (mut vars, mut funcs) = (vec![], vec![]);
+        hoist(body, &mut vars, &mut funcs);
+        decl.extend(vars);
+        decl.extend(funcs.iter().filter_map(|f| f.name.clone()));
+    }
+    let declared: HashSet<String> = decl.iter().cloned().collect();
+    let (mut refs, mut kids) = (HashSet::new(), vec![]);
+    body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
+    let mut kid_free = HashSet::new();
+    scopes.push(declared.clone());
+    for k in &kids {
+        let f = analyze(Some(Rc::as_ptr(k)), &k.params, &k.body, scopes, out);
+        kid_free.extend(f);
+    }
+    scopes.pop();
+    let mut captured = vec![];
+    for n in &decl {
+        if kid_free.contains(n) && !captured.contains(n) {
+            captured.push(n.clone());
+        }
+    }
+    let free: HashSet<String> = refs
+        .union(&kid_free)
+        .filter(|n| !declared.contains(*n))
+        .cloned()
+        .collect();
+    let uses_outer = free.iter().any(|n| scopes.iter().any(|sc| sc.contains(n)));
+    if let Some(k) = key {
+        out.insert(
+            k as usize,
+            Info {
+                captured,
+                uses_outer,
+            },
+        );
+    }
+    free
 }
 
 pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
@@ -95,12 +417,19 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         params: vec![],
         body: vec![],
     };
-    let mut c = Cx { vm, fns: vec![] };
-    c.func(&def, body, true, HashSet::new())
+    let mut info = HashMap::new();
+    analyze(None, &[], body, &mut vec![], &mut info);
+    let mut c = Cx {
+        vm,
+        fns: vec![],
+        info,
+    };
+    c.func(&def, body, true)
 }
 struct Cx<'a> {
     vm: &'a mut Vm,
     fns: Vec<Fs>,
+    info: HashMap<usize, Info>,
 }
 
 fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
@@ -209,28 +538,42 @@ impl<'a> Cx<'a> {
         Ok(())
     }
 
-    fn func(
-        &mut self,
-        def: &FuncDef,
-        body: &[Stmt],
-        is_main: bool,
-        outer: HashSet<String>,
-    ) -> R<u32> {
+    fn func(&mut self, def: &FuncDef, body: &[Stmt], is_main: bool) -> R<u32> {
+        let info = self
+            .info
+            .get(&(def as *const FuncDef as usize))
+            .cloned()
+            .unwrap_or_default();
         let mut fs = Fs {
             code: vec![],
             consts: vec![],
             locals: HashMap::new(),
-            outer,
+            captured: HashMap::new(),
+            own_env: !info.captured.is_empty(),
+            env_reg: None,
             next: 1,
             max: 1,
             base: 0,
             is_main,
             loops: vec![],
         };
+        let mut copies = vec![];
+        let cap_idx = |fs: &mut Fs, n: &str| -> Option<u16> {
+            if !info.captured.iter().any(|c| c == n) {
+                return None;
+            }
+            let next = fs.captured.len() as u16;
+            Some(*fs.captured.entry(n.to_string()).or_insert(next))
+        };
         for p in &def.params {
             let r = fs.next;
-            fs.locals.insert(p.clone(), r);
             fs.next += 1;
+            match cap_idx(&mut fs, p) {
+                Some(i) => copies.push((r, i)),
+                None => {
+                    fs.locals.insert(p.clone(), r);
+                }
+            }
         }
         let mut vars = vec![];
         let mut funcs = vec![];
@@ -238,27 +581,45 @@ impl<'a> Cx<'a> {
         let mut inits = vec![];
         if !is_main {
             for v in &vars {
-                if !fs.locals.contains_key(v) {
+                if fs.locals.contains_key(v) || cap_idx(&mut fs, v).is_some() {
+                    continue;
+                }
+                let r = fs.next;
+                fs.locals.insert(v.clone(), r);
+                fs.next += 1;
+                inits.push(r);
+            }
+            for f in &funcs {
+                if let Some(n) = &f.name {
+                    if fs.locals.contains_key(n) || cap_idx(&mut fs, n).is_some() {
+                        continue;
+                    }
                     let r = fs.next;
-                    fs.locals.insert(v.clone(), r);
+                    fs.locals.insert(n.clone(), r);
                     fs.next += 1;
                     inits.push(r);
                 }
             }
-            for f in &funcs {
-                if let Some(n) = &f.name {
-                    if !fs.locals.contains_key(n) {
-                        let r = fs.next;
-                        fs.locals.insert(n.clone(), r);
-                        fs.next += 1;
-                        inits.push(r);
-                    }
-                }
-            }
         }
+        if fs.own_env || info.uses_outer {
+            fs.env_reg = Some(fs.next);
+            fs.next += 1;
+        }
+        let env_n = info.captured.len() as u16;
+        let (env_reg, own_env) = (fs.env_reg, fs.own_env);
         fs.max = fs.next;
         fs.base = fs.next;
         self.fns.push(fs);
+        if let Some(e) = env_reg {
+            if own_env {
+                self.emit(Op::MkEnv { d: e, n: env_n });
+            } else {
+                self.emit(Op::LoadEnvIn { d: e });
+            }
+            for (r, i) in copies {
+                self.emit(Op::SetEnv { e, i, s: r });
+            }
+        }
         for r in inits {
             self.emit(Op::LoadUndef { d: r });
         }
@@ -275,9 +636,7 @@ impl<'a> Cx<'a> {
             let id = self.nested(fd)?;
             let name = fd.name.clone().unwrap();
             let t = self.temp()?;
-            let fo = self.vm.func_object(id);
-            let k = self.konst(fo)?;
-            self.emit(Op::LoadK { d: t, k });
+            self.load_func(fd, id, t)?;
             match self.place(&name)? {
                 Place::Local(r) => {
                     self.emit(Op::Move { d: r, s: t });
@@ -285,6 +644,10 @@ impl<'a> Cx<'a> {
                 Place::Global(n) => {
                     let ic = self.vm.new_ic(&n);
                     self.emit(Op::SetGlobal { s: t, ic });
+                }
+                Place::Env { hops, idx } => {
+                    let e = self.env_at(hops)?;
+                    self.emit(Op::SetEnv { e, i: idx, s: t });
                 }
             }
             self.f().next = self.f().base;
@@ -307,25 +670,51 @@ impl<'a> Cx<'a> {
         }))
     }
     fn nested(&mut self, def: &FuncDef) -> R<u32> {
-        let mut outer = self.fns.last().unwrap().outer.clone();
-        for k in self.fns.last().unwrap().locals.keys() {
-            outer.insert(k.clone());
+        self.func(def, &def.body, false)
+    }
+    /// put the function object for `def` (compiled as `id`) in `d`; a closure when it reads enclosing variables
+    fn load_func(&mut self, def: &FuncDef, id: u32, d: u16) -> R<()> {
+        let fo = self.vm.func_object(id);
+        let k = self.konst(fo)?;
+        let uses = self
+            .info
+            .get(&(def as *const FuncDef as usize))
+            .map_or(false, |i| i.uses_outer);
+        match (uses, self.f().env_reg) {
+            (true, Some(e)) => self.emit(Op::MkClosure { d, k, e }),
+            _ => self.emit(Op::LoadK { d, k }),
+        };
+        Ok(())
+    }
+    /// register holding the environment `hops` parent-links above the current function's env register
+    fn env_at(&mut self, hops: u16) -> R<u16> {
+        let e = self.f().env_reg.ok_or("internal: no environment")?;
+        if hops == 0 {
+            return Ok(e);
         }
-        for p in &def.params {
-            outer.remove(p);
+        let t = self.temp()?;
+        self.emit(Op::ParentEnv { d: t, e });
+        for _ in 1..hops {
+            self.emit(Op::ParentEnv { d: t, e: t });
         }
-        self.func(def, &def.body, false, outer)
+        Ok(t)
     }
     fn place(&mut self, n: &str) -> R<Place> {
         let f = self.fns.last().unwrap();
         if let Some(r) = f.locals.get(n) {
             return Ok(Place::Local(*r));
         }
-        if f.outer.contains(n) {
-            return Err(format!(
-                "closure capture of '{}' is not supported in this slice",
-                n
-            ));
+        if let Some(i) = f.captured.get(n) {
+            return Ok(Place::Env { hops: 0, idx: *i });
+        }
+        let mut hops = if f.own_env { 1 } else { 0 };
+        for anc in self.fns[..self.fns.len() - 1].iter().rev() {
+            if let Some(i) = anc.captured.get(n) {
+                return Ok(Place::Env { hops, idx: *i });
+            }
+            if anc.own_env {
+                hops += 1;
+            }
         }
         Ok(Place::Global(n.to_string()))
     }
@@ -346,6 +735,11 @@ impl<'a> Cx<'a> {
                                 let r = self.expr(e, None)?;
                                 let ic = self.vm.new_ic(&g);
                                 self.emit(Op::SetGlobal { s: r, ic });
+                            }
+                            Place::Env { hops, idx } => {
+                                let r = self.expr(e, None)?;
+                                let e = self.env_at(hops)?;
+                                self.emit(Op::SetEnv { e, i: idx, s: r });
                             }
                         }
                         self.reset_temps();
@@ -630,13 +1024,19 @@ impl<'a> Cx<'a> {
                     self.emit(Op::GetGlobal { d, ic });
                     Ok(d)
                 }
+                Place::Env { hops, idx } => {
+                    let d = d!();
+                    let save = self.f().next;
+                    let e = self.env_at(hops)?;
+                    self.emit(Op::GetEnv { d, e, i: idx });
+                    self.f().next = save;
+                    Ok(d)
+                }
             },
             Expr::Func(def) => {
                 let id = self.nested(def)?;
                 let d = d!();
-                let fo = self.vm.func_object(id);
-                let k = self.konst(fo)?;
-                self.emit(Op::LoadK { d, k });
+                self.load_func(def, id, d)?;
                 Ok(d)
             }
             Expr::Arr(items) => {
@@ -888,6 +1288,22 @@ impl<'a> Cx<'a> {
                     let ic2 = self.vm.new_ic(&g);
                     self.emit(Op::SetGlobal { s: v, ic: ic2 });
                     let _ = save;
+                    self.finish_value(dst, v)
+                }
+                Place::Env { hops, idx } => {
+                    let v = if op == "=" {
+                        self.expr(val, None)?
+                    } else {
+                        let cur = self.temp()?;
+                        let e = self.env_at(hops)?;
+                        self.emit(Op::GetEnv { d: cur, e, i: idx });
+                        let b = self.expr(val, None)?;
+                        let o = Self::bin_op(bop, cur, cur, b).ok_or("bad compound op")?;
+                        self.emit(o);
+                        cur
+                    };
+                    let e = self.env_at(hops)?;
+                    self.emit(Op::SetEnv { e, i: idx, s: v });
                     self.finish_value(dst, v)
                 }
             },

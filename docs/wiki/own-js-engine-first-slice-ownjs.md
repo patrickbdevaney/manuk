@@ -15,5 +15,5 @@
 - The whole crate is `#![forbid(unsafe_code)]`: handles are indices. The price is a bounds check per register access.
 
 ## Limits that matter to the next person
-Closures are a compile error (capture of an outer local is rejected, never miscompiled); no try/catch, `new`, prototypes, regexp, Unicode strings (length is UTF-8 bytes).
+Closures landed in FL.J1.a: `analyze` (compiler.rs) finds, per function, the declarations captured by nested functions; those live in a heap environment (array cell, slot 0 = parent env, `MkEnv`/`GetEnv`/`SetEnv`/`ParentEnv`), a function that reads an enclosing variable is instantiated with `MkClosure` (`Kind::Closure(fid, env)`, GC-traced), and the callee finds its env in the callee register just below its frame base. Cost: fib27 call path ~9% slower (A/B 20.2 -> 22.0 ms). No `let`/`const`, arrows; no try/catch, `new`, prototypes, regexp, Unicode strings (length is UTF-8 bytes).
 Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8/SM full 5.6x-16x). Ties SM interpreter-only on string build, beats it 2.9x-4.0x on the other three.

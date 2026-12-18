@@ -7,7 +7,8 @@ HERE=os.path.dirname(os.path.abspath(__file__)); ROOT=os.path.abspath(os.path.jo
 ap=argparse.ArgumentParser(); ap.add_argument("--runs",type=int,default=3); ap.add_argument("--tsv"); ap.add_argument("--bar",type=float,default=5.0)
 ap.add_argument("--own",default=os.path.join(ROOT,"target/release/ownjs")); ap.add_argument("--no-sm",action="store_true"); a=ap.parse_args()
 pin=os.environ.get("MANUK_CHROME_PIN","")
-K=[("fib27","fib(27)"),("prop1m","prop(1000000)"),("strb20k","strb(20000)"),("asum200k","asum(200000)")]
+K=[("fib27","fib(27)"),("prop1m","prop(1000000)"),("strb20k","strb(20000)"),("asum200k","asum(200000)"),("clos1m","clos(1000000)")]
+BARK=("fib27","prop1m","strb20k","asum200k")  # the pre-registered 4-kernel bar; clos1m is gated on checksum and reported
 KJ=os.path.join(HERE,"kernels.js"); BOA=os.path.join(ROOT,"bench/own-engine/target/release/own-engine-bench")
 D8=os.path.expanduser("~/.cache/manuk-d8/14.5.201/d8")
 def own(): 
@@ -54,7 +55,7 @@ for n,_ in K:
         v=[x[0] for x in res[(nm,n)]]; cells.append(f"{min(v):.2f}-{max(v):.2f} {statistics.median(v):.2f}")
     ov=[x[0] for x in res[("ownjs",n)]]; bv=[x[0] for x in res[("boa-0.22",n)]]
     med=statistics.median(bv)/statistics.median(ov); cons=min(bv)/max(ov)
-    if cons>=a.bar: wins+=1
+    if cons>=a.bar and n in BARK: wins+=1
     print(n+"\t"+"\t".join(cells)+f"\t{med:.2f}x\t{cons:.2f}x")
 print(f"BAR: >= {a.bar}x Boa (conservative band ratio) on {wins}/4 kernels; need >=3")
 if wins<3: fail.append(f"bar not met: {wins}/4")

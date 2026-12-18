@@ -1,0 +1,24 @@
+function mk(){var c=0;return function(){c++;return c}} var f=mk();f();f();f()	3
+function mk(){var c=0;return function(){c++;return c}} var a=mk(),b=mk();a();a();b();a()+':'+b()	3:2
+function add(x){return function(y){return x+y}} add(3)(4)	7
+function add(x){return function(y){return function(z){return x+y+z}}} add(1)(2)(3)	6
+function m(){var a=1,b=2;function g(){a+=b;b*=2;return a} g();g();return a+':'+b} m()	7:8
+function m(){var fs=[];for(var i=0;i<3;i++){fs.push(function(){return i})}return fs[0]()+','+fs[2]()} m()	3,3
+function m(n){var fs=[];for(var i=0;i<3;i++){(function(j){fs.push(function(){return j*n})})(i)}return fs[0]()+','+fs[1]()+','+fs[2]()} m(10)	0,10,20
+function outer(){var x='o';function inner(){return x+'!'}x='p';return inner()} outer()	p!
+function ev(n){function od(k){return k==0?false:ev2(k-1)} function ev2(k){return k==0?true:od(k-1)} return ev2(n)} ev(10)	true
+function m(){var a=1;function f(){var b=2;return function(){a++;b++;return a*10+b}} var g=f(),h=f();g();return g()+':'+h()+':'+a} m()	34:43:4
+function m(p){return function(){p=p+1;return p}} var q=m(5);q();q()	7
+var g=0;function inc(){g++;return function(){return g}} inc();inc()()	2
+function m(){var x=1;return [function(){return x},function(v){x=v}]} var p=m();p[1](42);p[0]()	42
+function m(a,a2){var r=function(){return a+a2};a=10;return r()} m(1,2)	12
+function m(){var o={n:0};return function(){o.n++;return o.n}} var c=m();c();c();c()	3
+function compose(f,g){return function(x){return f(g(x))}} function inc(x){return x+1} function dbl(x){return x*2} compose(inc,dbl)(5)+':'+compose(dbl,inc)(5)	11:12
+function m(){var s='';function add(t){s+=t} add('a');add('b');return s} m()	ab
+function m(){var n=0;var t=function(){return n++};t();t();return n} m()	2
+function m(){return typeof function(){}} m()	function
+function ctr(){var c=0;return {inc:function(){return ++c},get:function(){return c}}} var k=ctr();k.inc();k.inc();k.get()	2
+function m(){var x=5;function f(){var y=x;x=y*2;return x} return f()+f()} m()	30
+function m(){var u;function g(){return u} u=7;return g()} m()	7
+function m(){var a=[];for(var i=0;i<1000;i++){a.push((function(k){return function(){return k}})(i))}var t=0;for(var j=0;j<1000;j++)t+=a[j]();return t} m()	499500
+function m(){var cnt=0;for(var i=0;i<300000;i++){(function(){cnt++})()}return cnt} m()	300000

@@ -397,7 +397,8 @@ impl Vm {
             }
             return out;
         }
-        if let Kind::Func(_) | Kind::Native(_) = self.heap.obj(v.handle()).kind {
+        if let Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) = self.heap.obj(v.handle()).kind
+        {
             return "function () { [native code] }".into();
         }
         "[object Object]".into()
@@ -537,7 +538,9 @@ impl Vm {
         } else if v == TRUE || v == FALSE {
             "boolean"
         } else if v.is_obj() {
-            if let Kind::Func(_) | Kind::Native(_) = self.heap.obj(v.handle()).kind {
+            if let Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) =
+                self.heap.obj(v.handle()).kind
+            {
                 "function"
             } else {
                 "object"
@@ -1001,7 +1004,7 @@ impl Vm {
                         ));
                     }
                     match self.heap.obj(callee.handle()).kind {
-                        Kind::Func(fid) => {
+                        Kind::Func(fid) | Kind::Closure(fid, _) => {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
@@ -1031,6 +1034,36 @@ impl Vm {
                         _ => return Err("TypeError: not a function".into()),
                     }
                 }
+                Op::MkEnv { d, n } => {
+                    if self.heap.should_collect() {
+                        let top = base + cur.nregs as usize;
+                        self.collect(top);
+                    }
+                    r!(d) = self.mk_env(base, n);
+                }
+                Op::LoadEnvIn { d } => {
+                    r!(d) = self.env_in(base);
+                }
+                Op::ParentEnv { d, e } => {
+                    let env = r!(e);
+                    r!(d) = self.env_get(env, 0);
+                }
+                Op::GetEnv { d, e, i } => {
+                    let env = r!(e);
+                    r!(d) = self.env_get(env, i as usize + 1);
+                }
+                Op::SetEnv { e, i, s } => {
+                    let (env, v) = (r!(e), r!(s));
+                    self.env_set(env, i as usize + 1, v);
+                }
+                Op::MkClosure { d, k, e } => {
+                    if self.heap.should_collect() {
+                        let top = base + cur.nregs as usize;
+                        self.collect(top);
+                    }
+                    let (f, env) = (cur.consts[k as usize], r!(e));
+                    r!(d) = self.mk_closure(f, env);
+                }
                 Op::Ret { r: rr } => {
                     let v = r!(rr);
                     match self.frames.pop() {
@@ -1058,6 +1091,45 @@ impl Vm {
                 }
             }
         }
+    }
+    /// environment the running function's closure was created with (callee sits just below the frame base)
+    fn env_in(&self, base: usize) -> Value {
+        if base == 0 {
+            return UNDEF;
+        }
+        let c = self.regs[base - 1];
+        if c.is_obj() {
+            if let Kind::Closure(_, e) = self.heap.obj(c.handle()).kind {
+                return e;
+            }
+        }
+        UNDEF
+    }
+    #[inline(never)]
+    fn mk_env(&mut self, base: usize, n: u16) -> Value {
+        let mut v = vec![UNDEF; n as usize + 1];
+        v[0] = self.env_in(base);
+        self.new_array(v)
+    }
+    #[inline(never)]
+    fn mk_closure(&mut self, f: Value, env: Value) -> Value {
+        match self.heap.obj(f.handle()).kind {
+            Kind::Func(fid) => Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Closure(fid, env))),
+            _ => UNDEF,
+        }
+    }
+    #[inline(never)]
+    fn env_set(&mut self, env: Value, i: usize, v: Value) {
+        if let Kind::Array(a) = &mut self.heap.obj_mut(env.handle()).kind {
+            a[i] = v;
+        }
+    }
+    #[inline(always)]
+    fn env_get(&self, env: Value, i: usize) -> Value {
+        if let Kind::Array(a) = &self.heap.obj(env.handle()).kind {
+            return a[i];
+        }
+        UNDEF
     }
     fn ensure(&mut self, n: usize) {
         if self.regs.len() < n {

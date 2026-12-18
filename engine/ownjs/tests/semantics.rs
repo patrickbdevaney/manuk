@@ -48,7 +48,6 @@ fn errors_are_reported_not_panics() {
     assert!(run("var o; o.x").starts_with("ERR TypeError"));
     assert!(run("var o=1; o()").starts_with("ERR TypeError"));
     assert!(run("function f(){return f()} f()").contains("Maximum call stack"));
-    assert!(run("function f(){var x=1; return function(){return x}} 1").contains("closure capture"));
     assert!(run("throw 'boom'").contains("boom"));
     assert!(run("1 +").starts_with("ERR"));
 }
@@ -90,4 +89,32 @@ fn strb_content_hash_matches_node() {
     // the strb kernel returns only a length; this checks the bytes (node gives -2000456592)
     let src = "var s='';for(var i=0;i<20000;i++){s+='k'+i+':'+(i*7919%1000);}var h=0;for(var j=0;j<s.length;j++){h=(h*31+s.charCodeAt(j))|0}h";
     assert_eq!(run(src), "-2000456592");
+}
+#[test]
+fn closures_match_node() {
+    // closures.tsv: source <TAB> value printed by `node` (String(eval(src))), one case per line
+    let mut bad = vec![];
+    let mut n = 0;
+    for line in include_str!("closures.tsv").lines() {
+        let (src, want) = line.rsplit_once('\t').unwrap();
+        n += 1;
+        let got = run(src);
+        if got != want {
+            bad.push(format!("{} => got {:?} want {:?}", src, got, want));
+        }
+    }
+    assert!(n >= 20, "closure cases missing");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+#[test]
+fn closures_survive_gc() {
+    let mut vm = Vm::new();
+    let v = vm
+        .eval("function mk(i){var c=i;return function(){c+=1;return c}} var keep=[];for(var i=0;i<200;i++){keep.push(mk(i))}\
+        var junk=0;for(var j=0;j<1500000;j++){var t={a:j};junk+=t.a&1}\
+        var s=0;for(var k=0;k<200;k++){s+=keep[k]()+keep[k]()}s+':'+junk")
+        .unwrap();
+    // sum(i+1 + i+2) over i<200 = 2*19900 + 3*200 = 40400
+    assert_eq!(vm.to_string(v), "40400:750000");
+    assert!(vm.gc_runs > 3);
 }
