@@ -101,3 +101,14 @@ Each node names the finish-line row it moves and carries its own before/after ba
 Measured (scratch test, not committed; `Page::load_async` of the tiny form page plus one inline `<script>`, N pages kept live in one process, `--features spidermonkey` release, `/proc/self/smaps_rollup` Pss; raw `docs/sprint/fl/p1/spare-realm-mb.tsv`, 3 runs): marginal resident cost of one more live script-bearing document (realm + tiny page) = (51.1-28.3)/11 = **2.07 / 2.07 / 2.03 MB**. A script-less page of the same markup builds no realm and adds 0.01 MB per page (7.94 -> 8.02 over 12), so the 2.0 MB is the realm. That is under the 3 MB/agent line in the node note, so a resident spare would not by itself break A3's budget, but it is 2 MB of a 25.4 MB bar.
 
 Why the spare is not landed here: building a realm is not self-contained, it writes state that the live page is using. Observed in `PageContext::load`/`install_inner`/`event_loop::install`: `DOC_URL`, `set_current_dom`, `CLICK_LISTENER_NODES` and `SCROLL` thread-locals, `esm_registry_clear`, `forget_held_windows`, `job_queue::reset_global_cache`, `determinism::reset`, the view maps, and the `__loc = __parseUrl(__wpv.url)` parse inside the 330 KB prelude. Building the next realm between calls would clobber the current page's timers, location and click targets (agent `act` calls after idle). It needs those split per-realm or saved/restored around the build, and the URL/DOM bound after the realm exists. Opened as FL.P1.1.a (the split, with a live-page-survives gate) and FL.P1.1.b (the spare).
+
+## 6. FL.P1.2 result: lever 2 lands for latency on script-less pages; memory not moved (WebMCP poll builds the realm)
+
+Measured (`bench/conc/fl_p1_2_ab.py 3 200`, raw `docs/sprint/fl/p1-2/ab.tsv`, release `manuk-mcp` with the change, lazy vs
+`MANUK_LAZY_REALM=0` interleaved, chrome_ver=145.0.7632.116): **script-less tiny-page navigate p50 1.20 [1.17-1.22] ms lazy vs
+18.71 [18.29-18.80] ms eager** (gap 17.1 ms, bands disjoint). Mutant (`--mutate=eager`, raw `ab-mutant-eager.tsv`): gap -1.5 ms,
+FAIL. **PSS at N=5 on the same page: 16.23 [16.07-16.30] vs 16.38 [16.33-16.39] MB, not outside the 13.75 band** (which is itself
+below today's eager figure on this page). Cause: the post-call `webmcp_list` poll evaluates the bridge when the form signature is
+new (every agent's first navigate), which builds the realm lazily anyway. This moves row A2 on script-less pages only, and
+only on navigates whose form signature the session has seen; it does not move A3. The fix is a native listing of a script-less
+page's synthesized form tools (FL.P1.2.a).

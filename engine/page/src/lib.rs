@@ -4601,6 +4601,10 @@ fn has_inline_handler(dom: &manuk_dom::Dom) -> bool {
 /// statement of the rule, shared by `from_dom` and the on-demand frame builder, which must decline
 /// exactly the documents this says yes to (W7.I1.b).
 fn needs_script_context(dom: &manuk_dom::Dom, has_inline_handler: bool) -> bool {
+    // FL.P1.2 gate mutant: never build a realm (an `onclick` click must then go red).
+    if std::env::var("MANUK_LAZY_REALM_MUTATE").is_ok_and(|v| v == "never") {
+        return false;
+    }
     dom.find_first("script").is_some() || has_inline_handler
 }
 
@@ -10140,6 +10144,74 @@ impl Page {
         node: manuk_dom::NodeId,
     ) -> Option<&std::rc::Rc<manuk_paint::DecodedImage>> {
         self.images.get(&node)
+    }
+
+    /// FL.P1.2: a document that ran no script has no JS realm (`needs_script_context` declined it at
+    /// load). Build one NOW, over the document as it stands, for a host that is about to run script
+    /// in it (the WebMCP bridge, an eval). Returns whether a realm exists afterwards. Idempotent.
+    #[cfg(feature = "spidermonkey")]
+    pub fn ensure_script_context(&mut self) -> bool {
+        if self.js.is_some() {
+            return true;
+        }
+        let _reflow = ReflowScope::install(
+            &self.dom,
+            scratch_fonts(),
+            self.root_box.rect.width,
+            &self.images,
+            &self.final_url,
+            &self.external_css,
+            &self.scroll_offsets,
+            self.sticky_scroll_y,
+            self.has_sticky,
+        );
+        manuk_js::set_external_css(self.external_css.clone());
+        manuk_js::set_scroll_geometry(scroll_geometry_of(
+            &self.dom,
+            &self.root_box,
+            &self.styles,
+            &self.scroll_offsets,
+        ));
+        manuk_js::set_snap_candidates(self.snap_candidates_map());
+        let rects: HashMap<manuk_dom::NodeId, [f32; 4]> = self
+            .root_box
+            .node_rects(&self.dom)
+            .into_iter()
+            .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
+            .collect();
+        match manuk_js::load_document(
+            &mut self.dom,
+            &self.final_url,
+            &rects,
+            &self.styles,
+            std::collections::HashSet::new(),
+        ) {
+            Ok((ctx, _)) => {
+                self.js = Some(ctx);
+                true
+            }
+            Err(e) => {
+                tracing::warn!("lazy script context: {e}");
+                false
+            }
+        }
+    }
+
+    #[cfg(not(feature = "spidermonkey"))]
+    pub fn ensure_script_context(&mut self) -> bool {
+        false
+    }
+
+    /// Does this page have a JS realm right now?
+    pub fn has_script_context(&self) -> bool {
+        #[cfg(feature = "spidermonkey")]
+        {
+            self.js.is_some()
+        }
+        #[cfg(not(feature = "spidermonkey"))]
+        {
+            false
+        }
     }
 
     #[cfg(feature = "spidermonkey")]

@@ -1,0 +1,11 @@
+chrome_ver	rep	arm	navigate_p50_ms	pss_mb_per_agent_n5
+145.0.7632.116	1	lazy(mutant)	15.791	16.41
+145.0.7632.116	1	eager	16.035	16.42
+145.0.7632.116	2	eager	16.239	16.37
+145.0.7632.116	2	lazy(mutant)	17.551	16.37
+145.0.7632.116	summary	lazy	p50 16.67 [15.79-17.55] ms	pss 16.39 [16.37-16.41] MB
+145.0.7632.116	summary	eager	p50 16.14 [16.04-16.24] ms	pss 16.39 [16.37-16.42] MB
+145.0.7632.116	latency_gap_ms	-1.516	FAIL
+145.0.7632.116	pss_outside_13.75_band	16.41	FAIL
+FAIL
+rc=1

@@ -872,9 +872,14 @@ impl AgentBrowser {
     /// Build the page for an already-fetched document (a GET's body or a form POST's response).
     async fn build_loaded(&mut self, html: String, final_url: String) -> Result<()> {
         let t_build_loaded = std::time::Instant::now();
+        // FL.P1.2: a document that runs no script gets no JS realm until a host asks for one (the
+        // WebMCP bridge is then run by `ensure_realm_with_init`). MANUK_LAZY_REALM=0 restores the
+        // eager splice; `MANUK_LAZY_REALM_MUTATE=never` is the red case (never build on demand).
+        let lazy = std::env::var("MANUK_LAZY_REALM").map_or(true, |v| v != "0")
+            && html_runs_no_script(&html);
         let html = match &self.init_script {
-            Some(js) => with_init_script(&html, js),
-            None => html,
+            Some(js) if !lazy => with_init_script(&html, js),
+            _ => html,
         };
         // ── ⚠⚠⚠ **`load`, NOT `load_async`, WAS A BROWSER THAT NEVER FINISHED LOADING.** The
         //    synchronous constructor parses and lays out and stops: no subresources, no lifecycle,
@@ -918,6 +923,13 @@ impl AgentBrowser {
         //    So the drop is a **change of instrument, not of engine** — the class of correction
         //    `CONSTITUTION-CHECK` records for the t1023 re-baseline. The engine strictly gains a
         //    rendered page, completed module loaders, and 488 more laid-out list items.
+        // FL.P1.2: the text test said "no script" but the engine built a realm anyway (its predicate
+        // is the authority): run the init script now, late, rather than leave the page without it.
+        if lazy && page.has_script_context() {
+            if let Some(js) = &self.init_script {
+                page.eval_for_test(js);
+            }
+        }
         page.finish_loading(&self.fonts, self.width as f32).await;
         phase_log("finish_loading", t_fin.elapsed().as_secs_f64() * 1000.0);
         self.scroll_y = 0.0;
@@ -1173,10 +1185,34 @@ impl AgentBrowser {
         Some(h.finish())
     }
 
+    /// FL.P1.2: does the loaded page have a JS realm right now?
+    pub fn has_script_context(&self) -> bool {
+        self.page.as_ref().is_some_and(|p| p.has_script_context())
+    }
+
+    /// FL.P1.2: build the page's JS realm if load declined to (a document that ran no script), then
+    /// run the init script (the WebMCP bridge) in it, so a host eval sees what an eager load gave it.
+    /// `MANUK_LAZY_REALM_MUTATE=never` is the red case: no realm on demand either.
+    fn ensure_realm_with_init(&mut self) {
+        if std::env::var("MANUK_LAZY_REALM_MUTATE").is_ok_and(|v| v == "never") {
+            return;
+        }
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        if page.has_script_context() || !page.ensure_script_context() {
+            return;
+        }
+        if let Some(init) = &self.init_script {
+            page.eval_for_test(init);
+        }
+    }
+
     /// W3.20.a: evaluate `js` in the page and read its value back. A promise is awaited (the page is
     /// settled until it resolves, at most a few rounds). The engine's embedder discards eval results, so
     /// the value travels out through a `#__manuk_eval` element the script writes and this reads.
     pub async fn eval_value(&mut self, js: &str) -> Result<String> {
+        self.ensure_realm_with_init();
         const ID: &str = "__manuk_eval";
         // Step 1 runs the caller's script and parks its value in a page global, writing nothing to the
         // DOM, so we can tell whether the script itself changed the document. Step 2 (below) writes the
@@ -1247,6 +1283,7 @@ impl AgentBrowser {
     /// Probe support: run `src` in the loaded page's JS context (result discarded; have the script
     /// write to a `#__probe` element) and return that element's text plus the boot errors seen so far. Used by `click_probe`.
     pub fn probe_eval(&mut self, src: &str) -> (String, Vec<String>) {
+        self.ensure_realm_with_init();
         let Some(page) = self.page.as_mut() else {
             return (String::new(), Vec::new());
         };
@@ -3680,6 +3717,23 @@ pub(crate) static PAGE_LOADS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lazy_realm_text_test_is_conservative() {
+        use super::html_runs_no_script as f;
+        assert!(f("<p>on the road once upon</p><form><input name=q></form>"));
+        assert!(!f("<SCRIPT>1</SCRIPT>"));
+        assert!(!f("<div onclick=\"x()\">"));
+        assert!(!f("<div class=a ONCLICK = 'x'>"));
+        assert!(!f("<div onclick>"));
+        assert!(!f("<a href=\"javascript:void 0\">x</a>"));
+        assert!(!f("<iframe srcdoc='&lt;b&gt;'></iframe>"));
+        assert!(!f("<div onclick class=a>"));
+        assert!(!f("<div on-x=1>"));
+        assert!(!f("<body onload=go()>"));
+        assert!(f("<p>one only, upon a time</p><input name=q>"));
+        assert!(!f("<input name=one>")); // conservative: an `on…` token inside a tag
+    }
+
     use super::*;
 
     #[test]
@@ -4678,6 +4732,57 @@ impl Drop for PrewarmSettle {
     fn drop(&mut self) {
         manuk_page::prewarm_js_settle();
     }
+}
+
+/// FL.P1.2: true when `html` provably runs no script at load: a conservative TEXT test that may say
+/// "maybe scripted" for a script-less page (costing only the eager realm) and should never say the
+/// reverse (if it does, `build_loaded` runs the init script late in the realm the engine built anyway).
+/// Script = any `<script`, `srcdoc`, `javascript:`, an `on…=` token anywhere, or an `on…` token
+/// inside a tag (the engine's own rule is "an attribute named `on` + at least one character").
+fn html_runs_no_script(html: &str) -> bool {
+    let l = html.to_ascii_lowercase();
+    if l.contains("<script")
+        || l.contains("srcdoc")
+        || l.contains("javascript:")
+        || l.contains("&lt;script")
+    {
+        return false;
+    }
+    let name_char =
+        |c: u8| !c.is_ascii_whitespace() && !matches!(c, b'/' | b'>' | b'=' | b'"' | b'\'' | b'<');
+    let b = l.as_bytes();
+    let mut in_tag = false;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'<' => in_tag = true,
+            b'>' => in_tag = false,
+            b'o' if i + 2 < b.len()
+                && b[i + 1] == b'n'
+                && name_char(b[i + 2])
+                && (i == 0 || !name_char(b[i - 1])) =>
+            {
+                if in_tag {
+                    return false;
+                }
+                let mut j = i + 2;
+                while j < b.len() && name_char(b[j]) {
+                    j += 1;
+                }
+                while j < b.len() && b[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+                if j < b.len() && b[j] == b'=' {
+                    return false;
+                }
+                i = j;
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    true
 }
 
 /// W3.20.a: `html` with `<script>js</script>` as the first thing the parser meets after `<head>` (or

@@ -83,7 +83,6 @@ impl Drop for Client {
     }
 }
 
-
 fn tmp(tag: &str) -> std::path::PathBuf {
     let p = std::env::temp_dir().join(format!("manuk-cfid-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&p);
@@ -137,7 +136,10 @@ fn two_processes_give_byte_identical_transcripts() {
         conversation(&mut c)
     };
     assert!(t1.contains("page: p"), "{t1}");
-    assert_eq!(t1, t2, "same calls, different bytes: prefix cache cannot be shared");
+    assert_eq!(
+        t1, t2,
+        "same calls, different bytes: prefix cache cannot be shared"
+    );
 }
 
 /// Persisted logs keep the collision guard: with MANUK_ACTLOG_DIR two processes must not mint the same id.

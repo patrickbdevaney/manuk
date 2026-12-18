@@ -467,6 +467,12 @@
   - L50 · What the next tick must establish first
   - L58 · Status
 
+## A script-less page gets no JS realm until a host asks for one
+`docs/wiki/a-script-less-page-gets-no-realm-until-a-host-asks.md`
+
+  - L9 · The mechanism
+  - L25 · What it does not do (yet)
+
 ## `location.href = "/x"` did nothing — four spellings, one missing capability, no error
 `docs/wiki/a-script-navigation-is-a-navigation.md`
 
@@ -4079,4 +4085,4 @@
 
 
 ---
-3206 sections across 217 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3208 sections across 218 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
