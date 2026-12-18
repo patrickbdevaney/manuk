@@ -914,17 +914,15 @@ pub enum BoxContent {
     Inline(Vec<TextFragment>),
 }
 
-/// A node in the fragment tree: an absolute border-box rect plus contents.
+/// The rarely-set paint fields of a [`LayoutBox`], behind one `Option<Box<..>>` so a plain box
+/// (the overwhelming majority) does not carry ~400 bytes of defaults. FL.P1.5: `LayoutBox` was
+/// 544 B each and a heavy page keeps ~7 MB of them resident.
+///
+/// `LayoutBox` derefs to this, so `b.shadows` reads the default when `ext` is `None`.
+/// `MANUK_BOX_EXT=0` makes [`BoxExt::pack`] allocate one for every box (the pre-change footprint,
+/// used as the A/B "arm off" and as the mutant for the memory gate).
 #[derive(Clone, Debug)]
-pub struct LayoutBox {
-    /// Border box in absolute coordinates.
-    pub rect: Rect,
-    pub background: Option<Rgba>,
-    /// Border edge widths (top, right, bottom, left) + color, when any edge is non-zero.
-    pub border: Option<Border>,
-    /// `border-radius` (uniform, px or `%` of the box); zero = square corners. Rounds the painted
-    /// background, border, shadow and replaced image.
-    pub radius: manuk_css::CornerRadius,
+pub struct BoxExt {
     /// `box-shadow` layers (source order, first on top), painted beneath the box.
     pub shadows: Vec<manuk_css::BoxShadow>,
     /// `filter` — this box's OWN function list, empty == `none`. Unlike [`Self::opacity`] it is not
@@ -945,8 +943,6 @@ pub struct LayoutBox {
     /// what is behind *this box*, once. Inheriting it would re-filter the same backdrop for every
     /// descendant group — both wrong and expensive.
     pub backdrop: Vec<manuk_css::FilterOp>,
-    /// `visibility: hidden|collapse` — the box still OCCUPIES its space but is not painted.
-    pub hidden: bool,
     /// `mask-image: url(...)` — the icon shape. The background is painted THROUGH this mask's
     /// alpha; without it an icon is a solid block of its background colour.
     pub mask_image: Option<String>,
@@ -970,6 +966,108 @@ pub struct LayoutBox {
     /// rides on the box rather than in the tree. Without it every `<ul>` and `<ol>` on the web
     /// renders as bare indented text.
     pub marker: Option<TextFragment>,
+}
+
+impl Default for BoxExt {
+    fn default() -> Self {
+        BoxExt {
+            shadows: Vec::new(),
+            filters: Vec::new(),
+            clip_path: None,
+            blend: manuk_css::BlendMode::Normal,
+            backdrop: Vec::new(),
+            mask_image: None,
+            background_images: Vec::new(),
+            background_size: manuk_css::BackgroundSize::Auto,
+            background_position: manuk_css::BackgroundPosition::default(),
+            object_fit: manuk_css::ObjectFit::Fill,
+            object_position: manuk_css::ObjectPosition::default(),
+            background_repeat: manuk_css::BackgroundRepeat::Repeat,
+            outline: None,
+            marker: None,
+        }
+    }
+}
+
+fn box_ext_always() -> bool {
+    static ALWAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ALWAYS.get_or_init(|| std::env::var("MANUK_BOX_EXT").is_ok_and(|v| v == "0"))
+}
+
+impl BoxExt {
+    fn is_default(&self) -> bool {
+        self.shadows.is_empty()
+            && self.filters.is_empty()
+            && self.clip_path.is_none()
+            && self.blend == manuk_css::BlendMode::Normal
+            && self.backdrop.is_empty()
+            && self.mask_image.is_none()
+            && self.background_images.is_empty()
+            && self.background_size == manuk_css::BackgroundSize::Auto
+            && self.background_position == manuk_css::BackgroundPosition::default()
+            && self.object_fit == manuk_css::ObjectFit::Fill
+            && self.object_position == manuk_css::ObjectPosition::default()
+            && self.background_repeat == manuk_css::BackgroundRepeat::Repeat
+            && self.outline.is_none()
+            && self.marker.is_none()
+    }
+
+    /// Box this extension only when it holds something non-default.
+    pub fn pack(self) -> Option<Box<BoxExt>> {
+        (box_ext_always() || !self.is_default()).then(|| Box::new(self))
+    }
+
+    /// The extension a style asks for (and an optional list marker).
+    pub fn from_style(s: &ComputedStyle, marker: Option<TextFragment>) -> BoxExt {
+        BoxExt {
+            shadows: s.box_shadows.clone(),
+            filters: s.filter.clone(),
+            clip_path: s.clip_path.clone(),
+            blend: s.mix_blend_mode,
+            backdrop: s.backdrop_filter.clone(),
+            mask_image: s.mask_image.clone(),
+            background_images: s.background_images.clone(),
+            background_size: s.background_size,
+            background_position: s.background_position,
+            object_fit: s.object_fit,
+            object_position: s.object_position,
+            background_repeat: s.background_repeat,
+            outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
+                .then_some((s.outline_width, s.outline_color)),
+            marker,
+        }
+    }
+}
+
+static DEFAULT_BOX_EXT: std::sync::LazyLock<BoxExt> = std::sync::LazyLock::new(BoxExt::default);
+
+impl std::ops::Deref for LayoutBox {
+    type Target = BoxExt;
+    fn deref(&self) -> &BoxExt {
+        self.ext.as_deref().unwrap_or(&DEFAULT_BOX_EXT)
+    }
+}
+
+impl std::ops::DerefMut for LayoutBox {
+    /// Only reached by a WRITE to a rare field (or a `&mut` borrow of one): allocate on demand.
+    fn deref_mut(&mut self) -> &mut BoxExt {
+        self.ext.get_or_insert_with(Box::default)
+    }
+}
+
+/// A node in the fragment tree: an absolute border-box rect plus contents.
+#[derive(Clone, Debug)]
+pub struct LayoutBox {
+    /// Border box in absolute coordinates.
+    pub rect: Rect,
+    pub background: Option<Rgba>,
+    /// Border edge widths (top, right, bottom, left) + color, when any edge is non-zero.
+    pub border: Option<Border>,
+    /// `border-radius` (uniform, px or `%` of the box); zero = square corners. Rounds the painted
+    /// background, border, shadow and replaced image.
+    pub radius: manuk_css::CornerRadius,
+    /// `visibility: hidden|collapse` — the box still OCCUPIES its space but is not painted.
+    pub hidden: bool,
     /// **Effective** opacity (own × ancestors'). `0.0` = invisible, `1.0` = opaque.
     pub opacity: f32,
     /// The DOM node this box came from, if any (anonymous boxes are `None`).
@@ -991,6 +1089,9 @@ pub struct LayoutBox {
     /// The `::before`/`::after` this box is, as `(owner, is_after)`. Its `node` stays `None` (it is
     /// not in the document); paint finds its layer, clip and bitmap through [`Self::paint_key`].
     pub generated: Option<(NodeId, bool)>,
+    /// The RARE paint fields (see [`BoxExt`]); `None` for the common plain box. Reads of those
+    /// fields go through `Deref`, so `b.shadows` still works; a write allocates the extension.
+    pub ext: Option<Box<BoxExt>>,
     pub content: BoxContent,
 }
 
@@ -1022,21 +1123,8 @@ impl LayoutBox {
             background: None,
             border: None,
             radius: Default::default(),
-            shadows: Vec::new(),
-            filters: Vec::new(),
-            clip_path: None,
-            blend: manuk_css::BlendMode::Normal,
-            backdrop: Vec::new(),
+            ext: BoxExt::default().pack(),
             hidden: false,
-            mask_image: None,
-            background_images: Vec::new(),
-            background_size: manuk_css::BackgroundSize::Auto,
-            background_position: manuk_css::BackgroundPosition::default(),
-            object_fit: manuk_css::ObjectFit::Fill,
-            object_position: manuk_css::ObjectPosition::default(),
-            background_repeat: manuk_css::BackgroundRepeat::Repeat,
-            outline: None,
-            marker: None,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
@@ -1485,21 +1573,8 @@ impl LayoutBox {
             background: None,
             border: None,
             radius: Default::default(),
-            shadows: Vec::new(),
-            filters: Vec::new(),
-            clip_path: None,
-            blend: manuk_css::BlendMode::Normal,
-            backdrop: Vec::new(),
+            ext: BoxExt::default().pack(),
             hidden: false,
-            mask_image: None,
-            background_images: Vec::new(),
-            background_size: manuk_css::BackgroundSize::Auto,
-            background_position: manuk_css::BackgroundPosition::default(),
-            object_fit: manuk_css::ObjectFit::Fill,
-            object_position: manuk_css::ObjectPosition::default(),
-            background_repeat: manuk_css::BackgroundRepeat::Repeat,
-            outline: None,
-            marker: None,
             opacity: 1.0,
             node: Some(node),
             out_of_flow: false,
@@ -1807,7 +1882,7 @@ impl LayoutBox {
         }
         self.rect.x += dx;
         self.rect.y += dy;
-        if let Some(m) = self.marker.as_mut() {
+        if let Some(m) = self.ext.as_mut().and_then(|e| e.marker.as_mut()) {
             m.x += dx;
             m.line_top += dy;
             m.baseline += dy;
@@ -2543,21 +2618,8 @@ pub fn layout_document(
             background: None,
             border: None,
             radius: Default::default(),
-            shadows: Vec::new(),
-            filters: Vec::new(),
-            clip_path: None,
-            blend: manuk_css::BlendMode::Normal,
-            backdrop: Vec::new(),
+            ext: BoxExt::default().pack(),
             hidden: false,
-            mask_image: None,
-            background_images: Vec::new(),
-            background_size: manuk_css::BackgroundSize::Auto,
-            background_position: manuk_css::BackgroundPosition::default(),
-            object_fit: manuk_css::ObjectFit::Fill,
-            object_position: manuk_css::ObjectPosition::default(),
-            background_repeat: manuk_css::BackgroundRepeat::Repeat,
-            outline: None,
-            marker: None,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
@@ -7309,22 +7371,8 @@ impl Ctx<'_> {
             background: s.background_color,
             border: border_of(&s),
             radius: s.corner_radius(),
-            shadows: s.box_shadows.clone(),
-            filters: s.filter.clone(),
-            clip_path: s.clip_path.clone(),
-            blend: s.mix_blend_mode,
-            backdrop: s.backdrop_filter.clone(),
+            ext: BoxExt::from_style(&s, marker).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
-            mask_image: s.mask_image.clone(),
-            background_images: s.background_images.clone(),
-            background_size: s.background_size,
-            background_position: s.background_position,
-            object_fit: s.object_fit,
-            object_position: s.object_position,
-            background_repeat: s.background_repeat,
-            outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                .then_some((s.outline_width, s.outline_color)),
-            marker,
             opacity: s.opacity,
             node: Some(node),
             content,
@@ -7700,21 +7748,8 @@ impl Ctx<'_> {
                     background: None,
                     border: None,
                     radius: Default::default(),
-                    shadows: Vec::new(),
-                    filters: Vec::new(),
-                    clip_path: None,
-                    blend: manuk_css::BlendMode::Normal,
-                    backdrop: Vec::new(),
+                    ext: BoxExt::default().pack(),
                     hidden: false,
-                    mask_image: None,
-                    background_images: Vec::new(),
-                    background_size: manuk_css::BackgroundSize::Auto,
-                    background_position: manuk_css::BackgroundPosition::default(),
-                    object_fit: manuk_css::ObjectFit::Fill,
-                    object_position: manuk_css::ObjectPosition::default(),
-                    background_repeat: manuk_css::BackgroundRepeat::Repeat,
-                    outline: None,
-                    marker: None,
                     opacity: 1.0,
                     node: None,
                     out_of_flow: false,
@@ -8540,22 +8575,8 @@ impl Ctx<'_> {
             background: s.background_color,
             border: border_of(&s),
             radius: s.corner_radius(),
-            shadows: s.box_shadows.clone(),
-            filters: s.filter.clone(),
-            clip_path: s.clip_path.clone(),
-            blend: s.mix_blend_mode,
-            backdrop: s.backdrop_filter.clone(),
+            ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
-            mask_image: s.mask_image.clone(),
-            background_images: s.background_images.clone(),
-            background_size: s.background_size,
-            background_position: s.background_position,
-            object_fit: s.object_fit,
-            object_position: s.object_position,
-            background_repeat: s.background_repeat,
-            outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                .then_some((s.outline_width, s.outline_color)),
-            marker: None,
             opacity: s.opacity,
             node: Some(node),
             content,
@@ -10765,21 +10786,15 @@ impl Ctx<'_> {
                 background: st.background_color,
                 border: None,
                 radius: st.corner_radius(),
-                shadows: Vec::new(),
-                filters: Vec::new(),
-                clip_path: st.clip_path.clone(),
-                blend: st.mix_blend_mode,
-                backdrop: Vec::new(),
+                ext: {
+                    let mut e = BoxExt::from_style(st, None);
+                    e.shadows.clear();
+                    e.filters.clear();
+                    e.backdrop.clear();
+                    e.outline = None;
+                    e.pack()
+                },
                 hidden: false,
-                mask_image: st.mask_image.clone(),
-                background_images: st.background_images.clone(),
-                background_size: st.background_size,
-                background_position: st.background_position,
-                object_fit: st.object_fit,
-                object_position: st.object_position,
-                background_repeat: st.background_repeat,
-                outline: None,
-                marker: None,
                 opacity: st.opacity,
                 node: Some(node),
                 out_of_flow: false,
@@ -10911,26 +10926,10 @@ impl Ctx<'_> {
                 background: rs.and_then(|s| s.background_color),
                 border: rs.and_then(|s| border_of(s)),
                 radius: rs.map(|s| s.corner_radius()).unwrap_or_default(),
-                shadows: rs.map(|s| s.box_shadows.clone()).unwrap_or_default(),
-                filters: rs.map(|s| s.filter.clone()).unwrap_or_default(),
-                clip_path: rs.and_then(|s| s.clip_path.clone()),
-                blend: rs.map(|s| s.mix_blend_mode).unwrap_or_default(),
-                backdrop: rs.map(|s| s.backdrop_filter.clone()).unwrap_or_default(),
+                ext: rs.and_then(|s| BoxExt::from_style(s, None).pack()),
                 hidden: rs
                     .map(|s| s.visibility != manuk_css::Visibility::Visible)
                     .unwrap_or(false),
-                mask_image: rs.and_then(|s| s.mask_image.clone()),
-                background_images: rs.map(|s| s.background_images.clone()).unwrap_or_default(),
-                background_size: rs.map(|s| s.background_size).unwrap_or_default(),
-                background_position: rs.map(|s| s.background_position).unwrap_or_default(),
-                object_fit: rs.map(|s| s.object_fit).unwrap_or_default(),
-                object_position: rs.map(|s| s.object_position).unwrap_or_default(),
-                background_repeat: rs.map(|s| s.background_repeat).unwrap_or_default(),
-                outline: rs.and_then(|s| {
-                    (s.outline_width > 0.0 && s.outline_color.a > 0)
-                        .then_some((s.outline_width, s.outline_color))
-                }),
-                marker: None,
                 opacity: rs.map(|s| s.opacity).unwrap_or(1.0),
                 node: rn,
                 out_of_flow: false,
@@ -10963,22 +10962,8 @@ impl Ctx<'_> {
                 ..b
             }),
             radius: s.corner_radius(),
-            shadows: s.box_shadows.clone(),
-            filters: s.filter.clone(),
-            clip_path: s.clip_path.clone(),
-            blend: s.mix_blend_mode,
-            backdrop: s.backdrop_filter.clone(),
+            ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
-            mask_image: s.mask_image.clone(),
-            background_images: s.background_images.clone(),
-            background_size: s.background_size,
-            background_position: s.background_position,
-            object_fit: s.object_fit,
-            object_position: s.object_position,
-            background_repeat: s.background_repeat,
-            outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                .then_some((s.outline_width, s.outline_color)),
-            marker: None,
             opacity: s.opacity,
             // `None` for the anonymous table §17.2.1 generates: it has no DOM identity, so it
             // reports no node to the geometry/a11y walkers, exactly as its anonymous rows do.
@@ -11844,22 +11829,8 @@ impl Ctx<'_> {
                     ..b
                 }),
                 radius: s.corner_radius(),
-                shadows: s.box_shadows.clone(),
-                filters: s.filter.clone(),
-                clip_path: s.clip_path.clone(),
-                blend: s.mix_blend_mode,
-                backdrop: s.backdrop_filter.clone(),
+                ext: BoxExt::from_style(&s, None).pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
-                mask_image: s.mask_image.clone(),
-                background_images: s.background_images.clone(),
-                background_size: s.background_size,
-                background_position: s.background_position,
-                object_fit: s.object_fit,
-                object_position: s.object_position,
-                background_repeat: s.background_repeat,
-                outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                    .then_some((s.outline_width, s.outline_color)),
-                marker: None,
                 opacity: s.opacity,
                 node: Some(cell),
                 content,
@@ -12136,21 +12107,8 @@ impl Ctx<'_> {
                         background: None,
                         border: None,
                         radius: Default::default(),
-                        shadows: Vec::new(),
-                        filters: Vec::new(),
-                        clip_path: None,
-                        blend: manuk_css::BlendMode::Normal,
-                        backdrop: Vec::new(),
+                        ext: BoxExt::default().pack(),
                         hidden: false,
-                        mask_image: None,
-                        background_images: Vec::new(),
-                        background_size: manuk_css::BackgroundSize::Auto,
-                        background_position: manuk_css::BackgroundPosition::default(),
-                        object_fit: manuk_css::ObjectFit::Fill,
-                        object_position: manuk_css::ObjectPosition::default(),
-                        background_repeat: manuk_css::BackgroundRepeat::Repeat,
-                        outline: None,
-                        marker: None,
                         opacity: 1.0,
                         node: None,
                         out_of_flow: false,
@@ -13320,22 +13278,8 @@ impl Ctx<'_> {
             background: s.background_color,
             border: border_of(&s),
             radius: s.corner_radius(),
-            shadows: s.box_shadows.clone(),
-            filters: s.filter.clone(),
-            clip_path: s.clip_path.clone(),
-            blend: s.mix_blend_mode,
-            backdrop: s.backdrop_filter.clone(),
+            ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
-            mask_image: s.mask_image.clone(),
-            background_images: s.background_images.clone(),
-            background_size: s.background_size,
-            background_position: s.background_position,
-            object_fit: s.object_fit,
-            object_position: s.object_position,
-            background_repeat: s.background_repeat,
-            outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                .then_some((s.outline_width, s.outline_color)),
-            marker: None,
             opacity: s.opacity,
             node: Some(node),
             content,
@@ -13458,21 +13402,8 @@ impl Ctx<'_> {
             background: None,
             border: None,
             radius: Default::default(),
-            shadows: Vec::new(),
-            filters: Vec::new(),
-            clip_path: None,
-            blend: manuk_css::BlendMode::Normal,
-            backdrop: Vec::new(),
+            ext: BoxExt::default().pack(),
             hidden: false,
-            mask_image: None,
-            background_images: Vec::new(),
-            background_size: manuk_css::BackgroundSize::Auto,
-            background_position: manuk_css::BackgroundPosition::default(),
-            object_fit: manuk_css::ObjectFit::Fill,
-            object_position: manuk_css::ObjectPosition::default(),
-            background_repeat: manuk_css::BackgroundRepeat::Repeat,
-            outline: None,
-            marker: None,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
@@ -14053,22 +13984,8 @@ impl Ctx<'_> {
             background: style.background_color,
             border: border_of(&style),
             radius: style.corner_radius(),
-            shadows: style.box_shadows.clone(),
-            filters: style.filter.clone(),
-            clip_path: style.clip_path.clone(),
-            blend: style.mix_blend_mode,
-            backdrop: style.backdrop_filter.clone(),
+            ext: BoxExt::from_style(&style, None).pack(),
             hidden: style.visibility != manuk_css::Visibility::Visible,
-            mask_image: style.mask_image.clone(),
-            background_images: style.background_images.clone(),
-            background_size: style.background_size,
-            background_position: style.background_position,
-            object_fit: style.object_fit,
-            object_position: style.object_position,
-            background_repeat: style.background_repeat,
-            outline: (style.outline_width > 0.0 && style.outline_color.a > 0)
-                .then_some((style.outline_width, style.outline_color)),
-            marker: None,
             opacity: style.opacity,
             node: None,
             out_of_flow: false,
@@ -14297,22 +14214,8 @@ impl Ctx<'_> {
                 background: s.background_color,
                 border: border_of(s),
                 radius: s.corner_radius(),
-                shadows: s.box_shadows.clone(),
-                filters: s.filter.clone(),
-                clip_path: s.clip_path.clone(),
-                blend: s.mix_blend_mode,
-                backdrop: s.backdrop_filter.clone(),
+                ext: BoxExt::from_style(&s, None).pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
-                mask_image: s.mask_image.clone(),
-                background_images: s.background_images.clone(),
-                background_size: s.background_size,
-                background_position: s.background_position,
-                object_fit: s.object_fit,
-                object_position: s.object_position,
-                background_repeat: s.background_repeat,
-                outline: (s.outline_width > 0.0 && s.outline_color.a > 0)
-                    .then_some((s.outline_width, s.outline_color)),
-                marker: None,
                 opacity: s.opacity,
                 node: Some(p.dom),
                 out_of_flow: false,
@@ -14377,23 +14280,8 @@ impl Ctx<'_> {
                 background: None,
                 border: None,
                 radius: Default::default(),
-                shadows: Vec::new(),
-                filters: Vec::new(),
-                clip_path: None,
-                blend: manuk_css::BlendMode::Normal,
-                backdrop: Vec::new(),
-                // `visibility` and `opacity`-as-folded ARE readable off a text node in both
-                // cascades, and they must be: a hidden container's text stays hidden.
+                ext: BoxExt::default().pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
-                mask_image: None,
-                background_images: Vec::new(),
-                background_size: manuk_css::BackgroundSize::Auto,
-                background_position: manuk_css::BackgroundPosition::default(),
-                object_fit: manuk_css::ObjectFit::Fill,
-                object_position: manuk_css::ObjectPosition::default(),
-                background_repeat: manuk_css::BackgroundRepeat::Repeat,
-                outline: None,
-                marker: None,
                 opacity: s.opacity,
                 node: Some(p.dom),
                 content,

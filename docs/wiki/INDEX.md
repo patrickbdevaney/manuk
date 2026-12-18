@@ -2801,6 +2801,10 @@
   - L80 · ⚠⚠⚠ How it stayed hidden for three ticks — and it was not the wall
   - L99 · How it was proven red
 
+## LayoutBox keeps its rare paint fields behind one Option<Box<BoxExt>>
+`docs/wiki/layoutbox-keeps-its-rare-paint-fields-behind-one-option-box.md`
+
+
 ## A finished box tree keeps its `Vec` growth slack for as long as the page lives
 `docs/wiki/layout-output-vecs-keep-their-growth-slack.md`
 
@@ -4085,4 +4089,4 @@
 
 
 ---
-3208 sections across 218 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3208 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

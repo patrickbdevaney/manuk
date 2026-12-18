@@ -1,0 +1,4 @@
+chrome_ver	rep	arm	pss_mb_per_agent_n5_heavy
+145.0.7632.116	summary	on(mutant: MANUK_BOX_EXT=0)	75.47 [75.38-75.55] MB
+145.0.7632.116	summary	off	75.49 [75.43-75.56] MB
+145.0.7632.116	gap_mb	-0.11	FAIL (mutant restores the MB: bands overlap)
