@@ -1,0 +1,2 @@
+label	metric	pairs	median_delta_pct	band_pct	verdict	max_load1	chrome_ver
+self A-vs-A busy host	cpu	6	-0.37	13.65	WITHIN-BAND	25.0	145.0.7632.116
