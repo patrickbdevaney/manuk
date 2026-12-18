@@ -132,6 +132,9 @@ fn held_line(held: &[manuk_net::ledger::Held]) -> String {
     format!("held=[{}]", v.join(", "))
 }
 
+/// FL.A7: the page-id salt of a hub that persists nothing (see `Hub::new`).
+const IN_MEMORY_SALT: u64 = 0x6d61_6e75_6b5f_6964;
+
 pub struct Hub<B: Backend> {
     make: Box<dyn Fn() -> B>,
     dir: Option<PathBuf>,
@@ -161,8 +164,17 @@ impl<B: Backend> Hub<B> {
         // W3.11: the salt keeps ids from colliding with logs a previous process persisted in `dir`. With
         // nothing persisted there is nothing to collide with, and `--deterministic` wants the same
         // page ids (they appear in every observation) in every process.
-        let salt = if dir.is_none() && manuk_js::determinism::enabled() {
-            manuk_js::determinism::seed()
+        //
+        // FL.A7: the same holds without `--deterministic`. Page ids sit in every observation and in every later
+        // tool call the model writes, so a per-process random id makes two agents' prompts diverge at the first
+        // observation and a prefix-caching model server (provider cache, vLLM, llama.cpp slots) can share nothing
+        // beyond the tool list. An in-memory hub therefore always mints ids as a pure function of its call sequence.
+        let salt = if dir.is_none() {
+            if manuk_js::determinism::enabled() {
+                manuk_js::determinism::seed()
+            } else {
+                IN_MEMORY_SALT
+            }
         } else {
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

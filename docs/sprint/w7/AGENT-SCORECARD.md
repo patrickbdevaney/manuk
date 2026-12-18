@@ -174,3 +174,22 @@ API directly was not run (no key on the box; FL.A6.a).
 
 Bars: browser share <= 10% met on the median (one rep is 48.54%: a model-chosen `wait_for` timeout of 15 s on text that could not
 appear); >= 3x Chrome end to end NOT MET (1.96x); near-linear to N=20 met (20.1x). Mutation `A6_MUTATE=sleep1`: browser share 7.1% -> 56.8%.
+
+## A7 — fast drivers + cache-friendly observations (FL.A7, finish-line row A6/A7), Groq drivers, chrome_ver=145.0.7632.116
+
+Source: `docs/sprint/fl/A7-FAST-DRIVERS.md`, raw `docs/sprint/fl/a7/`. Script `bench/conc/a6.py seq`, `bench/conc/a7_xagent.py`. 3 tasks x 3 reps per arm;
+bands are [min-max] of per-rep medians, seconds unthrottled. Local speculative-decoding MoE and Cerebras NOT run (FL.A7.a, owner key).
+
+| A7 driver / arm | median s/task [band] | runs pass / ok | browser share [band] | provider cached_tokens / prompt tokens [band] |
+|---|---|---|---|---|
+| A7 gpt-oss-120b engine-proc-full | 4.62 [4.16-7.29] | 8 / 8 (+1 infra) | 3.33 [2.27-4.82] % | 56.92 [51.64-61.41] % |
+| A7 gpt-oss-120b chrome-mcp | 10.08 [9.34-10.19] | 9 / 9 | 49.10 [44.75-66.22] % | 56.39 [50.73-59.90] % |
+| A7 gpt-oss-120b pw-proc | 12.44 [10.81-12.59] | 8 / 9 | 26.83 [24.54-28.36] % | 41.84 [40.04-60.50] % |
+| A7 qwen3.8-27b engine-proc-full | 6.29 [6.19-7.13] | 8 / 8 (+1 infra) | 9.09 [8.31-13.13] % | 12.77 [11.87-17.96] % |
+| A7 qwen3.8-27b chrome-mcp | 10.22 [8.65-11.08] | 9 / 9 | 45.10 [41.73-49.42] % | 12.77 [11.87-12.78] % |
+| A7 qwen3.8-27b pw-proc | 11.49 [11.21-12.48] | 9 / 9 | 11.51 [10.38-11.73] % | 0.00 % |
+| A7 gpt-oss-20b (all arms) | not valid: 0-3 passes per arm (Groq HTTP 400 tool-call parse failures) | | | FL.A7.b |
+
+End to end vs Chrome-backed MCP: 2.18x on gpt-oss-120b, 1.62x on qwen3.8-27b (>= 3x bar from A6 still NOT MET). Cache change (deterministic page ids when nothing is
+persisted): cross-agent prefix share beyond the tool list 55.3% -> 100.0% (`a7_xagent.py --min 99`: exit 1 on the old binary, 0 on the new); live gpt-oss-120b A/B
+provider-cached 48.45 [41.75-74.92] % -> 67.17 [42.23-70.34] %, bands overlap, not established live; pass 9/9 both.

@@ -1,0 +1,10 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	late	3	0	pass	1	11	53.178	6.692	44.0	0.497	1.988	22131	1373		19820	19820
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	walk	2	0	pass	1	7	59.399	5.061	52.0	0.109	2.229	13975	693		13404	13404
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	late	1	0	pass	1	4	19.408	3.256	15.0	0.473	0.679	7149	513		6930	6956
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	form	2	0	pass	1	6	55.219	6.046	46.0	0.085	3.089	11274	508		10893	10893
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	late	2	0	pass	1	5	49.732	3.805	44.0	0.486	1.44	9088	640		8811	8837
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	walk	1	0	pass	1	7	37.408	3.869	32.0	0.115	1.424	14132	689		13569	13594
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	form	1	0	pass	1	6	41.111	3.316	36.0	0.084	1.71	11182	372		10824	10849
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	walk	3	0	pass	1	6	41.893	3.647	36.0	0.098	2.147	11489	700		11082	11107
+145.0.7632.116	697754054	openai/gpt-oss-120b	seq	1	engine-proc-full	form	3	0	pass	1	6	41.749	3.882	36.0	0.087	1.781	11290	493		10910	10935

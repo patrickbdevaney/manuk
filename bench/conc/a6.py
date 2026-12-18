@@ -21,8 +21,24 @@ MODEL = os.environ.get("A6_MODEL", "openai/gpt-oss-120b")
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_TURNS = 14
 ARMS = ["engine-proc-full", "chrome-mcp", "pw-proc"]
-TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http"]
-RUN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "status", "success", "turns", "wall_s", "model_s", "throttle_s", "browser_s", "harness_s", "tokens_in", "tokens_out", "note"]
+TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http", "reuse_pct", "cached_tok_provider", "cached_tok_est", "cached_tok_any", "prefill_s", "decode_s"]
+RUN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "status", "success", "turns", "wall_s", "model_s", "throttle_s", "browser_s", "harness_s", "tokens_in", "tokens_out", "note", "cached_tok_est", "cached_tok_any"]
+_SEEN = {}  # per (model, arm): every request serialized so far in this process
+
+
+def _lcp(a, b):
+    n = 0; m = min(len(a), len(b))
+    while n < m and a[n] == b[n]: n += 1
+    return n
+
+
+def reuse_frac(cur, scope):
+    """-> (vs the previous request, vs ANY earlier request of the same scope), as shares of this request's bytes. The second is the hit
+    rate an ideal exact-prefix cache (radix tree: vLLM, llama.cpp slots, a provider) reaches across conversations too. The Groq
+    account reports cached_tokens only sometimes (256-token blocks), so these are ESTIMATES and the table labels them so."""
+    seen = _SEEN.setdefault(scope, []); n = len(cur) or 1
+    prev = _lcp(seen[-1], cur) / n if seen else 0.0; anyp = max((_lcp(x, cur) for x in seen), default=0) / n
+    seen.append(cur); return prev, anyp
 
 
 def key(name=None):
@@ -57,15 +73,17 @@ def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
     """One agent doing one task. Returns the run row dict; appends per-turn rows."""
     t_start = time.time(); cmd = arm._cmd(); env = {"MANUK_CHROME": harness.chrome_exe()} if arm_name == "chrome-mcp" else {}
     cli = harness.Stdio(cmd, env); cli.hello()
-    traj = []; tm = tb = th = tt_ = 0.0; tin = tout = turns = 0; last = ""; note = ""; status = "ok"
+    traj = []; tm = tb = th = tt_ = 0.0; tin = tout = turns = cest = cany = 0; last = ""; note = ""; status = "ok"
     try:
         tl = cli.call("tools/list", {}).get("result", {}).get("tools", [])
         tools = [{"type": "function", "function": {"name": t["name"], "description": (t.get("description") or "")[:600], "parameters": t.get("inputSchema") or {"type": "object"}}} for t in tl]
         msgs = [{"role": "user", "content": prompt}]
         for ti in range(MAX_TURNS):
             t_turn = time.time()
+            rf, rfa = reuse_frac(json.dumps(tools) + json.dumps(msgs), (MODEL, arm_name))
             r, ms, w429, thr = chat(k, {"model": MODEL, "messages": msgs, "tools": tools, "temperature": 0})
             u = r.get("usage") or {}; a, b = u.get("prompt_tokens", 0), u.get("completion_tokens", 0); tin += a; tout += b; turns += 1
+            prov = (u.get("prompt_tokens_details") or {}).get("cached_tokens", ""); cest += round(a * rf); cany += round(a * rfa)
             m = r["choices"][0]["message"]; msgs.append({x: v for x, v in m.items() if x in ("role", "content", "tool_calls")}); last = m.get("content") or last
             tb_turn = 0.0; tname = ""; step = dict(model_s=round(ms, 3), calls=[])
             for tc in m.get("tool_calls") or []:
@@ -79,14 +97,14 @@ def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
                 msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:12000]})
             turn_s = time.time() - t_turn; hs = max(0.0, turn_s - ms - thr - tb_turn)
             traj.append(step); tm += ms; tb += tb_turn; th += hs; tt_ += thr
-            turns_out.append([*meta, ti + 1, round(ms, 3), round(thr, 3), round(tb_turn, 3), round(hs, 3), round(turn_s, 3), tname, a, b, f"429x{w429}" if w429 else "200"])
+            turns_out.append([*meta, ti + 1, round(ms, 3), round(thr, 3), round(tb_turn, 3), round(hs, 3), round(turn_s, 3), tname, a, b, f"429x{w429}" if w429 else "200", round(rf * 100, 1), prov, round(a * rf), round(a * rfa), u.get("prompt_time", ""), u.get("completion_time", "")])
             if not m.get("tool_calls"): break
     except Infra as e: status, note = "infra", str(e)
     finally: cli.close()
     wall = time.time() - t_start
     ok = status == "ok" and layer2.score(last, expect)
     return dict(status="infra" if status == "infra" else ("pass" if ok else "fail"), success=int(ok), turns=turns, wall_s=round(wall, 3),
-                model_s=round(tm, 3), throttle_s=round(tt_, 3), browser_s=round(tb, 3), harness_s=round(wall - tm - tt_ - tb, 3), tokens_in=tin, tokens_out=tout, note=note, traj=traj, key_name=None)
+                model_s=round(tm, 3), throttle_s=round(tt_, 3), browser_s=round(tb, 3), harness_s=round(wall - tm - tt_ - tb, 3), tokens_in=tin, tokens_out=tout, cached_tok_est=cest, cached_tok_any=cany, note=note, traj=traj, key_name=None)
 
 
 def wr(path, cols, rows):
@@ -113,12 +131,12 @@ def replay_task(arm_name, arm, traj, expect, meta, turns_out, scale, base):
                 except Exception as e: out, err = f"error: {e}", True
                 tbt += time.time() - t1; seen += "\n" + out
             turn_s = time.time() - t_turn; tm += ms; tb += tbt
-            turns_out.append([*meta, ti + 1, round(ms, 3), 0.0, round(tbt, 3), round(max(0.0, turn_s - ms - tbt), 3), round(turn_s, 3), st["calls"][-1][0] if st["calls"] else "", "", "", "replay"])
+            turns_out.append([*meta, ti + 1, round(ms, 3), 0.0, round(tbt, 3), round(max(0.0, turn_s - ms - tbt), 3), round(turn_s, 3), st["calls"][-1][0] if st["calls"] else "", "", "", "replay", "", "", "", "", "", ""])
     except Exception as e: note = f"replay error {e}"[:100]
     finally: cli.close()
     wall = time.time() - t_start; ok = expect in seen and not note
     return dict(status="pass" if ok else "fail", success=int(ok), turns=len(traj), wall_s=round(wall, 3), model_s=round(tm, 3), throttle_s=0.0, browser_s=round(tb, 3),
-                harness_s=round(wall - tm - tb, 3), tokens_in="", tokens_out="", note=note)
+                harness_s=round(wall - tm - tb, 3), tokens_in="", tokens_out="", cached_tok_est="", cached_tok_any="", note=note)
 
 
 def pick_traj(path, arm, task):
@@ -137,7 +155,7 @@ def cmd_seq(a):
             turns, meta = [], [pin, cm, MODEL, "seq", 1, an, task, rep, 0]; k = key(keys[(rep - 1) % len(keys)])
             r = run_task(k, an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
             wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns)
-            wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, an, task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"]]])
+            wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, an, task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], r["cached_tok_est"], r["cached_tok_any"]]])
             if r["status"] == "pass": open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
             print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", flush=True)
 
@@ -158,7 +176,7 @@ def cmd_conc(a):
             task = names[(i + j) % len(names)]; prompt = layer2.PREFIX + layer2.TASKS[task][0].format(base=base); tt = []
             meta = [pin, cm, MODEL, "replay", a.n, a.arm, task, a.rep, i]
             r = replay_task(a.arm, arm, trajs[task], layer2.TASKS[task][1], meta, tt, a.scale, base)
-            with lock: res.append([pin, cm, MODEL, "replay", a.n, a.arm, task, a.rep, i, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"]]); turns.extend(tt)
+            with lock: res.append([pin, cm, MODEL, "replay", a.n, a.arm, task, a.rep, i, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], "", ""]); turns.extend(tt)
     ths = [threading.Thread(target=agent, args=(i,)) for i in range(a.n)]
     for t in ths: t.start()
     gate.wait(); t0 = time.time()
@@ -194,6 +212,17 @@ def cmd_report(a):
         sh = [sum(float(r["browser_s"]) for r in rs if r["rep"] == p) / sum(un(r) for r in rs if r["rep"] == p) * 100 for p in reps]
         f = lambda c: statistics.median(float(r[c]) for r in rs)
         out.append(f"| {arm} | {len(rs)} / {sum(int(r['success']) for r in rs)} / {sum(r['arm'] == arm and r['status'] == 'infra' for r in runs)} | {band(med)} | {band(p90)} | {statistics.median(float(r['wall_s']) for r in rs):.1f} | {f('model_s'):.2f} | {f('browser_s'):.2f} | {f('harness_s'):.2f} | {band(sh)} % | {statistics.median(int(r['turns']) for r in rs)} |")
+    tp = os.path.join(a.dir, "a6-turns.tsv")
+    if os.path.exists(tp):
+        ts = [t for t in rd(tp) if t["mode"] == "seq" and t.get("cached_tok_est")]
+        out.append("\n| arm | est. reuse vs previous request per rep | est. reuse vs any earlier request (radix) per rep | prefill s/turn | decode s/turn | browser s/turn | provider-reported cached_tokens / prompt tokens per rep |\n|---|---|---|---|---|---|---|")
+        for arm in sorted({t["arm"] for t in ts}):
+            at = [t for t in ts if t["arm"] == arm]; reps = sorted({t["rep"] for t in at})
+            rr = [sum(float(t["cached_tok_est"]) for t in at if t["rep"] == p) / max(1, sum(float(t["tokens_in"]) for t in at if t["rep"] == p)) * 100 for p in reps]
+            ra = [sum(float(t["cached_tok_any"]) for t in at if t["rep"] == p) / max(1, sum(float(t["tokens_in"]) for t in at if t["rep"] == p)) * 100 for p in reps]
+            rp = [sum(float(t["cached_tok_provider"] or 0) for t in at if t["rep"] == p) / max(1, sum(float(t["tokens_in"]) for t in at if t["rep"] == p)) * 100 for p in reps]
+            g = lambda c: statistics.mean(float(t[c]) for t in at if t[c] not in ("", None)) if any(t[c] not in ("", None) for t in at) else float("nan")
+            out.append(f"| {arm} | {band(rr)} % | {band(ra)} % | {g('prefill_s'):.3f} | {g('decode_s'):.3f} | {g('browser_s'):.3f} | {band(rp)} % |")
     cp = os.path.join(a.dir, "a6-conc.tsv")
     if os.path.exists(cp):
         out.append("\n| arm | N | rep | tasks | passed | infra | tasks/min | passed/min | peak PSS MB | procs | avail GB before |\n|---|---|---|---|---|---|---|---|---|---|---|")

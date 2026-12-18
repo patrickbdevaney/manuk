@@ -1,0 +1,10 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	late	3	0	pass	1	6	66.673	4.515	59.0	1.515	1.643	20733	183		17018	17018
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	walk	2	0	pass	1	4	92.798	3.417	88.0	0.118	1.263	13928	163		13360	13360
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	late	1	0	pass	1	6	98.343	3.498	92.0	1.494	1.351	20733	183		20179	20228
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	form	2	0	pass	1	5	41.278	3.203	36.0	0.081	1.994	17091	166		16606	16606
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	late	2	0	pass	1	6	46.384	3.068	40.0	1.507	1.809	20733	183		20179	20228
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	walk	1	0	pass	1	4	40.552	3.723	36.0	0.118	0.711	13928	163		13360	13422
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	form	1	0	pass	1	5	41.301	3.964	36.0	0.082	1.255	17091	166		16606	16652
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	walk	3	0	pass	1	4	40.678	2.611	37.0	0.109	0.958	13928	163		13360	13421
+145.0.7632.116	697754054	qwen/qwen3.8-27b	seq	1	engine-proc-full	form	3	0	pass	1	5	40.546	3.278	36.0	0.081	1.187	17091	166		16606	16652

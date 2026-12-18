@@ -1,0 +1,9 @@
+engine-proc-full late 3 infra 2.635 model 1.522 throttle 0.0 browser 0.477
+engine-proc-full walk 2 infra 42.308 model 1.352 throttle 24.0 browser 0.081
+engine-proc-full late 1 infra 59.611 model 1.527 throttle 41.0 browser 0.477
+engine-proc-full form 2 fail 33.743 model 3.694 throttle 29.0 browser 0.073
+engine-proc-full late 2 fail 58.921 model 4.562 throttle 53.0 browser 0.485
+engine-proc-full walk 1 infra 43.073 model 0.987 throttle 41.0 browser 0.083
+engine-proc-full form 1 infra 74.73 model 2.284 throttle 67.0 browser 0.086
+engine-proc-full walk 3 infra 44.808 model 1.248 throttle 26.0 browser 0.111
+engine-proc-full form 3 infra 48.603 model 1.735 throttle 30.0 browser 0.085
