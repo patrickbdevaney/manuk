@@ -19,74 +19,62 @@ desktop browser for people, which aims to be fast, light and capable enough to b
 - **Built from first principles where it makes the browser better,** including work toward our own JavaScript engine.
   Every claim is measured against a pinned Chrome build, three runs per number, with the bar written before the work.
 
-## What it does today
+## How it performs
 
-Measured against pinned headless Chrome 145.0.7632.116 and Lightpanda 1.0.6 on the same traces (three runs; sources in
-[`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md) and [`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md)):
+Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (a Chrome-backed MCP server, Playwright
+MCP), with three runs per number and the bars written before the runs. The numbers go from the whole workload down to
+a single action, because a single fast action means little on its own.
 
-| | Manuk engine | Chrome-backed MCP server |
-|---|---|---|
-| **time per agent action** (p50 per tool call) | **40 ms** | 1,068 ms |
-| **throughput**, 5 agents (completed traces per minute) | **362** | 57 |
-| **memory per agent**, 5 agents on the same task (peak PSS) | **117 MB** | 482 MB |
-| **memory per agent**, 50 agents on local pages | **12.4 MB** | 190 MB |
-| **task pass**, the project's 40-task suite (Haiku, 3 runs) | **39 of 40**, 0 engine-caused failures | 38 of 40 |
-| **tokens per task** | 6,750 | 6,918 (Lightpanda: 10,736) |
-| **whole task, end to end** (Haiku; median seconds per task, model thinking included) | **7.0 s** | 10.0 s |
+**Many agents on one machine.** The pre-registered concurrency study runs scripted agents (fixed action sequences on
+local pages and frozen copies of real pages; no model, so only the browser is measured) inside a fixed 8 GB memory budget, and finds how many agents fit before tasks start
+failing ([`docs/sprint/CONCURRENCY.md`](docs/sprint/CONCURRENCY.md), CONC.5):
 
-- **About 26x faster per action and 6x the throughput** of driving Chrome over MCP, at **about a quarter of the memory
-  per agent**, with the same or better task pass rate. These per-action numbers are the browser's own time. With a
-  model in the loop, the model's thinking dominates today: end to end with Haiku a task takes 7.0 s against 10.0 s
-  (median), and the averages are about equal because of a long tail on our side. The engine's lead grows as inference
-  gets faster, because the browser is then most of the wait; measuring that end to end with a fast model is an open
-  target.
-- **Fork a loaded page in 4.8 ms.** 64 of 64 sessions forked from one page with a 3.9 MB DOM acted independently, at
-  a median of 8.7 MB private memory each.
+| in an 8 GB budget | Manuk engine | best Chrome setup (one Chrome, a context per agent) | one Chrome per agent |
+|---|---|---|---|
+| **agents that fit** with every task still succeeding | **93-99** (one process each); **100+** (forked or lean) | 37-39 | 18-22 |
+| completed scripted tasks per minute, 25 agents | **1,028** | 368 | out of memory |
+| completed scripted tasks per minute, 100 agents | **1,318**, success 1.00 | out of memory | out of memory |
+| memory per completed task, 50 agents | **~10 MB** | 26 MB (needed a 24 GB budget) | - |
+
+**One agent, end to end, with a model.** On the project's 40-task suite with Haiku, an agent on the engine passes
+**39 of 40** tasks (38 for the same agent on Chrome) with **0 failures caused by the engine**, using about the same
+tokens (6,750 per task against 6,918). A whole task, model thinking included, takes a median **7.0 s against 10.0 s**.
+The averages are about equal (11.5 s against 11.0 s) because of a long tail on our side, and at this model speed the
+model's own thinking is most of the wait. The engine's lead should grow as inference gets faster; that is measured next
+(below).
+
+**One action, the browser alone.** Underneath those totals: **40 ms** per tool call against **1,068 ms** for the
+Chrome-backed MCP server, and **117 MB** per agent at five agents against **482 MB**
+([`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md)). Lightpanda, which does no layout, is
+lighter and faster still (4 ms, 13 MB); getting within 2x of it while keeping a real layout engine is an open target.
+
+**Not measured yet,** and next: many agents with real models working at once (the concurrency study's second layer),
+and the end-to-end task time with a fast-inference model, split per turn into model, browser and harness time.
+
+## What else it does
+
+- **Fork a loaded page in 4.8 ms.** `--zygote-after-load` loads a page once and forks a session per agent: 64 of 64
+  forks from a page with a 3.9 MB DOM acted independently, at a median of 8.7 MB private memory each, each with its
+  own randomness and TLS state. `--zygote` serves each connection as a fresh session (first page in 42-44 ms).
 - **Deterministic replay.** With `--deterministic`, the page's accessibility tree was identical on 10 of 10 runs, idle
   and under load; `--record` and `--replay` reload a session with no network.
-- **Resistant to hidden instructions.** On the 8-task hidden-instruction slice, the engine followed none, in every run.
-- **A real JavaScript platform.** Speedometer 3.1 runs to completion on the engine (all 20 suites). The latest full
+- **Resistant to hidden instructions.** On the 8-task hidden-instruction slice the engine followed none, in every run.
+- **A real JavaScript platform.** Speedometer 3.1 runs to completion (all 20 suites). The latest full
   web-platform-tests sweep passed 484,877 subtests across 28 areas with 0 crashes.
 - **A desktop browser on its own engine.** Tabs, history, bookmarks, downloads, find, zoom, session restore and
   built-in ad and tracker blocking, at about 95 MB per tab on the median test site.
-- **Security work that found real bugs.** 10 fuzz targets run nightly and have found and fixed crashes in media
+- **Security work that finds real bugs.** 10 fuzz targets run nightly and have found and fixed crashes in media
   demuxing, audio headers and CSS parsing. Per-site sandboxed renderer processes run GUI tabs and agent sessions
   (`MANUK_ISOLATE=1`) and are being made the default.
 
-**Where it is still catching up.** Lightpanda, which does no layout, is faster (4 ms per action, 13 MB per agent);
-closing to within 2x of it while keeping full layout is an open target. On a 52-site test of everyday websites, about
-4 in 10 render as usable compared with Chrome and about 1 in 5 are still broken; making the sites people use every
-day work is the main human-browser work. Open targets and every limit are in
-[`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
+**Where it is still catching up.** On a 52-site test of everyday websites, about 4 in 10 render as usable compared with
+Chrome and about 1 in 5 are still broken; making the sites people use every day work is the main human-browser work.
+On the 10 external agent tasks, the engine passes 5-7 per run against 7-8 for Playwright. Open targets and every
+limit: [`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
 
 It runs on two interchangeable backends behind one set of MCP tools: the **Manuk engine** (default), and a
-**Chrome backend** (`--backend chrome`) that drives a pinned Chrome for Testing with its sandbox on.
-
-## Built for parallel agents
-
-When every agent gets its own isolated browser process, the fixed cost of that process decides how many agents fit on a
-machine. The engine starts at about 31 MB. The comparison throughout is **one isolated browser process per agent**,
-against pinned headless Chrome 145.0.7632.116, three runs per row (six for the real-site row).
-
-| per agent | Manuk engine | Chrome process | ratio |
-|---|---|---|---|
-| memory, 1 agent (local 37 KB page) | 31 MB | 398-404 MB | 0.08x |
-| memory, 10 agents (local pages) | 14.2 MB | 204-207 MB | 0.07x |
-| memory, 50 agents (local pages) | 12.4 MB | 190 MB | 0.07x |
-| memory, 10 agents on real sites (5 sites, 2 sessions) | 159-191 MB | 272-291 MB | 0.57-0.70x |
-| cold start to first observation (local page) | 55-57 ms | 305-314 ms | 0.18x |
-
-**Fork a loaded page.** `--zygote-after-load` loads a page once and forks a separate session from it for each agent. On
-a page with a 3.9 MB DOM, 64 of 64 forked sessions acted independently, with a median fork time of 4.8 ms (p99 9.5 ms)
-and a median of 8.7 MB private memory each. Every fork gets its own randomness and TLS state, and the gate goes red if
-that isolation is removed. Forks share a snapshot of the loaded page.
-
-**Warm sessions.** `--zygote` serves each connection as a fresh session with its own cookies and storage. The time to a
-first page is 42-44 ms, against 67-68 ms from a cold start.
-
-Methods, raw rows and every other comparison, including shared-browser tabs:
-[`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md). A preregistered test of parallel agents doing real tasks, across
-several model families, is designed in [`docs/sprint/CONCURRENCY-PLAN.md`](docs/sprint/CONCURRENCY-PLAN.md).
+**Chrome backend** (`--backend chrome`) that drives a pinned Chrome for Testing with its sandbox on. Footprint
+methods and the per-process comparisons: [`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md).
 
 ## Use it
 
@@ -201,7 +189,7 @@ WebAssembly demonstration (`demo`).
 | Style | `engine/css` | reused, embedded unmodified | [Stylo](https://github.com/servo/stylo), the cascade used by Servo and Firefox (MPL-2.0) |
 | Layout | `engine/layout` | own (block, inline, float, table, positioning); flexbox and grid via Taffy | [Taffy](https://github.com/DioxusLabs/taffy) (MIT) |
 | Text | `engine/text` | reused | parley, swash (MIT / Apache-2.0) |
-| JavaScript | `engine/js` | reused, bound through a `JsRuntime` trait | SpiderMonkey via [mozjs](https://github.com/servo/mozjs) (MPL-2.0) |
+| JavaScript | `engine/js` | reused, behind an engine-agnostic `JsEngine` trait; Boa runs as an experimental second engine, and our own Rust engine is in progress | SpiderMonkey via [mozjs](https://github.com/servo/mozjs) (MPL-2.0) |
 | Media | `engine/media` | own demux; decode via upstream | symphonia, openh264 |
 | Accessibility | `engine/a11y` | own | — |
 | Paint | `engine/paint` | own display list; rasterization via tiny-skia | tiny-skia (BSD-3-Clause) |
@@ -233,7 +221,7 @@ Client libraries (Puppeteer, Selenium, Playwright's BiDi channel) have not yet b
 ## Getting started
 
 Requirements: a Rust toolchain; SpiderMonkey's build prerequisites for the `spidermonkey` feature. Linux x86_64 is the
-verified platform; macOS and Windows build in CI but are not verified on hardware.
+supported platform. macOS and Windows builds are tracked in CI as a known gap and do not build yet.
 
 ```bash
 # Render a page to PNG, headless (no GPU or display required)
@@ -262,10 +250,12 @@ cargo run -p manuk-wpt
 Manuk is developed largely by an autonomous AI coding loop operating under human direction, which is how a
 small project can build a browser engine from first principles. Each change must pass a
 single all-or-nothing verification wall (`scripts/verify.sh`): build, WPT-derived and purpose-built correctness gates
-(about 570), box-geometry probes within ±3 px of headless Chromium, real-site fidelity, JavaScript conformance and
+(about 550), box-geometry probes within ±3 px of headless Chromium, real-site fidelity, JavaScript conformance and
 performance floors. A capability counts only once a gate has been shown to fail without it, and any measured
-regression is reverted. Work is prioritized by a differential oracle that renders 265 real sites in Manuk and Chromium
-and clusters divergences by root cause. The method is documented in [`docs/loop/`](docs/loop/) and
+regression is reverted. The loop works through a dependency graph of tasks (`docs/sprint/GRAPH.tsv`) aimed at
+pre-registered targets for both the agent browser and the human browser; each task must name the target it moves and
+show the before and after over three runs. A differential oracle renders a corpus of real sites in Manuk and Chromium
+and clusters divergences by root cause, so work goes to the causes that break the most sites. The method is documented in [`docs/loop/`](docs/loop/) and
 [`docs/foundation/CONSTITUTION.MD`](docs/foundation/CONSTITUTION.MD). Responsibility for every change rests with the repository owner.
 
 ## Contributing and security
