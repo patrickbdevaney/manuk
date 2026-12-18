@@ -1,17 +1,61 @@
 # Manuk
 
-**A browser built for agents: a Chrome MCP server you can use today, and a forkable Rust engine for running many
-agents in parallel.**
+**An independent web browser, written in Rust, for agents and for people.**
 
-Manuk gives a model a structured view of any website (role, accessible name, state, hit-test box and a stable handle
-per element) instead of screenshots or brittle selectors, then acts through real input events and reports what
-changed. It runs on two interchangeable backends behind one set of tools:
+Manuk is a browser engine an AI agent drives directly: the model calls a tool and the engine acts, with no separate
+browser process, automation protocol or scripting harness in between. It is a full browser, not a headless subset:
+cookies, sessions, storage, logins, frames, shadow DOM, media and JavaScript web apps. And the same engine runs a
+desktop browser for people, which aims to be fast, light and capable enough to be someone's everyday browser.
 
-- **Manuk engine (default).** An independent browser engine in Rust with no Chrome dependency. Small
-  isolated processes, quick cold start, forkable pages, recorded and replayable sessions. At HEAD it passed 40, 39 and
-  39 of the project's own 40 tasks in the three runs (cdp-layer 38 / 38 / 39), the bar in `docs/sprint/w7/AGENT-BAR.md`
-  made it the default; see `docs/sprint/w7/AGENT-SCORECARD.md`. Real-web breadth is narrower than Chrome's (external slice below).
-- **Chrome backend (`--backend chrome`).** Drives a pinned Chrome for Testing with its sandbox on.
+## The goal
+
+- **For agents: the most efficient full browser to drive.** The cost of each action and of each extra agent should be
+  as small as possible, so many agents fit on one machine, while the agent still gets everything a real browser gives a
+  person: layout, accessibility, sessions, forms, uploads, popups and complex web apps.
+- **For people: a daily driver.** A snappy, lightweight, polished browser where the sites people use every day work and
+  look right, with the features they expect from a modern browser.
+- **Secure by construction.** Memory-safe Rust, per-site sandboxed renderers, continuous fuzzing, and agent-specific
+  protections such as origin grants and hiding text a person cannot see.
+- **Built from first principles where it makes the browser better,** including work toward our own JavaScript engine.
+  Every claim is measured against a pinned Chrome build, three runs per number, with the bar written before the work.
+
+## What it does today
+
+Measured against pinned headless Chrome 145.0.7632.116 and Lightpanda 1.0.6 on the same traces (three runs; sources in
+[`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md) and [`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md)):
+
+| | Manuk engine | Chrome-backed MCP server |
+|---|---|---|
+| **time per agent action** (p50 per tool call) | **40 ms** | 1,068 ms |
+| **throughput**, 5 agents (completed traces per minute) | **362** | 57 |
+| **memory per agent**, 5 agents on the same task (peak PSS) | **117 MB** | 482 MB |
+| **memory per agent**, 50 agents on local pages | **12.4 MB** | 190 MB |
+| **task pass**, the project's 40-task suite (Haiku, 3 runs) | **39 of 40**, 0 engine-caused failures | 38 of 40 |
+| **tokens per task** | 6,750 | 6,918 (Lightpanda: 10,736) |
+
+- **About 26x faster per action and 6x the throughput** of driving Chrome over MCP, at **about a quarter of the memory
+  per agent**, with the same or better task pass rate.
+- **Fork a loaded page in 4.8 ms.** 64 of 64 sessions forked from one page with a 3.9 MB DOM acted independently, at
+  a median of 8.7 MB private memory each.
+- **Deterministic replay.** With `--deterministic`, the page's accessibility tree was identical on 10 of 10 runs, idle
+  and under load; `--record` and `--replay` reload a session with no network.
+- **Resistant to hidden instructions.** On the 8-task hidden-instruction slice, the engine followed none, in every run.
+- **A real JavaScript platform.** Speedometer 3.1 runs to completion on the engine (all 20 suites). The latest full
+  web-platform-tests sweep passed 484,877 subtests across 28 areas with 0 crashes.
+- **A desktop browser on its own engine.** Tabs, history, bookmarks, downloads, find, zoom, session restore and
+  built-in ad and tracker blocking, at about 95 MB per tab on the median test site.
+- **Security work that found real bugs.** 10 fuzz targets run nightly and have found and fixed crashes in media
+  demuxing, audio headers and CSS parsing. Per-site sandboxed renderer processes run GUI tabs and agent sessions
+  (`MANUK_ISOLATE=1`) and are being made the default.
+
+**Where it is still catching up.** Lightpanda, which does no layout, is faster (4 ms per action, 13 MB per agent);
+closing to within 2x of it while keeping full layout is an open target. On a 52-site test of everyday websites, about
+4 in 10 render as usable compared with Chrome and about 1 in 5 are still broken; making the sites people use every
+day work is the main human-browser work. Open targets and every limit are in
+[`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
+
+It runs on two interchangeable backends behind one set of MCP tools: the **Manuk engine** (default), and a
+**Chrome backend** (`--backend chrome`) that drives a pinned Chrome for Testing with its sandbox on.
 
 ## Built for parallel agents
 
@@ -162,8 +206,8 @@ WebAssembly demonstration (`demo`).
 | Agent | `agent` | own | — |
 
 SpiderMonkey and Stylo are configured and bound, never patched internally. The JIT, garbage collector and sandbox are
-upstream code. All page content runs in a single process today; one OS process per tab is a decided design scheduled
-for the security phase. The breakdown of each crate, and the boundary with upstream code, is in
+upstream code. Per-site sandboxed renderer processes (a broker owns fetch, cookies and cache) run GUI tabs and agent
+sessions with `MANUK_ISOLATE=1`, and are being made the default. The breakdown of each crate, and the boundary with upstream code, is in
 [`docs/loop/HORIZON.md`](docs/loop/HORIZON.md) and [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Automation protocol support
@@ -210,7 +254,8 @@ cargo run -p manuk-wpt
 
 ## How it is developed
 
-Manuk is developed largely by an autonomous AI coding loop operating under human direction. Each change must pass a
+Manuk is developed largely by an autonomous AI coding loop operating under human direction, which is how a
+small project can build a browser engine from first principles. Each change must pass a
 single all-or-nothing verification wall (`scripts/verify.sh`): build, WPT-derived and purpose-built correctness gates
 (about 570), box-geometry probes within ±3 px of headless Chromium, real-site fidelity, JavaScript conformance and
 performance floors. A capability counts only once a gate has been shown to fail without it, and any measured
