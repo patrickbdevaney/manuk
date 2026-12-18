@@ -1,0 +1,97 @@
+# FL.P1 — the Lightpanda gap plan (finish-line rows A2 and A3)
+
+chrome_ver = 145.0.7632.116 (`MANUK_CHROME_PIN`) on every number below. Bars (FINISH-LINE.md, owner): **A2 <= 2x Lightpanda p50 = <= 8.2 ms per call with layout truth kept; A3 <= 2x Lightpanda at N=5 = <= 25.4 MB per agent.**
+Lightpanda 1.0.6 reference numbers are the W7.A0 ones (4.1 [3.8-4.5] ms, 12.7 [12.6-12.7] MB/agent at N=5, `docs/sprint/w7/AGENT-SCORECARD.md`); the Lightpanda binary is not on this host today, so it was not re-run.
+Every other figure was re-measured today at HEAD 648f81125 (release `manuk-mcp` built 2026-12-18 05:45, host load1 3.6-4.4, quiet): raw `docs/sprint/fl/p1/attrib-now.tsv` (`bench/conc/w7_p1ba_attrib.py 3 200`, sum check PASS x3) and `docs/sprint/fl/p1/grid-now.tsv` (`bench/conc/harness.py run --arms engine-proc-full --ns 1,5 --runs 3`).
+
+## 0. Where the finish-line row stands today (the node row's "40 ms / 117 MB" is the W7.A0 baseline, now stale)
+
+| row | W7.A0 (Nov 28) | today, 3 runs | bar | gap to bar |
+|---|---|---|---|---|
+| A2 p50 ms/call, 8-trace mix, N=1 | 40.2 [37.8-42.8] | 15.4 [15.3-15.5] (N=5: 16.2 [16.0-16.5]) | <= 8.2 | 1.9x over the bar, 3.8x Lightpanda |
+| A2 tiny-page navigate, client wall | 38.4 (W7.P1 before) | 13.9 [13.87-13.89] | (sets the p50, see 1) | 1.7x over the bar |
+| A3 MB/agent at N=5 | 117.4 [117.1-117.7] | 57.6 [50.2-66.7] (runs 66.7, 56.0, 50.2; quiet-host same-binary W7.P2.a.a.a runs read 44.4 [44.3-44.6]) | <= 25.4 | 2.0-2.3x over the bar |
+| A3 MB at N=1 | 137.3 | 79.0 [69.3-92.4] | (info) | |
+
+The N=5 peak is a sampled whole-cell peak: it is set by how many agents are inside the `heavy` trace (1,500-row table) in the same sample, which is why the band is wide today. The decomposition below therefore uses the per-holder
+attributions already measured (W7.P2 sections 6-8), not this wide band.
+
+## 1. Why the p50 is the tiny-navigate: the call mix
+
+The 81-call trace mix is 33 `observe` (~2 ms), 27 `navigate`, 15 `act`, 3 `find`, 3 `type` (W7.P1 section 1). The 41st-smallest call is the p50, so it sits at the fast end of the navigate/act group: a tiny-page navigate (15 nodes, 90 bytes).
+The bar therefore needs a **tiny-page navigate <= ~8 ms**, not a faster parser or layout. Cascade+layout of that page is 0.06-0.18 ms (W7.P1 section 1) and is not a lever.
+
+## 2. Every remaining millisecond of a tiny-page navigate (3 runs x 200 navigates, p50 of each stage)
+
+| stage | ms (3-run range) | share | keeps layout truth if cut? | source |
+|---|---|---|---|---|
+| `load_async`: **JS realm construction** (16 event-loop preludes instantiated+run 5.0, 329 KB window prelude run 2.9, native bindings `install_inner` 1.1) | ~9.0 of 10.19-10.47 | 65% | yes: no geometry/a11y path | attrib-now.tsv; split from W7.P1 section 4.1 (older run, same build lineage; today's `load_async` is 10.2-10.5 vs 11.6 then) |
+| `load_async`: rest (page context, parse, cascade+layout of 15 nodes, settle bookkeeping) | ~1.4 | 10% | n/a (this is the layout) | derived: load_async - realm |
+| `pre_load`: drop previous page + GC + `malloc_trim` | 1.11-1.20 | 8% | yes | attrib-now.tsv |
+| `settled` (post-load settle) | 0.67-0.69 | 5% | yes | attrib-now.tsv |
+| `fetch_join_total` (loopback fetch, overlaps realm prewarm) | 0.50-0.54 | 4% | yes | attrib-now.tsv |
+| `finish_loading` | 0.28-0.29 | 2% | yes | attrib-now.tsv |
+| `nav_fit` (tree + seed + lines + fit), `service_websockets`, `webmcp_poll` | 0.12 + 0.02 + 0.05 | 1.4% | yes | attrib-now.tsv |
+| session gate/taint/format + engine glue + reply write | 0.17 + 0.11 + 0.15 | 3% | yes | attrib-now.tsv (derived rows) |
+| MCP stdio round trip (bare no-op) | 0.04 | <1% | yes | W7.P1.b: 0.04 ms (Lightpanda 0.024) |
+| **client wall** | **13.87-13.89** | | | sum of named 13.38, gap 0.39-0.41, bound 1.0: PASS |
+
+Reading: 65% of the call is building a fresh full DOM realm in an interpreter, one `defineProperty` at a time (W7.P1 4.1: no section of the 8,100-line prelude is a cheap isolated cut, the largest is 0.28 ms).
+Lightpanda does not pay this because it has no layout and a different JS embedding. We keep the DOM realm per document (isolation) and layout truth, so the realm cost must come off the critical path or be skipped,
+not be shaved.
+
+## 3. Every remaining MB of an agent at N=5 (per agent, `/heavy`-peak walk)
+
+Measured holders (W7.P2 sections 6-9; livealloc >=48 B, `smaps` by mapping; one agent unless stated; a "-" projection means no lever, only context):
+
+| holder | MB/agent today | where measured | lever | projected saving (MB) | layout truth kept? |
+|---|---|---|---|---|---|
+| tiny-page floor at N=5 (the part of an agent that exists for any page) | 13.75 [13.69-13.77] | W7.P2.b | see next 4 rows | | |
+| - SpiderMonkey prelude stencil cache (parse arenas 2.1 + source strings 1.1) | 3.2 | W7.P2.b | drop arenas after compile / keep only bytecode (open: W7.P2.b.a.a.a, which found recompiling per realm costs ~2.5 ms) | 1.5-2.5 | yes |
+| - binary text/rodata resident (r-x 3.7 + r-- 2.2, file-backed, PSS = shared / N) | 5.9 | W7.P2.b | order cold code out of the touched set (function ordering / PGO), drop GUI-only code from the `manuk-mcp` link | 1.5-3 (not measured; resident share unknown) | yes |
+| - fonts (FontContext, now one shared fontdb) + realm/atoms/JIT + anonymous | ~4.6 | W7.P2.b | none cheap left (0.4 already cut) | 0 | |
+| `/heavy`-specific, after style dedup (-12 MB) and box trim (-4 MB): LayoutBox vecs ~3.2 + 3.2 -> trimmed to ~7.3-4 | ~7 | W7.P2.a.a, W7.P2.a.a.a | shrink `LayoutBox` (544 B): move rare fields behind one `Option<Box<..>>` | 3-4 | yes (same boxes, same values) |
+| - DOM arena 3.2 MB resident part + text | ~3-6 | W7.P2.a.a.a | not resident beyond what is written (checked); no cheap lever | 0 | |
+| - tokio runtime (worker threads, stacks, queues) | 3.6 (livealloc, `/heavy`) | W7.P2.a.a | `current_thread` runtime / fewer workers for the engine backend, cap thread stacks | 2-3 (not measured: first step is to measure) | yes |
+| - computed styles after dedup | ~1 | W7.P2.a.a | exhausted | 0 | |
+| - SpiderMonkey GC heap (3,000 `onclick` handlers on `/heavy`) | ~3-4 | W7.P2.a.a | lazy handler compile (`wire_inline` already 0.09 ms) | 0-1 | yes |
+| decoded images | 0 at the N=5 peak (ceiling measured 0: 43.6 vs 43.6 MB with every image at 1 px, W7.P2.a retry) | W7.P2 section 9 | none; a decoded-image lever cannot move this gate | 0 | |
+| zygote / fork COW sharing | -0.2 .. -1.4 MB measured | W7.P2.b | already measured, small | 0.2-1.4 | yes |
+
+## 4. Levers ranked by saving, with the projection sum against the bar
+
+### A2 (ms): tiny-page navigate 13.9 ms -> <= 8.2 ms
+
+| # | lever | projected saving (ms) | cost / risk | layout truth |
+|---|---|---|---|---|
+| 1 | **Build the next document's realm off the critical path** (a pre-built spare realm made while the agent is idle between calls, swapped in at navigate; W7.P1.a 4.4 identified this and could not file it) | 8.0-8.7 (the 9.0 realm cost minus the swap) | a spare realm resident per agent: +MB, **fights A3**. The realm itself is part of the 22 MB first-page step; its resident size is unmeasured, so the first node measures it. Needs `install_inner`/window prelude to take URL and DOM after the realm exists (`__wpv` already moved UA/URL out of the source) | yes |
+| 2 | **No realm for a document that runs no script** (build lazily on the first script, inline handler, `eval`, WebMCP registration or timer) | 9.0 on script-less pages (not on the mixed trace unless they are common), plus the realm's MB while it does not exist | a page's `onclick` attributes need the realm at the first click; observable ordering must match (idlharness / event order) | yes |
+| 3 | Cheaper `pre_load` (drop previous page + GC + trim): keep the drop-first order (it is the A3 win), take the GC and `malloc_trim` off the path or run them only above a heap threshold | 0.6-1.0 of 1.1-1.2 | W7.P2.c showed the trim is not a measurable p50 cost on the mix, so expect the low end | yes |
+| 4 | Fold `settled` + `finish_loading` + `fetch_join_total` (0.67 + 0.28 + 0.5 = 1.45) for a page with no pending work | 0.3-0.6 | must keep the "late fetch+timer" trace green | yes |
+| 5 | The rest of `load_async` (page context, parse, 15-node cascade/layout, ~1.4) | 0.2-0.5 | small | yes |
+
+Sum of the projections for the A2 path with lever 1 landed: 13.9 - 8.0..8.7 - 0.6..1.0 - 0.3..0.6 - 0.2..0.5 = **2.9-4.8 ms for a tiny navigate**, below 8.2 with 3+ ms of margin. Without lever 1 the best case is
+13.9 - 1.0 - 0.6 - 0.5 = 11.8 ms: **the bar is not reachable without taking the realm off the path** (lever 1 or lever 2 on script-less pages). Lever 1's real cost is memory, hence the coupling to A3 below.
+This is a projection: the p50 of the mixed trace also contains act/type calls whose realm work (dispatch, re-cascade) is not in this table; the node that lands lever 1 re-measures the mix.
+
+### A3 (MB at N=5): today ~44-50 (quiet) -> <= 25.4
+
+| # | lever | projected saving (MB) | layout truth |
+|---|---|---|---|
+| 1 | shrink `LayoutBox` (the `/heavy` boxes) | 3-4 | yes |
+| 2 | tokio runtime sized for one agent (measure, then cut) | 2-3 | yes |
+| 3 | prelude stencil cache: bytecode only, no parse arenas / source strings | 1.5-2.5 | yes |
+| 4 | binary resident text: cold-code ordering / drop unused crates from `manuk-mcp` | 1.5-3 | yes |
+| 5 | zygote COW (already measured) | 0.2-1.4 | yes |
+
+Sum of the projections: 8.2-13.9 MB off a 44.4 MB quiet-host peak = **30.5-36.2 MB, against a bar of 25.4. The shortfall is 5-11 MB, and it is stated, not hidden**: the listed levers cannot reach A3.
+Lever 1 of A2 (a spare realm) makes it worse by its own resident size. What can reach the rest: (a) not materialising layout boxes for subtrees far outside the viewport until something observes them
+(`/heavy` boxes + styles ~7 MB) — **this gives up eager layout truth and is NOT proposed**: it would only be acceptable if every observation (a11y tree, hit test, text-visibility filter) provably triggers the layout first,
+which is a separate design node; (b) a smaller JS realm (J1, our own engine, wins MB/realm by design) which is why this plan feeds FL.J1 and FL.D1. A3 is therefore expected to land at ~30-36 MB with the cheap levers
+and to need J1 for the last 5-11 MB.
+
+## 5. Nodes opened (ordered by projected saving; see GRAPH.tsv rows FL.P1.1 ...)
+
+A2: FL.P1.1 (spare realm off path, -8 ms) > FL.P1.2 (script-less lazy realm, -9 ms on those pages, -MB) > FL.P1.3 (pre_load, -0.6..1.0) > FL.P1.4 (settle/finish fold, -0.3..0.6).
+A3: FL.P1.5 (LayoutBox, -3..4 MB) > FL.P1.6 (tokio sizing, -2..3 MB) > FL.P1.7 (binary resident text, -1.5..3 MB). The stencil-cache cut is the existing open row W7.P2.b.a.a.a (not duplicated).
+Each node names the finish-line row it moves and carries its own before/after band and a mutation arm; none may weaken a threshold in SUCCESS.md.

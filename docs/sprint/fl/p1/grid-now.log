@@ -1,0 +1,12 @@
+engine-proc-full N=1 run=1 success=1.0 pss=92.4MB p95=439.1ms iso=True
+engine-proc-full N=5 run=1 success=1.0 pss=333.5MB p95=476.2ms iso=True
+lightpanda-mcp N=1 run=1 success=0.0 pss=0.0MB p95=Nonems iso=False
+lightpanda-mcp N=5 run=1 success=0.0 pss=0.0MB p95=Nonems iso=False
+lightpanda-mcp N=1 run=2 success=0.0 pss=0.0MB p95=Nonems iso=False
+engine-proc-full N=5 run=2 success=1.0 pss=280.0MB p95=470.7ms iso=True
+engine-proc-full N=1 run=2 success=1.0 pss=69.3MB p95=405.9ms iso=True
+lightpanda-mcp N=5 run=2 success=0.0 pss=0.0MB p95=Nonems iso=False
+lightpanda-mcp N=5 run=3 success=0.0 pss=0.0MB p95=Nonems iso=False
+engine-proc-full N=1 run=3 success=1.0 pss=75.3MB p95=590.2ms iso=True
+lightpanda-mcp N=1 run=3 success=0.0 pss=0.0MB p95=Nonems iso=False
+engine-proc-full N=5 run=3 success=1.0 pss=250.8MB p95=461.0ms iso=True
