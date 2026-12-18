@@ -30,7 +30,7 @@ SOURCES = {
         ("broken %", "docs/sprint/USABLE1.md", r"^\| broken % \|", ("cell", -1)),
         ("usable %", "docs/sprint/USABLE1.md", r"^\| usable % \|", ("cell", -1)),
     ]),
-    "H2": None,
+    "H2": None,  # no scorecard; the row needs the 100-task GUI suite (FL.H2, GRAPH.tsv)
     "H3": dict(note="cold start only; no W7.H6 matrix file found, so this is the journal line that reports it",
                fields=[
         ("cold start s (GUI path)", "docs/sprint/JOURNAL.md", r"^W7\.H6\.1: BLOCKED",
@@ -56,17 +56,34 @@ SOURCES = {
         ("manuk tokens/task", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| manuk \(engine\) \|", ("cell", 5)),
         ("cdp-layer tokens/task", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| cdp-layer \| [0-9]+/40 \|", ("cell", 5)),
     ]),
-    "A5": dict(note="determinism replay only; the 1,000-flow soak is not run", fields=[
-        ("replay identical", "docs/sprint/w7/AGENT-SCORECARD.md", r"identical on [0-9]+/[0-9]+ runs",
+    "A5": dict(note="determinism replay of one fixture a11y digest (AGENT-SCORECARD) + FL.A5 1,000-flow soak "
+                    "(54 non-restart flows x 19 cycles, fl/a5-summary.json)", fields=[
+        ("replay identical, one fixture", "docs/sprint/w7/AGENT-SCORECARD.md", r"identical on [0-9]+/[0-9]+ runs",
          ("re", r"identical on ([0-9]+/[0-9]+) runs", 1)),
+        ("soak flows", "docs/sprint/fl/a5-summary.json", r'"flows":', ("re", r'"flows": (\d+)', 1)),
+        ("soak crashes", "docs/sprint/fl/a5-summary.json", r'"crashes":', ("re", r'"crashes": (\d+)', 1)),
+        ("soak hangs", "docs/sprint/fl/a5-summary.json", r'"hangs":', ("re", r'"hangs": (\d+)', 1)),
+        ("soak replay mismatches vs cycle 1", "docs/sprint/fl/a5-summary.json", r'"replay_mismatches_vs_cycle1":',
+         ("re", r'"replay_mismatches_vs_cycle1": (\d+)', 1)),
     ]),
-    "J1": dict(note="Boa 0.22 test262 only; cold-kernel and realm rows vs SpiderMonkey not in this line", fields=[
-        ("Boa test262 %", "docs/sprint/w7/JS-SCORECARD.md", r"^\| test262 \(built-ins", ("re", r"= ([0-9.]+)%", 1)),
+    "A6": None,  # no end-to-end turnaround scorecard yet (FL.A6, GRAPH.tsv)
+    "J1": dict(note="Boa 0.22 test262 and first-call kernels vs SpiderMonkey (JS-SCORECARD)", fields=[
+        ("Boa test262", "docs/sprint/w7/JS-SCORECARD.md", r"^\| test262 \(built-ins", ("re", r"= ([0-9.]+%)", 1)),
+        ("first-call fib27 slowdown vs SM", "docs/sprint/w7/JS-SCORECARD.md", r"^\| first-call fib27",
+         ("re", r"\((\d+-\d+x) slower than SM\)", 1)),
     ]),
-    "S1": dict(note="fuzz campaign; isolation default is not measured by any scorecard yet", fields=[
+    "J2": dict(note="SpiderMonkey hot-loop cost per JIT tier (W7.S4) and the agent-mode default (JIT.BASE); "
+                    "no policy table yet", fields=[
+        ("SM hot loop per tier", "docs/sprint/JOURNAL.md", r"^W7\.S4: ",
+         ("re", r"(hot loop full \d+ / baseline \d+ / jitless \d+ ms)", 1)),
+        ("agent-mode default", "docs/sprint/JOURNAL.md", r"^JIT\.BASE: ", ("re", r"(baseline JIT tiers on)", 1)),
+    ]),
+    "S1": dict(note="fuzz campaign (SECURITY-SCORECARD); isolation default and release-path legs from the journal", fields=[
         ("fuzz targets", "docs/sprint/w7/SECURITY-SCORECARD.md", r"^Totals:", ("re", r"Totals: (\d+) targets", 1)),
         ("open findings", "docs/sprint/w7/SECURITY-SCORECARD.md", r"^Totals:", ("re", r", (\d+) findings", 1)),
-        ("isolation on by default", None, None, None),
+        ("cross-site isolation default", "docs/sprint/JOURNAL.md", r"^FL\.S1: ", ("re", r"(default NOT flipped)", 1)),
+        ("release-path legs", "docs/sprint/JOURNAL.md", r"^W7\.S2\.b\.a\.a\.a: BLOCKED",
+         ("re", r"(windows-msvc and macos-arm64 legs fail)", 1)),
     ]),
     "D1": None,
 }
