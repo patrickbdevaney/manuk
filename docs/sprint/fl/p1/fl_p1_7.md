@@ -1,0 +1,7 @@
+# FL.P1.7 binary file-backed text/rodata: trim lands 0.84 MB, bar 1.0 MB not met (chrome_ver=145.0.7632.116)
+
+Baseline (manuk-mcp, N=5, /heavy): r-xp 3.97 + r--p 2.19 = 6.16 MB PSS per agent (at N=1 the r-xp alone is 18.3 MB: the 5 agents share the page cache, the union is what is resident).
+Lever tried: at each navigate's pre_load (not the session's first) `madvise(MADV_DONTNEED)` on the exe's clean private file mappings (r-xp, and r--p ranges with no dirty/anon page, so RELRO stays), so the call refaults only what it touches. Patch: `fl_p1_7.patch` (reverted, not landed).
+Gate `bench/conc/fl_p1_7_ab.py 3` (navigate /heavy twice + observe, interleaved on/off, same binary): trim on 5.37 [5.30-5.41] vs off 6.21 [6.16-6.26] MB per agent; bands disjoint, gap 0.75 MB (best-vs-worst) / 0.84 MB (means): FAIL against >= 1.0.
+Mutant (`--mutate`, MANUK_TEXT_TRIM=0 on both arms): on 6.21 [6.10-6.27] vs off 6.23 [6.16-6.28], gap -0.10: the gate goes red.
+Finding: one /heavy navigate+observe touches ~5.4 of the 6.2 MB (87%): the resident text is mostly the working set, not startup residue, so dropping untouched pages cannot reach the 1.5-3 MB projected. The only remaining lever is cold-code *ordering* (hot functions contiguous, so fault-around's 64 KB windows stop dragging in neighbours), which needs a profile-driven symbol order at link time (follow-up FL.P1.7.a); the GUI-only-code option is moot because the manuk-mcp link has no shell/GUI crate (agent deps are page/layout/css/net/paint/text/a11y).

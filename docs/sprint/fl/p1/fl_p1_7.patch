@@ -1,0 +1,89 @@
+diff --git a/agent/src/lib.rs b/agent/src/lib.rs
+index 24b9834a4..0fc238063 100644
+--- a/agent/src/lib.rs
++++ b/agent/src/lib.rs
+@@ -895,6 +895,7 @@ impl AgentBrowser {
+         // fetched; holding it through the new load stacked two pages' memory at the peak (rfc 59 MB then w3c
+         // 85 MB alone peaked at 135 MB in one process). Drop it first and give glibc's freed pages back, so
+         // the new page builds into reused address space. `MANUK_DROP_BEFORE_LOAD=0` keeps the old order.
++        let had_page = self.page.is_some();
+         if std::env::var("MANUK_DROP_BEFORE_LOAD").as_deref() != Ok("0") && self.page.is_some() {
+             self.page = None;
+             manuk_page::forget_layout_memo();
+@@ -902,6 +903,11 @@ impl AgentBrowser {
+             manuk_js::collect_garbage();
+             release_freed_heap();
+         }
++        // FL.P1.7: unmap the binary's clean file-backed pages (text/rodata) so this call refaults only what it touches
++        // (the kernel maps 64 KB around every fault, and startup touches code no later call runs). `MANUK_TEXT_TRIM=0` keeps them.
++        if had_page {
++            drop_cold_file_pages();
++        }
+         let t_load = std::time::Instant::now();
+         phase_log("pre_load", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
+         let mut page = Page::load_async(&html, &final_url, &self.fonts, self.width as f32).await;
+@@ -4834,6 +4840,64 @@ pub fn build_counts() -> (u64, u64, u64) {
+     AgentBrowser::build_counts_inner()
+ }
+ 
++/// FL.P1.7: the address ranges of this executable's file-backed mappings that hold no anonymous/dirty page (text, rodata,
++/// not RELRO), read once from /proc/self/smaps. `madvise(MADV_DONTNEED)` on a private mapping with no dirty page only
++/// unmaps it: the next touch refaults the same bytes from the page cache.
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++fn clean_file_ranges() -> &'static [(usize, usize)] {
++    static R: std::sync::OnceLock<Vec<(usize, usize)>> = std::sync::OnceLock::new();
++    R.get_or_init(|| {
++        let exe = std::fs::read_link("/proc/self/exe").ok();
++        let Some(exe) = exe.map(|p| p.to_string_lossy().into_owned()) else { return Vec::new() };
++        let Ok(smaps) = std::fs::read_to_string("/proc/self/smaps") else { return Vec::new() };
++        let mut out = Vec::new();
++        let mut cur: Option<(usize, usize, bool)> = None; // start, end, eligible
++        let mut dirty = false;
++        let mut flush = |cur: &mut Option<(usize, usize, bool)>, dirty: bool| {
++            if let Some((a, b, ok)) = cur.take() {
++                if ok && !dirty {
++                    out.push((a, b));
++                }
++            }
++        };
++        for l in smaps.lines() {
++            let head = l.split_whitespace().next().unwrap_or("");
++            if head.contains('-') && !head.ends_with(':') {
++                flush(&mut cur, dirty);
++                dirty = false;
++                let mut it = l.split_whitespace();
++                let range = it.next().unwrap_or("");
++                let perm = it.next().unwrap_or("");
++                let path = l.splitn(6, char::is_whitespace).nth(5).map(str::trim).unwrap_or("");
++                let path = path.trim_end_matches(" (deleted)");
++                let (a, b) = range.split_once('-').unwrap_or(("0", "0"));
++                let (a, b) = (usize::from_str_radix(a, 16).unwrap_or(0), usize::from_str_radix(b, 16).unwrap_or(0));
++                cur = Some((a, b, path == exe && (perm == "r-xp" || perm == "r--p")));
++            } else if let Some(k) = head.strip_suffix(':') {
++                if matches!(k, "Private_Dirty" | "Anonymous" | "Shared_Dirty") && l.split_whitespace().nth(1) != Some("0") {
++                    dirty = true;
++                }
++            }
++        }
++        flush(&mut cur, dirty);
++        out
++    })
++}
++
++/// FL.P1.7: see the call site. A no-op off Linux/glibc or with `MANUK_TEXT_TRIM=0`.
++fn drop_cold_file_pages() {
++    #[cfg(all(target_os = "linux", target_env = "gnu"))]
++    {
++        if std::env::var("MANUK_TEXT_TRIM").as_deref() == Ok("0") {
++            return;
++        }
++        for &(a, b) in clean_file_ranges() {
++            // SAFETY: the range is a clean private file mapping of this executable; DONTNEED only unmaps it.
++            unsafe { libc::madvise(a as *mut libc::c_void, b - a, libc::MADV_DONTNEED) };
++        }
++    }
++}
++
+ /// W7.P2: hand glibc's freed pages back to the kernel (the old page's memory otherwise stays in the arenas).
+ fn release_freed_heap() {
+     #[cfg(all(target_os = "linux", target_env = "gnu"))]
