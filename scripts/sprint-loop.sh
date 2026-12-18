@@ -121,7 +121,7 @@ commit_bookkeeping() {
   # token SHAPES on added lines (the agents' word scan also hits 'task-specific' and key NAMES quoted in graph notes)
   if git diff -- "${paths[@]}" | grep '^+' | grep -qE 'ghp_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9]{20,}|[Bb]earer [A-Za-z0-9._-]{20,}|[Aa][Pp][Ii]_?[Kk][Ee][Yy][^A-Za-z0-9]{1,4}[A-Za-z0-9_-]{16,}'; then say "⚠ bookkeeping secret-scan hit — not committed"; return 0; fi
   git commit -q --no-verify --only -m "sprint-loop: bookkeeping after ${1:-attempt} (${paths[*]})" -- "${paths[@]}" >/dev/null 2>&1 || return 0
-  git push -q origin main >/dev/null 2>&1 || say "bookkeeping commit $(git rev-parse --short HEAD) not pushed (the next agent push carries it)"
+  git push -q origin main >/dev/null 2>&1 || say "bookkeeping commit $(git rev-parse --short HEAD) not pushed yet (sync-shared.sh merges and pushes it before the next node)"
 }
 pin_new_stashes() {  # $1 node, $2 stash count before the attempt
   local now k sha; now=$(stash_count)
@@ -160,6 +160,9 @@ SPRINT_SLEEP=${SPRINT_SLEEP:-30}
 say "sprint-loop started (pid $$)"
 while :; do
   if [ -f "$KILL" ]; then sleep 60; continue; fi
+  # observer 2026-12-18: agents push from worktrees, so origin moves ahead and every shared-tree push failed for two
+  # days. Between nodes (no agent alive), merge origin into the shared tree and push; never rewrites history.
+  bash scripts/sync-shared.sh || true
   free_gb=$(df -BG --output=avail /home | tail -1 | tr -dc 0-9)
   if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then say "⚠ /home free ${free_gb}G < ${MIN_FREE_GB}G — paused"; sleep 600; continue; fi
 
