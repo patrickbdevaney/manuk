@@ -257,6 +257,12 @@
 `docs/wiki/a-mask-shorthand-may-carry-a-var.md`
 
 
+## A matching nonce authorizes a `<script src>` on any host
+`docs/wiki/a-matching-nonce-authorizes-a-script-src-on-any-host.md`
+
+  - L7 · The mechanism
+  - L26 · What it does not do
+
 ## A meta refresh is a redirect
 `docs/wiki/a-meta-refresh-is-a-redirect.md`
 
@@ -4066,4 +4072,4 @@
 
 
 ---
-3201 sections across 215 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3203 sections across 216 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

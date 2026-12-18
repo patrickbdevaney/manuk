@@ -159,6 +159,27 @@ impl Csp {
             .iter()
             .all(|p| policy_allows_url(p, url, self.document_url.as_ref()))
     }
+
+    /// [`Self::allows_script_url`] for a `<script src nonce=…>`: per CSP3 §6.6.2.2 a script whose
+    /// nonce matches a `'nonce-…'` source of a policy is allowed by that policy whatever its host
+    /// (a nonce-only policy such as Cloudflare's challenge page names no host for its own
+    /// `/cdn-cgi/…` loader, which sets `script.nonce` before appending it). A missing or wrong
+    /// nonce falls back to the URL check, so nothing that was blocked before is newly allowed.
+    pub fn allows_script_url_with_nonce(&self, url: &Url, nonce: Option<&str>) -> bool {
+        self.policies.iter().all(|p| {
+            policy_nonce_matches(p, nonce) || policy_allows_url(p, url, self.document_url.as_ref())
+        })
+    }
+}
+
+fn policy_nonce_matches(policy: &Policy, nonce: Option<&str>) -> bool {
+    let (Some(sources), Some(n)) = (policy.script_sources(), nonce.filter(|n| !n.is_empty()))
+    else {
+        return false;
+    };
+    sources
+        .iter()
+        .any(|s| s.trim_matches('\'').strip_prefix("nonce-") == Some(n))
 }
 
 fn policy_allows_inline(policy: &Policy, nonce: Option<&str>, text: Option<&str>) -> bool {
@@ -360,6 +381,20 @@ mod tests {
             &[("content-security-policy".to_string(), header.to_string())],
             Some(&u(doc)),
         )
+    }
+
+    #[test]
+    fn a_matching_nonce_authorizes_a_script_src_on_any_host() {
+        let c = csp(
+            "script-src 'nonce-abc' https://ok.example",
+            "https://a.example/",
+        );
+        let x = u("https://a.example/cdn-cgi/challenge.js");
+        assert!(!c.allows_script_url(&x));
+        assert!(c.allows_script_url_with_nonce(&x, Some("abc")));
+        assert!(!c.allows_script_url_with_nonce(&x, Some("wrong")));
+        assert!(!c.allows_script_url_with_nonce(&x, Some("")));
+        assert!(!c.allows_script_url_with_nonce(&x, None));
     }
 
     #[test]

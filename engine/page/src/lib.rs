@@ -8686,10 +8686,13 @@ impl Page {
             // written for: the initial parse is authored markup, but a script appended at
             // runtime is what an XSS payload does. Enforcing on the first pass only would have
             // been enforcement on the half that matters least.
-            .filter(|(_, url)| match Url::parse(url) {
+            .filter(|(n, url)| match Url::parse(url) {
                 Ok(u) => {
-                    let ok =
-                        csp.allows_script_url(&u) && !mixed_content_blocks(&self.final_url, &u);
+                    // A `script.nonce = …` assignment reflects into the attribute, and a matching
+                    // nonce authorizes the load (Cloudflare's challenge loader depends on it).
+                    let nonce = self.dom.element(*n).and_then(|e| e.attr("nonce"));
+                    let ok = csp.allows_script_url_with_nonce(&u, nonce)
+                        && !mixed_content_blocks(&self.final_url, &u);
                     if !ok && log_blocked {
                         tracing::info!(%url, "CSP blocked a dynamically added <script src>");
                     }
@@ -15178,7 +15181,8 @@ async fn fetch_external_scripts(
                     // visited this page with this session — half of what the policy was written to
                     // prevent. The `src` is left in place, so `collect_inline_scripts` skips the node
                     // for the same reason it skips a failed fetch: there is nothing to run.
-                    if !csp.allows_script_url(&u) {
+                    let nonce = dom.element(n).and_then(|e| e.attr("nonce"));
+                    if !csp.allows_script_url_with_nonce(&u, nonce) {
                         tracing::info!(url = %u, "CSP blocked a <script src> — not fetched");
                         continue;
                     }
