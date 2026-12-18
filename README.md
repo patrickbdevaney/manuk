@@ -25,6 +25,15 @@ Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (
 MCP), with three runs per number and the bars written before the runs. The numbers go from the whole workload down to
 a single action, because a single fast action means little on its own.
 
+| at a glance | Manuk engine | Chrome-backed MCP server |
+|---|---|---|
+| **time per browser action** (p50 per tool call, browser only) | **40 ms** | 1,068 ms |
+| **memory per agent**, 5 agents (peak PSS) | **117 MB** | 482 MB |
+| **agents that fit in 8 GB** with every task succeeding | **93-100+** | 37-39 (best Chrome setup) |
+| **whole task with a model** (Haiku, median, thinking included) | **7.0 s** | 10.0 s |
+
+The first two rows are the browser on its own; the last two show what that buys in a real workload. Details below.
+
 **Many agents on one machine.** The pre-registered concurrency study runs scripted agents (fixed action sequences on
 local pages and frozen copies of real pages; no model, so only the browser is measured) inside a fixed 8 GB memory budget, and finds how many agents fit before tasks start
 failing ([`docs/sprint/CONCURRENCY.md`](docs/sprint/CONCURRENCY.md), CONC.5):
@@ -43,10 +52,17 @@ The averages are about equal (11.5 s against 11.0 s) because of a long tail on o
 model's own thinking is most of the wait. The engine's lead should grow as inference gets faster; that is measured next
 (below).
 
-**One action, the browser alone.** Underneath those totals: **40 ms** per tool call against **1,068 ms** for the
-Chrome-backed MCP server, and **117 MB** per agent at five agents against **482 MB**
-([`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md)). Lightpanda, which does no layout, is
-lighter and faster still (4 ms, 13 MB); getting within 2x of it while keeping a real layout engine is an open target.
+**One action, the browser alone.** Underneath those totals, on the same 8 traces
+([`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md)):
+
+| per agent | Manuk engine | Chrome-backed MCP server | Lightpanda (no layout) |
+|---|---|---|---|
+| time per tool call, p50 | **40 ms** | 1,068 ms | 4 ms |
+| memory, 1 agent (peak PSS) | **137 MB** | 664 MB | 27 MB |
+| memory per agent, 5 agents | **117 MB** | 482 MB | 13 MB |
+
+That is about 26x less time per action and about a quarter of the memory per agent. Lightpanda is lighter and faster
+still because it does no layout; getting within 2x of it while keeping a real layout engine is an open target.
 
 **Not measured yet,** and next: many agents with real models working at once (the concurrency study's second layer),
 and the end-to-end task time with a fast-inference model, split per turn into model, browser and harness time.
