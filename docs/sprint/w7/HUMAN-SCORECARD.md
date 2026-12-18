@@ -1,7 +1,7 @@
 # HUMAN-SCORECARD (track H, W7.H0)
 
 Re-run from one command: `scripts/human-scorecard.py` (3 runs, writes `target/human-scorecard/{rows.json,summary.txt}`).
-Corpus: `docs/sprint/w7/human-corpus.tsv` (52 sites, 10 categories). Reference renderer: headless Chrome at
+Corpus: `docs/sprint/w7/human-corpus.tsv` (100 sites, 11 labels; FL.H1 widened 52 to 100, ids h01-h52 stable). Reference renderer: headless Chrome at
 `$MANUK_CHROME_PIN` (`docs/sprint/CHROME_PIN`), same 1280x720 viewport, no --no-sandbox.
 
 ## Rubric (FROZEN before the first run — never tuned to results)
@@ -365,3 +365,13 @@ W7.H5.1.b.
 - Cause of the persistent missing captures is not established here; the 45 s harness timeout was not tested.
 - Broken-input control: with a Chrome wrapper that writes no PNG, the count reads 4 of 4 missing, retries logged failed (the count can go red).
 - Frozen rubric constants: no change to W, H, GRID, USABLE_D, DEGRADED_D, INK_LO/HI, BLANK_FRAC.
+
+## FL.H1 (2026-12-18): 100-site daily-driver corpus, 3-run baseline (finish-line row H1)
+Corpus widened 52 -> 100 (h53-h100: instagram, tiktok, pinterest, netflix/hulu/disney+/prime/spotify, gmail/outlook/yahoo/icloud mail, google docs/office/notion/dropbox, 10 maps/travel, aliexpress/costco/homedepot/ikea, nyt/wapo/cnn, 5 more search, reddit/pypi/docker/chrome-dev, cdc). Rubric unchanged. Run: `--runs 3 --ref-retry`, chrome_ver=145.0.7632.116, GUI load path. DRM sites (netflix, hulu, disney+, prime) count as noref when Chrome gives no reference. Full output: `HUMAN-SCORECARD-FL.H1-base.txt`.
+```
+overall usable%: 33.3-34.9   (finish-line bar >= 80)
+overall degraded%: 45.3-48.8
+overall broken%: 17.9-19.8   (finish-line bar <= 5)
+scored sites per run: [86, 84, 86]; no-reference: [14, 16, 14]
+```
+Bars NOT met. 14-16 sites have no Chrome reference (18 ref retries, 4 recovered), so the denominator is 84-86. Gate can go red: `--manuk /bin/false` scores broken 100%.
