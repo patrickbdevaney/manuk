@@ -39,7 +39,10 @@ fn serve() -> u16 {
                 let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
                 let cookie = req
                     .lines()
-                    .find_map(|l| l.strip_prefix("Cookie: ").or_else(|| l.strip_prefix("cookie: ")))
+                    .find_map(|l| {
+                        l.strip_prefix("Cookie: ")
+                            .or_else(|| l.strip_prefix("cookie: "))
+                    })
                     .unwrap_or("none")
                     .to_string();
                 let set = if path == "/setcookie" {
@@ -245,18 +248,22 @@ fn cross_site_post(drop_initiator: bool) -> Result<(String, String), String> {
     let mut t = IsoTab::new(exe(), fetcher());
     t.drop_post_initiator = drop_initiator;
     // The target site (localhost) holds a session cookie.
-    t.load(&format!("http://localhost:{port}/setcookie"), W, H).map_err(|e| format!("{e:?}"))?;
+    t.load(&format!("http://localhost:{port}/setcookie"), W, H)
+        .map_err(|e| format!("{e:?}"))?;
     // Same-site POST from the target's own page: cookie travels.
     let post = |host: &str| manuk_isolation::proto::PostForm {
         url: format!("http://{host}:{port}/echo"),
         content_type: "application/x-www-form-urlencoded".into(),
         body: "u=1".into(),
     };
-    t.load_post(post("localhost"), W, H).map_err(|e| format!("{e:?}"))?;
+    t.load_post(post("localhost"), W, H)
+        .map_err(|e| format!("{e:?}"))?;
     let same = t.title.clone();
     // The attacker's page (a different site) submits to the target.
-    t.load(&format!("http://127.0.0.1:{port}/form"), W, H).map_err(|e| format!("{e:?}"))?;
-    t.load_post(post("localhost"), W, H).map_err(|e| format!("{e:?}"))?;
+    t.load(&format!("http://127.0.0.1:{port}/form"), W, H)
+        .map_err(|e| format!("{e:?}"))?;
+    t.load_post(post("localhost"), W, H)
+        .map_err(|e| format!("{e:?}"))?;
     assert_eq!(t.state, TabState::Live);
     assert_eq!(t.url, format!("http://localhost:{port}/echo"));
     Ok((same, t.title.clone()))
@@ -265,9 +272,15 @@ fn cross_site_post(drop_initiator: bool) -> Result<(String, String), String> {
 #[test]
 fn cross_site_form_post_withholds_samesite_cookie() {
     let (same, cross) = cross_site_post(false).expect("cross-site POST works");
-    assert!(same.contains("cookie=sid=secret"), "same-site POST keeps the cookie: {same}");
+    assert!(
+        same.contains("cookie=sid=secret"),
+        "same-site POST keeps the cookie: {same}"
+    );
     assert!(cross.starts_with("posted u=1"), "reply rendered: {cross}");
-    assert!(cross.contains("cookie=none"), "cross-site POST must not carry SameSite=Lax: {cross}");
+    assert!(
+        cross.contains("cookie=none"),
+        "cross-site POST must not carry SameSite=Lax: {cross}"
+    );
 }
 
 #[test]

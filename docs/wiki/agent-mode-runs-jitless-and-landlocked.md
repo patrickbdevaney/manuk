@@ -24,3 +24,10 @@
 interpreter + Baseline compiler on; Ion, native regexp, both wasm JIT tiers off) unless `--jitless` is passed (None). The selftest prints
 `jit=baseline|none|full`. Measured on a 10M-iteration loop: full 30 ms, baseline 394 ms, jitless 3620 ms. Residual risk: the baseline
 compiler still emits machine code; landlock bounds the blast radius.
+
+## Update (FL.J2, 2026-12-18): the tier is a policy function of the execution context
+`hardening::tier_for(ExecContext) -> JsTier` is the one place that says which engine+tier a context runs: agent-untrusted and human-browse
+= SpiderMonkey baseline, agent `--jitless` = none, local page = full, reader = no script. `apply_context` sets it; `shell_mode`,
+`confine::set_jit_mode` and `manuk-renderer` route through it (test: `policy_tests`). Measured cost per tier, the settle table and the
+exposure table are in `docs/sprint/fl/JS-POLICY.md`: baseline vs full is indistinguishable on page settle (8 sites), 1.1x-8x on hot kernels;
+jitless adds 1.9x-9.6x on kernels and ~1.5x on ebay/fdown settle; MB/realm and one-shot call cost do not depend on the tier.

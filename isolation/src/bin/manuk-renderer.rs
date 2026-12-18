@@ -729,9 +729,9 @@ fn main() {
     };
     // W7.S6.a.b.a.a: the broker's `--jitless` must reach the process that actually runs the page's script.
     if args.iter().any(|a| a == "--jitless") {
-        manuk_js::hardening::enable_jitless();
+        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentStrict);
     } else {
-        manuk_js::hardening::enable_baseline_only();
+        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentUntrusted);
     }
     let sock = unsafe { UnixStream::from_raw_fd(3) };
     let (chan, down) = split(sock);

@@ -166,6 +166,7 @@
   - L5 · Mechanism
   - L17 · Gates
   - L22 · Update (JIT.BASE, 2026-10-29): baseline tiers are the agent default
+  - L28 · Update (FL.J2, 2026-12-18): the tier is a policy function of the execution context
 
 ## The agent picked the first substring match — and the scorer built to do better had no caller
 `docs/wiki/agent-target-selection.md`
@@ -4078,4 +4079,4 @@
 
 
 ---
-3205 sections across 217 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3206 sections across 217 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

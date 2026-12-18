@@ -170,9 +170,9 @@ pub fn set_jit_mode(args: &mut Vec<String>) {
     let before = args.len();
     args.retain(|a| a != "--jitless");
     if args.len() != before {
-        manuk_js::hardening::enable_jitless();
+        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentStrict);
     } else {
-        manuk_js::hardening::enable_baseline_only();
+        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentUntrusted);
     }
 }
 

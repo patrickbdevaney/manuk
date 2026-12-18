@@ -91,6 +91,52 @@ pub fn is_local_target(target: &str) -> bool {
     host == "localhost" || host == "::1" || host.starts_with("127.")
 }
 
+/// FL.J2: where script runs. The policy table (docs/sprint/fl/JS-POLICY.md) is `tier_for`; every binary
+/// that picks a tier goes through it, so "which context gets which tier" is one reviewed function.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ExecContext {
+    /// Agent driving an untrusted (non-local) page. The default agent context.
+    AgentUntrusted,
+    /// Agent with the operator's `--jitless`: no machine code at all.
+    AgentStrict,
+    /// Agent or shell on a loopback/file/about page the operator controls.
+    LocalPage,
+    /// Human at the address bar: any site, so untrusted, but a heavy web app is the usual load.
+    HumanBrowse,
+    /// Reader / extraction view: page script is not run at all.
+    Reader,
+}
+
+/// The engine+tier a context runs. SpiderMonkey is the only engine that passes the conformance floor
+/// (own engine: no closures/try/new; Boa: 5.8x-49.8x slower on the cold kernels), so the choice is a tier.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum JsTier {
+    SpiderMonkey(JitMode),
+    NoScript,
+}
+
+pub fn tier_for(ctx: ExecContext) -> JsTier {
+    match ctx {
+        ExecContext::AgentUntrusted | ExecContext::HumanBrowse => {
+            JsTier::SpiderMonkey(JitMode::Baseline)
+        }
+        ExecContext::AgentStrict => JsTier::SpiderMonkey(JitMode::None),
+        ExecContext::LocalPage => JsTier::SpiderMonkey(JitMode::Full),
+        ExecContext::Reader => JsTier::NoScript,
+    }
+}
+
+/// Set the process tier for `ctx`. A `Reader` context keeps the baseline set for any stray runtime
+/// (callers build `NoScriptRuntime` for it); returns what was chosen.
+pub fn apply_context(ctx: ExecContext) -> JsTier {
+    let t = tier_for(ctx);
+    set_mode(match t {
+        JsTier::SpiderMonkey(m) => m,
+        JsTier::NoScript => JitMode::None,
+    });
+    t
+}
+
 /// SEC.DID.9: the shell binary's tier set. Untrusted (non-local) pages get the same set as agent
 /// mode (baseline tiers on, Ion/wasm-JIT off); only a local target runs every tier. `browse` can
 /// navigate anywhere from its address bar, so it is baseline unless the user passes
@@ -99,9 +145,60 @@ pub fn shell_mode(browse: bool, target: Option<&str>, override_mode: Option<JitM
     if let Some(m) = override_mode {
         return m;
     }
-    match target {
-        Some(t) if !browse && is_local_target(t) => JitMode::Full,
-        _ => JitMode::Baseline,
+    let ctx = match target {
+        Some(t) if !browse && is_local_target(t) => ExecContext::LocalPage,
+        _ if browse => ExecContext::HumanBrowse,
+        _ => ExecContext::AgentUntrusted,
+    };
+    match tier_for(ctx) {
+        JsTier::SpiderMonkey(m) => m,
+        JsTier::NoScript => JitMode::None,
+    }
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+    #[test]
+    fn each_context_gets_its_tier() {
+        use ExecContext::*;
+        assert_eq!(
+            tier_for(AgentUntrusted),
+            JsTier::SpiderMonkey(JitMode::Baseline)
+        );
+        assert_eq!(tier_for(AgentStrict), JsTier::SpiderMonkey(JitMode::None));
+        assert_eq!(tier_for(LocalPage), JsTier::SpiderMonkey(JitMode::Full));
+        assert_eq!(
+            tier_for(HumanBrowse),
+            JsTier::SpiderMonkey(JitMode::Baseline)
+        );
+        assert_eq!(tier_for(Reader), JsTier::NoScript);
+    }
+    #[test]
+    fn shell_routes_through_the_policy() {
+        assert_eq!(
+            shell_mode(false, Some("http://127.0.0.1:1/"), None),
+            JitMode::Full
+        );
+        assert_eq!(
+            shell_mode(false, Some("https://example.com/"), None),
+            JitMode::Baseline
+        );
+        assert_eq!(
+            shell_mode(true, Some("http://127.0.0.1:1/"), None),
+            JitMode::Baseline
+        );
+        assert_eq!(shell_mode(true, None, Some(JitMode::None)), JitMode::None);
+    }
+    #[test]
+    fn untrusted_contexts_never_get_ion() {
+        for c in [
+            ExecContext::AgentUntrusted,
+            ExecContext::HumanBrowse,
+            ExecContext::AgentStrict,
+        ] {
+            assert_ne!(tier_for(c), JsTier::SpiderMonkey(JitMode::Full), "{c:?}");
+        }
     }
 }
 
