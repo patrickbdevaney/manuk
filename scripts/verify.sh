@@ -214,6 +214,7 @@ _launch gf cargo test -q -p manuk-page --features stylo,spidermonkey --test g_fi
 _launch gs cargo test -q -p manuk-page --features stylo,spidermonkey --test g_silent_fail
 _launch gd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_dedup
 _launch gra cargo test -q -p manuk-page --features stylo,spidermonkey --test g_runaway
+_launch gdbp cargo test -q -p manuk-page --features stylo,spidermonkey --test g_drain_bounds_the_page
 _launch gc cargo test -q -p manuk-page --features stylo,spidermonkey --test g_contain
 _launch grn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_get_root_node_is_the_topmost_node
 # (G_RUNTIME_COUNT + G_INTERACT are part of the single `_launch shell` above — observer tick 118)
@@ -659,6 +660,8 @@ if [ -n "$GD" ]; then ok "dedup: $GD"; else bad "G_DEDUP failed — a resource i
 head_ "G_RUNAWAY · Bar 0 — a self-rescheduling timer must not hang the browser"
 GRA=$(_out gra | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
 if [ -n "$GRA" ]; then ok "runaway timer: $GRA"; else bad "G_RUNAWAY failed — a page can freeze the browser with one line of JS"; fi
+GDBP=$(_out gdbp | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+if [ -n "$GDBP" ]; then ok "drain bounds the page: $GDBP"; else bad "G_DRAIN_BOUNDS_THE_PAGE failed — a non-converging page can start a new script round per call"; fi
 
 head_ "G_CONTAIN · Bar 0 — a panic kills the PAGE, not the process (Part 23.2)"
 GC=$(_out gc | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)

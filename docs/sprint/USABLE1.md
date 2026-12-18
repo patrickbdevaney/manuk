@@ -31,8 +31,8 @@ No page moved broken -> usable this node. twitch h14: the kpsdk fingerprint scri
 
 ## Round 3 re-measure and close (2026-12-17)
 Command: `MANUK_CHROME_PIN=145.0.7632.116 scripts/human-scorecard.py --runs 3 --ref-retry --manuk <bin>`, release `manuk`
-built from a clean worktree at HEAD 3460596e9 (includes 4050cfb66 USABLE.1.a.a, aadb92068 USABLE.1.a.b, dbe7ff35a/059cd058d/5e415ca8f
-cascade work), fresh Chrome references, chrome_ver=145.0.7632.116, memory PSI some avg300 <= 9 throughout. Raw log: `USABLE1-round3-scorecard.log`.
+built from a clean worktree at shared-tree HEAD 3460596e9, whose non-docs tree equals origin 0592e0380 (includes 4050cfb66
+USABLE.1.a.a, dbe7ff35a, 059cd058d; NOT the later 5e415ca8f, 317047b2d, a3ef60366, 52394098a), fresh Chrome references, chrome_ver=145.0.7632.116, memory PSI some avg300 <= 9 throughout. Raw log: `USABLE1-round3-scorecard.log`.
 SCOREBOARD rows 2026-12-17T14:55:00 (task human-corpus runs 1-3, task h18 runs 1-3).
 
 | | USABLE.0 | USABLE.1 round 2 | USABLE.1 round 3 (now) |

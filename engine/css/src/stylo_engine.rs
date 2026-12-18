@@ -698,6 +698,34 @@ struct IncrCache {
     volatile: Vec<NodeId>,
     /// The sized `@container` re-pass: the laid-out sizes this pass answered its queries with.
     cq: std::collections::HashMap<NodeId, (f32, f32)>,
+    /// What property recovery did last pass (see [`RecMap`]).
+    rec: RecMap,
+}
+
+/// USABLE.1.b.a.a.a.a.a.b — keep at most [`crate::incr::INCR_SLOTS`] caches, newest first. The slots are
+/// per thread, not per document, and a page runs tiny documents through the same cascade (apnews: 4-43
+/// node `<iframe>` pages at 300x150 / 300x600, each a different viewport so never reusable by the main
+/// document): every one of them pushed the 26k-node main document's cache out, and its next pass was a
+/// whole non-incremental cascade (4-5 per load, 16-20 s). Over capacity, the smallest cache goes (the
+/// older of equals) when it is at least [`SMALL_DOC_RATIO`] times smaller than the largest; else the oldest.
+fn evict_slots(slots: &mut Vec<IncrCache>) {
+    const SMALL_DOC_RATIO: usize = 8;
+    while slots.len() > crate::incr::INCR_SLOTS {
+        let big = slots.iter().map(|c| c.fp.len()).max().unwrap_or(0);
+        let (small_i, small) = slots
+            .iter()
+            .enumerate()
+            .rev()
+            .min_by_key(|(_, c)| c.fp.len())
+            .map(|(i, c)| (i, c.fp.len()))
+            .unwrap();
+        let victim = if small * SMALL_DOC_RATIO <= big {
+            small_i
+        } else {
+            slots.len() - 1
+        };
+        slots.remove(victim);
+    }
 }
 
 thread_local! {
@@ -1362,6 +1390,7 @@ pub fn cascade_via_stylo_sized(
     // walk: `field-sizing: content` stands the UA intrinsic-width hints down, so it has to be on
     // the style before the hint decides to fire (the other recovered properties merge after).
     let minimal;
+    let mut rec_prev: Option<RecMap> = None;
     let mut map: StyleMap;
     // Preorder walk so a parent's ComputedValues exists before its children's cascade.
     let mut parent_cv: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>;
@@ -1416,8 +1445,10 @@ pub fn cascade_via_stylo_sized(
             minimal: mut m,
             cvs,
             volatile: mut was_volatile,
+            rec,
             ..
         } = c;
+        rec_prev = Some(rec);
         // Still-live volatile nodes are all in `roots` (or under one), so the walk re-records them.
         was_volatile.clear();
         map = walk;
@@ -1885,7 +1916,7 @@ pub fn cascade_via_stylo_sized(
 
     let mut map = if incr_on {
         let mut out = map.clone();
-        finish_passes(dom, sheets, &mut out, &minimal, &mut ph);
+        let rec = finish_passes(dom, sheets, &mut out, &minimal, &mut ph, rec_prev.as_ref());
         slots.insert(
             0,
             IncrCache {
@@ -1900,16 +1931,17 @@ pub fn cascade_via_stylo_sized(
                 cvs: parent_cv,
                 volatile,
                 cq: cq_sizes,
+                rec,
             },
         );
         if let Some(sp) = spare {
             slots.insert(1.min(slots.len()), sp);
         }
-        slots.truncate(crate::incr::INCR_SLOTS);
+        evict_slots(&mut slots);
         slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
-        finish_passes(dom, sheets, &mut map, &minimal, &mut ph);
+        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None);
         map
     };
     if incr_on {
@@ -2007,7 +2039,8 @@ fn finish_passes(
     map: &mut StyleMap,
     minimal: &StyleMap,
     ph: &mut Phases,
-) {
+    rec_prev: Option<&RecMap>,
+) -> RecMap {
     // ── **`:has()` — the rules Stylo THREW AWAY.**
     //
     // Stylo's *servo* build hardcodes `parse_has() -> false` (Gecko's returns `true`), so a selector
@@ -2028,7 +2061,7 @@ fn finish_passes(
         // every rule of every `:has()`-carrying sheet re-walked, its `@media` re-evaluated and each
         // selector re-asked whether it was relative, for every element on the page. See
         // `RelativeRule` for the measurement, including which `n` actually drives it.
-        let has_index = crate::collect_relative_rules(&has_sheets);
+        let has_index = crate::RelativeIndex::new(crate::collect_relative_rules(&has_sheets));
         timed(&mut ph.has_ns, || {
             // ⚠⚠⚠ **THE SCOPE THAT MAKES `:has()` LINEAR INSTEAD OF QUADRATIC — Bar 0.**
             // Every element below asks the same `:has()` question of the same few anchors
@@ -2046,6 +2079,12 @@ fn finish_passes(
                 if !dom.is_element(node) {
                     continue;
                 }
+                // Ask first, clone only on a hit: `make_mut` on a shared Arc deep-copies the style, and
+                // almost no element on a page is the subject of a `:has()` rule.
+                let winners = has_index.winners(dom, node);
+                if winners.is_empty() {
+                    continue;
+                }
                 let parent_fs = dom
                     .parent(node)
                     .and_then(|p| map.get(&p).map(|s| s.font_size))
@@ -2053,7 +2092,7 @@ fn finish_passes(
                 let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) else {
                     continue;
                 };
-                applied += crate::apply_relative_rules(&has_index, dom, node, cs, parent_fs);
+                applied += crate::RelativeIndex::apply(winners, cs, parent_fs);
             }
         });
         let _ = _t_has;
@@ -2072,9 +2111,28 @@ fn finish_passes(
     // narrowed to a vertical-align-only scan to avoid the second cascade.
     // (`minimal` was computed before the walk — `field-sizing` is recovered in-walk, the rest here.)
     let _recover_guard = ();
+    let mut rec_new: RecMap = RecMap::with_capacity(map.len());
     timed(&mut ph.recover_ns, || {
-        for (node, cs) in map.iter_mut() {
-            let cs = std::sync::Arc::make_mut(cs);
+        for (node, slot) in map.iter_mut() {
+            // USABLE.1.b.a.a.a.b.b: the recovery is a pure function of (this node's style going in,
+            // its MinimalCascade entry). Unchanged on both counts since the last pass → last pass's
+            // answer, with no deep copy. A node a `:has()` rule touched holds a fresh Arc, so it never
+            // matches here.
+            let m_arc = minimal.get(node);
+            if let Some(p) = rec_prev.and_then(|r| r.get(node)) {
+                let same_min = match (&p.1, m_arc) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+                    _ => false,
+                };
+                if same_min && std::sync::Arc::ptr_eq(&p.0, slot) {
+                    *slot = p.2.clone();
+                    rec_new.insert(*node, p.clone());
+                    continue;
+                }
+            }
+            let src = slot.clone();
+            let cs = std::sync::Arc::make_mut(slot);
             if let Some(m) = minimal.get(node) {
                 cs.vertical_align = m.vertical_align;
                 // `visibility` is not exposed by Stylo's servo build. It is NOT optional: the modern
@@ -2220,6 +2278,7 @@ fn finish_passes(
             cs.text_align = cs
                 .text_align
                 .resolve_physical(cs.direction == crate::Direction::Rtl);
+            rec_new.insert(*node, (src, m_arc.cloned(), slot.clone()));
         }
     });
     let _ = _recover_guard;
@@ -2240,15 +2299,33 @@ fn finish_passes(
     for (node, m) in minimal.iter() {
         map.entry(*node).or_insert_with(|| m.clone());
     }
+    rec_new
 }
+
+/// What `finish_passes`' property recovery did last pass, per node: `(style going in, MinimalCascade
+/// entry, style coming out)`. Holding the `Arc`s keeps their addresses from being reused, so a pointer
+/// comparison next pass is a sound "nothing moved".
+type RecMap = std::collections::HashMap<
+    NodeId,
+    (
+        std::sync::Arc<crate::ComputedStyle>,
+        Option<std::sync::Arc<crate::ComputedStyle>>,
+        std::sync::Arc<crate::ComputedStyle>,
+    ),
+>;
 
 /// Multiply each element's own `opacity` by its ancestors' (CSS opacity applies to the subtree).
 fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap) {
     fn walk(dom: &Dom, node: NodeId, parent: f32, map: &mut StyleMap) {
-        let eff = match map.get_mut(&node).map(std::sync::Arc::make_mut) {
-            Some(cs) => {
-                cs.opacity = (cs.opacity * parent).clamp(0.0, 1.0);
-                cs.opacity
+        // Clone the (shared) style only when the fold changes something: with `parent == 1.0` and an
+        // opacity already in 0..=1 it is the identity, which is nearly every element of a page.
+        let eff = match map.get_mut(&node) {
+            Some(slot) => {
+                let folded = (slot.opacity * parent).clamp(0.0, 1.0);
+                if folded != slot.opacity || folded.is_nan() {
+                    std::sync::Arc::make_mut(slot).opacity = folded;
+                }
+                folded
             }
             None => parent,
         };
@@ -2293,8 +2370,21 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap) {
 fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
     fn walk(dom: &Dom, node: NodeId, parent_align: Option<crate::TextAlign>, map: &mut StyleMap) {
         let mut own = None;
-        if let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) {
-            own = cs.text_align.legacy_block_align();
+        // Only a parent with a legacy alignment can change this node, so clone the (shared) style
+        // for writing only then; every other node is read through the shared Arc.
+        let writes = matches!(
+            parent_align,
+            Some(crate::TextAlign::Center) | Some(crate::TextAlign::Right)
+        );
+        if let Some(slot) = map.get_mut(&node) {
+            own = slot.text_align.legacy_block_align();
+            if !writes {
+                for k in dom.flat_children(node) {
+                    walk(dom, k, own, map);
+                }
+                return;
+            }
+            let cs = std::sync::Arc::make_mut(slot);
             // A block-level, in-flow box is what the legacy alignment moves. A float, an
             // absolutely-positioned box and an inline are all placed by other rules, and an
             // author's own `auto` margin must not be overwritten with a physical one.
@@ -7017,6 +7107,37 @@ mod incr_tests {
         );
     }
 
+    /// USABLE.1.b.a.a.a.a.a.b — tiny documents (iframes at another viewport) pass through the same
+    /// thread-local slots; they must not evict the main document's cache, or its next restyle is a whole
+    /// non-incremental cascade (apnews: 4-5 per load).
+    #[test]
+    fn tiny_documents_do_not_evict_the_main_documents_cache() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut body = String::from("<style>p{color:red}</style>");
+        for i in 0..200 {
+            body.push_str(&format!("<div><p id=p{i}>x</p></div>"));
+        }
+        let mut main = manuk_html::parse(&body);
+        let main_sheets = MinimalCascade::collect_style_elements(&main);
+        let _ = cascade_via_stylo(&main, &main_sheets, 1024.0, 720.0);
+        for (w, h) in [(300.0, 150.0), (300.0, 600.0), (300.0, 150.0)] {
+            let tiny = manuk_html::parse("<p>hi</p>");
+            let ts = MinimalCascade::collect_style_elements(&tiny);
+            let _ = cascade_via_stylo(&tiny, &ts, w, h);
+        }
+        let p = by_id(&main, "p3");
+        main.set_attr(p, "class", "z");
+        let before = crate::incr::incr_stats();
+        let _ = cascade_via_stylo(&main, &main_sheets, 1024.0, 720.0);
+        assert_eq!(
+            crate::incr::incr_stats().0,
+            before.0 + 1,
+            "the main document's restyle after tiny documents was not incremental"
+        );
+    }
+
     #[test]
     fn incremental_restyle_equals_full_cascade_after_mutations() {
         let _g = crate::incr::TEST_LOCK
@@ -7064,6 +7185,60 @@ mod incr_tests {
             walked * 4 < total,
             "a one-leaf change walked {walked} of {total} elements"
         );
+    }
+
+    /// USABLE.1.b.a.a.a.b.b — the `:has()` supplement is bucketed by subject key and the property recovery
+    /// reuses last pass's answer per node. Neither may change a result: every mutation here (a `:has()`
+    /// subject gaining/losing its witness, a recovered property moving by inline style, a class key in a
+    /// different case) must equal the from-scratch cascade.
+    #[test]
+    fn has_index_and_recovery_reuse_equal_full_cascade() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut dom = manuk_html::parse(
+            "<html><head><style>\
+             .card:has(img) { background-color: red; margin-left: 7px }\
+             section:has(> b) { opacity: .5 }\
+             #hid:has(i) { color: blue }\
+             :has(> u) { margin-top: 3px }\
+             p { vertical-align: top } .v { visibility: hidden } li { list-style-type: square }\
+             </style></head><body>\
+             <div class=card id=c1><img id=im1><p>a</p></div><div class=card id=c2><p>b</p></div>\
+             <section id=s1><i>x</i></section><div id=hid><p>c</p></div><ul><li>1</li><li>2</li></ul>\
+             <p id=z1>z</p><p>1</p><p>2</p><p>3</p><p>4</p><p>5</p><p>6</p><p>7</p><p>8</p></body></html>",
+        );
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        let im1 = by_id(&dom, "im1");
+        dom.detach(im1);
+        check(&dom, &sheets, "has witness removed");
+        let c2 = by_id(&dom, "c2");
+        let img = dom.create_element("img");
+        dom.append_child(c2, img);
+        check(&dom, &sheets, "has witness added");
+        let s1 = by_id(&dom, "s1");
+        let b = dom.create_element("b");
+        dom.append_child(s1, b);
+        check(&dom, &sheets, "child-combinator has witness added");
+        let hid = by_id(&dom, "hid");
+        let i = dom.create_element("i");
+        dom.append_child(hid, i);
+        check(&dom, &sheets, "id-keyed has witness added");
+        let u = dom.create_element("u");
+        dom.append_child(hid, u);
+        check(&dom, &sheets, "universal has witness added");
+        let z1 = by_id(&dom, "z1");
+        dom.set_attr(z1, "class", "v");
+        check(&dom, &sheets, "recovered visibility moved by a class");
+        dom.set_attr(z1, "style", "vertical-align: bottom");
+        check(
+            &dom,
+            &sheets,
+            "recovered vertical-align moved by inline style",
+        );
+        dom.set_attr(c2, "class", "CARD");
+        check(&dom, &sheets, "class key in another case");
     }
 
     #[test]

@@ -603,6 +603,9 @@ fn pass_memo_min_ms() -> u64 {
 pub fn forget_layout_memo() {
     LAST_LAYOUT.with(|c| c.borrow_mut().take());
     LAST_KEY_SEEN.with(|c| c.set(None));
+    // The subtree memo's entries and remembered styles (USABLE.1.b.a.a.a.a.a.a) are the same kind of
+    // leftover: a small next page never runs the memo, so nothing else would release them.
+    manuk_layout::forget_solve_memo();
 }
 
 /// Smallest layout (ms) that is stored. `MANUK_NO_PASS_MEMO=1` disables the memo (the gate's mutant).
@@ -3356,6 +3359,35 @@ pub static LAYOUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 
 /// What the cached a11y tree was built from: DOM mutation sequence, style/layout generation, focus, zoom.
 type A11yKey = (u64, u64, u64, Option<manuk_dom::NodeId>, u32);
+
+thread_local! {
+    /// USABLE.1.d: wall deadline of the settle phase in progress on this thread, if any.
+    static SETTLE_DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Scope guard publishing the settle phase's wall deadline; restores the outer one on drop.
+/// `MANUK_NO_SETTLE_DEADLINE=1` disables it (the gate's red control: the old unbounded behaviour).
+struct SettleDeadline(Option<std::time::Instant>);
+impl SettleDeadline {
+    fn set(at: std::time::Instant) -> Self {
+        let at = if std::env::var_os("MANUK_NO_SETTLE_DEADLINE").is_some() {
+            None
+        } else {
+            Some(at)
+        };
+        SettleDeadline(SETTLE_DEADLINE.with(|c| c.replace(at)))
+    }
+    fn passed() -> bool {
+        SETTLE_DEADLINE
+            .with(|c| c.get())
+            .is_some_and(|d| std::time::Instant::now() >= d)
+    }
+}
+impl Drop for SettleDeadline {
+    fn drop(&mut self) {
+        SETTLE_DEADLINE.with(|c| c.set(self.0));
+    }
+}
 
 pub struct Page {
     /// CPU.2: the last `a11y_tree()` and the state it was built from. Every input of the tree (DOM, computed
@@ -6380,6 +6412,10 @@ impl Page {
             return;
         }
         let started = std::time::Instant::now();
+        // USABLE.1.d: the budget below was only checked BETWEEN steps, and the dynamic-script loop inside a
+        // step runs every queued script with a ~1.8 s drain each (bestbuy: 40+ scripts, 60 s+). Publish it
+        // as a wall deadline that loop reads between scripts.
+        let _settle_deadline = SettleDeadline::set(started + budget);
         // The virtual clock stops at the load horizon, so an interval armed at load (an
         // infinite-scroll feed's 500 ms poll) would never fire again. Each round opens the clock a
         // further SLICE_MS, runs what became due, then performs the requests that produced.
@@ -8392,9 +8428,15 @@ impl Page {
         max_rounds: usize,
     ) -> usize {
         let mut ran = 0usize;
-        // Scoped to this run of rounds, not to the navigation: a flag whose reset lives somewhere
-        // else eventually leaks and silently stops a healthy page from running its scripts.
-        manuk_js::event_loop::clear_convergence_state();
+        // **The give-up flag is scoped to the NAVIGATION, not to this call** (reset in `load_async` and
+        // `from_prefetched_inner`). This method is called from two sites — `finish_loading`'s dynamic
+        // phase and its post-fetch settle — and a reset here let each call start a fresh round for a
+        // page the first call had already declared non-converging: G_DRAIN_BOUNDS_THE_PAGE saw 2
+        // chained scripts execute instead of 1. A page that already gave up starts no new round.
+        #[cfg(feature = "spidermonkey")]
+        if manuk_js::event_loop::page_stopped_converging() {
+            return 0;
+        }
         let mut warmed: std::collections::HashSet<String> = std::collections::HashSet::new();
         for round in 0..max_rounds {
             // Links a script inserted since the last round: fetch them, then tell the page.
@@ -8429,6 +8471,7 @@ impl Page {
             // round never runs, so it is not fetched early either.
             let prefetch = round + 1 < max_rounds && dyn_script_prefetch_enabled();
             let mut any = false;
+            let mut out_of_time = false;
             loop {
                 // PERF.1.2.b.b: the time this round spends waiting on the next script's bytes.
                 let w0 = std::time::Instant::now();
@@ -8438,6 +8481,14 @@ impl Page {
                     break;
                 };
                 trace_span("dynscript_wait", w0);
+                if SettleDeadline::passed() {
+                    tracing::warn!(
+                        ran,
+                        "settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d)"
+                    );
+                    out_of_time = true;
+                    break;
+                }
                 // A runtime-fetched script is a script round like any other: it arms the forced-reflow
                 // hook so its geometry reads see the nodes it just appended (G_RUNTIME_SCRIPT_READS_FRESH_GEOMETRY).
                 let _reflow = ReflowScope::install(
@@ -8548,7 +8599,7 @@ impl Page {
                     }
                 }
             }
-            if !any {
+            if !any || out_of_time {
                 break;
             }
             // **STOP ASKING A PAGE THAT HAS ALREADY ANSWERED.**
@@ -8635,10 +8686,13 @@ impl Page {
             // written for: the initial parse is authored markup, but a script appended at
             // runtime is what an XSS payload does. Enforcing on the first pass only would have
             // been enforcement on the half that matters least.
-            .filter(|(_, url)| match Url::parse(url) {
+            .filter(|(n, url)| match Url::parse(url) {
                 Ok(u) => {
-                    let ok =
-                        csp.allows_script_url(&u) && !mixed_content_blocks(&self.final_url, &u);
+                    // A `script.nonce = …` assignment reflects into the attribute, and a matching
+                    // nonce authorizes the load (Cloudflare's challenge loader depends on it).
+                    let nonce = self.dom.element(*n).and_then(|e| e.attr("nonce"));
+                    let ok = csp.allows_script_url_with_nonce(&u, nonce)
+                        && !mixed_content_blocks(&self.final_url, &u);
                     if !ok && log_blocked {
                         tracing::info!(%url, "CSP blocked a dynamically added <script src>");
                     }
@@ -10520,6 +10574,9 @@ impl Page {
     }
 
     fn from_prefetched_inner(pre: Prefetched, fonts: &FontContext, viewport_width: f32) -> Page {
+        // A new page: forget the previous navigation's "a drain gave up" (see `load_async`).
+        #[cfg(feature = "spidermonkey")]
+        manuk_js::event_loop::clear_convergence_state();
         let Prefetched {
             dom,
             final_url,
@@ -15124,7 +15181,8 @@ async fn fetch_external_scripts(
                     // visited this page with this session — half of what the policy was written to
                     // prevent. The `src` is left in place, so `collect_inline_scripts` skips the node
                     // for the same reason it skips a failed fetch: there is nothing to run.
-                    if !csp.allows_script_url(&u) {
+                    let nonce = dom.element(n).and_then(|e| e.attr("nonce"));
+                    if !csp.allows_script_url_with_nonce(&u, nonce) {
                         tracing::info!(url = %u, "CSP blocked a <script src> — not fetched");
                         continue;
                     }

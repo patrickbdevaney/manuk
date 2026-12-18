@@ -217,6 +217,7 @@
   - L40 · font-family resolution is memoed per list (RG.S1.a.a.a.b.a.b)
   - L43 · Literal-1.0 boxes under an opacity-0 ancestor (RG.S1.a.a.a.b.a.a.a)
   - L48 · relayout reuses the previous layout too (RG.S1.a.a.a.b.a.a.a.a.a)
+  - L57 · When the DOM grows, reuse the clean SUBTREES of the last layout (USABLE.1.b.a.a.a.a.a.a)
 
 ## A lean image-size probe must not rasterise, or ladder, an SVG
 `docs/wiki/a-lean-image-size-probe-must-not-rasterise-or-ladder-an-svg.md`
@@ -255,6 +256,12 @@
 ## A `mask` shorthand may carry a `var()`
 `docs/wiki/a-mask-shorthand-may-carry-a-var.md`
 
+
+## A matching nonce authorizes a `<script src>` on any host
+`docs/wiki/a-matching-nonce-authorizes-a-script-src-on-any-host.md`
+
+  - L7 · The mechanism
+  - L26 · What it does not do
 
 ## A meta refresh is a redirect
 `docs/wiki/a-meta-refresh-is-a-redirect.md`
@@ -312,6 +319,12 @@
   - L56 · ⚠⚠ FOUR ROWS ARE STILL WRONG AND THEY ARE IN THE GATE ON PURPOSE
   - L72 · ⚠ TWO MUTATIONS CAME BACK GREEN, AND THEY CHANGED BOTH THE CODE AND THE GATE
   - L88 · Where it is
+
+## A page that already gave up gets no new dynamic-script round
+`docs/wiki/a-nonconverging-page-gets-no-new-script-round.md`
+
+  - L6 · What had rotted
+  - L15 · The fix
 
 ## An option is not hidden by a stylesheet
 `docs/wiki/an-option-is-not-hidden-by-a-stylesheet.md`
@@ -470,6 +483,12 @@
   - L27 · Bug 2 — the sentinel
   - L49 · Bug 3, found on the way — inline fragments are not in physical coordinates
   - L58 · The gate now
+
+## A settle budget is a wall deadline the script loop reads
+`docs/wiki/a-settle-budget-is-a-wall-deadline-the-script-loop-reads.md`
+
+  - L5 · The gap
+  - L14 · The rule
 
 ## A shorthand resets what it does not name (MinimalCascade: `background`, `float`)
 `docs/wiki/a-shorthand-resets-what-it-does-not-name.md`
@@ -4053,4 +4072,4 @@
 
 
 ---
-3196 sections across 213 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3203 sections across 216 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
