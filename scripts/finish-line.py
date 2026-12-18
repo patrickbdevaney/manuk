@@ -31,12 +31,16 @@ SOURCES = {
         ("usable %", "docs/sprint/USABLE1.md", r"^\| usable % \|", ("cell", -1)),
     ]),
     "H2": None,  # no scorecard; the row needs the 100-task GUI suite (FL.H2, GRAPH.tsv)
-    "H3": dict(note="cold start only; no W7.H6 matrix file found, so this is the journal line that reports it",
-               fields=[
-        ("cold start s (GUI path)", "docs/sprint/JOURNAL.md", r"^W7\.H6\.1: BLOCKED",
-         ("re", r"cold start stays ([0-9.]+) s", 1)),
-        ("Chrome cold start s", "docs/sprint/JOURNAL.md", r"^W7\.H6\.1: BLOCKED",
-         ("re", r"vs Chrome ([0-9.]+) s", 1)),
+    "H3": dict(note="W7.H6 matrix, 3 runs each at the pinned chrome_ver (scripts/h3-scorecard.py -> H3-SCORECARD.tsv); "
+                    "scroll from the 100-site HUMAN-SCORECARD", fields=[
+        ("cold start s, manuk (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^cold_start_s\tband\t", ("re", r"band\t([\d.]+-[\d.]+)\t", 1)),
+        ("cold start s, Chrome (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^cold_start_s\tband\t", ("re", r"band\t[\d.]+-[\d.]+\t([\d.]+-[\d.]+)", 1)),
+        ("MB/tab manuk (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^mb_per_tab\tband\t", ("re", r"band\t([\d.]+-[\d.]+)\t", 1)),
+        ("MB/tab Chrome tree (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^mb_per_tab\tband\t", ("re", r"band\t[\d.]+-[\d.]+\t([\d.]+-[\d.]+)", 1)),
+        ("scroll p95 ms median site (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^scroll_p95_median_site_ms\tband\t", ("re", r"band\t([\d.]+-[\d.]+)\t", 1)),
+        ("scroll p95 ms worst site", "docs/sprint/w7/H3-SCORECARD.tsv", r"^scroll_p95_worst_site_ms\tmax\t", ("re", r"max\t([\d.]+)\t", 1)),
+        ("input p95 ms manuk (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^input_p95_ms\tband\t", ("re", r"band\t([\d.]+-[\d.]+)\t", 1)),
+        ("input p95 ms Chrome (band)", "docs/sprint/w7/H3-SCORECARD.tsv", r"^input_p95_ms\tband\t", ("re", r"band\t[\d.]+-[\d.]+\t([\d.]+-[\d.]+)", 1)),
     ]),
     "A1": dict(note="own 40-task suite, Haiku, 3 runs; full-browser 60-flow suite not built", fields=[
         ("manuk passing >=2/3", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| manuk \(engine\) \|", ("cell", 4)),
