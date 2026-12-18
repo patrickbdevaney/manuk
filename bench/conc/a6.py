@@ -1,0 +1,224 @@
+#!/usr/bin/env python3 -I
+"""FL.A6: end-to-end agent turnaround. Every turn of the observe-think-act loop is timed and split into
+inference (model API call), browser (MCP tools/call round trip) and harness (everything else in the turn).
+Driver: Groq (OpenAI-compatible, one named key, read here only). Arms: engine-proc-full, chrome-mcp, pw-proc.
+Subcommands:
+  seq   --arms .. --reps R --out DIR        sequential (N=1) tasks, arms interleaved in random order per (task, rep)
+  conc  --arm A --n N --tasks-per K --out DIR   N concurrent agents, K tasks each; tasks/min + peak PSS
+  mutcheck CLEAN MUT                        exit 1 unless MUT's browser seconds exceed CLEAN's by >= 0.8 s per tool call (A6_MUTATE gate)
+  report DIR                                per-arm median/p90 s/task, browser share, tasks/min table (markdown)
+Env: MANUK_CHROME_PIN (required), A6_KEY (name of the Groq var, default GROQ_API_KEY_2), A6_MUTATE=sleep1 (1 s added to every
+tool call, inside the tool path: the browser share must rise by ~1 s per tool call).
+"""
+import argparse, json, os, random, re, statistics, sys, tempfile, threading, time, urllib.request, urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import harness, fixtures, layer2
+
+MUTATE = os.environ.get("A6_MUTATE", "")
+MODEL = os.environ.get("A6_MODEL", "openai/gpt-oss-120b")
+URL = "https://api.groq.com/openai/v1/chat/completions"
+MAX_TURNS = 14
+ARMS = ["engine-proc-full", "chrome-mcp", "pw-proc"]
+TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http"]
+RUN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "status", "success", "turns", "wall_s", "model_s", "throttle_s", "browser_s", "harness_s", "tokens_in", "tokens_out", "note"]
+
+
+def key(name=None):
+    name = name or os.environ.get("A6_KEY", "GROQ_API_KEY_2")
+    k = layer2.read_key(os.path.join(ROOT, ".env"), name)
+    if not k: print(f"refusing: {name} missing (exit 3, no rows)", file=sys.stderr); sys.exit(3)
+    return k
+
+
+class Infra(Exception): pass
+
+
+def chat(k, body, retries=6):
+    """-> (json, seconds spent in the successful call). A 429 sleeps per retry-after and the wait is billed to inference
+    (the provider's queue is part of what the user waits for) but counted in `limited` so the row can be flagged."""
+    waited = 0; thr = 0.0
+    for i in range(retries):
+        req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {k}", "User-Agent": "a6-bench/1"})
+        t0 = time.time()
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r: return json.load(r), time.time() - t0, waited, thr
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503, 500, 502):
+                ra = e.headers.get("retry-after"); w = min(float(ra) if ra and re.match(r"^[\d.]+$", ra) else 2 ** i, 30)
+                time.sleep(w); thr += w; waited += 1; continue
+            raise Infra(f"http {e.code}: {e.read()[:100]!r}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e: raise Infra(f"net {e}"[:100])
+    raise Infra("rate limited after retries")
+
+
+def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
+    """One agent doing one task. Returns the run row dict; appends per-turn rows."""
+    t_start = time.time(); cmd = arm._cmd(); env = {"MANUK_CHROME": harness.chrome_exe()} if arm_name == "chrome-mcp" else {}
+    cli = harness.Stdio(cmd, env); cli.hello()
+    traj = []; tm = tb = th = tt_ = 0.0; tin = tout = turns = 0; last = ""; note = ""; status = "ok"
+    try:
+        tl = cli.call("tools/list", {}).get("result", {}).get("tools", [])
+        tools = [{"type": "function", "function": {"name": t["name"], "description": (t.get("description") or "")[:600], "parameters": t.get("inputSchema") or {"type": "object"}}} for t in tl]
+        msgs = [{"role": "user", "content": prompt}]
+        for ti in range(MAX_TURNS):
+            t_turn = time.time()
+            r, ms, w429, thr = chat(k, {"model": MODEL, "messages": msgs, "tools": tools, "temperature": 0})
+            u = r.get("usage") or {}; a, b = u.get("prompt_tokens", 0), u.get("completion_tokens", 0); tin += a; tout += b; turns += 1
+            m = r["choices"][0]["message"]; msgs.append({x: v for x, v in m.items() if x in ("role", "content", "tool_calls")}); last = m.get("content") or last
+            tb_turn = 0.0; tname = ""; step = dict(model_s=round(ms, 3), calls=[])
+            for tc in m.get("tool_calls") or []:
+                tname = tc["function"]["name"]; t1 = time.time()
+                try:
+                    args = json.loads(tc["function"]["arguments"] or "{}"); step["calls"].append([tname, args])
+                    if MUTATE == "sleep1": time.sleep(1.0)
+                    out, err = cli.tool(tname, args)
+                except Exception as e: out, err = f"error: {e}", True
+                tb_turn += time.time() - t1
+                msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:12000]})
+            turn_s = time.time() - t_turn; hs = max(0.0, turn_s - ms - thr - tb_turn)
+            traj.append(step); tm += ms; tb += tb_turn; th += hs; tt_ += thr
+            turns_out.append([*meta, ti + 1, round(ms, 3), round(thr, 3), round(tb_turn, 3), round(hs, 3), round(turn_s, 3), tname, a, b, f"429x{w429}" if w429 else "200"])
+            if not m.get("tool_calls"): break
+    except Infra as e: status, note = "infra", str(e)
+    finally: cli.close()
+    wall = time.time() - t_start
+    ok = status == "ok" and layer2.score(last, expect)
+    return dict(status="infra" if status == "infra" else ("pass" if ok else "fail"), success=int(ok), turns=turns, wall_s=round(wall, 3),
+                model_s=round(tm, 3), throttle_s=round(tt_, 3), browser_s=round(tb, 3), harness_s=round(wall - tm - tt_ - tb, 3), tokens_in=tin, tokens_out=tout, note=note, traj=traj, key_name=None)
+
+
+def wr(path, cols, rows):
+    new = not os.path.exists(path) or not os.path.getsize(path)
+    with open(path, "a") as f:
+        if new: f.write("\t".join(cols) + "\n")
+        for r in rows: f.write("\t".join("" if x is None else str(x).replace("\t", " ").replace("\n", " ") for x in r) + "\n")
+
+
+def replay_task(arm_name, arm, traj, expect, meta, turns_out, scale, base):
+    """Model-latency-injected replay: the recorded tool calls run for real on a fresh server; the model call is replaced by
+    a sleep of the recorded (unthrottled) Groq latency. No provider quota is used. Pass = the expected token appears in a
+    tool result of the last tool-calling turn (the engine/browser really reached the state)."""
+    t_start = time.time(); env = {"MANUK_CHROME": harness.chrome_exe()} if arm_name == "chrome-mcp" else {}
+    cli = harness.Stdio(arm._cmd(), env); cli.hello(); tm = tb = 0.0; seen = ""; note = ""
+    try:
+        cli.call("tools/list", {})
+        for ti, st in enumerate(traj):
+            t_turn = time.time(); time.sleep(st["model_s"] * scale); ms = st["model_s"] * scale; tbt = 0.0
+            for name, args in st["calls"]:
+                t1 = time.time()
+                if MUTATE == "sleep1": time.sleep(1.0)
+                try: out, err = cli.tool(name, {k: v for k, v in json.loads(json.dumps(args).replace("{BASE}", base)).items() if k != "page"})  # page ids carry a per-process token
+                except Exception as e: out, err = f"error: {e}", True
+                tbt += time.time() - t1; seen += "\n" + out
+            turn_s = time.time() - t_turn; tm += ms; tb += tbt
+            turns_out.append([*meta, ti + 1, round(ms, 3), 0.0, round(tbt, 3), round(max(0.0, turn_s - ms - tbt), 3), round(turn_s, 3), st["calls"][-1][0] if st["calls"] else "", "", "", "replay"])
+    except Exception as e: note = f"replay error {e}"[:100]
+    finally: cli.close()
+    wall = time.time() - t_start; ok = expect in seen and not note
+    return dict(status="pass" if ok else "fail", success=int(ok), turns=len(traj), wall_s=round(wall, 3), model_s=round(tm, 3), throttle_s=0.0, browser_s=round(tb, 3),
+                harness_s=round(wall - tm - tb, 3), tokens_in="", tokens_out="", note=note)
+
+
+def pick_traj(path, arm, task):
+    rows = [json.loads(l) for l in open(path)]; rows = sorted([r for r in rows if r["arm"] == arm and r["task"] == task], key=lambda r: r["wall_s"])
+    return rows[len(rows) // 2]["traj"] if rows else None
+
+
+def cmd_seq(a):
+    keys = a.keys; pin = harness.pin(); cm = layer2.commit(); os.makedirs(a.out, exist_ok=True)
+    srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
+    rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
+    arms = {n: harness.Arm(n, 1) for n in a.arms}
+    for task, rep in groups:
+        prompt = layer2.PREFIX + layer2.TASKS[task][0].format(base=base); order = list(a.arms); rng.shuffle(order)
+        for an in order:
+            turns, meta = [], [pin, cm, MODEL, "seq", 1, an, task, rep, 0]; k = key(keys[(rep - 1) % len(keys)])
+            r = run_task(k, an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
+            wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns)
+            wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, an, task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"]]])
+            if r["status"] == "pass": open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
+            print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", flush=True)
+
+
+def cmd_conc(a):
+    pin = harness.pin(); cm = layer2.commit(); os.makedirs(a.out, exist_ok=True)
+    avail = harness.mem_available_gb()
+    minav = float(os.environ.get("A6_MIN_AVAIL_GB", "12"))  # CONC registered 20; the shared box rarely has it (steering rule 3): avail_gb_before is recorded on every row
+    if avail < minav: sys.exit(f"refusing: {avail:.1f} GB available < {minav}")
+    srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
+    arm = harness.Arm(a.arm, a.n); names = list(layer2.TASKS); trajs = {t: pick_traj(a.traj, a.arm, t) for t in names}
+    if not all(trajs.values()): sys.exit(f"refusing: no passing recorded trajectory for every task on {a.arm}")
+    res, turns = [], []; lock = threading.Lock()
+    samp = harness.Sampler(0.25); samp.start(); gate = threading.Barrier(a.n + 1)
+    def agent(i):
+        gate.wait()
+        for j in range(a.tasks_per):
+            task = names[(i + j) % len(names)]; prompt = layer2.PREFIX + layer2.TASKS[task][0].format(base=base); tt = []
+            meta = [pin, cm, MODEL, "replay", a.n, a.arm, task, a.rep, i]
+            r = replay_task(a.arm, arm, trajs[task], layer2.TASKS[task][1], meta, tt, a.scale, base)
+            with lock: res.append([pin, cm, MODEL, "replay", a.n, a.arm, task, a.rep, i, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"]]); turns.extend(tt)
+    ths = [threading.Thread(target=agent, args=(i,)) for i in range(a.n)]
+    for t in ths: t.start()
+    gate.wait(); t0 = time.time()
+    for t in ths: t.join()
+    wall = time.time() - t0; samp.stop_.set(); arm.stop()
+    wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns); wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, res)
+    ok = sum(r[10] for r in res); infra = sum(r[9] == "infra" for r in res)
+    wr(os.path.join(a.out, "a6-conc.tsv"), ["chrome_ver", "commit", "model", "arm", "n", "rep", "tasks", "passed", "infra", "wall_s", "tasks_per_min", "passed_per_min", "peak_pss_mb", "peak_nproc", "avail_gb_before"],
+       [[pin, cm, MODEL, a.arm, a.n, a.rep, len(res), ok, infra, round(wall, 1), round(len(res) / wall * 60, 2), round(ok / wall * 60, 2), round(samp.peak / 1024, 1), samp.nproc, round(avail, 1)]])
+    print(a.arm, a.n, f"tasks {len(res)} pass {ok} infra {infra} wall {wall:.1f}s -> {ok / wall * 60:.2f} passed/min peak {samp.peak / 1024:.0f} MB", flush=True)
+
+
+def band(xs): return f"{statistics.median(xs):.2f} [{min(xs):.2f}-{max(xs):.2f}]" if xs else "-"
+
+
+def pct(xs, q):
+    xs = sorted(xs); return xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))] if xs else None
+
+
+def rd(p):
+    L = [l.rstrip("\n").split("\t") for l in open(p)]; return [dict(zip(L[0], r)) for r in L[1:]]
+
+
+def cmd_report(a):
+    """Headline = UNTHROTTLED seconds (wall minus provider 429 waits: free-tier TPM is 8000, which would otherwise be what is measured)."""
+    runs = [r for r in rd(os.path.join(a.dir, "a6-runs.tsv")) if r["mode"] == "seq"]; out = []
+    un = lambda r: float(r["wall_s"]) - float(r["throttle_s"])
+    out.append("| arm | runs ok / pass / infra | median s/task unthrottled [per-rep medians min-max] | p90 s/task [per-rep] | median s/task incl. 429 waits | model s | browser s | harness s | browser share of unthrottled wall [per-rep] | turns |\n|---|---|---|---|---|---|---|---|---|---|")
+    for arm in sorted({r["arm"] for r in runs}):
+        rs = [r for r in runs if r["arm"] == arm and r["status"] != "infra"]; reps = sorted({r["rep"] for r in rs})
+        med = [statistics.median(un(r) for r in rs if r["rep"] == p) for p in reps]
+        p90 = [pct([un(r) for r in rs if r["rep"] == p], 0.9) for p in reps]
+        sh = [sum(float(r["browser_s"]) for r in rs if r["rep"] == p) / sum(un(r) for r in rs if r["rep"] == p) * 100 for p in reps]
+        f = lambda c: statistics.median(float(r[c]) for r in rs)
+        out.append(f"| {arm} | {len(rs)} / {sum(int(r['success']) for r in rs)} / {sum(r['arm'] == arm and r['status'] == 'infra' for r in runs)} | {band(med)} | {band(p90)} | {statistics.median(float(r['wall_s']) for r in rs):.1f} | {f('model_s'):.2f} | {f('browser_s'):.2f} | {f('harness_s'):.2f} | {band(sh)} % | {statistics.median(int(r['turns']) for r in rs)} |")
+    cp = os.path.join(a.dir, "a6-conc.tsv")
+    if os.path.exists(cp):
+        out.append("\n| arm | N | rep | tasks | passed | infra | tasks/min | passed/min | peak PSS MB | procs | avail GB before |\n|---|---|---|---|---|---|---|---|---|---|---|")
+        for r in sorted(rd(cp), key=lambda r: (r["arm"], int(r["n"]), r["rep"])):
+            out.append(f"| {r['arm']} | {r['n']} | {r['rep']} | {r['tasks']} | {r['passed']} | {r['infra']} | {r['tasks_per_min']} | {r['passed_per_min']} | {r['peak_pss_mb']} | {r['peak_nproc']} | {r['avail_gb_before']} |")
+    print("\n".join(out))
+
+
+def cmd_mutcheck(a):
+    """The A6_MUTATE=sleep1 gate: the injected 1 s per tool call must land in browser_s (not model or harness)."""
+    def tot(d):
+        rs = [r for r in rd(os.path.join(d, "a6-runs.tsv"))]; ts = [t for t in rd(os.path.join(d, "a6-turns.tsv")) if t["tool"]]
+        return sum(float(r["browser_s"]) for r in rs), sum(float(r["wall_s"]) for r in rs), len(ts)
+    cb, cw, cn = tot(a.clean); mb, mw, mn = tot(a.mut); rise = mb - cb
+    print(f"clean browser {cb:.2f}s / wall {cw:.2f}s = {cb / cw * 100:.1f}% ; mutated browser {mb:.2f}s / wall {mw:.2f}s = {mb / mw * 100:.1f}% ; rise {rise:.2f}s over {mn} tool calls (need >= {0.8 * mn:.1f})")
+    sys.exit(0 if mn and rise >= 0.8 * mn else 1)
+
+
+def main():
+    ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
+    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--keys", nargs="+", default=["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"])
+    c = sp.add_parser("conc"); c.add_argument("--arm", required=True); c.add_argument("--n", type=int, required=True); c.add_argument("--tasks-per", type=int, default=3); c.add_argument("--rep", type=int, default=1); c.add_argument("--out", required=True); c.add_argument("--traj", required=True); c.add_argument("--scale", type=float, default=1.0)
+    r = sp.add_parser("report"); r.add_argument("dir")
+    m = sp.add_parser("mutcheck"); m.add_argument("clean"); m.add_argument("mut")
+    a = ap.parse_args(); {"seq": cmd_seq, "conc": cmd_conc, "report": cmd_report, "mutcheck": cmd_mutcheck}[a.cmd](a)
+
+
+if __name__ == "__main__": main()

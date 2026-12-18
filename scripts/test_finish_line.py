@@ -16,7 +16,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 SCRIPT = os.path.join(REPO, "scripts", "finish-line.sh")
 DOC = os.path.join(REPO, "docs", "research", "FINISH-LINE.md")
 IDS = ["H1", "H2", "H3", "A1", "A2", "A3", "A4", "A5", "A6", "J1", "J2", "S1", "D1"]
-UNMEASURED_IDS = {"H2", "A6", "D1"}
+UNMEASURED_IDS = {"H2", "D1"}
 CITE = re.compile(r"\(((?:docs|scripts)/[^():]+):(\d+)\)")
 PAIR = re.compile(r"^(.*?): (.+) \(((?:docs|scripts)/[^()]+:\d+)\)$")
 

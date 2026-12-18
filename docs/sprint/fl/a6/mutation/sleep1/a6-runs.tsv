@@ -1,0 +1,4 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note
+145.0.7632.116	2f2098e88	openai/gpt-oss-120b	replay	1	engine-proc-full	form	1	0	pass	1	6	8.892	3.799	0.0	5.083	0.011			
+145.0.7632.116	2f2098e88	openai/gpt-oss-120b	replay	1	engine-proc-full	late	1	0	pass	1	6	9.156	3.67	0.0	5.476	0.01			
+145.0.7632.116	2f2098e88	openai/gpt-oss-120b	replay	1	engine-proc-full	walk	1	0	pass	1	4	6.023	2.91	0.0	3.103	0.01			

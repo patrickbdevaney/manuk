@@ -70,7 +70,15 @@ SOURCES = {
         ("soak replay mismatches vs cycle 1", "docs/sprint/fl/a5-summary.json", r'"replay_mismatches_vs_cycle1":',
          ("re", r'"replay_mismatches_vs_cycle1": (\d+)', 1)),
     ]),
-    "A6": None,  # no end-to-end turnaround scorecard yet (FL.A6, GRAPH.tsv)
+    "A6": dict(note="FL.A6: Groq gpt-oss-120b driving, unthrottled s/task and browser share (N=1, live model), passed tasks/min "
+                    "at N=20 (model latency replayed); Haiku-via-API arm not run (FL.A6.a)", fields=[
+        ("manuk s/task", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 engine-proc-full \|", ("cell", 1)),
+        ("Chrome MCP s/task", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 chrome-mcp \|", ("cell", 1)),
+        ("manuk browser share", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 engine-proc-full \|", ("cell", 2)),
+        ("manuk tasks/min N=20", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 engine-proc-full \|", ("cell", 3)),
+        ("manuk N=20/N=1", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 engine-proc-full \|", ("cell", 4)),
+        ("Chrome MCP tasks/min N=20", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| A6 chrome-mcp \|", ("cell", 3)),
+    ]),
     "J1": dict(note="Boa 0.22 test262 and first-call kernels vs SpiderMonkey (JS-SCORECARD)", fields=[
         ("Boa test262", "docs/sprint/w7/JS-SCORECARD.md", r"^\| test262 \(built-ins", ("re", r"= ([0-9.]+%)", 1)),
         ("first-call fib27 slowdown vs SM", "docs/sprint/w7/JS-SCORECARD.md", r"^\| first-call fib27",

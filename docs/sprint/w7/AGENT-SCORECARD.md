@@ -159,3 +159,18 @@ Source: `docs/sprint/fl/A5-SOAK.md`, `docs/sprint/fl/a5-summary.json`, per-flow 
 
 Controls: `--inject crash@5` -> 1 crash counted; `--inject hang@5 --call-timeout 5` -> 1 hang counted. The 40-task suite is not in
 this soak (model-driven, live sites); see FL.A5.d.
+
+## A6 — end-to-end turnaround (FL.A6, finish-line row A6), Groq openai/gpt-oss-120b driving, chrome_ver=145.0.7632.116
+
+Source: `docs/sprint/fl/A6-TURNAROUND.md`, raw `docs/sprint/fl/a6/`. Script `bench/conc/a6.py`. 3 tasks x 3 reps per arm;
+bands are [min-max] of per-rep medians. Seconds are unthrottled (Groq 429 waits are subtracted and reported separately). Haiku via the
+API directly was not run (no key on the box; FL.A6.a).
+
+| A6 arm | median s/task [band] | browser share [band] | N=20 passed tasks/min [band] | N=20 / N=1 | N=20 peak PSS MB |
+|---|---|---|---|---|---|
+| A6 engine-proc-full | 5.49 [5.15-7.63] | 4.28 [3.22-48.54] % | 323.44 [323.01-323.68] | 20.1x | 261 |
+| A6 chrome-mcp | 10.78 [8.64-11.59] | 46.95 [45.74-61.91] % | 127.50 [126.57-128.93] | 18.4x | 4503 |
+| A6 pw-proc | 10.53 [10.14-11.32] | 25.98 [13.93-34.23] % | 123.96 [28.51-129.26] | 17.6x | 4890 |
+
+Bars: browser share <= 10% met on the median (one rep is 48.54%: a model-chosen `wait_for` timeout of 15 s on text that could not
+appear); >= 3x Chrome end to end NOT MET (1.96x); near-linear to N=20 met (20.1x). Mutation `A6_MUTATE=sleep1`: browser share 7.1% -> 56.8%.
