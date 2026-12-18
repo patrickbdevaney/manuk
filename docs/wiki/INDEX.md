@@ -3204,6 +3204,12 @@
   - L7 · Mechanism (engine/page/src/lib.rs)
   - L21 · Not fixed
 
+## Our own JS engine, first slice (`engine/ownjs`): shapes + inline caches on a register VM, no unsafe
+`docs/wiki/own-js-engine-first-slice-ownjs.md`
+
+  - L6 · The mechanism
+  - L17 · Limits that matter to the next person
+
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
 
@@ -4072,4 +4078,4 @@
 
 
 ---
-3203 sections across 216 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3205 sections across 217 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -3650,6 +3650,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "manuk-ownjs"
+version = "1.0.0"
+
+[[package]]
 name = "manuk-page"
 version = "1.0.0"
 dependencies = [

@@ -20,6 +20,7 @@ members = [
     "engine/text",
     "engine/media",
     "engine/js",
+    "engine/ownjs",
     "engine/paint",
     "engine/compositor",
     "engine/page",

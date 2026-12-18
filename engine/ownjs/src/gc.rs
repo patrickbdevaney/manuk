@@ -1,0 +1,190 @@
+//! The heap and its precise stop-the-world mark-sweep collector. Handles are indices into `cells`,
+//! so there is no raw pointer and no `unsafe`. Roots are supplied by the VM (registers, globals,
+//! function constants); the VM only collects at instruction boundaries where every live value is in a
+//! register, so natives never need to protect temporaries.
+use crate::value::Value;
+use std::collections::HashMap;
+
+pub enum JsStr {
+    Flat(String),
+    Rope(u32, u32, u32),
+} // Rope(left, right, utf16-ish len in bytes)
+pub enum Kind {
+    Plain,
+    Array(Vec<Value>),
+    Func(u32),
+    Native(u32),
+}
+pub struct Obj {
+    pub shape: u32,
+    pub slots: Vec<Value>,
+    pub kind: Kind,
+    pub dict: Option<Box<Dict>>, // used only when shape == DICT_SHAPE
+}
+#[derive(Default)]
+pub struct Dict {
+    pub keys: Vec<u32>,
+    pub vals: Vec<Value>,
+    pub idx: HashMap<u32, usize>,
+}
+pub enum Cell {
+    Free(u32),
+    Str(JsStr),
+    Obj(Box<Obj>),
+}
+pub const NIL: u32 = u32::MAX;
+
+pub struct Heap {
+    pub cells: Vec<Cell>,
+    marks: Vec<bool>,
+    free: u32,
+    pub allocs_since_gc: usize,
+    pub threshold: usize,
+    pub collections: usize,
+}
+impl Heap {
+    pub fn new() -> Heap {
+        Heap {
+            cells: Vec::new(),
+            marks: Vec::new(),
+            free: NIL,
+            allocs_since_gc: 0,
+            threshold: 200_000,
+            collections: 0,
+        }
+    }
+    fn alloc(&mut self, c: Cell) -> u32 {
+        self.allocs_since_gc += 1;
+        if self.free != NIL {
+            let h = self.free;
+            if let Cell::Free(n) = self.cells[h as usize] {
+                self.free = n;
+            }
+            self.cells[h as usize] = c;
+            h
+        } else {
+            self.cells.push(c);
+            self.marks.push(false);
+            (self.cells.len() - 1) as u32
+        }
+    }
+    pub fn alloc_str(&mut self, s: String) -> u32 {
+        self.alloc(Cell::Str(JsStr::Flat(s)))
+    }
+    pub fn alloc_rope(&mut self, l: u32, r: u32, len: u32) -> u32 {
+        self.alloc(Cell::Str(JsStr::Rope(l, r, len)))
+    }
+    pub fn alloc_obj(&mut self, shape: u32, kind: Kind) -> u32 {
+        self.alloc(Cell::Obj(Box::new(Obj {
+            shape,
+            slots: Vec::new(),
+            kind,
+            dict: None,
+        })))
+    }
+    pub fn should_collect(&self) -> bool {
+        self.allocs_since_gc >= self.threshold
+    }
+    pub fn str_len(&self, h: u32) -> usize {
+        match &self.cells[h as usize] {
+            Cell::Str(JsStr::Flat(s)) => s.len(),
+            Cell::Str(JsStr::Rope(_, _, n)) => *n as usize,
+            _ => 0,
+        }
+    }
+    /// Flatten a rope in place (iterative: ropes from `s += x` loops are left-deep and very tall).
+    pub fn flatten(&mut self, h: u32) -> &str {
+        if let Cell::Str(JsStr::Rope(_, _, n)) = &self.cells[h as usize] {
+            let mut out = String::with_capacity(*n as usize);
+            let mut stack = vec![h];
+            while let Some(c) = stack.pop() {
+                match &self.cells[c as usize] {
+                    Cell::Str(JsStr::Flat(s)) => out.push_str(s),
+                    Cell::Str(JsStr::Rope(l, r, _)) => {
+                        stack.push(*r);
+                        stack.push(*l);
+                    }
+                    _ => {}
+                }
+            }
+            self.cells[h as usize] = Cell::Str(JsStr::Flat(out));
+        }
+        match &self.cells[h as usize] {
+            Cell::Str(JsStr::Flat(s)) => s,
+            _ => "",
+        }
+    }
+    pub fn obj(&self, h: u32) -> &Obj {
+        match &self.cells[h as usize] {
+            Cell::Obj(o) => o,
+            _ => panic!("not an object"),
+        }
+    }
+    pub fn obj_mut(&mut self, h: u32) -> &mut Obj {
+        match &mut self.cells[h as usize] {
+            Cell::Obj(o) => o,
+            _ => panic!("not an object"),
+        }
+    }
+
+    /// Mark from `roots`, sweep everything else. Returns live cell count.
+    pub fn collect(&mut self, roots: &[Value]) -> usize {
+        for m in self.marks.iter_mut() {
+            *m = false;
+        }
+        let mut work: Vec<u32> = roots
+            .iter()
+            .filter(|v| v.is_heap())
+            .map(|v| v.handle())
+            .collect();
+        while let Some(h) = work.pop() {
+            let hi = h as usize;
+            if hi >= self.cells.len() || self.marks[hi] {
+                continue;
+            }
+            match &self.cells[hi] {
+                Cell::Free(_) => continue, // stale register: ignore, never resurrect
+                Cell::Str(JsStr::Flat(_)) => {}
+                Cell::Str(JsStr::Rope(l, r, _)) => {
+                    work.push(*l);
+                    work.push(*r);
+                }
+                Cell::Obj(o) => {
+                    for v in &o.slots {
+                        if v.is_heap() {
+                            work.push(v.handle());
+                        }
+                    }
+                    if let Kind::Array(a) = &o.kind {
+                        for v in a {
+                            if v.is_heap() {
+                                work.push(v.handle());
+                            }
+                        }
+                    }
+                    if let Some(d) = &o.dict {
+                        for v in &d.vals {
+                            if v.is_heap() {
+                                work.push(v.handle());
+                            }
+                        }
+                    }
+                }
+            }
+            self.marks[hi] = true;
+        }
+        let mut live = 0;
+        for i in 0..self.cells.len() {
+            if self.marks[i] {
+                live += 1;
+            } else if !matches!(self.cells[i], Cell::Free(_)) {
+                self.cells[i] = Cell::Free(self.free);
+                self.free = i as u32;
+            }
+        }
+        self.allocs_since_gc = 0;
+        self.threshold = (live * 2).max(200_000);
+        self.collections += 1;
+        live
+    }
+}

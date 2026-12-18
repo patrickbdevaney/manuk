@@ -1,0 +1,17 @@
+[package]
+name = "manuk-ownjs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "FL.J1 spike: our own JS engine (register bytecode, NaN-boxed values, shapes + inline caches, precise mark-sweep GC). No JIT. Not wired into any front-end."
+
+[lib]
+name = "ownjs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ownjs"
+path = "src/main.rs"
+
+[dependencies]

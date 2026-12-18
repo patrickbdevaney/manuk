@@ -1,0 +1,42 @@
+# FL.J1 — our own JS engine, first slice (`engine/ownjs`, crate `manuk-ownjs`)
+
+Finish-line row moved: **J1** (own Rust JS engine; bar >= 5x Boa on the JS-SCORECARD cold kernels, >= SpiderMonkey's interpreter).
+chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN; no browser runs here, the pin is carried for the diff rule). Raw rows: `docs/sprint/w7/JS-SCORECARD.tsv`
+(`ownjs-fl.j1`, `sm-interp-none`, `sm-baseline`, `sm-full`, `boa-0.22`, `v8-d8-14.5.201`, metric `coldk_*`), full run output: `docs/sprint/fl/J1-run.txt`.
+Reproduce: `cargo build --release -p manuk-ownjs && python3 -I bench/own-js/run.py --runs 3` (exits 1 on a checksum mismatch or a missed bar).
+
+## Design (what is built, 1,300 lines, no dependencies, `#![forbid(unsafe_code)]`)
+- **Values**: NaN-boxed `u64` (`value.rs`). Doubles stored as-is; int32, undefined/null/bool, string handle and object handle live in the negative-NaN space. Integral doubles are normalised to int32 so integer loops stay on the int path.
+- **Bytecode**: register machine (`compiler.rs`, `Op` enum, 8 bytes/op). Frame = `r0 = this`, params, hoisted locals, temporaries. A call lays out `[callee, this, args…]` in consecutive temporaries and the callee's frame *starts at the `this` slot*, so arguments are never copied. Loop inversion and fused compare-and-jump (`JLt/JLe/JNLt/JNLe`), `AddI/SubI` immediates.
+- **Hidden classes + inline caches** (`vm.rs`): objects hold `(shape, slots)`; shapes form a transition tree. Every `GetProp/SetProp/GetGlobal/SetGlobal` site owns an inline cache `(shape, slot, new_shape)`; a hit is one shape compare. Add-property transitions are cached too; array methods hit a proto IC. Objects past 128 properties go to a dictionary.
+- **GC** (`gc.rs`): precise stop-the-world mark-sweep over an index-addressed cell heap. Collection only happens at instruction boundaries where every live value is in a register, so natives never protect temporaries. Strings are ropes (`s += x` is O(1)); flattening and marking are iterative (left-deep ropes 20k tall). **Zero `unsafe` in the whole crate** (handles are indices, bounds-checked), which is stronger than the bar "zero unsafe outside the GC module"; the price is bounds checks on every register access.
+- **No JIT** (this arc).
+
+## Subset implemented (honest scope: a spike, not a conforming engine)
+Numbers, strings, booleans, null, undefined, arrays, plain objects, global functions and function expressions, `var/let/const` (function-scoped: **no block scope, no TDZ**), if/for/while/do, break/continue, all arithmetic/bitwise/logical/comparison operators, `typeof`, `throw` (terminates; **no try/catch**), calls, `this` for method calls, `Array.prototype.{push,pop,join}`, `String.prototype.{charCodeAt,charAt,indexOf,split(string)}`, `Math.{floor,sqrt,abs,max,min}`.
+**Not implemented**: closures (capturing an outer local is a compile error, never silently wrong), `new`/prototypes/classes, `delete`/`in`/`for-in`, try/catch, regexp, template literals, arrow functions, getters/setters, Symbol/Map/Set/Promise/JSON/Date, Unicode strings (string length and indexing are **UTF-8 byte** based, correct for ASCII only), modules, property enumeration order beyond insertion. **test262 was not run; no conformance claim is made** (the J1 ship bar is >= 97% before GUI use; this slice is nowhere near it).
+
+## Results (3 runs each, min-max (median), ms; same `bench/own-js/kernels.js` source in every arm; checksums equal SpiderMonkey's and V8's in every run)
+| kernel | ownjs | Boa 0.22 | SM interp-only (`none`) | SM baseline | SM full | V8 d8 14.5.201 | own vs Boa (median / worst-band) |
+|---|---|---|---|---|---|---|---|
+| fib(27) | 20.6-22.1 (21.0) | 134.9-144.1 (135.5) | 81.6-82.8 (82.3) | 8.1-8.9 (8.3) | 2.5-2.6 (2.6) | 2.5-3.3 (2.8) | **6.5x / 6.1x** |
+| prop loop 1M | 44.7-45.4 (44.8) | 262.6-274.1 (265.2) | 177.8-184.7 (178.1) | 23.1-23.5 (23.4) | 2.8-2.9 (2.8) | 3.2-4.1 (3.2) | **5.9x / 5.8x** |
+| string build 20k | 5.7-7.0 (6.0) | 287.4-307.4 (298.9) | 6.4-6.5 (6.5) | 3.4 (3.4) | 3.1-3.3 (3.1) | 3.6-4.4 (3.6) | **49.8x / 41.1x** |
+| array push+sum 200k | 12.9-13.6 (13.5) | 114.6-117.5 (115.2) | 37.7-40.2 (39.0) | 6.2-6.3 (6.2) | 2.4 (2.4) | 3.9-4.4 (3.9) | **8.6x / 8.5x** |
+
+- **Bar "(>= 5x Boa on at least 3 of 4 kernels)": MET on 4 of 4**, even on the conservative ratio (Boa's fastest run over ours slowest). The `prop` margin is the thinnest (5.8x worst case).
+- **"Beats SpiderMonkey's interpreter" (finish-line J1)**: ownjs is 2.9x-4.0x faster than SM interpreter-only on fib, prop and array-sum; on string-build it is a **tie** (own 5.7-7.0 vs SM 6.4-6.5, bands overlap). So: wins 3 of 4, ties 1; not a clean sweep.
+- **We lose to everything with a JIT**: SM baseline is 1.9x-2.5x faster than ownjs on the three compute kernels, SM full / V8 are 5.6x-16x faster on fib/prop/asum. This is stated, not hidden: this slice is an interpreter, and the JS-SCORECARD rule for warm throughput was "loss expected".
+- SM arms run in a manuk page (`a11y-dump`, `MANUK_JIT_MODE=none|baseline|full`), so they include the page host and a 0.1 ms-quantised `performance.now()` (about +-0.1 ms on the 2-6 ms rows). manuk-mcp pins baseline/none, which is why the full arm uses `a11y-dump`. ownjs/Boa timings are in-process around the evaluated expression only (no startup).
+- **Realm cold start / memory (bare engine, no DOM)**: 50 fresh `Vm::new()` + `1+1`: 1.34-1.63 ms (0.03 ms/realm) and +2.28-2.49 MB (0.05 MB/realm), vs Boa 0.54 ms / 0.30 MB and SM 0.08 ms / 0.22 MB per realm (JS-SCORECARD baselines). **Not a claim of beating SM**: our realm has 12 builtins and no DOM, SM's number is a full manuk page realm. It becomes a claim only after the builtin surface is comparable.
+- Not measured: test262, realm snapshot/fork, real-page behaviour, settle time. Warm throughput beyond these kernels.
+
+## The gate can go red (shown)
+1. Mutation: `AddI` result xor 1 in `vm.rs` -> `run.py` printed `FAIL CHECKSUM prop1m: ownjs=1000007000000 v8-d8-14.5.201={'500006500000'}` and exited 1; reverted. (An earlier mutation of `%` did not trip the strb checksum, because that kernel returns only a length: so `strb_content_hash_matches_node` hashes the bytes against node's value.)
+2. `run.py --bar 50` -> `BAR ... 0/4`, `FAIL bar not met: 0/4`, exit 1.
+3. `cargo test -p manuk-ownjs`: 84 semantic cases whose expected column was produced by running the same strings through node (the file's list was diffed against node; two wrong expectations of mine were found that way), error-path tests (ReferenceError/TypeError/stack overflow/closure rejection are errors, never panics), GC tests (4M allocations, collector ran > 3 times, live data intact, heap stayed < 1.5M cells; rope-heavy + 5000-deep recursion).
+
+## Where the time goes / what the next slice should do
+- fib: ~25 ns per call; the remaining cost is the `Rc<Func>` swap per call, `Vec` bounds checks on registers, and the `GetGlobal` IC on `fib` itself. Candidates: cache the callee `Rc<Func>` per call-site, a register window slice instead of `self.regs[base + i]`, super-instructions for `n<2 ? ...`.
+- The cheap wins already taken: boxed `Obj` cells (string build 7.2 -> 6.0 ms), no heap allocation for temporary number->string operands.
+- Continuing is justified by the pre-registered bar (>= 5x Boa on >= 3 of 4). Open risks, in order: (1) closures (every real page needs them; capture analysis + heap-allocated environments), (2) correctness breadth (test262 >= 97% is a long road: Boa needed years), (3) the 5.8x `prop` margin is thin and one more feature on the hot path can eat it. J2 (policy table behind `JsEngine`) is unaffected.

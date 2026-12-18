@@ -1,0 +1,1251 @@
+//! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
+use crate::compiler::{compile_script, Func, Op};
+use crate::gc::{Cell, Dict, Heap, Kind};
+use crate::number;
+use crate::value::*;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+pub struct Ic {
+    pub atom: u32,
+    pub shape: u32,
+    pub slot: u32,
+    pub new_shape: u32,
+    pub proto: bool,
+}
+pub struct Shape {
+    pub keys: Vec<u32>,
+    pub trans: HashMap<u32, u32>,
+}
+const NO: u32 = u32::MAX;
+const DICT: u32 = u32::MAX - 1;
+const PLAIN_ROOT: u32 = 0;
+const ARRAY_ROOT: u32 = 1;
+const MAX_INLINE: usize = 128;
+const MAX_DEPTH: usize = 6000;
+type R<T> = Result<T, String>;
+pub type Native = fn(&mut Vm, Value, usize, usize) -> R<Value>;
+
+struct Frame {
+    func: Rc<Func>,
+    pc: usize,
+    base: usize,
+    ret: usize,
+}
+pub struct Vm {
+    pub heap: Heap,
+    atoms: Vec<String>,
+    atom_map: HashMap<String, u32>,
+    shapes: Vec<Shape>,
+    ics: Vec<Ic>,
+    funcs: Vec<Rc<Func>>,
+    func_objs: HashMap<u32, Value>,
+    regs: Vec<Value>,
+    frames: Vec<Frame>,
+    global: Value,
+    array_proto: Value,
+    string_proto: Value,
+    natives: Vec<Native>,
+    roots: Vec<Value>,
+    pub gc_runs: usize,
+}
+
+impl Vm {
+    pub fn new() -> Vm {
+        let mut vm = Vm {
+            heap: Heap::new(),
+            atoms: vec![],
+            atom_map: HashMap::new(),
+            shapes: vec![
+                Shape {
+                    keys: vec![],
+                    trans: HashMap::new(),
+                },
+                Shape {
+                    keys: vec![],
+                    trans: HashMap::new(),
+                },
+            ],
+            ics: vec![],
+            funcs: vec![],
+            func_objs: HashMap::new(),
+            regs: vec![UNDEF; 4096],
+            frames: vec![],
+            global: UNDEF,
+            array_proto: UNDEF,
+            string_proto: UNDEF,
+            natives: vec![],
+            roots: vec![],
+            gc_runs: 0,
+        };
+        vm.global = vm.new_object();
+        vm.array_proto = vm.new_object();
+        vm.string_proto = vm.new_object();
+        let (g, ap, sp) = (vm.global, vm.array_proto, vm.string_proto);
+        vm.roots.extend([g, ap, sp]);
+        vm.set_global("undefined", UNDEF);
+        vm.set_global("NaN", Value::dbl(f64::NAN));
+        vm.set_global("Infinity", Value::dbl(f64::INFINITY));
+        let math = vm.new_object();
+        vm.set_global("Math", math);
+        for (o, n, f) in [
+            (ap, "push", n_push as Native),
+            (ap, "pop", n_pop),
+            (ap, "join", n_join),
+            (sp, "charCodeAt", n_char_code_at),
+            (sp, "charAt", n_char_at),
+            (sp, "indexOf", n_index_of),
+            (sp, "split", n_split),
+            (math, "floor", n_floor),
+            (math, "sqrt", n_sqrt),
+            (math, "abs", n_abs),
+            (math, "max", n_max),
+            (math, "min", n_min),
+        ] {
+            let nf = vm.native(f);
+            let a = vm.intern(n);
+            vm.set_prop(o, a, nf);
+        }
+        vm
+    }
+    fn native(&mut self, f: Native) -> Value {
+        self.natives.push(f);
+        let id = (self.natives.len() - 1) as u32;
+        let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Native(id));
+        Value::obj(h)
+    }
+    pub fn intern(&mut self, s: &str) -> u32 {
+        if let Some(a) = self.atom_map.get(s) {
+            return *a;
+        }
+        self.atoms.push(s.to_string());
+        let a = (self.atoms.len() - 1) as u32;
+        self.atom_map.insert(s.to_string(), a);
+        a
+    }
+    pub fn new_ic(&mut self, name: &str) -> u16 {
+        let atom = self.intern(name);
+        self.ics.push(Ic {
+            atom,
+            shape: NO,
+            slot: 0,
+            new_shape: NO,
+            proto: false,
+        });
+        (self.ics.len() - 1).min(65535) as u16 // >65535 inline caches in one program is rejected by `eval`
+    }
+    pub fn new_string(&mut self, s: String) -> Value {
+        Value::str(self.heap.alloc_str(s))
+    }
+    pub fn add_func(&mut self, f: Func) -> u32 {
+        self.funcs.push(Rc::new(f));
+        (self.funcs.len() - 1) as u32
+    }
+    pub fn func_object(&mut self, id: u32) -> Value {
+        if let Some(v) = self.func_objs.get(&id) {
+            return *v;
+        }
+        let v = Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Func(id)));
+        self.func_objs.insert(id, v);
+        self.roots.push(v);
+        v
+    }
+    fn new_object(&mut self) -> Value {
+        Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain))
+    }
+    fn new_array(&mut self, v: Vec<Value>) -> Value {
+        Value::obj(self.heap.alloc_obj(ARRAY_ROOT, Kind::Array(v)))
+    }
+    fn set_global(&mut self, n: &str, v: Value) {
+        let a = self.intern(n);
+        let g = self.global;
+        self.set_prop(g, a, v);
+    }
+    pub fn get_global(&mut self, n: &str) -> Option<Value> {
+        let a = self.intern(n);
+        let g = self.global.handle();
+        self.lookup(g, a)
+    }
+
+    // ---------- shapes & properties ----------
+    fn find_slot(&self, shape: u32, atom: u32) -> Option<usize> {
+        self.shapes[shape as usize]
+            .keys
+            .iter()
+            .position(|k| *k == atom)
+    }
+    fn lookup(&self, h: u32, atom: u32) -> Option<Value> {
+        let o = self.heap.obj(h);
+        if o.shape == DICT {
+            let d = o.dict.as_ref().unwrap();
+            return d.idx.get(&atom).map(|i| d.vals[*i]);
+        }
+        self.find_slot(o.shape, atom).map(|s| o.slots[s])
+    }
+    fn shape_after(&mut self, shape: u32, atom: u32) -> u32 {
+        if let Some(n) = self.shapes[shape as usize].trans.get(&atom) {
+            return *n;
+        }
+        let mut keys = self.shapes[shape as usize].keys.clone();
+        keys.push(atom);
+        self.shapes.push(Shape {
+            keys,
+            trans: HashMap::new(),
+        });
+        let id = (self.shapes.len() - 1) as u32;
+        self.shapes[shape as usize].trans.insert(atom, id);
+        id
+    }
+    /// Define or overwrite own property `atom`. Returns (shape before, slot, shape after) if a slot was added.
+    fn set_prop(&mut self, v: Value, atom: u32, val: Value) -> Option<(u32, u32, u32)> {
+        let h = v.handle();
+        let shape = self.heap.obj(h).shape;
+        if shape == DICT {
+            let d = self.heap.obj_mut(h).dict.as_mut().unwrap();
+            if let Some(i) = d.idx.get(&atom).copied() {
+                d.vals[i] = val;
+            } else {
+                d.idx.insert(atom, d.vals.len());
+                d.keys.push(atom);
+                d.vals.push(val);
+            }
+            return None;
+        }
+        if let Some(s) = self.find_slot(shape, atom) {
+            self.heap.obj_mut(h).slots[s] = val;
+            return None;
+        }
+        if self.shapes[shape as usize].keys.len() >= MAX_INLINE {
+            let keys = self.shapes[shape as usize].keys.clone();
+            let o = self.heap.obj_mut(h);
+            let vals = std::mem::take(&mut o.slots);
+            let mut d = Dict::default();
+            for (i, k) in keys.iter().enumerate() {
+                d.idx.insert(*k, i);
+            }
+            d.keys = keys;
+            d.vals = vals;
+            d.idx.insert(atom, d.vals.len());
+            d.keys.push(atom);
+            d.vals.push(val);
+            o.dict = Some(Box::new(d));
+            o.shape = DICT;
+            return None;
+        }
+        let ns = self.shape_after(shape, atom);
+        let o = self.heap.obj_mut(h);
+        let slot = o.slots.len() as u32;
+        o.slots.push(val);
+        o.shape = ns;
+        Some((shape, slot, ns))
+    }
+    fn get_prop_slow(&mut self, v: Value, atom: u32, ic: Option<usize>) -> R<Value> {
+        if v.is_obj() {
+            let h = v.handle();
+            let o = self.heap.obj(h);
+            let shape = o.shape;
+            if shape != DICT {
+                if let Some(s) = self.find_slot(shape, atom) {
+                    let val = self.heap.obj(h).slots[s];
+                    if let Some(i) = ic {
+                        self.ics[i] = Ic {
+                            atom,
+                            shape,
+                            slot: s as u32,
+                            new_shape: NO,
+                            proto: false,
+                        };
+                    }
+                    return Ok(val);
+                }
+            } else if let Some(x) = self.lookup(h, atom) {
+                return Ok(x);
+            }
+            if matches!(self.heap.obj(h).kind, Kind::Array(_)) {
+                let ap = self.array_proto.handle();
+                if let Some(s) = self.find_slot(self.heap.obj(ap).shape, atom) {
+                    if let (Some(i), true) = (ic, shape != DICT) {
+                        self.ics[i] = Ic {
+                            atom,
+                            shape,
+                            slot: s as u32,
+                            new_shape: NO,
+                            proto: true,
+                        };
+                    }
+                    return Ok(self.heap.obj(ap).slots[s]);
+                }
+            }
+            return Ok(UNDEF);
+        }
+        if v.is_str() {
+            let sp = self.string_proto.handle();
+            return Ok(self.lookup(sp, atom).unwrap_or(UNDEF));
+        }
+        if v.is_undef() || v.is_null() {
+            return Err(format!(
+                "TypeError: Cannot read properties of {} (reading '{}')",
+                if v.is_null() { "null" } else { "undefined" },
+                self.atoms[atom as usize]
+            ));
+        }
+        Ok(UNDEF)
+    }
+    fn set_prop_slow(&mut self, v: Value, atom: u32, val: Value, ic: Option<usize>) -> R<()> {
+        if !v.is_obj() {
+            if v.is_undef() || v.is_null() {
+                return Err(format!(
+                    "TypeError: Cannot set properties of {} (setting '{}')",
+                    if v.is_null() { "null" } else { "undefined" },
+                    self.atoms[atom as usize]
+                ));
+            }
+            return Ok(());
+        }
+        let h = v.handle();
+        let before = self.heap.obj(h).shape;
+        match self.set_prop(v, atom, val) {
+            Some((os, slot, ns)) => {
+                if let Some(i) = ic {
+                    self.ics[i] = Ic {
+                        atom,
+                        shape: os,
+                        slot,
+                        new_shape: ns,
+                        proto: false,
+                    };
+                }
+            }
+            None => {
+                if let (Some(i), true) = (ic, before != DICT) {
+                    let s = self.find_slot(before, atom).unwrap() as u32;
+                    self.ics[i] = Ic {
+                        atom,
+                        shape: before,
+                        slot: s,
+                        new_shape: NO,
+                        proto: false,
+                    };
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // ---------- conversions ----------
+    fn to_num(&mut self, v: Value) -> f64 {
+        if v.is_num() {
+            return v.as_f64();
+        }
+        if v == UNDEF {
+            return f64::NAN;
+        }
+        if v == NULL || v == FALSE {
+            return 0.0;
+        }
+        if v == TRUE {
+            return 1.0;
+        }
+        if v.is_str() {
+            return number::from_string(self.heap.flatten(v.handle()));
+        }
+        f64::NAN
+    }
+    fn to_i32(&mut self, v: Value) -> i32 {
+        if v.is_int() {
+            return v.as_int();
+        }
+        let d = self.to_num(v);
+        if !d.is_finite() {
+            return 0;
+        }
+        (d.trunc().rem_euclid(4294967296.0) as u64 as u32) as i32
+    }
+    pub fn to_string(&mut self, v: Value) -> String {
+        if v.is_str() {
+            return self.heap.flatten(v.handle()).to_string();
+        }
+        if v.is_num() {
+            return if v.is_int() {
+                v.as_int().to_string()
+            } else {
+                number::to_string(v.as_f64())
+            };
+        }
+        if v == UNDEF {
+            return "undefined".into();
+        }
+        if v == NULL {
+            return "null".into();
+        }
+        if v == TRUE {
+            return "true".into();
+        }
+        if v == FALSE {
+            return "false".into();
+        }
+        if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
+            let items = a.clone();
+            let mut out = String::new();
+            for (i, x) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                if !(x.is_undef() || x.is_null()) {
+                    out.push_str(&self.to_string(*x));
+                }
+            }
+            return out;
+        }
+        if let Kind::Func(_) | Kind::Native(_) = self.heap.obj(v.handle()).kind {
+            return "function () { [native code] }".into();
+        }
+        "[object Object]".into()
+    }
+    fn str_handle(&mut self, v: Value) -> u32 {
+        if v.is_str() {
+            v.handle()
+        } else {
+            let s = self.to_string(v);
+            self.heap.alloc_str(s)
+        }
+    }
+    fn truthy(&self, v: Value) -> bool {
+        if v.is_int() {
+            return v.as_int() != 0;
+        }
+        if v.is_dbl() {
+            let d = v.as_f64();
+            return !(d == 0.0 || d.is_nan());
+        }
+        if v.is_str() {
+            return self.heap.str_len(v.handle()) != 0;
+        }
+        !(v == UNDEF || v == NULL || v == FALSE)
+    }
+    fn concat(&mut self, a: Value, b: Value) -> R<Value> {
+        // operands that are not strings become temporary Rust Strings, heap-allocated only if a rope needs them
+        let pa = if a.is_str() {
+            Ok(a.handle())
+        } else {
+            Err(self.to_string(a))
+        };
+        let pb = if b.is_str() {
+            Ok(b.handle())
+        } else {
+            Err(self.to_string(b))
+        };
+        let len = |vm: &Vm, p: &Result<u32, String>| match p {
+            Ok(h) => vm.heap.str_len(*h),
+            Err(s) => s.len(),
+        };
+        let (la, lb) = (len(self, &pa), len(self, &pb));
+        if lb == 0 {
+            if let Ok(h) = pa {
+                return Ok(Value::str(h));
+            }
+        }
+        if la == 0 {
+            if let Ok(h) = pb {
+                return Ok(Value::str(h));
+            }
+        }
+        let tot = la + lb;
+        if tot > (1 << 30) {
+            return Err("RangeError: Invalid string length".into());
+        }
+        if tot <= 32 {
+            let mut s = String::with_capacity(tot);
+            for p in [&pa, &pb] {
+                match p {
+                    Ok(h) => s.push_str(self.heap.flatten(*h)),
+                    Err(t) => s.push_str(t),
+                }
+            }
+            return Ok(self.new_string(s));
+        }
+        let ha = match pa {
+            Ok(h) => h,
+            Err(s) => self.heap.alloc_str(s),
+        };
+        let hb = match pb {
+            Ok(h) => h,
+            Err(s) => self.heap.alloc_str(s),
+        };
+        Ok(Value::str(self.heap.alloc_rope(ha, hb, tot as u32)))
+    }
+    fn strict_eq(&mut self, a: Value, b: Value) -> bool {
+        if a.is_num() && b.is_num() {
+            return a.as_f64() == b.as_f64();
+        }
+        if a.is_str() && b.is_str() {
+            if a == b {
+                return true;
+            }
+            if self.heap.str_len(a.handle()) != self.heap.str_len(b.handle()) {
+                return false;
+            }
+            let sa = self.heap.flatten(a.handle()).to_string();
+            return sa == self.heap.flatten(b.handle());
+        }
+        a == b
+    }
+    fn loose_eq(&mut self, a: Value, b: Value) -> bool {
+        if (a == UNDEF || a == NULL) && (b == UNDEF || b == NULL) {
+            return true;
+        }
+        if a == UNDEF || a == NULL || b == UNDEF || b == NULL {
+            return false;
+        }
+        if (a.is_str() && b.is_str()) || (a.is_obj() && b.is_obj()) || (a.is_num() && b.is_num()) {
+            return self.strict_eq(a, b);
+        }
+        if a.is_obj() || b.is_obj() {
+            return false;
+        }
+        let (x, y) = (self.to_num(a), self.to_num(b));
+        x == y
+    }
+    fn less(&mut self, a: Value, b: Value, or_eq: bool) -> bool {
+        if a.is_num() && b.is_num() {
+            let (x, y) = (a.as_f64(), b.as_f64());
+            return if or_eq { x <= y } else { x < y };
+        }
+        if a.is_str() && b.is_str() {
+            let sa = self.heap.flatten(a.handle()).to_string();
+            let sb = self.heap.flatten(b.handle());
+            return if or_eq {
+                sa.as_str() <= sb
+            } else {
+                sa.as_str() < sb
+            };
+        }
+        let (x, y) = (self.to_num(a), self.to_num(b));
+        if or_eq {
+            x <= y
+        } else {
+            x < y
+        }
+    }
+    fn type_of(&self, v: Value) -> &'static str {
+        if v.is_num() {
+            "number"
+        } else if v.is_str() {
+            "string"
+        } else if v == UNDEF {
+            "undefined"
+        } else if v == TRUE || v == FALSE {
+            "boolean"
+        } else if v.is_obj() {
+            if let Kind::Func(_) | Kind::Native(_) = self.heap.obj(v.handle()).kind {
+                "function"
+            } else {
+                "object"
+            }
+        } else {
+            "object"
+        }
+    }
+    fn key_atom(&mut self, k: Value) -> u32 {
+        let s = self.to_string(k);
+        self.intern(&s)
+    }
+
+    fn collect(&mut self, top: usize) {
+        let mut roots: Vec<Value> = self.regs[..top.min(self.regs.len())].to_vec();
+        roots.extend_from_slice(&self.roots);
+        for f in &self.funcs {
+            roots.extend_from_slice(&f.consts);
+        }
+        self.heap.collect(&roots);
+        self.gc_runs += 1;
+    }
+
+    /// Evaluate a script; the completion value is the value of the last expression statement (or undefined).
+    pub fn eval(&mut self, src: &str) -> R<Value> {
+        let mut ast = crate::parser::parse(src)?;
+        // completion value: turn a trailing expression statement into a return
+        if let Some(crate::ast::Stmt::Expr(_)) = ast.last() {
+            if let Some(crate::ast::Stmt::Expr(e)) = ast.pop() {
+                ast.push(crate::ast::Stmt::Return(Some(e)));
+            }
+        }
+        let ic_before = self.ics.len();
+        let fid = compile_script(self, &ast)?;
+        if self.ics.len() > 65535 {
+            self.ics.truncate(ic_before);
+            return Err("program too large: more than 65535 property sites".into());
+        }
+        let f = self.func_object(fid);
+        self.frames.clear();
+        self.regs[0] = f;
+        self.regs[1] = UNDEF;
+        let r = self.run(Rc::clone(&self.funcs[fid as usize]), 1);
+        self.frames.clear();
+        r
+    }
+    pub fn display(&mut self, v: Value) -> String {
+        if v.is_str() {
+            format!("{:?}", self.to_string(v))
+        } else {
+            self.to_string(v)
+        }
+    }
+
+    fn run(&mut self, entry: Rc<Func>, entry_base: usize) -> R<Value> {
+        let mut cur = entry;
+        let mut base = entry_base;
+        let mut pc = 0usize;
+        self.ensure(base + cur.nregs as usize);
+        for i in 1..=cur.nparams as usize {
+            self.regs[base + i] = UNDEF;
+        }
+        macro_rules! r {
+            ($i:expr) => {
+                self.regs[base + $i as usize]
+            };
+        }
+        macro_rules! maybe_gc {
+            () => {
+                if self.heap.should_collect() {
+                    let top = base + cur.nregs as usize;
+                    self.collect(top);
+                }
+            };
+        }
+        loop {
+            let op = cur.code[pc];
+            pc += 1;
+            match op {
+                Op::Move { d, s } => {
+                    r!(d) = r!(s);
+                }
+                Op::LoadK { d, k } => {
+                    r!(d) = cur.consts[k as usize];
+                }
+                Op::LoadInt { d, i } => {
+                    r!(d) = Value::int(i);
+                }
+                Op::LoadUndef { d } => {
+                    r!(d) = UNDEF;
+                }
+                Op::LoadNull { d } => {
+                    r!(d) = NULL;
+                }
+                Op::LoadBool { d, b } => {
+                    r!(d) = Value::bool(b);
+                }
+                Op::Add { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if x.is_int() && y.is_int() {
+                        r!(d) = match x.as_int().checked_add(y.as_int()) {
+                            Some(s) => Value::int(s),
+                            None => Value::dbl(x.as_int() as f64 + y.as_int() as f64),
+                        };
+                    } else if x.is_num() && y.is_num() {
+                        r!(d) = Value::num(x.as_f64() + y.as_f64());
+                    } else {
+                        maybe_gc!();
+                        r!(d) = self.add_slow(x, y)?;
+                    }
+                }
+                Op::AddI { d, a, i } => {
+                    let x = r!(a);
+                    if x.is_int() {
+                        r!(d) = match x.as_int().checked_add(i as i32) {
+                            Some(s) => Value::int(s),
+                            None => Value::dbl(x.as_int() as f64 + i as f64),
+                        };
+                    } else if x.is_num() {
+                        r!(d) = Value::num(x.as_f64() + i as f64);
+                    } else {
+                        maybe_gc!();
+                        r!(d) = self.add_slow(x, Value::int(i as i32))?;
+                    }
+                }
+                Op::SubI { d, a, i } => {
+                    let x = r!(a);
+                    if x.is_int() {
+                        r!(d) = match x.as_int().checked_sub(i as i32) {
+                            Some(s) => Value::int(s),
+                            None => Value::dbl(x.as_int() as f64 - i as f64),
+                        };
+                    } else {
+                        let n = self.to_num(x);
+                        r!(d) = Value::num(n - i as f64);
+                    }
+                }
+                Op::Sub { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if x.is_int() && y.is_int() {
+                        r!(d) = match x.as_int().checked_sub(y.as_int()) {
+                            Some(s) => Value::int(s),
+                            None => Value::dbl(x.as_int() as f64 - y.as_int() as f64),
+                        };
+                    } else {
+                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        r!(d) = Value::num(p - q);
+                    }
+                }
+                Op::Mul { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if x.is_int() && y.is_int() {
+                        let (p, q) = (x.as_int(), y.as_int());
+                        r!(d) = match p.checked_mul(q) {
+                            Some(m) if m != 0 || (p >= 0 && q >= 0) => Value::int(m),
+                            _ => Value::dbl(p as f64 * q as f64),
+                        };
+                    } else {
+                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        r!(d) = Value::num(p * q);
+                    }
+                }
+                Op::Div { d, a, b } => {
+                    let (p, q) = (self.to_num(r!(a)), self.to_num(r!(b)));
+                    r!(d) = Value::num(p / q);
+                }
+                Op::Mod { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if x.is_int() && y.is_int() && x.as_int() >= 0 && y.as_int() > 0 {
+                        r!(d) = Value::int(x.as_int() % y.as_int());
+                    } else {
+                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        r!(d) = Value::num(p % q);
+                    }
+                }
+                Op::BitAnd { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    r!(d) = Value::int(p & q);
+                }
+                Op::BitOr { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    r!(d) = Value::int(p | q);
+                }
+                Op::BitXor { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    r!(d) = Value::int(p ^ q);
+                }
+                Op::Shl { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    r!(d) = Value::int(p.wrapping_shl(q as u32 & 31));
+                }
+                Op::Shr { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    r!(d) = Value::int(p >> (q as u32 & 31));
+                }
+                Op::UShr { d, a, b } => {
+                    let (p, q) = (self.to_i32(r!(a)) as u32, self.to_i32(r!(b)));
+                    r!(d) = Value::num((p >> (q as u32 & 31)) as f64);
+                }
+                Op::Lt { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    r!(d) = Value::bool(if x.is_int() && y.is_int() {
+                        x.as_int() < y.as_int()
+                    } else {
+                        self.less(x, y, false)
+                    });
+                }
+                Op::Le { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    r!(d) = Value::bool(if x.is_int() && y.is_int() {
+                        x.as_int() <= y.as_int()
+                    } else {
+                        self.less(x, y, true)
+                    });
+                }
+                Op::Eq { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    r!(d) = Value::bool(self.loose_eq(x, y));
+                }
+                Op::SEq { d, a, b } => {
+                    let (x, y) = (r!(a), r!(b));
+                    r!(d) = Value::bool(if x.is_int() && y.is_int() {
+                        x == y
+                    } else {
+                        self.strict_eq(x, y)
+                    });
+                }
+                Op::Neg { d, a } => {
+                    let x = r!(a);
+                    r!(d) = if x.is_int() && x.as_int() != 0 && x.as_int() != i32::MIN {
+                        Value::int(-x.as_int())
+                    } else {
+                        let n = self.to_num(x);
+                        Value::num(-n)
+                    };
+                }
+                Op::Not { d, a } => {
+                    let t = self.truthy(r!(a));
+                    r!(d) = Value::bool(!t);
+                }
+                Op::BitNot { d, a } => {
+                    let n = self.to_i32(r!(a));
+                    r!(d) = Value::int(!n);
+                }
+                Op::ToNum { d, a } => {
+                    let x = r!(a);
+                    r!(d) = if x.is_num() {
+                        x
+                    } else {
+                        let n = self.to_num(x);
+                        Value::num(n)
+                    };
+                }
+                Op::TypeOf { d, a } => {
+                    let t = self.type_of(r!(a));
+                    maybe_gc!();
+                    r!(d) = self.new_string(t.to_string());
+                }
+                Op::Jmp { t } => {
+                    pc = t as usize;
+                }
+                Op::JmpT { c, t } => {
+                    if self.truthy(r!(c)) {
+                        pc = t as usize;
+                    }
+                }
+                Op::JmpF { c, t } => {
+                    if !self.truthy(r!(c)) {
+                        pc = t as usize;
+                    }
+                }
+                Op::JLt { a, b, t } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if if x.is_int() && y.is_int() {
+                        x.as_int() < y.as_int()
+                    } else {
+                        self.less(x, y, false)
+                    } {
+                        pc = t as usize;
+                    }
+                }
+                Op::JLe { a, b, t } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if if x.is_int() && y.is_int() {
+                        x.as_int() <= y.as_int()
+                    } else {
+                        self.less(x, y, true)
+                    } {
+                        pc = t as usize;
+                    }
+                }
+                Op::JNLt { a, b, t } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if !(if x.is_int() && y.is_int() {
+                        x.as_int() < y.as_int()
+                    } else {
+                        self.less(x, y, false)
+                    }) {
+                        pc = t as usize;
+                    }
+                }
+                Op::JNLe { a, b, t } => {
+                    let (x, y) = (r!(a), r!(b));
+                    if !(if x.is_int() && y.is_int() {
+                        x.as_int() <= y.as_int()
+                    } else {
+                        self.less(x, y, true)
+                    }) {
+                        pc = t as usize;
+                    }
+                }
+                Op::GetGlobal { d, ic } => {
+                    let e = &self.ics[ic as usize];
+                    let g = self.global.handle();
+                    let o = self.heap.obj(g);
+                    if o.shape == e.shape {
+                        r!(d) = o.slots[e.slot as usize];
+                    } else {
+                        let atom = e.atom;
+                        match self.get_prop_slow(self.global, atom, Some(ic as usize))? {
+                            v if v.is_undef() && self.lookup(g, atom).is_none() => {
+                                return Err(format!(
+                                    "ReferenceError: {} is not defined",
+                                    self.atoms[atom as usize]
+                                ))
+                            }
+                            v => r!(d) = v,
+                        }
+                    }
+                }
+                Op::SetGlobal { s, ic } => {
+                    let e = &self.ics[ic as usize];
+                    let g = self.global.handle();
+                    let (atom, shape, slot, ns) = (e.atom, e.shape, e.slot, e.new_shape);
+                    let o = self.heap.obj_mut(g);
+                    let v = r!(s);
+                    if o.shape == shape {
+                        if ns == NO {
+                            o.slots[slot as usize] = v;
+                        } else {
+                            o.slots.push(v);
+                            o.shape = ns;
+                        }
+                    } else {
+                        let gv = self.global;
+                        self.set_prop_slow(gv, atom, v, Some(ic as usize))?;
+                    }
+                }
+                Op::GetProp { d, o, ic } => {
+                    let v = r!(o);
+                    let e = &self.ics[ic as usize];
+                    if v.is_obj() {
+                        let ob = self.heap.obj(v.handle());
+                        if ob.shape == e.shape {
+                            r!(d) = if e.proto {
+                                self.heap.obj(self.array_proto.handle()).slots[e.slot as usize]
+                            } else {
+                                ob.slots[e.slot as usize]
+                            };
+                            continue;
+                        }
+                    }
+                    let atom = e.atom;
+                    r!(d) = self.get_prop_slow(v, atom, Some(ic as usize))?;
+                }
+                Op::GetLen { d, o, ic } => {
+                    let v = r!(o);
+                    if v.is_obj() {
+                        if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
+                            r!(d) = Value::int(a.len() as i32);
+                            continue;
+                        }
+                    } else if v.is_str() {
+                        r!(d) = Value::int(self.heap.str_len(v.handle()) as i32);
+                        continue;
+                    }
+                    let atom = self.ics[ic as usize].atom;
+                    r!(d) = self.get_prop_slow(v, atom, Some(ic as usize))?;
+                }
+                Op::SetProp { o, s, ic } => {
+                    let v = r!(o);
+                    let val = r!(s);
+                    let e = &self.ics[ic as usize];
+                    if v.is_obj() {
+                        let (shape, slot, ns) = (e.shape, e.slot, e.new_shape);
+                        let ob = self.heap.obj_mut(v.handle());
+                        if ob.shape == shape {
+                            if ns == NO {
+                                ob.slots[slot as usize] = val;
+                            } else {
+                                ob.slots.push(val);
+                                ob.shape = ns;
+                            }
+                            continue;
+                        }
+                    }
+                    let atom = e.atom;
+                    self.set_prop_slow(v, atom, val, Some(ic as usize))?;
+                }
+                Op::GetElem { d, o, k } => {
+                    let (v, key) = (r!(o), r!(k));
+                    if v.is_obj() && key.is_int() {
+                        if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
+                            let i = key.as_int();
+                            r!(d) = if i >= 0 && (i as usize) < a.len() {
+                                a[i as usize]
+                            } else {
+                                UNDEF
+                            };
+                            continue;
+                        }
+                    }
+                    maybe_gc!();
+                    r!(d) = self.get_elem_slow(v, key)?;
+                }
+                Op::SetElem { o, k, s } => {
+                    let (v, key, val) = (r!(o), r!(k), r!(s));
+                    if v.is_obj() && key.is_int() {
+                        if let Kind::Array(a) = &mut self.heap.obj_mut(v.handle()).kind {
+                            let i = key.as_int();
+                            if i >= 0 && (i as usize) < a.len() {
+                                a[i as usize] = val;
+                                continue;
+                            }
+                            if i >= 0 && (i as usize) < a.len() + (1 << 24) {
+                                a.resize(i as usize, UNDEF);
+                                a.push(val);
+                                continue;
+                            }
+                        }
+                    }
+                    if !v.is_obj() {
+                        if v.is_undef() || v.is_null() {
+                            return Err("TypeError: Cannot set properties of undefined".into());
+                        }
+                        continue;
+                    }
+                    let atom = self.key_atom(key);
+                    self.set_prop_slow(v, atom, val, None)?;
+                }
+                Op::NewObj { d } => {
+                    maybe_gc!();
+                    r!(d) = self.new_object();
+                }
+                Op::NewArr { d } => {
+                    maybe_gc!();
+                    r!(d) = self.new_array(Vec::new());
+                }
+                Op::ArrPush { a, s } => {
+                    let (arr, v) = (r!(a), r!(s));
+                    if let Kind::Array(x) = &mut self.heap.obj_mut(arr.handle()).kind {
+                        x.push(v);
+                    }
+                }
+                Op::Call { d, a, argc } => {
+                    let callee = r!(a);
+                    if !callee.is_obj() {
+                        return Err(format!(
+                            "TypeError: {} is not a function",
+                            self.display(callee)
+                        ));
+                    }
+                    match self.heap.obj(callee.handle()).kind {
+                        Kind::Func(fid) => {
+                            if self.frames.len() >= MAX_DEPTH {
+                                return Err("RangeError: Maximum call stack size exceeded".into());
+                            }
+                            let callee_fn = Rc::clone(&self.funcs[fid as usize]);
+                            let nb = base + a as usize + 1;
+                            self.ensure(nb + callee_fn.nregs as usize);
+                            for i in argc as usize..callee_fn.nparams as usize {
+                                self.regs[nb + 1 + i] = UNDEF;
+                            }
+                            let caller = std::mem::replace(&mut cur, callee_fn);
+                            self.frames.push(Frame {
+                                func: caller,
+                                pc,
+                                base,
+                                ret: base + d as usize,
+                            });
+                            base = nb;
+                            pc = 0;
+                        }
+                        Kind::Native(n) => {
+                            maybe_gc!();
+                            let f = self.natives[n as usize];
+                            let this = r!(a + 1);
+                            let v = f(self, this, base + a as usize + 2, argc as usize)?;
+                            r!(d) = v;
+                        }
+                        _ => return Err("TypeError: not a function".into()),
+                    }
+                }
+                Op::Ret { r: rr } => {
+                    let v = r!(rr);
+                    match self.frames.pop() {
+                        Some(f) => {
+                            self.regs[f.ret] = v;
+                            cur = f.func;
+                            pc = f.pc;
+                            base = f.base;
+                        }
+                        None => return Ok(v),
+                    }
+                }
+                Op::RetUndef => match self.frames.pop() {
+                    Some(f) => {
+                        self.regs[f.ret] = UNDEF;
+                        cur = f.func;
+                        pc = f.pc;
+                        base = f.base;
+                    }
+                    None => return Ok(UNDEF),
+                },
+                Op::Throw { r: rr } => {
+                    let v = r!(rr);
+                    return Err(format!("Uncaught {}", self.to_string(v)));
+                }
+            }
+        }
+    }
+    fn ensure(&mut self, n: usize) {
+        if self.regs.len() < n {
+            let l = (n * 2).max(4096);
+            self.regs.resize(l, UNDEF);
+        }
+    }
+    fn add_slow(&mut self, x: Value, y: Value) -> R<Value> {
+        if x.is_str() || y.is_str() || x.is_obj() || y.is_obj() {
+            return self.concat(x, y);
+        }
+        let (p, q) = (self.to_num(x), self.to_num(y));
+        Ok(Value::num(p + q))
+    }
+    fn get_elem_slow(&mut self, v: Value, key: Value) -> R<Value> {
+        if v.is_str() && key.is_int() {
+            let i = key.as_int();
+            let s = self.heap.flatten(v.handle());
+            return Ok(
+                match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
+                    Some(b) if *b < 128 => {
+                        let t = (*b as char).to_string();
+                        self.new_string(t)
+                    }
+                    _ => UNDEF,
+                },
+            );
+        }
+        let atom = self.key_atom(key);
+        self.get_prop_slow(v, atom, None)
+    }
+}
+
+// ---------- natives ----------
+fn arg(vm: &Vm, base: usize, argc: usize, i: usize) -> Value {
+    if i < argc {
+        vm.regs[base + i]
+    } else {
+        UNDEF
+    }
+}
+fn n_push(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    if !this.is_obj() {
+        return Err("TypeError: push on non-array".into());
+    }
+    let vals: Vec<Value> = (0..argc).map(|i| vm.regs[b + i]).collect();
+    match &mut vm.heap.obj_mut(this.handle()).kind {
+        Kind::Array(a) => {
+            a.extend(vals);
+            Ok(Value::int(a.len() as i32))
+        }
+        _ => Err("TypeError: push on non-array".into()),
+    }
+}
+fn n_pop(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    if !this.is_obj() {
+        return Err("TypeError: pop on non-array".into());
+    }
+    match &mut vm.heap.obj_mut(this.handle()).kind {
+        Kind::Array(a) => Ok(a.pop().unwrap_or(UNDEF)),
+        _ => Err("TypeError: pop on non-array".into()),
+    }
+}
+fn n_join(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let sepv = arg(vm, b, argc, 0);
+    let sep = if sepv.is_undef() {
+        ",".to_string()
+    } else {
+        vm.to_string(sepv)
+    };
+    if !this.is_obj() {
+        return Err("TypeError: join on non-array".into());
+    }
+    let items = match &vm.heap.obj(this.handle()).kind {
+        Kind::Array(a) => a.clone(),
+        _ => return Err("TypeError: join on non-array".into()),
+    };
+    let mut out = String::new();
+    for (i, x) in items.iter().enumerate() {
+        if i > 0 {
+            out.push_str(&sep);
+        }
+        if !(x.is_undef() || x.is_null()) {
+            out.push_str(&vm.to_string(*x));
+        }
+    }
+    Ok(vm.new_string(out))
+}
+fn n_char_code_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let i = arg(vm, b, argc, 0);
+    let i = if i.is_undef() { 0 } else { vm.to_i32(i) };
+    if !this.is_str() {
+        return Err("TypeError: charCodeAt on non-string".into());
+    }
+    let s = vm.heap.flatten(this.handle());
+    Ok(
+        match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
+            Some(c) => Value::int(*c as i32),
+            None => Value::dbl(f64::NAN),
+        },
+    )
+}
+fn n_char_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let i = arg(vm, b, argc, 0);
+    let i = if i.is_undef() { 0 } else { vm.to_i32(i) };
+    if !this.is_str() {
+        return Err("TypeError: charAt on non-string".into());
+    }
+    let s = vm.heap.flatten(this.handle()).to_string();
+    let t = match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
+        Some(c) if *c < 128 => (*c as char).to_string(),
+        _ => String::new(),
+    };
+    Ok(vm.new_string(t))
+}
+fn n_index_of(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let nv = arg(vm, b, argc, 0);
+    let n = vm.to_string(nv);
+    if !this.is_str() {
+        return Err("TypeError: indexOf on non-string".into());
+    }
+    Ok(Value::int(
+        vm.heap
+            .flatten(this.handle())
+            .find(&n)
+            .map_or(-1, |i| i as i32),
+    ))
+}
+fn n_split(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let sv = arg(vm, b, argc, 0);
+    if !sv.is_str() {
+        return Err("TypeError: split needs a string separator in this slice".into());
+    }
+    let sep = vm.to_string(sv);
+    if !this.is_str() {
+        return Err("TypeError: split on non-string".into());
+    }
+    let s = vm.heap.flatten(this.handle()).to_string();
+    let parts: Vec<String> = if sep.is_empty() {
+        s.chars().map(|c| c.to_string()).collect()
+    } else {
+        s.split(sep.as_str()).map(|p| p.to_string()).collect()
+    };
+    let vals: Vec<Value> = parts.into_iter().map(|p| vm.new_string(p)).collect();
+    Ok(vm.new_array(vals))
+}
+fn n_floor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    let n = vm.to_num(v);
+    Ok(Value::num(n.floor()))
+}
+fn n_sqrt(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    let n = vm.to_num(v);
+    Ok(Value::num(n.sqrt()))
+}
+fn n_abs(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    let n = vm.to_num(v);
+    Ok(Value::num(n.abs()))
+}
+fn n_max(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let mut m = f64::NEG_INFINITY;
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        let n = vm.to_num(v);
+        if n.is_nan() {
+            return Ok(Value::dbl(n));
+        }
+        if n > m {
+            m = n;
+        }
+    }
+    Ok(Value::num(m))
+}
+fn n_min(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let mut m = f64::INFINITY;
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        let n = vm.to_num(v);
+        if n.is_nan() {
+            return Ok(Value::dbl(n));
+        }
+        if n < m {
+            m = n;
+        }
+    }
+    Ok(Value::num(m))
+}
+#[allow(dead_code)]
+fn _unused(_: &Cell) {}
