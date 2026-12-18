@@ -1,0 +1,13 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+chrome	fx-follow3	follow3	1	1	22	3 navigations	145.0.7632.116
+chrome	fx-form	form	1	1	12	field_diff=0.059	145.0.7632.116
+chrome	fx-menu	menu	1	1	13	menu_diff=0.567 url_changed=False	145.0.7632.116
+chrome	fx-read_scroll	read_scroll	1	1	7	scroll_diff=1.000	145.0.7632.116
+chrome	fx-search	search	1	1	13	url=http://127.0.0.1:37873/search.html?q=manuk+browser	145.0.7632.116
+chrome	fx-video	video	1	1	22	media_diff=0.469 colours=61	145.0.7632.116
+manuk	fx-follow3	follow3	1	1	21	3 navigations	145.0.7632.116
+manuk	fx-form	form	1	1	11	field_diff=0.053	145.0.7632.116
+manuk	fx-menu	menu	1	1	11	menu_diff=0.222 url_changed=True	145.0.7632.116
+manuk	fx-read_scroll	read_scroll	1	1	10	scroll_diff=0.919	145.0.7632.116
+manuk	fx-search	search	1	1	12	url=http://127.0.0.1:37873/search.html?q=manuk+browser|results — manuk	145.0.7632.116
+manuk	fx-video	video	1	0	21	media_diff=0.000 colours=62	145.0.7632.116

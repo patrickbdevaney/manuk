@@ -375,3 +375,15 @@ overall broken%: 17.9-19.8   (finish-line bar <= 5)
 scored sites per run: [86, 84, 86]; no-reference: [14, 16, 14]
 ```
 Bars NOT met. 14-16 sites have no Chrome reference (18 ref retries, 4 recovered), so the denominator is 84-86. Gate can go red: `--manuk /bin/false` scores broken 100%.
+
+## FL.H2 (2026-12-18): task-usability suite, 3-run baseline (finish-line row H2)
+`bench/human-tasks/` — 100 scripted tasks, one per H1-corpus site, kind fixed per category before the first run (30 search, 20 follow-3-links, 16 read+scroll, 14 sign-in form [logged out: no test account], 10 video-play-10s, 10 menu). Rules and arm descriptions: `bench/human-tasks/README.md`. One command runs both arms x3: `python3 bench/human-tasks/run.py --jobs 3`. manuk arm = the real `manuk browse` window under Xvfb driven by XTEST pointer/keyboard; Chrome arm (the ceiling) = Chrome 145.0.7632.116 over CDP `Input.dispatch*`. chrome_ver=145.0.7632.116. Rows: `docs/sprint/fl/H2-results.tsv`.
+```
+H2 task pass % per run   manuk 22.0, 22.0, 22.0 (band 22.0-22.0)   chrome 45.0, 46.0, 46.0 (band 45.0-46.0)   bar >= 90
+tasks passing (>=2 of 3 runs)   manuk 21/100   chrome 46/100
+manuk on the tasks Chrome passes: 17/46 = 37.0%
+tasks passing per kind (manuk/chrome): follow3 2/11 of 20, form 2/7 of 14, menu 1/5 of 10, read_scroll 11/13 of 16, search 4/9 of 30, video 1/1 of 10
+```
+Bar NOT met. Two readings, both stated: (1) the ceiling itself is only 46%: with the frozen rules (first-viewport targets only, no consent-banner handling, headless Chrome bot-walled on many sites) the suite under-reports what a person can do in Chrome, so the absolute number is a lower bound; (2) relative to that ceiling manuk passes 37%. 29 tasks pass in Chrome and fail in manuk; by mechanism: follow3 "link 1 did not navigate" 7 (some may be the title-oracle blind spot: a same-title navigation scores as a fail), search submit did not change the address 5, menu click changed nothing 3, first frame blank 3, form field not located 3 (+2 typed text not painted), menu not located 2, video not playing 1, other 3. 4 tasks pass in manuk only. A manuk-side "no ... located" row cannot be told apart from a locator failure (timeout, or a page without a script: the engine creates no JS context for those): the harness does not record which, so some of those rows count against manuk by construction (follow-up FL.H2.b).
+Gate can go red: `--mutate click` (the pointer button is never pressed) on the 6 local fixtures (`docs/sprint/fl/H2-mutation-click-fixtures.tsv`): without the mutation manuk passes 5/6 and Chrome 6/6; with it every click-dependent task fails in both arms (read_scroll is keyboard-only and still passes).
+Fixture findings (manuk, real window): `<canvas>` 2D renders black and never repaints from a `setInterval`; clicking a `<video controls>` does not start playback (Chrome does).

@@ -1,0 +1,13 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+chrome	fx-follow3	follow3	1	0	26	link 1 did not navigate	145.0.7632.116
+chrome	fx-form	form	1	1	12	field_diff=0.072	145.0.7632.116
+chrome	fx-menu	menu	1	0	13	menu_diff=0.000 url_changed=False	145.0.7632.116
+chrome	fx-read_scroll	read_scroll	1	1	7	scroll_diff=1.000	145.0.7632.116
+chrome	fx-search	search	1	0	32	url_after=http://127.0.0.1:33535/index.html	145.0.7632.116
+chrome	fx-video	video	1	0	22	media_diff=0.000 colours=62	145.0.7632.116
+manuk	fx-follow3	follow3	1	0	25	link 1 did not navigate	145.0.7632.116
+manuk	fx-form	form	1	0	11	field_diff=0.010	145.0.7632.116
+manuk	fx-menu	menu	1	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	fx-read_scroll	read_scroll	1	1	10	scroll_diff=0.919	145.0.7632.116
+manuk	fx-search	search	1	0	31	url_after=http://127.0.0.1:33535/index.html|fx — manuk	145.0.7632.116
+manuk	fx-video	video	1	0	21	media_diff=0.000 colours=64	145.0.7632.116
