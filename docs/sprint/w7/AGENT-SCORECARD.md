@@ -118,3 +118,28 @@ chrome_ver = 145.0.7632.116 on every row. HEAD 3cb940ea, `a11y-dump` and `manuk-
 
 - The fork p50 band overlaps Chrome's context band edge (63 vs 66 ms): speed is a tie-to-slight-win, **not** a decisive win; memory per fork is (5.3 vs 20.0 MB/page at N=50, disjoint bands). Replay-fork is a page load, not a heap copy.
 - The 3b regression (fork 1.6-2.3 s, 386-404 MB/page) **did not reproduce at HEAD** with freshly built binaries (cause not established; the 3b run was on a host at load 40-58). W7.A0.a.a's premise is gone; it is left to re-confirm.
+
+## A1 — full-browser suite (FL.A1, finish-line row A1), 60 flows x 3 runs, scripted, chrome_ver=145.0.7632.116
+
+Suite: `bench/agent-tasks/full-browser/` (rules frozen in its README before the first run); raw rows `docs/sprint/fl/a1-results.tsv`; report `docs/sprint/fl/a1-report.txt`.
+Arms: `manuk-mcp --backend engine` (persisted `--profile`) vs `@playwright/mcp@0.0.83` on the pinned Chrome (`--user-data-dir`). Scripted and model-free: the number is the browser's.
+Each flow is verified from what the fixture server logged (cookies, form fields, multipart sha256, beacons) and from files saved, never from the agent's words.
+
+| arm | pass per run (3 runs) | flows passing (>=2 of 3) |
+|---|---|---|
+| Playwright MCP + Chrome | 57, 57, 57 of 60 | 57 |
+| manuk-mcp engine | 39, 39, 39 of 60 | 39 |
+
+Bar (>= Chrome-driven agents, 0 engine-attributed failures): **not met**. 21 engine-attributed failures (manuk fails, Chrome passes), identical in all 3 runs (no unstable flow). Manuk passes 3 flows Chrome fails (I01, I02, I04: headless Chrome has no PDF viewer, so it cannot read a PDF's text).
+By family manuk/Chrome: browser 7/7 vs 7/7, login 6/6 vs 6/6, forms 6/7 vs 7/7, spa 5/6 vs 6/6, shadow 4/5 vs 5/5, profile 5/6 vs 6/6, pdf 3/4 vs 1/4, popups 3/6 vs 6/6, files 0/6 vs 6/6, iframes 0/7 vs 7/7.
+
+Engine-attributed failure classes (each has a follow-up row FL.A1.a-g):
+1. **iframes (7: F01-F07)**: `observe` shows nothing from inside an iframe (same-origin, cross-origin, nested, srcdoc, sandboxed), so no handle exists to click or type into.
+2. **upload (3: D01-D03)**: the form with a file input is refused (`form has a file input; file uploads are not supported`); the `upload` tool also answers `needs human confirmation` even with `confirm=true` (its schema lists no `confirm`).
+3. **download (4: D04-D06, I03)**: `download` answers `no download finished` for an attachment link, a blob link and an authenticated link.
+4. **popups and dialogs (3: E02, E03, E06)**: `window.open` from a click opens no tab; `dialog` says the engine implements none, so a prompt returns null.
+5. **localStorage not persisted by the profile (A03)**: written in the session, absent after restart (`--profile` dir holds only the lock file); cookies persist (A01, A04, A06 pass).
+6. **history (H02)**: `back` after a `pushState` route fails (`no earlier page in history`).
+7. **constraint validation (C07)** and **shadow-root accessible name (G02)**: `required` does not block submit; an input inside a shadow root has no label name.
+
+Controls: `--mutate skip_click` -> 9/60 pass, none of them contains a click step; `--mutate no_restart` turns A02 (session cookie must be dropped on restart) red. Harness notes: both arms were fixed once before measuring (beacons via fetch because the lean profile defers `new Image()`; Playwright frame refs `f1e3`; uploads under the repo root).

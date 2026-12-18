@@ -1,0 +1,20 @@
+chrome_ver=145.0.7632.116; flows=60; runs=3
+manuk: passes per run [39, 39, 39] of 60  band [39-39]
+playwright: passes per run [57, 57, 57] of 60  band [57-57]
+flow verdict (>=2 of 3 runs): manuk 39, playwright 57
+unstable flows (mixed across runs): []
+ENGINE-ATTRIBUTED (manuk fails, Chrome passes): 21
+  files: D01 (upload one file), D02 (upload two files at once), D03 (file plus a text field in one multipart form), D04 (download a Content-Disposition attachment), D05 (download a file the page builds in JS (blob + a[download])), D06 (download that needs the login cookie)
+  forms: C07 (client-side required validation blocks, then allows, the POST)
+  iframes: F01 (click a button inside a same-origin iframe), F02 (click a button inside a cross-origin iframe), F03 (click through two nested iframes), F04 (click a button inside a srcdoc iframe), F05 (submit a form that lives in an iframe), F06 (the iframe posts a message that updates the parent), F07 (a sandboxed iframe with allow-scripts still works)
+  pdf: I03 (a PDF served as an attachment downloads intact)
+  popups: E02 (window.open from a click opens a tab), E03 (the popup posts a message back to the opener), E06 (answer a prompt with text)
+  profile: A03 (localStorage survives a browser restart)
+  shadow: G02 (type into an input inside a shadow root)
+  spa: H02 (pushState router, then Back)
+both fail (0): []
+manuk passes, Chrome fails (3): ['I01', 'I02', 'I04']
+manuk by family: browser 7/7, files 0/6, forms 6/7, iframes 0/7, login 6/6, pdf 3/4, popups 3/6, profile 5/6, shadow 4/5, spa 5/6
+playwright by family: browser 7/7, files 6/6, forms 7/7, iframes 7/7, login 6/6, pdf 1/4, popups 6/6, profile 6/6, shadow 5/5, spa 6/6
+CONTROL skip_click: flows with a click step that still pass = [] (must be empty); passes 9/60 (all without a click step)
+CONTROL no_restart: A02 pass=0 (must be 0)
