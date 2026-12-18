@@ -1,0 +1,5 @@
+billed: manuk 4,616 vs playwright 8,753 -> +47.3% below
+total: manuk 8.63e+04 vs playwright 1.3e+05 -> +33.6% below
+usd: manuk 0.001881 vs playwright 0.003149 -> +40.3% below
+pass: manuk 100.0% vs playwright 98.3%
+GATE GREEN

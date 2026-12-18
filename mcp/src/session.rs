@@ -14,6 +14,9 @@ use crate::backend::Backend;
 
 /// Default `observe` budget (tokens). W3.2: observations stay at or under 8k.
 pub const DEFAULT_BUDGET_TOKENS: usize = 8000;
+/// FL.A2: `navigate` without a `query` is a first look, not a read; 3k tokens (the hint says how to see the rest). Token anatomy:
+/// the no-query navigate results were 56% of observation tokens, with a tail to 8.6k tokens (docs/sprint/fl/a2/ANATOMY.md).
+pub const NAV_BUDGET_TOKENS: usize = 3000;
 /// Rough chars-per-token for a budget in characters; the line format is ASCII-ish and short-worded.
 const CHARS_PER_TOKEN: usize = 4;
 const NAME_CLIP: usize = 80;
@@ -1951,7 +1954,7 @@ impl<B: Backend> Session<B> {
         manuk_agent::phase_log("nav_lines", ms(t2));
         let body = Self::fit(
             lines,
-            DEFAULT_BUDGET_TOKENS,
+            NAV_BUDGET_TOKENS,
             "use find(query) or observe(mode=viewport)",
         );
         manuk_agent::phase_log("nav_fit", ms(t2));
