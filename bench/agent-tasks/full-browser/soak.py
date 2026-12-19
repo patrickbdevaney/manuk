@@ -79,6 +79,46 @@ def rss_kb(pids):
     return tot
 
 
+def smaps_by_mapping(pids):
+    """Pss/Rss (KB) per mapping class summed over the tree: file path, [heap], [stack], or anon split by size class."""
+    agg = {}
+    for p in pids:
+        try: f = open(f"/proc/{p}/smaps")
+        except OSError: continue
+        with f:
+            name = None; size = 0
+            for ln in f:
+                h = ln.split()
+                if h and "-" in h[0] and len(h) >= 5 and ":" not in h[0]:
+                    lo, hi = (int(x, 16) for x in h[0].split("-"))
+                    size = (hi - lo) // 1024
+                    nm = h[5] if len(h) > 5 else "[anon]"
+                    if nm == "[anon]": nm = "[anon>=64M]" if size >= 65536 else "[anon>=1M]" if size >= 1024 else "[anon<1M]"
+                    name = f"{pathlib.Path(nm).name if nm.startswith('/') else nm}"
+                    name = name.split(" (deleted)")[0]
+                    agg.setdefault(name, {"pss_kb": 0, "rss_kb": 0, "n": 0, "maps": []}); agg[name]["n"] += 1
+                    cur = [h[0], size, 0]; agg[name]["maps"].append(cur)
+                elif name and (ln.startswith("Pss:") or ln.startswith("Rss:")):
+                    agg[name]["pss_kb" if ln[0] == "P" else "rss_kb"] += int(h[1])
+                    if ln[0] == "R": cur[2] = int(h[1])
+    return agg
+
+
+def heap_strings(pid, entry, outpath):
+    """Read the largest anon mapping of pid and write the 60 most common printable runs (>=12 bytes) with counts: names the holder by content."""
+    import re, collections
+    best = max((m for m in entry["by_mapping"].get("[anon>=1M]", {}).get("maps", [])), key=lambda m: m[2], default=None)
+    if not best: return False
+    lo, hi = (int(x, 16) for x in best[0].split("-"))
+    try:
+        with open(f"/proc/{pid}/mem", "rb") as f:
+            f.seek(lo); data = f.read(hi - lo)
+    except OSError: return False
+    c = collections.Counter(m.group(0)[:120] for m in re.finditer(rb"[\x20-\x7e\n]{12,}", data))
+    pathlib.Path(outpath).write_text("\n".join(f"{n}\t{s.decode()!r}" for s, n in c.most_common(80)) + "\n")
+    return True
+
+
 def threads_fds(pid):
     th = fd = 0
     try:
@@ -108,12 +148,23 @@ def main():
     ap.add_argument("--out", default=str(ROOT / "docs/sprint/fl/a5-flows.tsv"))
     ap.add_argument("--summary", default=str(ROOT / "docs/sprint/fl/a5-summary.json"))
     ap.add_argument("--inject", default="")
+    ap.add_argument("--smaps-at", default="", help="comma list of flow numbers (1-based) at which to dump smaps_by_mapping")
+    ap.add_argument("--smaps-out", default="")
+    ap.add_argument("--only", default="", help="comma list of flow ids: soak only these (attribution runs)")
+    ap.add_argument("--trim-probe", action="store_true", help="at each smaps point call malloc_trim(0) via gdb and record the RSS drop (free-but-held vs live)")
     a = ap.parse_args()
 
     soak_flows = [f for f in flows.FLOWS if not any(s[0] == "restart" for s in f["steps"])]
+    if a.only: soak_flows = [f for f in soak_flows if f["id"] in a.only.split(",")]
     inj_kind, inj_at = (a.inject.split("@") + [None])[:2] if a.inject else (None, None)
     inj_at = int(inj_at) if inj_at is not None else -1
 
+    if a.trim_probe:      # yama ptrace_scope=1: let gdb (not an ancestor) attach to the manuk-mcp child
+        import subprocess, ctypes
+        _P = subprocess.Popen
+        def _ptr(): ctypes.CDLL(None).prctl(0x59616d61, ctypes.c_ulong(-1), 0, 0, 0)
+        subprocess.Popen = lambda *x, **k: _P(*x, preexec_fn=_ptr, **k)
+    smaps_at = {int(x) for x in a.smaps_at.split(",") if x}; smaps_dump = {}
     port, _ = server.start()
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="a5-soak-"))
     prof, dl = tmp / "profile", tmp / "dl"; prof.mkdir(); dl.mkdir()
@@ -176,6 +227,16 @@ def main():
         pids = tree(arm.m.p.pid)
         th, fd = threads_fds(arm.m.p.pid)
         rss = rss_kb(pids)
+        if (i + 1) in smaps_at:
+            sm = smaps_by_mapping(pids)
+            smaps_dump[str(i + 1)] = {"procs": len(pids), "total_pss_kb": sum(v["pss_kb"] for v in sm.values()), "by_mapping": {k: {**v, "maps": sorted(v["maps"], key=lambda m: -m[2])[:12] if k.startswith("[anon>") else []} for k, v in sm.items()}}
+            if a.smaps_out and heap_strings(arm.m.p.pid, smaps_dump[str(i + 1)], a.smaps_out + f".{i+1}.strings"): pass
+            if a.trim_probe:
+                import subprocess
+                r0 = rss_kb(pids)
+                g = subprocess.run(["gdb", "-p", str(arm.m.p.pid), "-batch", "-ex", "call (int)malloc_trim(0)"], capture_output=True, text=True, timeout=120)
+                smaps_dump[str(i + 1)]["trim_probe"] = {"rss_before_kb": r0, "rss_after_kb": rss_kb(pids), "gdb_tail": (g.stdout + g.stderr)[-300:]}
+            if a.smaps_out: pathlib.Path(a.smaps_out).write_text(json.dumps(smaps_dump, indent=1))
         if cycle == 1: first_pass[fid] = int(ok)
         elif first_pass.get(fid) != int(ok): replay_mismatch.append((i, fid, cycle))
         row = {"idx": i, "cycle": cycle, "flow": fid, "pass": int(ok), "status": status, "seconds": secs,
