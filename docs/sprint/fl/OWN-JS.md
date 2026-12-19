@@ -42,3 +42,28 @@ Numbers, strings, booleans, null, undefined, arrays, plain objects, global funct
 - fib: ~25 ns per call; the remaining cost is the `Rc<Func>` swap per call, `Vec` bounds checks on registers, and the `GetGlobal` IC on `fib` itself. Candidates: cache the callee `Rc<Func>` per call-site, a register window slice instead of `self.regs[base + i]`, super-instructions for `n<2 ? ...`.
 - The cheap wins already taken: boxed `Obj` cells (string build 7.2 -> 6.0 ms), no heap allocation for temporary number->string operands.
 - Continuing is justified by the pre-registered bar (>= 5x Boa on >= 3 of 4). Open risks, in order: (1) closures (every real page needs them; capture analysis + heap-allocated environments), (2) correctness breadth (test262 >= 97% is a long road: Boa needed years), (3) the 5.8x `prop` margin is thin and one more feature on the hot path can eat it. J2 (policy table behind `JsEngine`) is unaffected.
+
+## FL.J1.b result: test262 against ownjs (measured 2026-12-18, chrome_ver=145.0.7632.116 carried for the diff rule; no browser runs)
+Harness `python3 -I bench/own-js/t262.py --root <test262 rev 380d42b7> --out docs/sprint/w7/t262-ownjs.txt --runs 3` runs `target/release/ownjs` once per test and mode (sloppy+strict per flags), 10 s and 4 GB cap per process. Corpus rule is the W7.T2 pre-registration unchanged: test262 rev 380d42b7 (the same 43102-file list as `t262-boa-0.22.txt`, checked identical), `test/built-ins` + `test/language`, minus Temporal, intl402, `*_FIXTURE*`; `flags:[module]` = SKIP; bare `$262` (no createRealm/agent/detach). Negative tests pass only if the error text contains the expected type. A Rust panic (exit 101/signal) is reported separately as PANIC and is not a pass.
+
+| engine | pass | fail | panic | skip | pass % (of 42272 executed) |
+|---|---|---|---|---|---|
+| **ownjs (FL.J1.a)** | **0** | 42266 | **6** | 830 | **0.00%** |
+| Boa 0.22 (W7.T2, same corpus) | 40195 | 2077 | 14 | 830 | 95.09% |
+
+3 runs, byte-identical per-file output (sha256 3f65a7ee6cd5 each). **Ship bar (>= 97%) is NOT met, by 97 points; the number is 0, not "low".** This is the expected outcome for the declared subset and it is stated plainly: every test262 test (except `raw` ones) is prefixed by `harness/assert.js` + `sta.js`, and those two files do not even parse on ownjs today, so no non-raw test reaches its own code.
+
+**Top failing clusters (first blocker per file, from `t262-ownjs.txt`):**
+| count | first error | what is missing |
+|---|---|---|
+| 32166 (+3028 negative-SyntaxError tests) | `expected ';' found {` | the harness's first construct (try/catch, `new`, or a block-scoped form: `sta.js` fails here; `assert.js` fails on `instanceof`) |
+| 3495 (+730) | `unexpected character '#'` | private names / hashbang in tests |
+| 1058 (+31) | `unexpected character '` + "`" + `'` | template literals |
+| 853 (+599) | `unexpected character '\'` | unicode escapes in identifiers/strings |
+| ~120 | bad number / number too large / invalid digit | numeric literal forms (bigint, separators, legacy octal) |
+Largest directories (all fail): language/expressions 11087, language/statements 9379, built-ins/Object 3411, Array 3083, RegExp 1879, TypedArray 1453, String 1223, TypedArrayConstructors 744, Promise 732, Iterator 684, Date 610, DataView 560.
+**Panics (6, counted separately, all `language/literals/string/` line-continuation and `S7.8.4_A4.2_T5..8` cases)**: a page-reachable crash in the lexer's string handling; follow-up FL.J1.b.b.
+
+**Reading the number.** Because the harness blocks first, this run cannot rank *feature* gaps beyond "the parser and the language core"; the cluster table is the honest ceiling of what is visible. After the harness parses (FL.J1.b.a) the next run exposes the real feature clusters. No conformance or speed-vs-conformance claim should cite ownjs: its 5x-Boa kernel rows (above) are for a subset that passes 0% of test262.
+
+**The gate can go red (shown):** `python3 -I bench/own-js/t262.py --selfcheck` runs 5 canaries (pass, throw, failed assert, a negative test that matches, a negative test that does not) through the real harness and through an always-pass mutant: real = PASS,FAIL,FAIL,PASS,FAIL; mutant = PASS x5 -> "mutant detected", exit 0 (it exits 1 if the mutant is indistinguishable). An earlier selfcheck run exited 1 because the canary used `new`, which ownjs rejects: the harness reports engine gaps rather than hiding them.
