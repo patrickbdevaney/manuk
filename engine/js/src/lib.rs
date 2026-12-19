@@ -1699,6 +1699,22 @@ pub fn load_document(
     })
 }
 
+/// [`load_document`] that leaves the thread's per-page state untouched, for building a spare realm
+/// while another page is live (FL.P1.1.a). See [`PageContext::load_preserving`].
+#[cfg(feature = "_sm")]
+pub fn load_document_preserving(
+    dom: &mut manuk_dom::Dom,
+    url: &str,
+    layout: &std::collections::HashMap<manuk_dom::NodeId, [f32; 4]>,
+    styles: &manuk_css::StyleMap,
+    external_scripts: std::collections::HashSet<manuk_dom::NodeId>,
+) -> Result<(PageContext, usize), JsError> {
+    with_runtime(|rt| {
+        dom_bindings::PageContext::load_preserving(rt, dom, url, layout, styles, external_scripts)
+            .map_err(|message| JsError { message })
+    })
+}
+
 /// Run the scripts that do NOT block first paint — `defer`, `async`, and `type="module"` (deferred by
 /// default in every real browser, and what every Vite bundle ships as).
 ///

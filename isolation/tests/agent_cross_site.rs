@@ -8,7 +8,10 @@ use manuk_agent::{AgentConfig, InferenceBackend, LoopBrowser, Message};
 use manuk_isolation::{AgentBackend, IsolatedAgent, NetFetcher};
 
 fn page(path: &str, port: u16, body_in: &str) -> String {
-    let (a, b) = (format!("http://127.0.0.1:{port}"), format!("http://localhost:{port}"));
+    let (a, b) = (
+        format!("http://127.0.0.1:{port}"),
+        format!("http://localhost:{port}"),
+    );
     match path.split('?').next().unwrap_or("/") {
         "/b" => format!("<html><head><title>site B</title></head><body><h1>Site B</h1><p>Code 4711.</p>\
             <a href=/b2>Same site</a> <a href=\"{a}/\">Back to A</a></body></html>"),
@@ -73,7 +76,13 @@ struct Scripted(std::sync::Mutex<std::collections::VecDeque<&'static str>>);
 #[async_trait::async_trait]
 impl InferenceBackend for Scripted {
     async fn complete(&self, _m: &[Message]) -> anyhow::Result<String> {
-        Ok(self.0.lock().unwrap().pop_front().expect("script exhausted").into())
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("script exhausted")
+            .into())
     }
     fn name(&self) -> String {
         "scripted".into()
@@ -110,7 +119,12 @@ async fn two_site_loop_is_identical_isolated_and_not() {
     let mut inp = AgentBackend::InProcess(manuk_agent::AgentBrowser::new(1024, 768));
     let (t0, log0) = drive(&mut inp, &url).await;
     let all = t0.join("\n");
-    for needle in ["Navigated(\"http://localhost", "Submitted(", "B results", "B posted"] {
+    for needle in [
+        "Navigated(\"http://localhost",
+        "Submitted(",
+        "B results",
+        "B posted",
+    ] {
         assert!(
             all.contains(needle) || log0.contains(needle),
             "vacuous: no {needle:?} in\n{all}"
@@ -119,11 +133,21 @@ async fn two_site_loop_is_identical_isolated_and_not() {
     let (t1, log1) = drive(&mut isolated(false, false), &url).await;
     assert_eq!(t0, t1, "transcript differs isolated vs in-process");
     assert_eq!(log0, log1, "provenance log differs isolated vs in-process");
-    println!("{} transcript lines, {} log bytes identical", t0.len(), log0.len());
+    println!(
+        "{} transcript lines, {} log bytes identical",
+        t0.len(),
+        log0.len()
+    );
 
     // Red controls.
     let (t2, log2) = drive(&mut isolated(true, false), &url).await;
-    assert!(t2 != t0 || log2 != log0, "skipping the cross-site hop went unnoticed");
+    assert!(
+        t2 != t0 || log2 != log0,
+        "skipping the cross-site hop went unnoticed"
+    );
     let (t3, log3) = drive(&mut isolated(false, true), &url).await;
-    assert!(t3 != t0 || log3 != log0, "history confined to one renderer went unnoticed");
+    assert!(
+        t3 != t0 || log3 != log0,
+        "history confined to one renderer went unnoticed"
+    );
 }

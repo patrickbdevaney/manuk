@@ -403,7 +403,9 @@ impl ManukMcp {
                     .swap(now, std::sync::atomic::Ordering::SeqCst)
                     != now
                 {
-                    out.send(&json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}));
+                    out.send(
+                        &json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}),
+                    );
                 }
             }
         }

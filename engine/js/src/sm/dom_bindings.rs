@@ -15049,6 +15049,59 @@ pub fn run_scripts(
     Ok(ran)
 }
 
+/// **FL.P1.1.a — everything `PageContext::load` writes on the THREAD rather than in the new realm.**
+///
+/// Building a realm rewrites thread-locals the live page is still reading: the document URL, the current
+/// DOM and the view-map pointers, the click-target set, the scroll offset, the ES-module registry (cleared
+/// per document), the pending window identity / frame hand-offs (consumed by a load), and the crypto
+/// stream position. Held windows, host window ids and frame realms are already keyed per realm, the job
+/// queue cache is a no-op, and timers/listeners live in the realm's own global, so none of those need
+/// saving. Hold one of these across a build and the live page sees exactly what it saw before.
+pub struct ThreadStateGuard {
+    doc_url: String,
+    click_nodes: std::collections::HashSet<NodeId>,
+    current_dom: *mut Dom,
+    maps_dom: *mut Dom,
+    view: ViewMaps,
+    scroll: (f32, f32),
+    esm: std::collections::HashMap<String, RootedTraceableBox<Heap<*mut JSObject>>>,
+    pending_identity: Option<(u64, u64)>,
+    pending_frame: Option<(u64, String, String)>,
+    crypto: u64,
+}
+
+impl ThreadStateGuard {
+    pub fn capture() -> Self {
+        ThreadStateGuard {
+            doc_url: DOC_URL.with(|u| u.borrow().clone()),
+            click_nodes: CLICK_LISTENER_NODES.with(|s| s.borrow().clone()),
+            current_dom: CURRENT_DOM.with(|c| c.get()),
+            maps_dom: MAPS_DOM.with(|c| c.get()),
+            view: view_maps(),
+            scroll: SCROLL.with(|c| c.get()),
+            esm: ESM_MODULE_REGISTRY.with(|r| std::mem::take(&mut *r.borrow_mut())),
+            pending_identity: PENDING_IDENTITY.with(|p| p.borrow().clone()),
+            pending_frame: PENDING_FRAME.with(|p| p.borrow().clone()),
+            crypto: crate::determinism::crypto_state(),
+        }
+    }
+}
+
+impl Drop for ThreadStateGuard {
+    fn drop(&mut self) {
+        DOC_URL.with(|u| *u.borrow_mut() = std::mem::take(&mut self.doc_url));
+        CLICK_LISTENER_NODES.with(|s| *s.borrow_mut() = std::mem::take(&mut self.click_nodes));
+        CURRENT_DOM.with(|c| c.set(self.current_dom));
+        MAPS_DOM.with(|c| c.set(self.maps_dom));
+        unsafe { restore_view_maps(self.view) };
+        SCROLL.with(|c| c.set(self.scroll));
+        ESM_MODULE_REGISTRY.with(|r| *r.borrow_mut() = std::mem::take(&mut self.esm));
+        PENDING_IDENTITY.with(|p| *p.borrow_mut() = self.pending_identity.take());
+        PENDING_FRAME.with(|p| *p.borrow_mut() = self.pending_frame.take());
+        crate::determinism::set_crypto_state(self.crypto);
+    }
+}
+
 /// A persistent per-document JS context — the keystone of an *interactive* page.
 ///
 /// [`run_scripts`] creates a throwaway global, so every event listener a page registers is
@@ -15087,6 +15140,21 @@ impl Drop for PageContext {
 }
 
 impl PageContext {
+    /// [`load`](PageContext::load) that leaves every thread-local the live page reads as it found it
+    /// (FL.P1.1.a): the way to build a spare realm while another document is live on this thread. The
+    /// new realm's URL/DOM/view are NOT left bound — whoever swaps it in rebinds them (FL.P1.1.b).
+    pub fn load_preserving(
+        runtime: &mut Runtime,
+        dom: &mut Dom,
+        doc_url: &str,
+        layout: &std::collections::HashMap<NodeId, [f32; 4]>,
+        styles: &manuk_css::StyleMap,
+        external_scripts: std::collections::HashSet<NodeId>,
+    ) -> Result<(Self, usize), String> {
+        let _keep = ThreadStateGuard::capture();
+        Self::load(runtime, dom, doc_url, layout, styles, external_scripts)
+    }
+
     /// Build the persistent global, install the DOM+BOM bindings and the event loop, then run
     /// the document's inline scripts (registering their listeners). Returns the context to keep
     /// alive alongside the page, and the number of scripts that ran.

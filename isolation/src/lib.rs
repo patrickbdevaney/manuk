@@ -742,7 +742,8 @@ impl IsolatedAgent {
         } else {
             proto::AgentReq::Back
         };
-        let proto::AgentReply::History { entries, index } = loop_reply(self.ask(proto::AgentReq::History))?
+        let proto::AgentReply::History { entries, index } =
+            loop_reply(self.ask(proto::AgentReq::History))?
         else {
             anyhow::bail!("unexpected renderer reply to History");
         };
@@ -768,14 +769,9 @@ impl IsolatedAgent {
         let (site, entries) = (self.segs[t].site.clone(), self.segs[t].entries.clone());
         anyhow::ensure!(!entries.is_empty(), "no page in history to enter");
         let at = if fwd { 0 } else { entries.len() - 1 };
-        self.ensure(&site).map_err(|e| anyhow::anyhow!("renderer: {e:?}"))?;
-        loop_reply(self.ask_site(
-            &site,
-            proto::AgentReq::Enter {
-                entries,
-                index: at,
-            },
-        ))?;
+        self.ensure(&site)
+            .map_err(|e| anyhow::anyhow!("renderer: {e:?}"))?;
+        loop_reply(self.ask_site(&site, proto::AgentReq::Enter { entries, index: at }))?;
         self.segs[t].idx = at;
         self.cur = t;
         self.site = Some(site);
