@@ -107,6 +107,10 @@ pub trait Backend {
     fn webmcp_key(&self) -> Option<u64> {
         None
     }
+    /// FL.P1.2.a: the tool list of a script-less page without building a JS realm; `None` = ask the page.
+    fn webmcp_native_list(&self) -> Option<String> {
+        None
+    }
     /// W6.C2: evaluate `js` read-only (the browser throws on any side effect) and return its value as
     /// a string (JSON for non-strings). Only a backend that can enforce read-only has it.
     async fn page_eval_readonly(&mut self, _js: &str) -> Result<String> {
@@ -268,6 +272,9 @@ impl Backend for AgentBrowser {
     }
     fn webmcp_key(&self) -> Option<u64> {
         AgentBrowser::webmcp_static_key(self)
+    }
+    fn webmcp_native_list(&self) -> Option<String> {
+        AgentBrowser::webmcp_native_list(self)
     }
     async fn navigate(&mut self, url: &str) -> Result<()> {
         AgentBrowser::navigate(self, url).await

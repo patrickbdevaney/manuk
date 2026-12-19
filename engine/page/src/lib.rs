@@ -9356,6 +9356,12 @@ impl Page {
         #[cfg(feature = "spidermonkey")]
         {
             let Some(ctx) = &self.js else {
+                // FL.P1.2.a: a realm-less document (a script-less page load declines the realm) has no
+                // dispatch to rewrite the value, so a typed character must land here or the field
+                // stays empty and the form submits without it. `MANUK_TYPE_NOREALM_MUTATE=drop` is the red case.
+                if typed.is_some() && std::env::var_os("MANUK_TYPE_NOREALM_MUTATE").is_none() {
+                    self.dom.set_control_value(node, value);
+                }
                 self.relayout(fonts, viewport_width);
                 return;
             };

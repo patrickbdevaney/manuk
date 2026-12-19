@@ -3198,6 +3198,9 @@ impl<B: Backend> Session<B> {
     /// `fill_form_*` per form). A tool whose description holds paint-hidden text is listed `withheld`.
     async fn webmcp_list(&mut self) -> Result<String> {
         self.b.settle().await;
+        if let Some(list) = self.b.webmcp_native_list() {
+            return Ok(list);
+        }
         self.b
             .page_eval("JSON.stringify(window.__manukWebmcp?window.__manukWebmcp.list():[])")
             .await

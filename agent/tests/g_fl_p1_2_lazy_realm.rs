@@ -71,6 +71,15 @@ fn lazy_realm() {
             !b.has_script_context(),
             "a script-less page must not build a realm at load"
         );
+        // Typing keystrokes into a realm-less page must still land in the field (it used to be masked
+        // because the WebMCP poll built the realm after every navigate).
+        let node = b
+            .resolve_handle(&manuk_a11y::Role::TextBox, "q")
+            .expect("textbox q");
+        b.type_into_handle(node, "ada").expect("type");
+        assert!(!b.has_script_context(), "typing must not build a realm");
+        let tree = format!("{:?}", b.a11y_tree_with_text().unwrap());
+        assert!(tree.contains("ada"), "typed text did not land: {tree}");
         // A host that asks for script gets it, with the init script already run.
         let v = b
             .eval_value("window.__bridge + 1")

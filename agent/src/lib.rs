@@ -21,6 +21,7 @@ pub mod confine;
 pub mod forms;
 /// §4b — HTML form model (find form, read fields, build a GET submission URL).
 pub mod shield;
+mod webmcp_native;
 
 /// Scoring the a11y tree against Chrome's — the versioned instrument behind Track B's node-match
 /// bar, reporting precision and F1 rather than recall alone. Driven by the `a11y-score` binary.
@@ -1272,6 +1273,18 @@ impl AgentBrowser {
             }
         }
         Some(h.finish())
+    }
+
+    /// FL.P1.2.a: the WebMCP tool list of a page with no JS realm, computed natively (byte-equal to the
+    /// bridge's JSON), or `None` when a realm exists or only the bridge can judge the page.
+    pub fn webmcp_native_list(&self) -> Option<String> {
+        let p = self.page.as_ref()?;
+        if p.has_script_context()
+            || std::env::var("MANUK_WEBMCP_NATIVE_MUTATE").is_ok_and(|v| v == "off")
+        {
+            return None;
+        }
+        webmcp_native::list(p.dom())
     }
 
     /// FL.P1.2: does the loaded page have a JS realm right now?
