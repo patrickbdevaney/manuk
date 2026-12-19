@@ -90,13 +90,25 @@ if [ ${#overlap[@]} -gt 0 ]; then
 fi
 CARRY=${CARRY:-1}
 # untracked files that M would overwrite make the fast-forward refuse; check before pushing anything
-while read -r f; do [ -e "$f" ] && ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && { say "untracked $f is in the way — left unsynced"; exit 0; }; done < <(git diff --name-only --diff-filter=A HEAD "$M")
+# an untracked file that M adds would make the fast-forward refuse: queue it to be MOVED (not deleted) into
+# .git/sync-aside/<ts>/ just before the fast-forward (the sync runs only between nodes, never under a live agent)
+ASIDE=()
+while read -r f; do
+  [ -e "$f" ] && ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || continue
+  # identical or not, it is moved (never deleted); a differing one is named in the log so it can be recovered
+  ASIDE+=("$f"); git show "$M:$f" 2>/dev/null | cmp -s - "$f" || say "untracked $f differs from origin's copy — it will be preserved under .git/sync-aside/"
+done < <(git diff --name-only --diff-filter=A HEAD "$M")
 
 if [ -n "${DRY:-}" ]; then
   say "OK: would push $(git rev-list --count "$O..$M") commits and fast-forward the shared tree by $(git rev-list --count "$H..$M") (WIP overlap: ${overlap[*]:-none})"
   exit 0
 fi
 timeout 60 git push -q origin "$M:main" 2>/dev/null || { say "push of the sync merge failed (origin moved?) — retries next time"; exit 0; }
+if [ ${#ASIDE[@]} -gt 0 ]; then
+  AD=".git/sync-aside/$(date +%Y%m%d-%H%M%S)"
+  for f in "${ASIDE[@]}"; do mkdir -p "$AD/$(dirname "$f")" && mv -- "$f" "$AD/$f"; done
+  say "moved ${#ASIDE[@]} untracked file(s) that origin adds into $AD (preserved)"
+fi
 if [ ${#overlap[@]} -gt 0 ]; then
   git checkout -q -- "${overlap[@]}" || { say "could not set WIP aside — shared tree left at $(git rev-parse --short HEAD)"; exit 0; }
 fi
