@@ -78,6 +78,13 @@ struct Job {
 /// builds it as soon as it starts, while the agent is still deciding what to open.
 pub static EAGER_PREWARM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// How long the agent must be quiet before the spare realm is built (a model's think time is far longer).
+const SPARE_IDLE_MS: u64 = 20;
+
+fn spare_realm_wanted() -> bool {
+    std::env::var("MANUK_SPARE_REALM").map_or(true, |v| v != "0")
+}
+
 /// The session loop: one `Hub` serving jobs until every sender is dropped. Runs on the calling thread.
 fn session_loop<B: Backend + 'static>(
     make: impl Fn() -> B + 'static,
@@ -94,7 +101,29 @@ fn session_loop<B: Backend + 'static>(
     }
     rt.block_on(async move {
         let mut s = Hub::new(make, log_dir).with_grants(grants);
-        while let Some(job) = rx.recv().await {
+        // FL.P1.1.b: once the agent has been quiet for SPARE_IDLE_MS, build the next document's JS realm so the
+        // next navigate adopts it instead of paying the ~9 ms build. MANUK_SPARE_REALM=0 turns it off.
+        let mut spare_on = spare_realm_wanted();
+        loop {
+            let job = if spare_on && !manuk_js::spare_realm_ready() {
+                match tokio::time::timeout(
+                    std::time::Duration::from_millis(SPARE_IDLE_MS),
+                    rx.recv(),
+                )
+                .await
+                {
+                    Ok(j) => j,
+                    Err(_) => {
+                        if !manuk_js::build_spare_realm() {
+                            spare_on = false; // off, or this engine builds none: stop asking
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                rx.recv().await
+            };
+            let Some(job) = job else { break };
             let r = s
                 .call(&job.tool, &job.args)
                 .await

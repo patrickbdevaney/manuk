@@ -1699,6 +1699,36 @@ pub fn load_document(
     })
 }
 
+/// FL.P1.1.b: build the next document's realm now, while the thread is idle, so the next [`load_document`]
+/// adopts it instead of paying the build. A no-op (false) under `MANUK_SPARE_REALM=0`, in deterministic
+/// mode, or when a spare is already held.
+#[cfg(feature = "_sm")]
+pub fn build_spare_realm() -> bool {
+    with_runtime(|rt| Ok(dom_bindings::build_spare(rt))).unwrap_or(false)
+}
+
+/// FL.P1.1.b: whether a spare realm is waiting for the next document.
+#[cfg(feature = "_sm")]
+pub fn spare_realm_ready() -> bool {
+    dom_bindings::spare_ready()
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn build_spare_realm() -> bool {
+    false
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn spare_realm_ready() -> bool {
+    false
+}
+
+/// FL.P1.1.b: discard the spare (tests).
+#[cfg(feature = "_sm")]
+pub fn drop_spare_realm() {
+    dom_bindings::drop_spare()
+}
+
 /// [`load_document`] that leaves the thread's per-page state untouched, for building a spare realm
 /// while another page is live (FL.P1.1.a). See [`PageContext::load_preserving`].
 #[cfg(feature = "_sm")]

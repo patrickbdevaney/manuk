@@ -1,0 +1,7 @@
+chrome_ver	page	run	arm	p50_ms
+145.0.7632.116	eager	1	on	14.546
+145.0.7632.116	eager	1	off	14.518
+145.0.7632.116	eager	summary	on_p50[min-max]	14.55 [14.55-14.55]
+145.0.7632.116	eager	summary	off_p50[min-max]	14.52 [14.52-14.52]
+145.0.7632.116	eager	summary	a11y_digest_equal	True
+145.0.7632.116	eager	summary	gate(on<=8.2 & disjoint & digest)	FAIL
