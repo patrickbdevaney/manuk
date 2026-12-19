@@ -1,0 +1,11 @@
+chrome_ver	page	run	arm	p50_ms
+145.0.7632.116	script	1	on	8.109
+145.0.7632.116	script	1	off	14.941
+145.0.7632.116	script	2	off	15.224
+145.0.7632.116	script	2	on	8.071
+145.0.7632.116	script	3	on	8.084
+145.0.7632.116	script	3	off	14.994
+145.0.7632.116	script	summary	on_p50[min-max]	8.08 [8.07-8.11]
+145.0.7632.116	script	summary	off_p50[min-max]	14.99 [14.94-15.22]
+145.0.7632.116	script	summary	a11y_digest_equal	True
+145.0.7632.116	script	summary	gate(on<=8.2 & disjoint & digest)	PASS

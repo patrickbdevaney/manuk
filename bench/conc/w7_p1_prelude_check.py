@@ -3,7 +3,7 @@
 compiled-prelude cache ON (default) and OFF (MANUK_NO_STENCIL=1), on two consecutive navigations in one process
 (a cache that leaked the first page's URL into the second would fail). Prints PASS/FAIL; exit 1 on FAIL.
 `--mutate` serves a stale URL on purpose to prove the gate can go red."""
-import json, os, subprocess, sys, threading
+import json, os, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PAGE = b"<!doctype html><title>t</title><body><p id=o>x</p><script>document.getElementById('o').textContent='R='+[location.pathname,navigator.platform,navigator.userAgentData&&navigator.userAgentData.platform,typeof window.__wpv].join('|')</script>"
@@ -24,6 +24,7 @@ def run(env):
     p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"); p.stdin.flush()
     outs = []
     for i, path in enumerate(["/first", "/second"]):
+        time.sleep(0.3)  # FL.P1.1.b: idle gap, so the spare realm (built after 20 ms of quiet) is the one adopted
         r = json.loads(w({"jsonrpc": "2.0", "id": 2 + i, "method": "tools/call", "params": {"name": "navigate", "arguments": {"url": base + path}}}))
         if "result" not in r: print(r); sys.exit(2)
         t = "\n".join(b.get("text", "") for b in r["result"]["content"]); outs.append(next((l for l in t.splitlines() if "R=" in l), "NO-R-LINE:" + t[-200:]))

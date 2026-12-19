@@ -203,6 +203,26 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
             Some((r, n)) => role(&r).and_then(|r| rt.block_on(b.submit(Some((&r, n.as_str()))))),
             None => rt.block_on(b.submit(None)),
         }),
+        AgentReq::History => {
+            let (entries, index) = b.history_snapshot();
+            AgentReply::History { entries, index }
+        }
+        AgentReq::ResetHistory => {
+            b.reset_history();
+            done(Ok(()))
+        }
+        AgentReq::Enter { entries, index } => done(rt.block_on(b.enter_history(entries, index))),
+        AgentReq::TakeDeferred => AgentReply::Deferred {
+            nav: b.take_deferred(),
+        },
+        AgentReq::NavigatePost {
+            url,
+            content_type,
+            body,
+        } => match rt.block_on(b.post_navigate(&url, &content_type, body, None)) {
+            Ok(u) => AgentReply::Done { outcome: u },
+            Err(e) => err(e),
+        },
         AgentReq::Back => done(rt.block_on(b.back())),
         AgentReq::Forward => done(rt.block_on(b.forward())),
         AgentReq::ScrollTo { role: r, name } => done(role(&r).and_then(|r| b.scroll_to(&r, &name))),
@@ -781,7 +801,12 @@ fn main() {
                 let _ = send(&Up::NetResult(r));
             }
             Down::Agent(req) => {
-                let b = agent.get_or_insert_with(|| manuk_agent::AgentBrowser::new(800, 600));
+                let b = agent.get_or_insert_with(|| {
+                    let mut b = manuk_agent::AgentBrowser::new(800, 600);
+                    // FL.S1.a: a cross-site hop is the broker's to perform.
+                    b.set_site_lock(Some(site.clone()));
+                    b
+                });
                 let reply = serve_agent(b, req);
                 if send(&Up::Agent(reply)).is_err() {
                     break;

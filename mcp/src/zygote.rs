@@ -117,7 +117,7 @@ fn accept_loop(sock: &Path, preloaded: bool) -> Result<()> {
     let listener = UnixListener::bind(sock).with_context(|| format!("bind {}", sock.display()))?;
     // Children are reaped by the kernel; a session ending must not leave a zombie in the pool.
     unsafe { libc::signal(libc::SIGCHLD, libc::SIG_IGN) };
-    // The thread-free warm-up: build the tool schemas once (touches the rmcp/serde paths).
+    // The thread-free warm-up: build the tool schemas once (touches the serde paths).
     let _ = crate::server::tools();
     // The system-font scan is plain data; do it here so no child repeats it.
     manuk_text::FontContext::warm_system_fonts();

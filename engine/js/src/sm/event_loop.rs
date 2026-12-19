@@ -5206,6 +5206,11 @@ const PRELUDE: &str = r#"
         // froze the clock inside every task while `__now` was ahead, so a benchmark timed its steps
         // as exactly 0 (W7.H4.b.a.a). Deterministic mode has no `__monotonicMs`: its clock is logical.
         var __hr = globalThis.__monotonicMs, h0 = __hr ? __hr() : 0, __skipped = 0;
+        // FL.P1.1.b: a spare realm is built before its document exists; the swap restarts the page's clock.
+        Object.defineProperty(globalThis, '__rebasePerfOrigin', { value: function () {
+          t0 = Date.now(); h0 = __hr ? __hr() : 0; __skipped = 0;
+          if (globalThis.performance) globalThis.performance.timeOrigin = t0;
+        }, enumerable: false, configurable: true, writable: true });
         var __utNow = function () {
           if (!__hr) return Date.now() - t0;
           var real = __hr() - h0, v = globalThis.__now || 0;

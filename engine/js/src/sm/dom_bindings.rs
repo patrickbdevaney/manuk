@@ -15049,6 +15049,237 @@ pub fn run_scripts(
     Ok(ran)
 }
 
+/// **FL.P1.1.a — everything `PageContext::load` writes on the THREAD rather than in the new realm.**
+///
+/// Building a realm rewrites thread-locals the live page is still reading: the document URL, the current
+/// DOM and the view-map pointers, the click-target set, the scroll offset, the ES-module registry (cleared
+/// per document), the pending window identity / frame hand-offs (consumed by a load), and the crypto
+/// stream position. Held windows, host window ids and frame realms are already keyed per realm, the job
+/// queue cache is a no-op, and timers/listeners live in the realm's own global, so none of those need
+/// saving. Hold one of these across a build and the live page sees exactly what it saw before.
+pub struct ThreadStateGuard {
+    doc_url: String,
+    click_nodes: std::collections::HashSet<NodeId>,
+    current_dom: *mut Dom,
+    maps_dom: *mut Dom,
+    view: ViewMaps,
+    scroll: (f32, f32),
+    esm: std::collections::HashMap<String, RootedTraceableBox<Heap<*mut JSObject>>>,
+    pending_identity: Option<(u64, u64)>,
+    pending_frame: Option<(u64, String, String)>,
+    crypto: u64,
+}
+
+impl ThreadStateGuard {
+    pub fn capture() -> Self {
+        ThreadStateGuard {
+            doc_url: DOC_URL.with(|u| u.borrow().clone()),
+            click_nodes: CLICK_LISTENER_NODES.with(|s| s.borrow().clone()),
+            current_dom: CURRENT_DOM.with(|c| c.get()),
+            maps_dom: MAPS_DOM.with(|c| c.get()),
+            view: view_maps(),
+            scroll: SCROLL.with(|c| c.get()),
+            esm: ESM_MODULE_REGISTRY.with(|r| std::mem::take(&mut *r.borrow_mut())),
+            pending_identity: PENDING_IDENTITY.with(|p| p.borrow().clone()),
+            pending_frame: PENDING_FRAME.with(|p| p.borrow().clone()),
+            crypto: crate::determinism::crypto_state(),
+        }
+    }
+}
+
+impl Drop for ThreadStateGuard {
+    fn drop(&mut self) {
+        DOC_URL.with(|u| *u.borrow_mut() = std::mem::take(&mut self.doc_url));
+        CLICK_LISTENER_NODES.with(|s| *s.borrow_mut() = std::mem::take(&mut self.click_nodes));
+        CURRENT_DOM.with(|c| c.set(self.current_dom));
+        MAPS_DOM.with(|c| c.set(self.maps_dom));
+        unsafe { restore_view_maps(self.view) };
+        SCROLL.with(|c| c.set(self.scroll));
+        ESM_MODULE_REGISTRY.with(|r| *r.borrow_mut() = std::mem::take(&mut self.esm));
+        PENDING_IDENTITY.with(|p| *p.borrow_mut() = self.pending_identity.take());
+        PENDING_FRAME.with(|p| *p.borrow_mut() = self.pending_frame.take());
+        crate::determinism::set_crypto_state(self.crypto);
+    }
+}
+
+/// FL.P1.1.b: build one document realm — the global, `install_inner`, the window prelude, the event loop —
+/// bound to `dom`/`doc_url`. Everything document-specific it needs is the DOM pointer (the `document`
+/// object's slots) and the URL (`__loc`), which is exactly what [`take_spare`] rebinds.
+fn build_realm(
+    runtime: &mut Runtime,
+    dom: *mut Dom,
+    doc_url: &str,
+) -> Result<RootedTraceableBox<Heap<*mut JSObject>>, String> {
+    let options = RealmOptions::default();
+    rooted!(&in(runtime.cx()) let global = unsafe {
+        JS_NewGlobalObject(runtime.cx(), &SIMPLE_GLOBAL_CLASS, ptr::null_mut(),
+            OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
+    });
+    let raw_cx = unsafe { runtime.cx().raw_cx() };
+    let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+    // A fresh document holds no window handles, even if its realm reuses a dead one's address.
+    unsafe { forget_held_windows(raw_cx) };
+    let t_ii = std::time::Instant::now();
+    unsafe { install_inner(raw_cx, &global, dom, doc_url) };
+    crate::phase_log("realm.install_inner", t_ii);
+    let t_wp = std::time::Instant::now();
+    // W7.P1: the window prelude through the per-runtime stencil cache (compiled once, not per navigation).
+    unsafe {
+        run_window_prelude(
+            raw_cx,
+            doc_url,
+            Some(&mut || {
+                crate::event_loop::eval_stenciled(
+                    runtime,
+                    global.handle(),
+                    WINDOW_PRELUDE,
+                    "window_prelude.js",
+                )
+            }),
+        )
+    };
+    crate::phase_log("realm.window_prelude", t_wp);
+    let t_el = std::time::Instant::now();
+    crate::event_loop::install(runtime, global.handle())?;
+    crate::phase_log("realm.event_loop_install", t_el);
+    let boxed = RootedTraceableBox::new(Heap::default());
+    boxed.set(global.get());
+    Ok(boxed)
+}
+
+/// FL.P1.1.b: a realm built ahead of the next document, over a placeholder DOM and `about:blank`.
+struct SpareRealm {
+    global: RootedTraceableBox<Heap<*mut JSObject>>,
+    /// The placeholder arena the realm's `document` was installed over (its pointer is registered).
+    dom: Box<Dom>,
+    /// What the prelude baked in from the host's globals: a spare built under another viewport is discarded.
+    viewport: (f32, f32, f32),
+}
+
+impl Drop for SpareRealm {
+    fn drop(&mut self) {
+        unregister_dom(&mut *self.dom as *mut Dom);
+    }
+}
+
+thread_local! {
+    static SPARE_REALM: std::cell::RefCell<Option<SpareRealm>> = const { std::cell::RefCell::new(None) };
+}
+
+fn spare_viewport() -> (f32, f32, f32) {
+    let (w, h) = manuk_css::values::viewport_size();
+    (w, h, manuk_css::values::device_pixel_ratio())
+}
+
+/// `MANUK_SPARE_REALM=0` is the off switch. Deterministic mode never uses a spare: its stream positions and
+/// logical clock are taken at realm build, and a spare would take them early.
+fn spare_enabled() -> bool {
+    std::env::var("MANUK_SPARE_REALM").map_or(true, |v| v != "0") && !crate::determinism::enabled()
+}
+
+/// Build the spare realm now (idempotent). Leaves every per-thread the live page reads as it found it.
+/// Returns whether a spare is held afterwards.
+pub fn build_spare(runtime: &mut Runtime) -> bool {
+    if !spare_enabled() {
+        return false;
+    }
+    if SPARE_REALM.with(|s| s.borrow().is_some()) {
+        return true;
+    }
+    let _keep = ThreadStateGuard::capture();
+    let mut dom = Box::new(Dom::new());
+    let ptr: *mut Dom = &mut *dom;
+    match build_realm(runtime, ptr, "about:blank") {
+        Ok(global) => {
+            SPARE_REALM.with(|s| {
+                *s.borrow_mut() = Some(SpareRealm {
+                    global,
+                    dom,
+                    viewport: spare_viewport(),
+                })
+            });
+            true
+        }
+        Err(e) => {
+            unregister_dom(ptr);
+            tracing::warn!("spare realm: {e}");
+            false
+        }
+    }
+}
+
+pub fn spare_ready() -> bool {
+    SPARE_REALM.with(|s| s.borrow().is_some())
+}
+
+/// Drop the spare, if any (a test hook; the swap consumes it).
+pub fn drop_spare() {
+    SPARE_REALM.with(|s| *s.borrow_mut() = None);
+}
+
+/// Adopt the spare for the document `dom`/`doc_url`: bind the `document` object to the real arena and
+/// the location to the real URL, and rebase the performance origin to now. `None` when there is no spare,
+/// or when it cannot be made indistinguishable from a fresh build (other viewport, other root id).
+fn take_spare(
+    dom: *mut Dom,
+    doc_url: &str,
+    runtime: &mut Runtime,
+) -> Option<RootedTraceableBox<Heap<*mut JSObject>>> {
+    let spare = SPARE_REALM.with(|s| s.borrow_mut().take())?;
+    if !spare_enabled() || spare.viewport != spare_viewport() {
+        return None;
+    }
+    let root = unsafe { (*dom).root() };
+    if root != spare.dom.root() {
+        return None;
+    }
+    let t = std::time::Instant::now();
+    let raw_cx = unsafe { runtime.cx().raw_cx() };
+    let global = spare.global.get();
+    unsafe {
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global);
+        rooted!(in(raw_cx) let g = global);
+        rooted!(in(raw_cx) let mut doc_val = UndefinedValue());
+        if !JS_GetProperty(
+            &mut wrap_cx(raw_cx),
+            g.handle(),
+            c"document".as_ptr(),
+            doc_val.handle_mut(),
+        ) || !doc_val.is_object()
+        {
+            return None;
+        }
+        let document = doc_val.to_object();
+        let dom_val = PrivateValue(dom as *const std::ffi::c_void);
+        JS_SetReservedSlot(document, SLOT_DOM, &dom_val);
+    }
+    set_current_dom(dom);
+    DOC_URL.with(|u| *u.borrow_mut() = doc_url.to_string());
+    CLICK_LISTENER_NODES.with(|s| s.borrow_mut().clear());
+    // MANUK_SPARE_REALM_MUTATE=stale is the red case: the swap forgets to rebind the location.
+    let stale = std::env::var("MANUK_SPARE_REALM_MUTATE").is_ok_and(|v| v == "stale");
+    let script = if stale {
+        "(globalThis.__rebasePerfOrigin&&globalThis.__rebasePerfOrigin(),0)".to_string()
+    } else {
+        format!(
+            "globalThis.__loc=globalThis.__parseUrl({});(globalThis.__rebasePerfOrigin&&globalThis.__rebasePerfOrigin(),0)",
+            js_string_literal(doc_url)
+        )
+    };
+    let ok = unsafe {
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global);
+        eval_in_current_global(raw_cx, &script).is_some()
+    };
+    crate::phase_log("realm.adopt_spare", t);
+    if !ok {
+        return None;
+    }
+    let adopted = RootedTraceableBox::new(Heap::default());
+    adopted.set(global);
+    drop(spare);
+    Some(adopted)
+}
+
 /// A persistent per-document JS context — the keystone of an *interactive* page.
 ///
 /// [`run_scripts`] creates a throwaway global, so every event listener a page registers is
@@ -15087,6 +15318,21 @@ impl Drop for PageContext {
 }
 
 impl PageContext {
+    /// [`load`](PageContext::load) that leaves every thread-local the live page reads as it found it
+    /// (FL.P1.1.a): the way to build a spare realm while another document is live on this thread. The
+    /// new realm's URL/DOM/view are NOT left bound — whoever swaps it in rebinds them (FL.P1.1.b).
+    pub fn load_preserving(
+        runtime: &mut Runtime,
+        dom: &mut Dom,
+        doc_url: &str,
+        layout: &std::collections::HashMap<NodeId, [f32; 4]>,
+        styles: &manuk_css::StyleMap,
+        external_scripts: std::collections::HashSet<NodeId>,
+    ) -> Result<(Self, usize), String> {
+        let _keep = ThreadStateGuard::capture();
+        Self::load(runtime, dom, doc_url, layout, styles, external_scripts)
+    }
+
     /// Build the persistent global, install the DOM+BOM bindings and the event loop, then run
     /// the document's inline scripts (registering their listeners). Returns the context to keep
     /// alive alongside the page, and the number of scripts that ran.
@@ -15118,38 +15364,15 @@ impl PageContext {
         // W7.H5.3.a: a new document's realm: the previous document's module instances die HERE (once
         // per document), not at every script pass.
         esm_registry_clear();
-        let options = RealmOptions::default();
-        rooted!(&in(runtime.cx()) let global = unsafe {
-            JS_NewGlobalObject(runtime.cx(), &SIMPLE_GLOBAL_CLASS, ptr::null_mut(),
-                OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
-        });
+        // FL.P1.1.b: a spare realm built while the agent was idle is adopted here (the build's 9 ms leave
+        // the navigate), else the realm is built now. Either way `global` is a rooted, installed realm.
+        let built = match take_spare(dom as *mut Dom, doc_url, runtime) {
+            Some(g) => g,
+            None => build_realm(runtime, dom as *mut Dom, doc_url)?,
+        };
+        rooted!(&in(runtime.cx()) let global = built.get());
         let raw_cx = unsafe { runtime.cx().raw_cx() };
         let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
-        // A fresh document holds no window handles, even if its realm reuses a dead one's address.
-        unsafe { forget_held_windows(raw_cx) };
-        let t_ii = std::time::Instant::now();
-        unsafe { install_inner(raw_cx, &global, dom as *mut Dom, doc_url) };
-        crate::phase_log("realm.install_inner", t_ii);
-        let t_wp = std::time::Instant::now();
-        // W7.P1: the window prelude through the per-runtime stencil cache (compiled once, not per navigation).
-        unsafe {
-            run_window_prelude(
-                raw_cx,
-                doc_url,
-                Some(&mut || {
-                    crate::event_loop::eval_stenciled(
-                        runtime,
-                        global.handle(),
-                        WINDOW_PRELUDE,
-                        "window_prelude.js",
-                    )
-                }),
-            )
-        };
-        crate::phase_log("realm.window_prelude", t_wp);
-        let t_el = std::time::Instant::now();
-        crate::event_loop::install(runtime, global.handle())?;
-        crate::phase_log("realm.event_loop_install", t_el);
         // Identity BEFORE scripts. A popup's load-time script reads `window.opener` to post its
         // result back; seeding after the scripts have run (which is all `set_identity` can do) means
         // it reads `null` and the opener's callback never fires.

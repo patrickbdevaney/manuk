@@ -1,0 +1,4 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	04a084813	openai/gpt-oss-20b	seq	1	engine-proc-full	form	1	0	infra	0	6	10.445	3.183	5.0	0.098	2.165	11446	617	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	9378	9378
+145.0.7632.116	04a084813	openai/gpt-oss-20b	seq	1	engine-proc-full	walk	1	0	infra	0	2	19.681	1.258	15.0	0.084	3.34	3436	174	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	3342	3342
+145.0.7632.116	04a084813	openai/gpt-oss-20b	seq	1	engine-proc-full	late	1	0	fail	0	7	63.849	6.702	55.0	0.472	1.675	13094	3680		12712	12712

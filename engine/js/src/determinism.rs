@@ -88,6 +88,15 @@ pub fn rekey_js(salt: u64) -> String {
     )
 }
 
+/// FL.P1.1.a: the crypto stream position, so a realm build can put it back.
+pub fn crypto_state() -> u64 {
+    CRYPTO_STATE.load(Ordering::SeqCst)
+}
+
+pub fn set_crypto_state(v: u64) {
+    CRYPTO_STATE.store(v, Ordering::SeqCst);
+}
+
 /// Called per page install: each page starts from the same stream position.
 pub fn reset() {
     CRYPTO_STATE.store(seed_for(PAGE_SALT.load(Ordering::SeqCst)), Ordering::SeqCst);

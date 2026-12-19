@@ -43,6 +43,20 @@ unsafe fn run_helper_thread_task(_task: *mut HelperThreadTask) {}
 const THREADS: usize = 4;
 const STACK: usize = 2 * 1024 * 1024;
 
+/// `MANUK_JS_HELPERS=<n>` (n >= 1) sizes the embedder-owned helper pool to `n` threads and turns it on
+/// without the zygote (FL.D1.2: the agent path otherwise runs SpiderMonkey's stock pool of 8 "JS Helper"
+/// threads). Unset, 0 or unparsable = the stock pool (the zygote keeps its own `THREADS`).
+fn env_helpers() -> Option<usize> {
+    std::env::var("MANUK_JS_HELPERS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|n| *n >= 1)
+}
+
+fn helper_threads() -> usize {
+    env_helpers().unwrap_or(THREADS)
+}
+
 struct State {
     queue: VecDeque<usize>,
     running: usize,
@@ -102,7 +116,8 @@ fn worker(p: &'static Pool) {
 fn spawn_workers(p: &'static Pool) {
     let Ok(mut s) = p.st.lock() else { return };
     s.stop = false;
-    while s.workers.len() < THREADS {
+    let want = helper_threads();
+    while s.workers.len() < want {
         let h = std::thread::Builder::new()
             .name("JS Helper".to_string())
             .stack_size(STACK)
@@ -133,10 +148,17 @@ pub fn enable() {
 /// helper-thread state does not exist before it — the call segfaults) and BEFORE the first
 /// `JSContext` (which is what starts SpiderMonkey's own threads).
 pub(crate) fn install() {
+    if POOL.get().is_none() {
+        // Agent path (no zygote): the env knob alone turns the pool on.
+        if env_helpers().is_none() {
+            return;
+        }
+        enable();
+    }
     let Some(p) = POOL.get() else { return };
     spawn_workers(p);
     // SAFETY: after JS_Init, before any context, once (engine_handle holds the init lock).
-    unsafe { set_helper_thread_task_callback(dispatch, THREADS, STACK) };
+    unsafe { set_helper_thread_task_callback(dispatch, helper_threads(), STACK) };
 }
 
 /// What [`quiesce`] stopped, to be handed back to [`resume`].

@@ -556,12 +556,27 @@ impl Broker {
     }
 }
 
+/// One same-site run of the agent's session history (FL.S1.a).
+struct Seg {
+    site: String,
+    entries: Vec<String>,
+    idx: usize,
+}
+
 /// An agent context whose browser lives in a sandboxed `manuk-renderer`: observe, act and navigate are proto messages.
 /// A renderer that dies mid-task surfaces as `RendererError::Dead`; the next `navigate` respawns it.
 pub struct IsolatedAgent {
     broker: Broker,
     fetcher: Box<dyn Fetcher>,
     site: Option<String>,
+    /// FL.S1.a: the session history across renderers, one segment per same-site run. Only `segs[cur]` is live in its
+    /// renderer; every other segment is the snapshot taken when it was left.
+    segs: Vec<Seg>,
+    cur: usize,
+    /// Gate-only mutations (FL.S1.a): never perform the cross-site hop a renderer declined / never step history
+    /// across renderers — the two-site parity check must go red on either.
+    pub skip_hops: bool,
+    pub local_history_only: bool,
     /// Gate-only mutation: silently drop `Click` messages instead of sending them (the parity check must go red).
     pub drop_clicks: bool,
     /// Viewport each renderer is given when spawned.
@@ -576,6 +591,10 @@ impl IsolatedAgent {
             broker: Broker::new(exe),
             fetcher,
             site: None,
+            segs: Vec::new(),
+            cur: 0,
+            skip_hops: false,
+            local_history_only: false,
             drop_clicks: false,
             viewport: (800, 600),
             renderer_args: Vec::new(),
@@ -610,31 +629,155 @@ impl IsolatedAgent {
         }
     }
 
+    fn alive(&mut self, site: &str) -> bool {
+        self.broker
+            .renderers
+            .get_mut(site)
+            .map(|r| matches!(r.child.try_wait(), Ok(None)))
+            .unwrap_or(false)
+    }
+
+    /// Make sure `site` has a live renderer, spawning (and sizing) one if not.
+    fn ensure(&mut self, site: &str) -> Result<(), RendererError> {
+        if !self.alive(site) {
+            let exe = self.broker.exe.clone();
+            let r = Renderer::spawn_with(&exe, site, &self.renderer_args)
+                .map_err(|e| RendererError::Protocol(e.to_string()))?;
+            self.broker.renderers.insert(site.to_string(), r);
+            let (w, h) = self.viewport;
+            self.ask_site(site, proto::AgentReq::Viewport { w, h })?;
+        }
+        Ok(())
+    }
+
+    /// Record the live segment's history in `segs[cur]` (before leaving it).
+    fn snapshot_current(&mut self) {
+        let Some(site) = self.site.clone() else {
+            return;
+        };
+        if let Ok(proto::AgentReply::History { mut entries, index }) =
+            self.ask_site(&site, proto::AgentReq::History)
+        {
+            // Leaving by a new navigation drops the forward entries, as in one stack.
+            entries.truncate(index + 1);
+            if let Some(s) = self.segs.get_mut(self.cur) {
+                s.entries = entries;
+                s.idx = index;
+            }
+        }
+    }
+
     /// Navigate; a different site gets (or respawns) its own renderer. The context moves to that renderer only
     /// once the load succeeded: a failed navigation leaves the previous page current, as in-process.
     pub fn navigate(&mut self, url: &str) -> Result<proto::AgentReply, RendererError> {
+        self.go(url, None)
+    }
+
+    /// FL.S1.a: a navigation, or (with `post` = content type and body) a cross-site form POST whose initiator is the
+    /// page being left, named by the broker.
+    fn go(
+        &mut self,
+        url: &str,
+        post: Option<(String, String)>,
+    ) -> Result<proto::AgentReply, RendererError> {
         let site =
             site_of(url).ok_or_else(|| RendererError::Protocol(format!("no site for {url}")))?;
-        let alive = self
-            .broker
-            .renderers
-            .get_mut(&site)
-            .map(|r| matches!(r.child.try_wait(), Ok(None)))
-            .unwrap_or(false);
-        if !alive {
-            let exe = self.broker.exe.clone();
-            let r = Renderer::spawn_with(&exe, &site, &self.renderer_args)
-                .map_err(|e| RendererError::Protocol(e.to_string()))?;
-            self.broker.renderers.insert(site.clone(), r);
-            let (w, h) = self.viewport;
-            self.ask_site(&site, proto::AgentReq::Viewport { w, h })?;
+        let alive = self.alive(&site);
+        let same = self.site.as_deref() == Some(site.as_str());
+        if same && alive && post.is_none() {
+            let reply = self.ask_site(&site, proto::AgentReq::Navigate { url: url.into() })?;
+            if !matches!(reply, proto::AgentReply::Err { .. }) {
+                // A new navigation drops every later segment, as it drops forward entries in one stack.
+                self.segs.truncate(self.cur + 1);
+            }
+            return Ok(reply);
         }
-        let reply = self.ask_site(&site, proto::AgentReq::Navigate { url: url.into() })?;
-        if self.site.is_none() || !matches!(reply, proto::AgentReply::Err { .. }) {
+        let initiator = self.site.clone().filter(|_| !same);
+        if !same {
+            self.snapshot_current();
+        }
+        self.ensure(&site)?;
+        self.ask_site(&site, proto::AgentReq::ResetHistory)?;
+        let reply = match post {
+            Some((content_type, body)) => {
+                if let (Some(r), Some(i)) = (self.broker.renderers.get_mut(&site), initiator) {
+                    r.post_initiator = Some(format!("https://{i}/"));
+                }
+                self.ask_site(
+                    &site,
+                    proto::AgentReq::NavigatePost {
+                        url: url.into(),
+                        content_type,
+                        body,
+                    },
+                )?
+            }
+            None => self.ask_site(&site, proto::AgentReq::Navigate { url: url.into() })?,
+        };
+        let failed = matches!(reply, proto::AgentReply::Err { .. });
+        if self.site.is_none() || !failed {
+            // A dead renderer of the same site replaces its own segment; otherwise a new segment follows this one.
+            let keep = if same || self.segs.is_empty() {
+                self.cur
+            } else {
+                self.cur + 1
+            };
+            self.segs.truncate(keep);
+            self.segs.push(Seg {
+                site: site.clone(),
+                entries: Vec::new(),
+                idx: 0,
+            });
+            self.cur = self.segs.len() - 1;
             self.site = Some(site);
         }
         Ok(reply)
     }
+
+    /// FL.S1.a: back / forward across renderers. Within a same-site run the renderer steps its own history; past
+    /// its end the broker re-enters the neighbouring segment's renderer (reloading that entry, as in-process does).
+    fn traverse(&mut self, fwd: bool) -> anyhow::Result<()> {
+        let step = if fwd {
+            proto::AgentReq::Forward
+        } else {
+            proto::AgentReq::Back
+        };
+        let proto::AgentReply::History { entries, index } =
+            loop_reply(self.ask(proto::AgentReq::History))?
+        else {
+            anyhow::bail!("unexpected renderer reply to History");
+        };
+        let local = if fwd {
+            index + 1 < entries.len()
+        } else {
+            index > 0
+        };
+        let target = if fwd {
+            Some(self.cur + 1)
+        } else {
+            self.cur.checked_sub(1)
+        };
+        let Some(t) = target.filter(|t| !local && *t < self.segs.len() && !self.local_history_only)
+        else {
+            // Nowhere further: the renderer's own answer (and error text) is the in-process one.
+            return loop_reply(self.ask(step)).map(drop);
+        };
+        if let Some(s) = self.segs.get_mut(self.cur) {
+            s.entries = entries;
+            s.idx = index;
+        }
+        let (site, entries) = (self.segs[t].site.clone(), self.segs[t].entries.clone());
+        anyhow::ensure!(!entries.is_empty(), "no page in history to enter");
+        let at = if fwd { 0 } else { entries.len() - 1 };
+        self.ensure(&site)
+            .map_err(|e| anyhow::anyhow!("renderer: {e:?}"))?;
+        loop_reply(self.ask_site(&site, proto::AgentReq::Enter { entries, index: at }))?;
+        self.segs[t].idx = at;
+        self.cur = t;
+        self.site = Some(site);
+        Ok(())
+    }
+
     pub fn observe(&mut self) -> Result<proto::AgentReply, RendererError> {
         self.ask(proto::AgentReq::Observe)
     }
@@ -792,7 +935,12 @@ impl AgentBackend {
                 | Q::SubmitForm { .. }
                 | Q::Back
                 | Q::Forward
-                | Q::ScrollTo { .. } => R::Err {
+                | Q::ScrollTo { .. }
+                | Q::History
+                | Q::ResetHistory
+                | Q::Enter { .. }
+                | Q::TakeDeferred
+                | Q::NavigatePost { .. } => R::Err {
                     error: "loop-only request: drive it through `LoopBrowser`".into(),
                 },
                 Q::ObserveDiff => reply_of(b.observe_diff().map(|d| {
@@ -849,10 +997,29 @@ impl IsolatedAgent {
     }
 
     fn activation(&mut self, req: proto::AgentReq) -> anyhow::Result<manuk_agent::Activation> {
-        match self.loop_ask(req)? {
-            proto::AgentReply::Activated { activation } => Ok(activation),
+        let a = match self.loop_ask(req)? {
+            proto::AgentReply::Activated { activation } => activation,
             other => anyhow::bail!("unexpected renderer reply {other:?}"),
+        };
+        // FL.S1.a: a link or form that leaves this renderer's site was declined by the renderer; perform it here.
+        if let manuk_agent::Activation::Navigated(u) | manuk_agent::Activation::Submitted(u) = &a {
+            if site_of(u) != self.site && !self.skip_hops {
+                if let proto::AgentReply::Deferred { nav: Some(nav) } =
+                    self.loop_ask(proto::AgentReq::TakeDeferred)?
+                {
+                    let reply = match nav {
+                        manuk_agent::DeferredNav::Get(url) => blocking(|| self.go(&url, None)),
+                        manuk_agent::DeferredNav::Post {
+                            url,
+                            content_type,
+                            body,
+                        } => blocking(|| self.go(&url, Some((content_type, body)))),
+                    };
+                    loop_reply(reply)?;
+                }
+            }
         }
+        Ok(a)
     }
 }
 
@@ -931,10 +1098,10 @@ impl manuk_agent::LoopBrowser for IsolatedAgent {
         })
     }
     async fn back(&mut self) -> anyhow::Result<()> {
-        self.loop_ask(proto::AgentReq::Back).map(drop)
+        blocking(|| self.traverse(false))
     }
     async fn forward(&mut self) -> anyhow::Result<()> {
-        self.loop_ask(proto::AgentReq::Forward).map(drop)
+        blocking(|| self.traverse(true))
     }
     fn scroll_to(&mut self, role: &manuk_a11y::Role, name: &str) -> anyhow::Result<()> {
         self.loop_ask(proto::AgentReq::ScrollTo {
