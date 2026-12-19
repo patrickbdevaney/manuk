@@ -1,0 +1,83 @@
+{
+  "chrome_ver": "145.0.7632.116",
+  "flows": 1000,
+  "cycles": 19,
+  "flow_set": 54,
+  "excluded_restart_flows": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "A05",
+    "A06"
+  ],
+  "crashes": 0,
+  "hangs": 0,
+  "restarts": 0,
+  "rss_slope_mb_per_100_flows": 5.098,
+  "rss_first_mb": 48.4,
+  "rss_last_mb": 103.4,
+  "rss_segment_flows": 1000,
+  "fds_first": 10,
+  "fds_last": 10,
+  "threads_first": 15,
+  "threads_last": 18,
+  "functional_pass_rate": 0.609,
+  "flows_with_step_error": 203,
+  "replay_mismatches_vs_cycle1": 18,
+  "replay_mismatch_examples": [
+    [
+      57,
+      "B04",
+      2
+    ],
+    [
+      111,
+      "B04",
+      3
+    ],
+    [
+      165,
+      "B04",
+      4
+    ],
+    [
+      219,
+      "B04",
+      5
+    ],
+    [
+      273,
+      "B04",
+      6
+    ],
+    [
+      327,
+      "B04",
+      7
+    ],
+    [
+      381,
+      "B04",
+      8
+    ],
+    [
+      435,
+      "B04",
+      9
+    ],
+    [
+      489,
+      "B04",
+      10
+    ],
+    [
+      543,
+      "B04",
+      11
+    ]
+  ],
+  "inject": null,
+  "call_timeout_s": 60.0,
+  "wall_s": 1151.6
+}

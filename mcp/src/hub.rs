@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
@@ -61,9 +62,9 @@ impl Entry {
                "args": self.args, "ok": self.ok, "diff_hash": format!("{:016x}", self.diff_hash),
                "req": self.req, "storage_hash": format!("{:016x}", self.storage_hash)})
     }
-    fn from_json(v: &Value) -> Option<Entry> {
+    fn from_json(v: &Value) -> Option<Arc<Entry>> {
         let hex = |k| u64::from_str_radix(v[k].as_str()?, 16).ok();
-        Some(Entry {
+        Some(Arc::new(Entry {
             seq: v["seq"].as_u64()?,
             tool: v["tool"].as_str()?.to_string(),
             args: v["args"].as_object()?.clone(),
@@ -75,15 +76,17 @@ impl Entry {
                 .filter_map(Value::as_u64)
                 .collect(),
             storage_hash: hex("storage_hash")?,
-        })
+        }))
     }
 }
 
+/// FL.A5.a: the log is shared by `Arc`: every auto-checkpoint (16 are kept) used to deep-clone every entry's args map, so a long
+/// session held 16 copies of its own journal (about 20 KB per logged action, the soak's RSS slope).
 /// R3.2: a checkpoint is a log position of one page (v1, replay-based). Restoring replays that log
 /// prefix into a fresh page, so it is exact but costs one page load; it is not a memory snapshot.
 #[derive(Clone)]
 struct Ckpt {
-    log: Vec<Entry>,
+    log: Vec<Arc<Entry>>,
     url: String,
     /// The client side of the world at checkpoint time (cookies, web storage, CacheStorage).
     snap: Value,
@@ -99,7 +102,7 @@ struct Ckpt {
 
 struct Page<B: Backend> {
     s: Session<B>,
-    log: Vec<Entry>,
+    log: Vec<Arc<Entry>>,
     /// A forked branch: non-safe sends are held, not sent, until `commit`.
     fenced: bool,
     held: Vec<manuk_net::ledger::Held>,
@@ -109,7 +112,7 @@ struct Page<B: Backend> {
 }
 
 impl<B: Backend> Page<B> {
-    fn new(s: Session<B>, log: Vec<Entry>) -> Self {
+    fn new(s: Session<B>, log: Vec<Arc<Entry>>) -> Self {
         Page {
             s,
             log,
@@ -248,7 +251,7 @@ impl<B: Backend> Hub<B> {
             .unwrap_or(0)
     }
 
-    fn load(&self, id: &str) -> Result<Vec<Entry>, String> {
+    fn load(&self, id: &str) -> Result<Vec<Arc<Entry>>, String> {
         let p = self.path(id).ok_or_else(|| {
             format!("unknown page {id:?} (no persisted log: set MANUK_ACTLOG_DIR)")
         })?;
@@ -782,7 +785,7 @@ impl<B: Backend> Hub<B> {
                     let _ = writeln!(f, "{}", e.to_json(&id));
                 }
             }
-            self.pages.get_mut(&id).unwrap().log.push(e);
+            self.pages.get_mut(&id).unwrap().log.push(Arc::new(e));
         }
         let handle = format!("page: {id}:{seq}");
         let handle = match lenient {

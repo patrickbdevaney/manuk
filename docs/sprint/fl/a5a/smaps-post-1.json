@@ -1,0 +1,581 @@
+{
+ "100": {
+  "procs": 1,
+  "total_pss_kb": 33675,
+  "by_mapping": {
+   "[anon:js-gc-heap]": {
+    "pss_kb": 7072,
+    "rss_kb": 7072,
+    "n": 9,
+    "maps": []
+   },
+   "[anon:js-executable-memory]": {
+    "pss_kb": 56,
+    "rss_kb": 56,
+    "n": 6,
+    "maps": []
+   },
+   "manuk-mcp": {
+    "pss_kb": 14731,
+    "rss_kb": 38344,
+    "n": 4,
+    "maps": []
+   },
+   "[anon<1M]": {
+    "pss_kb": 640,
+    "rss_kb": 640,
+    "n": 42,
+    "maps": []
+   },
+   "[heap]": {
+    "pss_kb": 460,
+    "rss_kb": 460,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=1M]": {
+    "pss_kb": 9936,
+    "rss_kb": 9936,
+    "n": 20,
+    "maps": [
+     [
+      "732fb4000000-732fb47a7000",
+      7836,
+      6044
+     ],
+     [
+      "732fb2924000-732fb2b9c000",
+      2528,
+      2528
+     ],
+     [
+      "732fb2d0e000-732fb2e0f000",
+      1028,
+      896
+     ],
+     [
+      "732fb3e00000-732fb4000000",
+      2048,
+      76
+     ],
+     [
+      "732fb91ff000-732fb93ff000",
+      2048,
+      76
+     ],
+     [
+      "732fb2e10000-732fb3010000",
+      2048,
+      48
+     ],
+     [
+      "732fb2724000-732fb2924000",
+      2048,
+      24
+     ],
+     [
+      "732fb3403000-732fb3603000",
+      2048,
+      24
+     ],
+     [
+      "732fb3011000-732fb3211000",
+      2048,
+      20
+     ],
+     [
+      "732fb3604000-732fb3802000",
+      2040,
+      20
+     ],
+     [
+      "732fb3803000-732fb3a01000",
+      2040,
+      20
+     ],
+     [
+      "732fb3a02000-732fb3c00000",
+      2040,
+      20
+     ]
+    ]
+   },
+   "LiberationSerif-Regular.ttf": {
+    "pss_kb": 43,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSans-Regular.ttf": {
+    "pss_kb": 72,
+    "rss_kb": 216,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSerif-Bold.ttf": {
+    "pss_kb": 45,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=64M]": {
+    "pss_kb": 164,
+    "rss_kb": 164,
+    "n": 1,
+    "maps": [
+     [
+      "732fb9400000-732fc9400000",
+      262144,
+      164
+     ]
+    ]
+   },
+   "libc.so.6": {
+    "pss_kb": 34,
+    "rss_kb": 1832,
+    "n": 5,
+    "maps": []
+   },
+   "libstdc++.so.6.0.33": {
+    "pss_kb": 259,
+    "rss_kb": 1448,
+    "n": 5,
+    "maps": []
+   },
+   "libm.so.6": {
+    "pss_kb": 17,
+    "rss_kb": 512,
+    "n": 5,
+    "maps": []
+   },
+   "libgcc_s.so.1": {
+    "pss_kb": 13,
+    "rss_kb": 104,
+    "n": 5,
+    "maps": []
+   },
+   "libz.so.1.3.1": {
+    "pss_kb": 9,
+    "rss_kb": 116,
+    "n": 5,
+    "maps": []
+   },
+   "[vvar]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   },
+   "[vdso]": {
+    "pss_kb": 0,
+    "rss_kb": 8,
+    "n": 1,
+    "maps": []
+   },
+   "ld-linux-x86-64.so.2": {
+    "pss_kb": 16,
+    "rss_kb": 240,
+    "n": 5,
+    "maps": []
+   },
+   "[stack]": {
+    "pss_kb": 108,
+    "rss_kb": 108,
+    "n": 1,
+    "maps": []
+   },
+   "[vsyscall]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   }
+  }
+ },
+ "500": {
+  "procs": 1,
+  "total_pss_kb": 33455,
+  "by_mapping": {
+   "[anon:js-gc-heap]": {
+    "pss_kb": 3936,
+    "rss_kb": 3936,
+    "n": 6,
+    "maps": []
+   },
+   "[anon:js-executable-memory]": {
+    "pss_kb": 136,
+    "rss_kb": 136,
+    "n": 8,
+    "maps": []
+   },
+   "manuk-mcp": {
+    "pss_kb": 14731,
+    "rss_kb": 38344,
+    "n": 4,
+    "maps": []
+   },
+   "[anon<1M]": {
+    "pss_kb": 640,
+    "rss_kb": 640,
+    "n": 45,
+    "maps": []
+   },
+   "[heap]": {
+    "pss_kb": 488,
+    "rss_kb": 488,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=1M]": {
+    "pss_kb": 12744,
+    "rss_kb": 12744,
+    "n": 21,
+    "maps": [
+     [
+      "732fb4000000-732fb497e000",
+      9720,
+      8828
+     ],
+     [
+      "732fb2924000-732fb2b9c000",
+      2528,
+      2528
+     ],
+     [
+      "732fb2d0e000-732fb2e0f000",
+      1028,
+      896
+     ],
+     [
+      "732fb3e00000-732fb4000000",
+      2048,
+      76
+     ],
+     [
+      "732fb91ff000-732fb93ff000",
+      2048,
+      76
+     ],
+     [
+      "732fb2e10000-732fb3010000",
+      2048,
+      48
+     ],
+     [
+      "732fb2523000-732fb2723000",
+      2048,
+      24
+     ],
+     [
+      "732fb2724000-732fb2924000",
+      2048,
+      24
+     ],
+     [
+      "732fb3403000-732fb3603000",
+      2048,
+      24
+     ],
+     [
+      "732fb3011000-732fb3211000",
+      2048,
+      20
+     ],
+     [
+      "732fb3604000-732fb3802000",
+      2040,
+      20
+     ],
+     [
+      "732fb3803000-732fb3a01000",
+      2040,
+      20
+     ]
+    ]
+   },
+   "LiberationSerif-Regular.ttf": {
+    "pss_kb": 43,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSans-Regular.ttf": {
+    "pss_kb": 72,
+    "rss_kb": 216,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSerif-Bold.ttf": {
+    "pss_kb": 45,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=64M]": {
+    "pss_kb": 164,
+    "rss_kb": 164,
+    "n": 1,
+    "maps": [
+     [
+      "732fb9400000-732fc9400000",
+      262144,
+      164
+     ]
+    ]
+   },
+   "libc.so.6": {
+    "pss_kb": 34,
+    "rss_kb": 1832,
+    "n": 5,
+    "maps": []
+   },
+   "libstdc++.so.6.0.33": {
+    "pss_kb": 259,
+    "rss_kb": 1448,
+    "n": 5,
+    "maps": []
+   },
+   "libm.so.6": {
+    "pss_kb": 17,
+    "rss_kb": 512,
+    "n": 5,
+    "maps": []
+   },
+   "libgcc_s.so.1": {
+    "pss_kb": 13,
+    "rss_kb": 104,
+    "n": 5,
+    "maps": []
+   },
+   "libz.so.1.3.1": {
+    "pss_kb": 9,
+    "rss_kb": 116,
+    "n": 5,
+    "maps": []
+   },
+   "[vvar]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   },
+   "[vdso]": {
+    "pss_kb": 0,
+    "rss_kb": 8,
+    "n": 1,
+    "maps": []
+   },
+   "ld-linux-x86-64.so.2": {
+    "pss_kb": 16,
+    "rss_kb": 240,
+    "n": 5,
+    "maps": []
+   },
+   "[stack]": {
+    "pss_kb": 108,
+    "rss_kb": 108,
+    "n": 1,
+    "maps": []
+   },
+   "[vsyscall]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   }
+  }
+ },
+ "1000": {
+  "procs": 1,
+  "total_pss_kb": 33771,
+  "by_mapping": {
+   "[anon:js-gc-heap]": {
+    "pss_kb": 2292,
+    "rss_kb": 2292,
+    "n": 5,
+    "maps": []
+   },
+   "[anon:js-executable-memory]": {
+    "pss_kb": 56,
+    "rss_kb": 56,
+    "n": 6,
+    "maps": []
+   },
+   "manuk-mcp": {
+    "pss_kb": 14731,
+    "rss_kb": 38344,
+    "n": 4,
+    "maps": []
+   },
+   "[anon<1M]": {
+    "pss_kb": 956,
+    "rss_kb": 956,
+    "n": 46,
+    "maps": []
+   },
+   "[heap]": {
+    "pss_kb": 524,
+    "rss_kb": 524,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=1M]": {
+    "pss_kb": 14432,
+    "rss_kb": 14432,
+    "n": 21,
+    "maps": [
+     [
+      "732fb4000000-732fb4c5b000",
+      12652,
+      10516
+     ],
+     [
+      "732fb2924000-732fb2b9c000",
+      2528,
+      2528
+     ],
+     [
+      "732fb2d0e000-732fb2e0f000",
+      1028,
+      896
+     ],
+     [
+      "732fb3e00000-732fb4000000",
+      2048,
+      76
+     ],
+     [
+      "732fb91ff000-732fb93ff000",
+      2048,
+      76
+     ],
+     [
+      "732fb2e10000-732fb3010000",
+      2048,
+      48
+     ],
+     [
+      "732fb2523000-732fb2723000",
+      2048,
+      24
+     ],
+     [
+      "732fb2724000-732fb2924000",
+      2048,
+      24
+     ],
+     [
+      "732fb3403000-732fb3603000",
+      2048,
+      24
+     ],
+     [
+      "732fb3011000-732fb3211000",
+      2048,
+      20
+     ],
+     [
+      "732fb3604000-732fb3802000",
+      2040,
+      20
+     ],
+     [
+      "732fb3803000-732fb3a01000",
+      2040,
+      20
+     ]
+    ]
+   },
+   "LiberationSerif-Regular.ttf": {
+    "pss_kb": 43,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSans-Regular.ttf": {
+    "pss_kb": 72,
+    "rss_kb": 216,
+    "n": 1,
+    "maps": []
+   },
+   "LiberationSerif-Bold.ttf": {
+    "pss_kb": 45,
+    "rss_kb": 128,
+    "n": 1,
+    "maps": []
+   },
+   "[anon>=64M]": {
+    "pss_kb": 164,
+    "rss_kb": 164,
+    "n": 1,
+    "maps": [
+     [
+      "732fb9400000-732fc9400000",
+      262144,
+      164
+     ]
+    ]
+   },
+   "libc.so.6": {
+    "pss_kb": 34,
+    "rss_kb": 1832,
+    "n": 5,
+    "maps": []
+   },
+   "libstdc++.so.6.0.33": {
+    "pss_kb": 259,
+    "rss_kb": 1448,
+    "n": 5,
+    "maps": []
+   },
+   "libm.so.6": {
+    "pss_kb": 17,
+    "rss_kb": 512,
+    "n": 5,
+    "maps": []
+   },
+   "libgcc_s.so.1": {
+    "pss_kb": 13,
+    "rss_kb": 104,
+    "n": 5,
+    "maps": []
+   },
+   "libz.so.1.3.1": {
+    "pss_kb": 9,
+    "rss_kb": 116,
+    "n": 5,
+    "maps": []
+   },
+   "[vvar]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   },
+   "[vdso]": {
+    "pss_kb": 0,
+    "rss_kb": 8,
+    "n": 1,
+    "maps": []
+   },
+   "ld-linux-x86-64.so.2": {
+    "pss_kb": 16,
+    "rss_kb": 240,
+    "n": 5,
+    "maps": []
+   },
+   "[stack]": {
+    "pss_kb": 108,
+    "rss_kb": 108,
+    "n": 1,
+    "maps": []
+   },
+   "[vsyscall]": {
+    "pss_kb": 0,
+    "rss_kb": 0,
+    "n": 1,
+    "maps": []
+   }
+  }
+ }
+}
