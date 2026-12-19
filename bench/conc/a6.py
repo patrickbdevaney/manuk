@@ -1,13 +1,14 @@
 #!/usr/bin/env python3 -I
 """FL.A6: end-to-end agent turnaround. Every turn of the observe-think-act loop is timed and split into
 inference (model API call), browser (MCP tools/call round trip) and harness (everything else in the turn).
-Driver: Groq (OpenAI-compatible, one named key, read here only). Arms: engine-proc-full, chrome-mcp, pw-proc.
+Driver: Groq by default; Cerebras with A6_PROVIDER=cerebras (both OpenAI-compatible, one named key each, read here only). Arms: engine-proc-full, chrome-mcp, pw-proc.
 Subcommands:
   seq   --arms .. --reps R --out DIR        sequential (N=1) tasks, arms interleaved in random order per (task, rep)
   conc  --arm A --n N --tasks-per K --out DIR   N concurrent agents, K tasks each; tasks/min + peak PSS
   mutcheck CLEAN MUT                        exit 1 unless MUT's browser seconds exceed CLEAN's by >= 0.8 s per tool call (A6_MUTATE gate)
   report DIR                                per-arm median/p90 s/task, browser share, tasks/min table (markdown)
-Env: MANUK_CHROME_PIN (required), A6_KEY (name of the Groq var, default GROQ_API_KEY_2), A6_MUTATE=sleep1 (1 s added to every
+Env: MANUK_CHROME_PIN (required), A6_PROVIDER (groq|cerebras, default groq), A6_KEY (name of the key var; default GROQ_API_KEY_2,
+or CEREBRAS_API_KEY for cerebras; a missing key exits 3 before any row is written), A6_MUTATE=sleep1 (1 s added to every
 tool call, inside the tool path: the browser share must rise by ~1 s per tool call).
 """
 import argparse, json, os, random, re, statistics, sys, tempfile, threading, time, urllib.request, urllib.error
@@ -17,8 +18,14 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import harness, fixtures, layer2
 
 MUTATE = os.environ.get("A6_MUTATE", "")
-MODEL = os.environ.get("A6_MODEL", "openai/gpt-oss-120b")
-URL = "https://api.groq.com/openai/v1/chat/completions"
+PROVIDERS = {  # name -> (chat URL, default key var, default model); A6_MODEL overrides the model
+    "groq": ("https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY_2", "openai/gpt-oss-120b"),
+    "cerebras": ("https://api.cerebras.ai/v1/chat/completions", "CEREBRAS_API_KEY", "gpt-oss-120b"),
+}
+PROVIDER = os.environ.get("A6_PROVIDER", "groq")
+if PROVIDER not in PROVIDERS: sys.exit(f"refusing: A6_PROVIDER={PROVIDER!r} (use groq or cerebras)")
+URL, KEY_VAR, _DEFAULT_MODEL = PROVIDERS[PROVIDER]
+MODEL = os.environ.get("A6_MODEL", _DEFAULT_MODEL)
 MAX_TURNS = 14
 # FL.A7.b: gpt-oss reasoning_effort. Unset = the provider default (medium), which fails with HTTP 400 "Parsing failed" on the
 # 26-tool list (4/4 on a replayed failing history); low passes it (4/4). Same value for every arm, so the A/B stays equal.
@@ -45,7 +52,7 @@ def reuse_frac(cur, scope):
 
 
 def key(name=None):
-    name = name or os.environ.get("A6_KEY", "GROQ_API_KEY_2")
+    name = name or os.environ.get("A6_KEY", KEY_VAR)
     k = layer2.read_key(os.path.join(ROOT, ".env"), name)
     if not k: print(f"refusing: {name} missing (exit 3, no rows)", file=sys.stderr); sys.exit(3)
     return k
@@ -148,7 +155,9 @@ def pick_traj(path, arm, task):
 
 
 def cmd_seq(a):
-    keys = a.keys; pin = harness.pin(); cm = layer2.commit(); os.makedirs(a.out, exist_ok=True)
+    keys = a.keys or (["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"] if PROVIDER == "groq" else [os.environ.get("A6_KEY", KEY_VAR)]); pin = harness.pin(); cm = layer2.commit()
+    for kn in keys: key(kn)  # every key checked before the output dir or any row exists: missing -> exit 3, no rows
+    os.makedirs(a.out, exist_ok=True)
     json.dump(dict(model=MODEL, reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), chrome_ver=pin, arms=a.arms, reps=a.reps), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
     srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
     rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
@@ -247,7 +256,7 @@ def cmd_mutcheck(a):
 
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--keys", nargs="+", default=["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"])
+    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
     c = sp.add_parser("conc"); c.add_argument("--arm", required=True); c.add_argument("--n", type=int, required=True); c.add_argument("--tasks-per", type=int, default=3); c.add_argument("--rep", type=int, default=1); c.add_argument("--out", required=True); c.add_argument("--traj", required=True); c.add_argument("--scale", type=float, default=1.0)
     r = sp.add_parser("report"); r.add_argument("dir")
     m = sp.add_parser("mutcheck"); m.add_argument("clean"); m.add_argument("mut")
