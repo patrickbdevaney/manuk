@@ -254,6 +254,24 @@ pub enum AgentReq {
         role: String,
         name: String,
     },
+    // ---- FL.S1.a: the broker owns the history across renderers and every cross-site hop ----
+    /// The renderer's session history, `(entries, index)`.
+    History,
+    /// Forget the session history (entering a new segment).
+    ResetHistory,
+    /// Load `entries[index]` afresh and adopt `entries` as the session history (re-entering a segment).
+    Enter {
+        entries: Vec<String>,
+        index: usize,
+    },
+    /// The cross-site navigation the last action declined to perform, if any.
+    TakeDeferred,
+    /// POST a urlencoded body to this renderer's own site (the broker records the real initiator).
+    NavigatePost {
+        url: String,
+        content_type: String,
+        body: String,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -289,6 +307,13 @@ pub enum AgentReply {
     },
     Activated {
         activation: manuk_agent::Activation,
+    },
+    History {
+        entries: Vec<String>,
+        index: usize,
+    },
+    Deferred {
+        nav: Option<manuk_agent::DeferredNav>,
     },
     Err {
         error: String,

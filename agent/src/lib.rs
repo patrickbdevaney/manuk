@@ -160,6 +160,10 @@ pub struct AgentBrowser {
     /// §4b/N1 — the per-tab navigation stack. One shared `SessionHistory` model, the
     /// same type the shell and BiDi's `traverseHistory` drive.
     history: manuk_page::history::SessionHistory,
+    /// FL.S1.a: the site this browser may navigate within (set by a per-site renderer). A navigation to another
+    /// site is not performed but recorded in `deferred`, for the broker that owns every cross-site hop.
+    site_lock: Option<String>,
+    deferred: Option<DeferredNav>,
     /// The accessibility snapshot from the last [`Self::observe_diff`], for race-free
     /// in-process semantic diffing of what an action changed.
     last_a11y: Option<manuk_a11y::A11yNode>,
@@ -313,6 +317,17 @@ pub struct Handoff {
     pub scroll_y: f32,
     /// The navigation stack, oldest first. Empty means "no history to carry".
     pub history: Vec<String>,
+}
+
+/// FL.S1.a: a cross-site navigation a site-locked browser declined to perform itself.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum DeferredNav {
+    Get(String),
+    Post {
+        url: String,
+        content_type: String,
+        body: String,
+    },
 }
 
 /// §4b — what activating an element actually did. Returned so the agent loop (and
@@ -627,6 +642,8 @@ impl AgentBrowser {
             init_script: None,
             scroll_y: 0.0,
             history: manuk_page::history::SessionHistory::new(),
+            site_lock: None,
+            deferred: None,
             last_a11y: None,
             landmark: None,
             heading: None,
@@ -1144,10 +1161,82 @@ impl AgentBrowser {
     /// stack. As in a real browser, navigating after going back **truncates** the
     /// forward entries.
     pub async fn navigate(&mut self, url: &str) -> Result<()> {
+        if self.crosses_site(url) {
+            self.deferred = Some(DeferredNav::Get(url.to_string()));
+            return Ok(());
+        }
         self.load_url(url).await?;
         let landed = self.page.as_ref().expect("just loaded").final_url.clone();
         self.history.push(landed);
         Ok(())
+    }
+
+    /// FL.S1.a: confine this browser to `site`; navigations elsewhere are deferred (see [`DeferredNav`]).
+    pub fn set_site_lock(&mut self, site: Option<String>) {
+        self.site_lock = site;
+    }
+
+    /// The cross-site navigation the last action asked for and this browser declined to perform.
+    pub fn take_deferred(&mut self) -> Option<DeferredNav> {
+        self.deferred.take()
+    }
+
+    fn crosses_site(&self, url: &str) -> bool {
+        let Some(lock) = &self.site_lock else {
+            return false;
+        };
+        url::Url::parse(url)
+            .map(|u| manuk_net::storage::site_of(&u))
+            .is_ok_and(|s| !s.is_empty() && &s != lock)
+    }
+
+    /// FL.S1.a: forget the session history (a renderer entering a new segment of the broker's history).
+    pub fn reset_history(&mut self) {
+        self.history = manuk_page::history::SessionHistory::new();
+    }
+
+    /// FL.S1.a: the session history as `(entries, current index)`.
+    pub fn history_snapshot(&self) -> (Vec<String>, usize) {
+        (self.history.entries().to_vec(), self.history.index())
+    }
+
+    /// FL.S1.a: load `entries[index]` afresh and make `entries` the session history, positioned there. The history
+    /// is replaced only once the load succeeded.
+    pub async fn enter_history(&mut self, entries: Vec<String>, index: usize) -> Result<()> {
+        let url = entries
+            .get(index)
+            .cloned()
+            .context("history entry out of range")?;
+        self.load_url(&url).await?;
+        let mut h = manuk_page::history::SessionHistory::new();
+        for e in &entries {
+            h.push(e.clone());
+        }
+        h.traverse(index as i64 - (entries.len() as i64 - 1));
+        self.history = h;
+        Ok(())
+    }
+
+    /// FL.S1.a: POST a urlencoded body to `url` and show the reply, as a submitted form does.
+    pub async fn post_navigate(
+        &mut self,
+        url: &str,
+        content_type: &str,
+        body: String,
+        initiator: Option<&str>,
+    ) -> Result<String> {
+        manuk_net::set_top_level_document(url);
+        let resp = manuk_net::post_document(url, content_type, body.into_bytes().into(), initiator)
+            .await
+            .with_context(|| format!("POST {url}"))?;
+        let final_url = resp.final_url.to_string();
+        let _settle = PrewarmSettle;
+        manuk_page::prewarm_js();
+        self.build_loaded(resp.decoded_text(), final_url.clone())
+            .await?;
+        let landed = self.page.as_ref().expect("just loaded").final_url.clone();
+        self.history.push(landed);
+        Ok(final_url)
     }
 
     /// W3.20.a: have every document loaded from now on run `js` before any of its own script (the
@@ -1794,22 +1883,23 @@ impl AgentBrowser {
         // POST: the body travels in the request, never in the URL. The submitting page is the
         // SameSite initiator, so a cross-site POST withholds the target's session cookie.
         let post = post.expect("post or get");
-        manuk_net::set_top_level_document(&post.url);
-        let resp = manuk_net::post_document(
-            &post.url,
-            &post.content_type,
-            post.body.into_bytes().into(),
-            initiator.as_deref(),
-        )
-        .await
-        .with_context(|| format!("POST {}", post.url))?;
-        let final_url = resp.final_url.to_string();
-        let _settle = PrewarmSettle;
-        manuk_page::prewarm_js();
-        self.build_loaded(resp.decoded_text(), final_url.clone())
+        if self.crosses_site(&post.url) {
+            let url = post.url.clone();
+            self.deferred = Some(DeferredNav::Post {
+                url: post.url,
+                content_type: post.content_type,
+                body: post.body,
+            });
+            return Ok(Activation::Submitted(url));
+        }
+        let final_url = self
+            .post_navigate(
+                &post.url,
+                &post.content_type,
+                post.body,
+                initiator.as_deref(),
+            )
             .await?;
-        let landed = self.page.as_ref().expect("just loaded").final_url.clone();
-        self.history.push(landed);
         Ok(Activation::Submitted(final_url))
     }
 
