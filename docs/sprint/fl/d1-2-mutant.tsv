@@ -1,0 +1,24 @@
+chrome_ver	rep	metric	arm	value
+145.0.7632.116	1	threads	on(mutant)	15 (JS Helper 8)
+145.0.7632.116	1	threads	off	15 (JS Helper 8)
+145.0.7632.116	1	mb_per_agent_n5_heavy	on(mutant)	43.51
+145.0.7632.116	1	mb_per_agent_n5_heavy	off	43.31
+145.0.7632.116	1	navigate_p50_ms_n20	on(mutant)	0.891
+145.0.7632.116	1	navigate_p50_ms_n20	off	0.876
+145.0.7632.116	2	threads	off	15 (JS Helper 8)
+145.0.7632.116	2	threads	on(mutant)	15 (JS Helper 8)
+145.0.7632.116	2	mb_per_agent_n5_heavy	off	43.50
+145.0.7632.116	2	mb_per_agent_n5_heavy	on(mutant)	43.43
+145.0.7632.116	2	navigate_p50_ms_n20	off	0.922
+145.0.7632.116	2	navigate_p50_ms_n20	on(mutant)	0.860
+145.0.7632.116	summary	mb_per_agent_n5_heavy	on(mutant)	43.466 [43.426-43.505] MB
+145.0.7632.116	summary	navigate_p50_ms_n20	on(mutant)	0.875 [0.860-0.891] ms
+145.0.7632.116	summary	threads_total	on(mutant)	15 max, 15 min
+145.0.7632.116	summary	mb_per_agent_n5_heavy	off	43.405 [43.315-43.496] MB
+145.0.7632.116	summary	navigate_p50_ms_n20	off	0.899 [0.876-0.922] ms
+145.0.7632.116	summary	threads_total	off	15 max, 15 min
+145.0.7632.116	check	threads_on_le_8	FAIL
+145.0.7632.116	check	threads_off_stock	PASS
+145.0.7632.116	check	mb_disjoint_lower	FAIL
+145.0.7632.116	check	p50_not_worse	PASS
+145.0.7632.116	verdict	FL.D1.2	FAIL

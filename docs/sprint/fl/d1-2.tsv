@@ -1,0 +1,48 @@
+chrome_ver	rep	metric	arm	value
+145.0.7632.116	1	threads	on	8 (JS Helper 1)
+145.0.7632.116	1	threads	off	15 (JS Helper 8)
+145.0.7632.116	1	mb_per_agent_n5_heavy	on	43.34
+145.0.7632.116	1	mb_per_agent_n5_heavy	off	43.48
+145.0.7632.116	1	navigate_p50_ms_n200	on	0.824
+145.0.7632.116	1	navigate_p50_ms_n200	off	0.844
+145.0.7632.116	2	threads	off	15 (JS Helper 8)
+145.0.7632.116	2	threads	on	8 (JS Helper 1)
+145.0.7632.116	2	mb_per_agent_n5_heavy	off	43.41
+145.0.7632.116	2	mb_per_agent_n5_heavy	on	43.42
+145.0.7632.116	2	navigate_p50_ms_n200	off	0.868
+145.0.7632.116	2	navigate_p50_ms_n200	on	0.824
+145.0.7632.116	3	threads	on	8 (JS Helper 1)
+145.0.7632.116	3	threads	off	15 (JS Helper 8)
+145.0.7632.116	3	mb_per_agent_n5_heavy	on	43.39
+145.0.7632.116	3	mb_per_agent_n5_heavy	off	43.45
+145.0.7632.116	3	navigate_p50_ms_n200	on	0.833
+145.0.7632.116	3	navigate_p50_ms_n200	off	0.838
+145.0.7632.116	4	threads	off	15 (JS Helper 8)
+145.0.7632.116	4	threads	on	8 (JS Helper 1)
+145.0.7632.116	4	mb_per_agent_n5_heavy	off	43.48
+145.0.7632.116	4	mb_per_agent_n5_heavy	on	43.41
+145.0.7632.116	4	navigate_p50_ms_n200	off	0.862
+145.0.7632.116	4	navigate_p50_ms_n200	on	0.835
+145.0.7632.116	5	threads	on	8 (JS Helper 1)
+145.0.7632.116	5	threads	off	15 (JS Helper 8)
+145.0.7632.116	5	mb_per_agent_n5_heavy	on	43.38
+145.0.7632.116	5	mb_per_agent_n5_heavy	off	43.50
+145.0.7632.116	5	navigate_p50_ms_n200	on	0.852
+145.0.7632.116	5	navigate_p50_ms_n200	off	0.826
+145.0.7632.116	6	threads	off	15 (JS Helper 8)
+145.0.7632.116	6	threads	on	8 (JS Helper 1)
+145.0.7632.116	6	mb_per_agent_n5_heavy	off	43.45
+145.0.7632.116	6	mb_per_agent_n5_heavy	on	43.39
+145.0.7632.116	6	navigate_p50_ms_n200	off	0.853
+145.0.7632.116	6	navigate_p50_ms_n200	on	0.864
+145.0.7632.116	summary	mb_per_agent_n5_heavy	on	43.389 [43.345-43.419] MB
+145.0.7632.116	summary	navigate_p50_ms_n200	on	0.839 [0.824-0.864] ms
+145.0.7632.116	summary	threads_total	on	8 max, 8 min
+145.0.7632.116	summary	mb_per_agent_n5_heavy	off	43.463 [43.414-43.504] MB
+145.0.7632.116	summary	navigate_p50_ms_n200	off	0.848 [0.826-0.868] ms
+145.0.7632.116	summary	threads_total	off	15 max, 15 min
+145.0.7632.116	check	threads_on_le_8	PASS
+145.0.7632.116	check	threads_off_stock	PASS
+145.0.7632.116	check	mb_disjoint_lower	FAIL
+145.0.7632.116	check	p50_not_worse	PASS
+145.0.7632.116	verdict	FL.D1.2	FAIL
