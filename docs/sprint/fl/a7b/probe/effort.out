@@ -1,0 +1,3 @@
+{'reasoning_effort': 'low'} {'call:wait_for': 4} {'role': 'assistant', 'reasoning': "Need wait until heading changes from idle. Let's wait for text change."}
+{'reasoning_effort': 'medium'} {'400': 4} None
+{'reasoning_effort': 'high'} {'nocall': 4} {'role': 'assistant', 'content': ''}

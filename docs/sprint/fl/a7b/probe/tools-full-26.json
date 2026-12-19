@@ -1,0 +1,794 @@
+[
+ {
+  "name": "navigate",
+  "description": "Load a URL; one line per node: `[hN] role \"name\" [state]`. `query` keeps matching passages. E.g. navigate(url=\"https://a.com\", query=\"shipping cost\")",
+  "inputSchema": {
+   "properties": {
+    "confirm": {
+     "description": "approved CONFIRM REQUIRED",
+     "type": "boolean"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": true
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "observe",
+  "description": "Re-read the page; mode: full (default), diff (changes only), viewport, interactive, content (text). E.g. observe(mode=\"diff\")",
+  "inputSchema": {
+   "properties": {
+    "budget_tokens": {
+     "type": "integer"
+    },
+    "include_hidden": {
+     "description": "include invisible text",
+     "type": "boolean"
+    },
+    "mode": {
+     "enum": [
+      "full",
+      "diff",
+      "viewport",
+      "interactive",
+      "content"
+     ],
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "act",
+  "description": "Click, check, select, focus or hover a handle, or run `steps` in one call (stops at first failure). E.g. act(handle=\"h5\", action=\"click\")",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "click",
+      "check",
+      "select",
+      "focus",
+      "hover",
+      "dismiss"
+     ],
+     "type": "string"
+    },
+    "at": {
+     "description": "click px {x,y}",
+     "type": "object"
+    },
+    "confirm": {
+     "description": "approved CONFIRM REQUIRED",
+     "type": "boolean"
+    },
+    "detail": {
+     "description": "full effect diff",
+     "type": "boolean"
+    },
+    "force": {
+     "type": "boolean"
+    },
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "steps": {
+     "description": "instead of handle: [{\"tool\":\"type\",\"handle\":\"h3\",\"text\":\"x\"}]",
+     "items": {
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "value": {
+     "description": "option; false unchecks",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": true
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "evaluate",
+  "description": "Read-only JS in the page; returns its value.",
+  "inputSchema": {
+   "properties": {
+    "expression": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [
+    "expression"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "fill_form",
+  "description": "Fill several fields, optionally submit, in one call. E.g. fill_form(fields=[{\"handle\":\"h3\",\"value\":\"A\"}], submit=\"h9\")",
+  "inputSchema": {
+   "properties": {
+    "confirm": {
+     "description": "approved CONFIRM REQUIRED",
+     "type": "boolean"
+    },
+    "detail": {
+     "description": "full effect diff",
+     "type": "boolean"
+    },
+    "fields": {
+     "items": {
+      "properties": {
+       "action": {
+        "enum": [
+         "type",
+         "check",
+         "select"
+        ],
+        "type": "string"
+       },
+       "handle": {
+        "type": "string"
+       },
+       "value": {}
+      },
+      "required": [
+       "handle",
+       "value"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "submit": {
+     "description": "handle clicked last",
+     "type": "string"
+    }
+   },
+   "required": [
+    "fields"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": true
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "back",
+  "description": "Go back one history entry.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "wait_for",
+  "description": "Wait for `text` or `handle` (`timeout` s, default 10).",
+  "inputSchema": {
+   "properties": {
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "timeout": {
+     "type": "number"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "type",
+  "description": "Type text into a field handle, replacing its value; submit=true submits the form. `secret` = operator-held credential name, instead of `text`. E.g. type(handle=\"h3\", text=\"hi\", submit=true)",
+  "inputSchema": {
+   "properties": {
+    "confirm": {
+     "description": "approved CONFIRM REQUIRED",
+     "type": "boolean"
+    },
+    "detail": {
+     "description": "full effect diff",
+     "type": "boolean"
+    },
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "secret": {
+     "type": "string"
+    },
+    "submit": {
+     "type": "boolean"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "handle"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": true
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "key",
+  "description": "Press a key or chord (Enter, Tab, Control+a) on the focused element or `handle`.",
+  "inputSchema": {
+   "properties": {
+    "handle": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [
+    "key"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "upload",
+  "description": "Attach local file(s) (`path` or `paths`) to a file-input handle.",
+  "inputSchema": {
+   "properties": {
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    },
+    "paths": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "handle"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "drag",
+  "description": "Drag handle `from` onto handle `to`.",
+  "inputSchema": {
+   "properties": {
+    "from": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "dialog",
+  "description": "Answer the next alert/confirm/prompt; `text` for a prompt.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "accept",
+      "dismiss"
+     ],
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "action"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "tabs",
+  "description": "List (default), switch or close tabs (`index` 1-based).",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "list",
+      "switch",
+      "close"
+     ],
+     "type": "string"
+    },
+    "index": {
+     "type": "integer"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "download",
+  "description": "Click `handle`, wait for its download (needs --download-dir).",
+  "inputSchema": {
+   "properties": {
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "scroll",
+  "description": "Scroll to handle `to` or by `dy` px (at most one screen per call); returns new nodes.",
+  "inputSchema": {
+   "properties": {
+    "dy": {
+     "type": "number"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "extract",
+  "description": "Read page content: format text (default), markdown or table; `query` keeps top passages; long output pages by offset. E.g. extract(format=\"table\", scope=\"h12\")",
+  "inputSchema": {
+   "properties": {
+    "format": {
+     "enum": [
+      "markdown",
+      "text",
+      "table"
+     ],
+     "type": "string"
+    },
+    "include_hidden": {
+     "type": "boolean"
+    },
+    "offset": {
+     "type": "integer"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    },
+    "scope": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  },
+  "_meta": {
+   "anthropic/alwaysLoad": true
+  }
+ },
+ {
+  "name": "page_data",
+  "description": "JSON the page itself fetched (same-origin, <=64 KB) with URLs.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "find",
+  "description": "Rank nodes for a query; up to 8 handles.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "query": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "query"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "storage_state",
+  "description": "Export (default) or import cookies + localStorage JSON.",
+  "inputSchema": {
+   "properties": {
+    "action": {
+     "enum": [
+      "export",
+      "import"
+     ],
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "handoff",
+  "description": "Ask the human to act (log in, CAPTCHA, card); returns the effect diff after Resume. Needs the GUI shell.",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "reason": {
+     "description": "shown to the human",
+     "type": "string"
+    },
+    "timeout_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "reason"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "recall",
+  "description": "Last stored tree for a site (needs MANUK_PAGE_STORE).",
+  "inputSchema": {
+   "properties": {
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "site": {
+     "description": "host, default current page's",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "restore",
+  "description": "Rewind to a checkpoint in a fresh default page.",
+  "inputSchema": {
+   "properties": {
+    "checkpoint": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [
+    "checkpoint"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "fork",
+  "description": "Like restore, but a new page; the current one stays.",
+  "inputSchema": {
+   "properties": {
+    "checkpoint": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [
+    "checkpoint"
+   ],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "note",
+  "description": "Task note kept across navigate/restore/fork. No key lists; empty value deletes.",
+  "inputSchema": {
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ },
+ {
+  "name": "commit",
+  "description": "Show this fork's held POST/PUT/DELETE requests (method, origin, body size); send them with confirm=true.",
+  "inputSchema": {
+   "properties": {
+    "confirm": {
+     "description": "approved CONFIRM REQUIRED",
+     "type": "boolean"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": false,
+   "destructiveHint": true,
+   "openWorldHint": true
+  }
+ },
+ {
+  "name": "screenshot",
+  "description": "PNG of the viewport (opt-in; expensive).",
+  "inputSchema": {
+   "properties": {
+    "handle": {
+     "type": "string"
+    },
+    "page": {
+     "description": "page id or new",
+     "type": "string"
+    }
+   },
+   "required": [],
+   "type": "object"
+  },
+  "annotations": {
+   "readOnlyHint": true,
+   "destructiveHint": false,
+   "openWorldHint": false
+  }
+ }
+]

@@ -20,6 +20,9 @@ MUTATE = os.environ.get("A6_MUTATE", "")
 MODEL = os.environ.get("A6_MODEL", "openai/gpt-oss-120b")
 URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_TURNS = 14
+# FL.A7.b: gpt-oss reasoning_effort. Unset = the provider default (medium), which fails with HTTP 400 "Parsing failed" on the
+# 26-tool list (4/4 on a replayed failing history); low passes it (4/4). Same value for every arm, so the A/B stays equal.
+EFFORT = {"reasoning_effort": os.environ["A6_REASONING_EFFORT"]} if os.environ.get("A6_REASONING_EFFORT") else {}
 ARMS = ["engine-proc-full", "chrome-mcp", "pw-proc"]
 TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http", "reuse_pct", "cached_tok_provider", "cached_tok_est", "cached_tok_any", "prefill_s", "decode_s"]
 RUN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "status", "success", "turns", "wall_s", "model_s", "throttle_s", "browser_s", "harness_s", "tokens_in", "tokens_out", "note", "cached_tok_est", "cached_tok_any"]
@@ -81,7 +84,7 @@ def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
         for ti in range(MAX_TURNS):
             t_turn = time.time()
             rf, rfa = reuse_frac(json.dumps(tools) + json.dumps(msgs), (MODEL, arm_name))
-            r, ms, w429, thr = chat(k, {"model": MODEL, "messages": msgs, "tools": tools, "temperature": 0})
+            r, ms, w429, thr = chat(k, {"model": MODEL, "messages": msgs, "tools": tools, "temperature": 0, **EFFORT})
             u = r.get("usage") or {}; a, b = u.get("prompt_tokens", 0), u.get("completion_tokens", 0); tin += a; tout += b; turns += 1
             prov = (u.get("prompt_tokens_details") or {}).get("cached_tokens", ""); cest += round(a * rf); cany += round(a * rfa)
             m = r["choices"][0]["message"]; msgs.append({x: v for x, v in m.items() if x in ("role", "content", "tool_calls")}); last = m.get("content") or last
@@ -146,6 +149,7 @@ def pick_traj(path, arm, task):
 
 def cmd_seq(a):
     keys = a.keys; pin = harness.pin(); cm = layer2.commit(); os.makedirs(a.out, exist_ok=True)
+    json.dump(dict(model=MODEL, reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), chrome_ver=pin, arms=a.arms, reps=a.reps), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
     srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
     rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
     arms = {n: harness.Arm(n, 1) for n in a.arms}
