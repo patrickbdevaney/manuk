@@ -105,7 +105,9 @@ fn session_loop<B: Backend + 'static>(
         // next navigate adopts it instead of paying the ~9 ms build. MANUK_SPARE_REALM=0 turns it off.
         let mut spare_on = spare_realm_wanted();
         loop {
-            let job = if spare_on && !manuk_js::spare_realm_ready() {
+            // FL.P1.3.a: the agent has been quiet: collect the last navigation's dropped realm and trim the heap.
+            let gc_due = manuk_js::gc_pending();
+            let job = if gc_due || (spare_on && !manuk_js::spare_realm_ready()) {
                 match tokio::time::timeout(
                     std::time::Duration::from_millis(SPARE_IDLE_MS),
                     rx.recv(),
@@ -114,6 +116,12 @@ fn session_loop<B: Backend + 'static>(
                 {
                     Ok(j) => j,
                     Err(_) => {
+                        if manuk_agent::run_idle_gc() {
+                            continue;
+                        }
+                        if !spare_on || manuk_js::spare_realm_ready() {
+                            continue;
+                        }
                         if !manuk_js::build_spare_realm() {
                             spare_on = false; // off, or this engine builds none: stop asking
                         }

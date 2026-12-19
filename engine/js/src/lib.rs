@@ -290,6 +290,30 @@ pub fn collect_garbage() {
     }
 }
 
+thread_local! {
+    static GC_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// FL.P1.3.a: note that a dropped document's realm is garbage but leave the collection for idle time.
+pub fn defer_gc() {
+    GC_PENDING.with(|c| c.set(true));
+}
+
+/// FL.P1.3.a: whether a deferred collection is waiting.
+pub fn gc_pending() -> bool {
+    GC_PENDING.with(|c| c.get())
+}
+
+/// FL.P1.3.a: run the deferred collection (if any). Returns whether one ran. Safe between jobs: no JS is executing.
+pub fn run_pending_gc() -> bool {
+    if GC_PENDING.with(|c| c.replace(false)) {
+        collect_garbage();
+        true
+    } else {
+        false
+    }
+}
+
 /// ⚠⚠⚠ **WHETHER JAVASCRIPT CAN RUN AT ALL IN THIS PROCESS RIGHT NOW — ASK BEFORE CONCLUDING THAT A
 /// SCRIPT "RAN AND DID NOTHING".**
 ///

@@ -914,11 +914,17 @@ impl AgentBrowser {
         // 85 MB alone peaked at 135 MB in one process). Drop it first and give glibc's freed pages back, so
         // the new page builds into reused address space. `MANUK_DROP_BEFORE_LOAD=0` keeps the old order.
         if std::env::var("MANUK_DROP_BEFORE_LOAD").as_deref() != Ok("0") && self.page.is_some() {
+            run_idle_gc(); // a collection still pending from the last navigation is due now
             self.page = None;
             manuk_page::forget_layout_memo();
             manuk_js::reset_canvases();
-            manuk_js::collect_garbage();
-            release_freed_heap();
+            if idle_gc_enabled() {
+                // FL.P1.3.a: the collection + malloc_trim run in idle time after the reply (`run_idle_gc`).
+                manuk_js::defer_gc();
+            } else {
+                manuk_js::collect_garbage();
+                release_freed_heap();
+            }
         }
         let t_load = std::time::Instant::now();
         phase_log("pre_load", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
@@ -4935,6 +4941,26 @@ pub fn process_cpu_ms() -> f64 {
 /// CPU.2: see [`AgentBrowser::build_counts_inner`].
 pub fn build_counts() -> (u64, u64, u64) {
     AgentBrowser::build_counts_inner()
+}
+
+/// FL.P1.3.a: `MANUK_IDLE_GC=0` restores the eager per-navigation GC (the A/B baseline); `MANUK_IDLE_GC=never` is the
+/// red mutant (deferred forever).
+fn idle_gc_enabled() -> bool {
+    std::env::var("MANUK_IDLE_GC").map_or(true, |v| v != "0")
+}
+
+/// FL.P1.3.a: run the GC + malloc_trim a navigation deferred. Called by the session loop when the agent is quiet and
+/// before the next load. Returns whether one ran.
+pub fn run_idle_gc() -> bool {
+    if std::env::var("MANUK_IDLE_GC").as_deref() == Ok("never") {
+        return false;
+    }
+    if manuk_js::run_pending_gc() {
+        release_freed_heap();
+        true
+    } else {
+        false
+    }
 }
 
 /// W7.P2: hand glibc's freed pages back to the kernel (the old page's memory otherwise stays in the arenas).
