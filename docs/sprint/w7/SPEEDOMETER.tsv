@@ -20,3 +20,13 @@ manuk	INVALID-07:23-binary	steps_reached=58/58	score=17.5-19.7	wall_s=9-10	chrom
 manuk	run1	steps_reached=174/174	score=4.19	wall_s=72	chrome_ver=145.0.7632.116
 manuk	run2	steps_reached=174/174	score=4.18	wall_s=71	chrome_ver=145.0.7632.116
 manuk	run3	steps_reached=174/174	score=4.213	wall_s=71	chrome_ver=145.0.7632.116
+manuk	run1	steps_reached=174/174	score=4.78	wall_s=68	chrome_ver=145.0.7632.116	jit=full
+manuk	run1	steps_reached=174/174	score=4.20	wall_s=70	chrome_ver=145.0.7632.116	jit=baseline
+manuk	run1	steps_reached=174/174	score=2.171	wall_s=95	chrome_ver=145.0.7632.116	jit=none
+manuk	run1	steps_reached=174/174	score=4.74	wall_s=68	chrome_ver=145.0.7632.116	jit=full
+manuk	run1	steps_reached=174/174	score=4.21	wall_s=71	chrome_ver=145.0.7632.116	jit=baseline
+manuk	run1	steps_reached=174/174	score=2.171	wall_s=95	chrome_ver=145.0.7632.116	jit=none
+manuk	run1	steps_reached=174/174	score=4.76	wall_s=68	chrome_ver=145.0.7632.116	jit=full
+manuk	run1	steps_reached=174/174	score=4.19	wall_s=71	chrome_ver=145.0.7632.116	jit=baseline
+manuk	run1	steps_reached=174/174	score=2.17	wall_s=96	chrome_ver=145.0.7632.116	jit=none
+manuk	run1	steps_reached=1/174	score=none	wall_s=60	chrome_ver=145.0.7632.116	jit=full	note=BROKEN-IFRAME MUTANT (child .js/.css under /todomvc/ answered 404): score none = 0, the gate can go red

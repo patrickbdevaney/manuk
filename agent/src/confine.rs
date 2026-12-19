@@ -169,11 +169,24 @@ pub fn confine(g: &Grants) -> Outcome {
 pub fn set_jit_mode(args: &mut Vec<String>) {
     let before = args.len();
     args.retain(|a| a != "--jitless");
-    if args.len() != before {
-        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentStrict);
+    let mut ctx = if args.len() != before {
+        manuk_js::hardening::ExecContext::AgentStrict
     } else {
-        manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentUntrusted);
+        manuk_js::hardening::ExecContext::AgentUntrusted
+    };
+    // FL.J2.b: `--jit-tier full|baseline|none` is an operator-typed measurement knob (Speedometer per tier);
+    // the default stays baseline, and a page can never set a process argument.
+    if let Some(i) = args.iter().position(|a| a == "--jit-tier") {
+        if let Some(v) = args.get(i + 1).cloned() {
+            args.drain(i..=i + 1);
+            ctx = match v.as_str() {
+                "full" => manuk_js::hardening::ExecContext::LocalPage,
+                "none" => manuk_js::hardening::ExecContext::AgentStrict,
+                _ => manuk_js::hardening::ExecContext::AgentUntrusted,
+            };
+        }
     }
+    manuk_js::hardening::apply_context(ctx);
 }
 
 /// Landlock is Linux-only; elsewhere the process runs unconfined (a loud warning, same as an old kernel).
