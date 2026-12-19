@@ -1,0 +1,22 @@
+chrome_ver	rep	arm	calls	mix_p50_ms	observe_p50_ms	navigate_p50_ms	act_p50_ms	find_p50_ms	type_p50_ms
+145.0.7632.116	1	lazy	27	12.900	1.500	62.800	18.200	28.200	9.200
+145.0.7632.116	1	eager	27	11.800	1.400	62.200	18.500	28.700	9.000
+145.0.7632.116	2	eager	27	12.200	1.400	63.300	19.100	26.600	9.100
+145.0.7632.116	2	lazy	27	12.200	1.400	62.300	19.500	25.800	8.900
+145.0.7632.116	3	lazy	27	11.500	1.400	63.300	17.200	25.100	8.800
+145.0.7632.116	3	eager	27	12.100	1.400	63.100	18.300	27.200	8.800
+145.0.7632.116	summary	lazy	mix	p50 12.20 [11.50-12.90] ms (per-run, 27 calls each)
+145.0.7632.116	summary	lazy	mix_pooled	p50 12.20 ms over 81 calls
+145.0.7632.116	summary	eager	mix	p50 12.10 [11.80-12.20] ms (per-run, 27 calls each)
+145.0.7632.116	summary	eager	mix_pooled	p50 12.10 ms over 81 calls
+145.0.7632.116	summary	lazy	observe	p50 1.40 [1.40-1.50] ms
+145.0.7632.116	summary	eager	observe	p50 1.40 [1.40-1.40] ms
+145.0.7632.116	summary	lazy	navigate	p50 62.80 [62.30-63.30] ms
+145.0.7632.116	summary	eager	navigate	p50 63.10 [62.20-63.30] ms
+145.0.7632.116	summary	lazy	act	p50 18.20 [17.20-19.50] ms
+145.0.7632.116	summary	eager	act	p50 18.50 [18.30-19.10] ms
+145.0.7632.116	summary	lazy	find	p50 25.80 [25.10-28.20] ms
+145.0.7632.116	summary	eager	find	p50 27.20 [26.60-28.70] ms
+145.0.7632.116	summary	lazy	type	p50 8.90 [8.80-9.20] ms
+145.0.7632.116	summary	eager	type	p50 9.00 [8.80-9.10] ms
+145.0.7632.116	summary	calls	per_cell	[27]

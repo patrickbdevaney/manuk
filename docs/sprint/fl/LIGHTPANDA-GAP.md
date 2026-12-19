@@ -112,3 +112,18 @@ below today's eager figure on this page). Cause: the post-call `webmcp_list` pol
 new (every agent's first navigate), which builds the realm lazily anyway. This moves row A2 on script-less pages only, and
 only on navigates whose form signature the session has seen; it does not move A3. The fix is a native listing of a script-less
 page's synthesized form tools (FL.P1.2.a).
+
+## 7. FL.P1.2.b result: the 81-call trace mix does not move with the lazy realm
+
+Measured (`bench/conc/fl_p1_2_b_mix_ab.py 3`, raw `docs/sprint/fl/p1-2b/mix-ab.tsv`, per-cell rows `cell-*.tsv`, per-call wall ms `calls/*.tsv`; release `manuk-mcp` built from HEAD 1884f1f1e, i.e. with FL.P1.2 and FL.P1.2.a; chrome_ver=145.0.7632.116; `engine-proc-full`, N=1, the 8 frozen traces = 27 calls per cell; 3 cells per arm, arm order alternating per rep; host load 3.7-5, PSI memory avg10 0.0-0.1). Lazy = default, eager = `MANUK_LAZY_REALM=0`.
+
+| arm | mix p50 per run (27 calls) | mix p50 pooled (81 calls) | observe (11/run) | navigate (9/run) | act (5/run) | find (1/run) | type (1/run) |
+|---|---|---|---|---|---|---|---|
+| lazy | 12.90, 12.20, 11.50 → **12.20 [11.50-12.90]** | **12.20** | 1.40 | 62.8 [62.3-63.3] | 18.2 [17.2-19.5] | 25.8 [25.1-28.2] | 8.9 [8.8-9.2] |
+| eager | 11.80, 12.20, 12.10 → **12.10 [11.80-12.20]** | **12.10** | 1.40 | 63.1 [62.2-63.3] | 18.5 [18.3-19.1] | 27.2 [26.6-28.7] | 9.0 [8.8-9.1] |
+
+Verdict: **the mix p50 does not move.** The bands overlap (lazy min 11.50 < eager max 12.20), the pooled difference is -0.10 ms, and the A2 bar is ≤ 8.2 ms, so the mix is still 1.5x over it. The first pass of the same driver (before the op-name mapping, same cells) read lazy 14.80 [12.20-16.40] vs eager 15.50 [14.10-19.50] ms: a 0.7 ms gap, also inside both bands. Host noise between passes is 2-4 ms, so only the ~12 ms level is stable, not the difference.
+
+Why, measured: the p50 is the 14th of 27 calls in every cell, and it is always the same call, a `click` in the `walk` trace (12.9, 12.2, 11.5 lazy; 11.8, 12.2, 12.1 eager). Its page carries an inline `<script>` (`bench/conc/fixtures.py` `_page` always emits one), so the realm is built on the navigate in both arms; the lazy realm can only save on script-less pages. The tiny script-less navigate win of FL.P1.2 (18.7 -> 1.2 ms) therefore does not reach the mix. Row A2 for the mix needs a lever on script-bearing pages (per-call act/click cost), not the lazy realm.
+
+Comparison caveat: the W7.P1 mix p50 of 15.4 [15.3-15.5] ms was taken on a different day and host load; these rows are comparable only with each other.
