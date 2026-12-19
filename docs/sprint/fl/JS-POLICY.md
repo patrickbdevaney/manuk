@@ -53,7 +53,15 @@ full vs baseline: bands overlap on all 8 sites; no difference claimed. none vs b
 CVE history **by tier since 2020** is NOT measured: only the 12-CVE sample above exists in the repo.
 
 ## Not measured (no number invented)
-- **Speedometer 3.1**: manuk has no score at all (runner reaches step 1 of 58; `docs/sprint/w7/SPEEDOMETER.md`), so no per-tier Speedometer row exists; Chrome 20.2-21.0 runs/min. Gate item unmet; follow-up FL.J2.b.
+- **Speedometer 3.1 per tier** (FL.J2.b; `scripts/speedometer-manuk.py` via `manuk-mcp --jit-tier full|baseline|none`, 3 interleaved runs each, engine backend, iterationCount=3, rows in `docs/sprint/w7/SPEEDOMETER.tsv`, chrome_ver=145.0.7632.116):
+
+  | tier | runs/min (3 runs) | band | wall s |
+  |---|---|---|---|
+  | full | 4.78 / 4.74 / 4.76 | 4.74-4.78 | 68 |
+  | baseline (agent/human default) | 4.20 / 4.21 / 4.19 | 4.19-4.21 | 70-71 |
+  | none (`--jitless`) | 2.171 / 2.171 / 2.17 | 2.17 | 95-96 |
+
+  Baseline costs 12% against full; jitless costs 55% against full (48% against baseline). Chrome pin on the same box: 20.0-21.0, so even full is ~4.2x slower; the tier choice moves a heavy web app by at most 2.2x, the engine gap is mostly not the JIT. Gate: a mutant server answering 404 for the workload `.js`/`.css` scores `none` (0), steps 1/174. Earlier rows in that file without a `jit=` column ran before `--jit-tier` existed (the `MANUK_JIT_MODE` env is ignored by shipping binaries) and are all baseline.
 - **200-site settle**: 8 sites here; 200 sites x 3 tiers x 3 runs is ~15 h at this network speed. Follow-up FL.J2.c.
 - Agent ms/call under a multi-step task (only the one-shot empty-page call and the settle wall).
 

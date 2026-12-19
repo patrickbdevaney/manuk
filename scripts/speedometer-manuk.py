@@ -40,7 +40,7 @@ if backend not in ("", "engine"):
     refuse(f"MANUK_BACKEND={backend}")
 for run in range(1, a.runs + 1):
     steps, total, score, t0 = 0, 174, None, time.time()
-    with Manuk([os.path.join(HERE, "..", "target/release/manuk-mcp"), "--backend", "engine"]) as m:
+    with Manuk([os.path.join(HERE, "..", "target/release/manuk-mcp"), "--backend", "engine"] + (["--jit-tier", os.environ["MANUK_JIT_MODE"]] if os.environ.get("MANUK_JIT_MODE") else [])) as m:
         m.call("navigate", url=a.url)
         kids = chrome_children(m.p.pid)
         if kids:
@@ -55,6 +55,6 @@ for run in range(1, a.runs + 1):
             s = re.search(r'# Score\s*\n- generic "(\d+(?:\.\d+)?)"', o)
             if s: score = s.group(1); steps = total
     if score is None: bad += 1
-    row = f"manuk\trun{run}\tsteps_reached={steps}/{total}\tscore={score or 'none'}\twall_s={time.time()-t0:.0f}\tchrome_ver={pin}"
+    row = f"manuk\trun{run}\tsteps_reached={steps}/{total}\tscore={score or 'none'}\twall_s={time.time()-t0:.0f}\tchrome_ver={pin}\tjit={os.environ.get('MANUK_JIT_MODE') or 'default'}"
     print(row); open(out, "a").write(row + "\n")
 sys.exit(1 if bad else 0)
