@@ -1,22 +1,70 @@
-//! rmcp adapter. The engine's page state is not `Send`, so the session lives on one dedicated
-//! thread with its own runtime; the (Send + Sync) rmcp handler forwards each call over a channel.
+//! The MCP stdio server: our own minimal JSON-RPC 2.0 loop (initialize, ping, tools/list, tools/call,
+//! notifications; FL.D1.3 replaced rmcp). The engine's page state is not `Send`, so the session lives on
+//! one dedicated thread with its own runtime; the (Send + Sync) handler forwards each call over a channel.
 
 use std::sync::Arc;
 
 use anyhow::Result;
 use manuk_agent::AgentBrowser;
-use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ListToolsResult,
-    PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
-};
-use rmcp::service::RequestContext;
-use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
 use serde_json::{json, Map, Value};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::hub::Hub;
 use crate::session::Output;
 use crate::Backend;
+
+/// `_meta` of a tool (`anthropic/alwaysLoad`, `manuk/webmcpSource`).
+#[derive(Clone, Debug)]
+pub struct Meta(pub Map<String, Value>);
+
+/// MCP tool annotations; unset hints are omitted from the wire.
+#[derive(Clone, Debug, Default)]
+pub struct Annotations {
+    pub read_only_hint: Option<bool>,
+    pub destructive_hint: Option<bool>,
+    pub open_world_hint: Option<bool>,
+}
+
+/// One entry of `tools/list`.
+#[derive(Clone, Debug)]
+pub struct Tool {
+    pub name: String,
+    pub description: Option<String>,
+    pub input_schema: Arc<Map<String, Value>>,
+    pub annotations: Option<Annotations>,
+    pub meta: Option<Meta>,
+}
+
+impl Tool {
+    fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("name".into(), json!(self.name));
+        if let Some(d) = &self.description {
+            m.insert("description".into(), json!(d));
+        }
+        m.insert(
+            "inputSchema".into(),
+            Value::Object((*self.input_schema).clone()),
+        );
+        if let Some(a) = &self.annotations {
+            let mut o = Map::new();
+            for (k, v) in [
+                ("readOnlyHint", a.read_only_hint),
+                ("destructiveHint", a.destructive_hint),
+                ("openWorldHint", a.open_world_hint),
+            ] {
+                if let Some(v) = v {
+                    o.insert(k.into(), json!(v));
+                }
+            }
+            m.insert("annotations".into(), Value::Object(o));
+        }
+        if let Some(meta) = &self.meta {
+            m.insert("_meta".into(), Value::Object(meta.0.clone()));
+        }
+        Value::Object(m)
+    }
+}
 
 type Reply = Result<Output, String>;
 struct Job {
@@ -92,14 +140,21 @@ pub fn webmcp_tool(t: &Value) -> Option<Tool> {
         Value::Object(m) => m.clone(),
         _ => schema(json!({}), &[]),
     };
-    let ann = rmcp::model::ToolAnnotations::new()
-        .read_only(t["annotations"]["readOnlyHint"] == json!(true));
-    let mut tool = Tool::new(format!("webmcp_{name}"), desc, Arc::new(schema)).annotate(ann);
+    let mut tool = Tool {
+        name: format!("webmcp_{name}"),
+        description: Some(desc),
+        input_schema: Arc::new(schema),
+        annotations: Some(Annotations {
+            read_only_hint: Some(t["annotations"]["readOnlyHint"] == json!(true)),
+            ..Default::default()
+        }),
+        meta: None,
+    };
     // Provenance label (declarative | registerTool | synthesized), set by the bridge, never by page text.
     if let Some(src) = t["source"].as_str() {
         let mut m = Map::new();
         m.insert("manuk/webmcpSource".into(), json!(src));
-        tool = tool.with_meta(rmcp::model::MetaObject(m));
+        tool.meta = Some(Meta(m));
     }
     Some(tool)
 }
@@ -133,13 +188,21 @@ pub fn tools() -> Vec<Tool> {
             );
         }
         let (ro, destructive) = crate::policy::annotations(n);
-        let mut ann = rmcp::model::ToolAnnotations::new().read_only(ro);
-        ann.destructive_hint = Some(destructive);
-        ann.open_world_hint = Some(matches!(
-            n,
-            "navigate" | "act" | "type" | "commit" | "fill_form"
-        ));
-        let tool = Tool::new(n, d, Arc::new(s)).annotate(ann);
+        let ann = Annotations {
+            read_only_hint: Some(ro),
+            destructive_hint: Some(destructive),
+            open_world_hint: Some(matches!(
+                n,
+                "navigate" | "act" | "type" | "commit" | "fill_form"
+            )),
+        };
+        let mut tool = Tool {
+            name: n.to_string(),
+            description: Some(d.to_string()),
+            input_schema: Arc::new(s),
+            annotations: Some(ann),
+            meta: None,
+        };
         // R-B1/W5.T3: the six core tools load upfront (Claude Code otherwise defers every MCP tool behind a ToolSearch turn).
         if matches!(
             n,
@@ -148,10 +211,9 @@ pub fn tools() -> Vec<Tool> {
             let Value::Object(m) = json!({"anthropic/alwaysLoad": true}) else {
                 unreachable!()
             };
-            tool.with_meta(rmcp::model::MetaObject(m))
-        } else {
-            tool
+            tool.meta = Some(Meta(m));
         }
+        tool
     };
     vec![
         t("navigate", "Load a URL; one line per node: `[hN] role \"name\" [state]`. `query` keeps matching passages. E.g. navigate(url=\"https://a.com\", query=\"shipping cost\")", schema(json!({"url": {"type": "string"}, "query": {"type": "string"}}), &["url"])),
@@ -234,56 +296,77 @@ pub fn set_backend_name(n: &'static str) {
     let _ = BACKEND_NAME.set(n);
 }
 
-impl ServerHandler for ManukMcp {
-    #[allow(deprecated)]
-    fn get_info(&self) -> ServerConfig {
-        let mut info = rmcp::model::Implementation::from_build_env();
-        info.title = Some(format!(
-            "backend={}",
-            BACKEND_NAME.get().unwrap_or(&"engine")
-        ));
-        ServerConfig::new(
-            ServerCapabilities::builder()
-                .enable_tools()
-                .enable_tool_list_changed()
-                .build(),
-        )
-        .with_server_info(info)
+/// Protocol revisions we answer for. A client naming one of these gets it echoed; any other gets the newest.
+const SUPPORTED_VERSIONS: [&str; 4] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+
+/// A JSON-RPC error: (code, message).
+type RpcErr = (i64, String);
+
+/// Where server-initiated messages (notifications) and responses go: one line of JSON on stdout.
+#[derive(Clone)]
+struct Out(Arc<std::sync::Mutex<Box<dyn std::io::Write + Send>>>);
+
+impl Out {
+    fn send(&self, v: &Value) {
+        use std::io::Write;
+        let mut w = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = writeln!(w, "{v}");
+        let _ = w.flush();
+    }
+}
+
+fn result_text(is_error: bool, content: Vec<Value>) -> Value {
+    let mut m = Map::new();
+    m.insert("content".into(), Value::Array(content));
+    m.insert("isError".into(), json!(is_error));
+    Value::Object(m)
+}
+
+impl ManukMcp {
+    fn initialize(&self, params: &Value) -> Value {
+        let asked = params["protocolVersion"].as_str().unwrap_or("");
+        let v = SUPPORTED_VERSIONS
+            .iter()
+            .find(|s| **s == asked)
+            .unwrap_or(&SUPPORTED_VERSIONS[SUPPORTED_VERSIONS.len() - 1]);
+        json!({
+            "protocolVersion": v,
+            "capabilities": {"tools": {"listChanged": true}},
+            "serverInfo": {
+                "name": "manuk-mcp",
+                "title": format!("backend={}", BACKEND_NAME.get().unwrap_or(&"engine")),
+                "version": env!("CARGO_PKG_VERSION"),
+            },
+        })
     }
 
-    async fn list_tools(
-        &self,
-        _r: Option<PaginatedRequestParams>,
-        _c: RequestContext<RoleServer>,
-    ) -> Result<ListToolsResult, McpError> {
-        let mut r = ListToolsResult::default();
+    async fn list_tools(&self) -> Value {
         // W5.L2: manual checkpoint is not in the default set (the hub checkpoints before state changes); still callable.
-        r.tools = self
+        let mut tools: Vec<Value> = self
             .tools
             .iter()
             .filter(|t| t.name != "checkpoint")
-            .cloned()
+            .map(Tool::to_json)
             .collect();
         let dynamic = self.webmcp(false).await.unwrap_or_default();
         self.webmcp_sig.store(
             crate::hub::fnv(Value::Array(dynamic.clone()).to_string().as_bytes()),
             std::sync::atomic::Ordering::SeqCst,
         );
-        r.tools.extend(dynamic.iter().filter_map(webmcp_tool));
-        Ok(r)
+        tools.extend(dynamic.iter().filter_map(webmcp_tool).map(|t| t.to_json()));
+        json!({ "tools": tools })
     }
 
-    fn get_tool(&self, name: &str) -> Option<Tool> {
-        self.tools.iter().find(|t| t.name == name).cloned()
-    }
-
-    async fn call_tool(
-        &self,
-        req: CallToolRequestParams,
-        c: RequestContext<RoleServer>,
-    ) -> Result<CallToolResponse, McpError> {
-        let name = req.name.to_string();
-        let args = req.arguments.unwrap_or_default();
+    async fn call_tool(&self, params: &Value, out: &Out) -> Result<Value, RpcErr> {
+        let Some(name) = params["name"].as_str() else {
+            return Err((-32602, "tools/call needs a string `name`".into()));
+        };
+        let args = match &params["arguments"] {
+            Value::Object(m) => m.clone(),
+            Value::Null => Map::new(),
+            _ => return Err((-32602, "`arguments` must be an object".into())),
+        };
+        let name = name.to_string();
         let (tool, args) = match name.strip_prefix("webmcp_") {
             Some(n) if !self.tools.iter().any(|t| t.name == name) => {
                 let mut a = Map::new();
@@ -294,10 +377,7 @@ impl ServerHandler for ManukMcp {
             _ => (name.clone(), args),
         };
         let t_call = std::time::Instant::now();
-        let res = self
-            .ask(&tool, args)
-            .await
-            .map_err(|e| McpError::internal_error(e, None))?;
+        let res = self.ask(&tool, args).await.map_err(|e| (-32603, e))?;
         manuk_agent::phase_log("call_ask", t_call.elapsed().as_secs_f64() * 1000.0);
         // W3.20: a page that registers or drops a tool announces it, so the client re-lists.
         let mutating = !matches!(
@@ -323,24 +403,47 @@ impl ServerHandler for ManukMcp {
                     .swap(now, std::sync::atomic::Ordering::SeqCst)
                     != now
                 {
-                    let _ = c.peer.notify_tool_list_changed().await;
+                    out.send(&json!({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}));
                 }
             }
         }
         manuk_agent::phase_log("call_total", t_call.elapsed().as_secs_f64() * 1000.0);
+        let text = |t: String| json!({"type": "text", "text": t});
         Ok(match res {
-            Ok(Output::Text(t)) => CallToolResult::success(vec![ContentBlock::text(t)]),
+            Ok(Output::Text(t)) => result_text(false, vec![text(t)]),
             Ok(Output::Image { png, note }) => {
                 use base64::Engine;
                 let b64 = base64::engine::general_purpose::STANDARD.encode(png);
-                CallToolResult::success(vec![
-                    ContentBlock::text(note),
-                    ContentBlock::image(b64, "image/png"),
-                ])
+                result_text(
+                    false,
+                    vec![
+                        text(note),
+                        json!({"type": "image", "data": b64, "mimeType": "image/png"}),
+                    ],
+                )
             }
-            Err(e) => CallToolResult::error(vec![ContentBlock::text(e)]),
-        }
-        .into())
+            Err(e) => result_text(true, vec![text(e)]),
+        })
+    }
+
+    /// One request; `None` = a notification (or a client response), which gets no reply.
+    async fn handle(&self, msg: &Value, out: &Out) -> Option<Value> {
+        let method = msg["method"].as_str()?;
+        let id = msg.get("id").filter(|i| !i.is_null())?.clone();
+        let params = msg.get("params").unwrap_or(&Value::Null);
+        let r: Result<Value, RpcErr> = match method {
+            "initialize" => Ok(self.initialize(params)),
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(self.list_tools().await),
+            "tools/call" => self.call_tool(params, out).await,
+            other => Err((-32601, other.to_string())),
+        };
+        Some(match r {
+            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Err((code, message)) => {
+                json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}})
+            }
+        })
     }
 }
 
@@ -521,19 +624,50 @@ pub fn run_stdio_chrome(width: u32, height: u32, grants: crate::policy::Grants) 
     r
 }
 
+/// Serve JSON-RPC over stdin/stdout: one JSON object per line. A blocking thread reads stdin; every
+/// request is handled on its own task (a `ping` is answered while a slow `tools/call` runs). Lines that
+/// are not JSON are skipped. Returns once stdin is closed and the in-flight requests have answered.
 fn serve(tx: mpsc::UnboundedSender<Job>) -> Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()?;
-    let r = rt.block_on(async move {
-        let svc = ManukMcp::new(tx).serve(rmcp::transport::stdio()).await?;
-        svc.waiting().await?;
-        Ok(())
+    let (line_tx, mut line_rx) = mpsc::unbounded_channel::<String>();
+    // The stdin reader is a blocking thread; do not wait for it.
+    std::thread::Builder::new()
+        .name("manuk-stdin".into())
+        .spawn(move || {
+            use std::io::BufRead;
+            for l in std::io::stdin().lock().lines() {
+                match l {
+                    Ok(l) => {
+                        if line_tx.send(l).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        })?;
+    let out = Out(Arc::new(std::sync::Mutex::new(Box::new(std::io::stdout()))));
+    let svc = ManukMcp::new(tx);
+    rt.block_on(async move {
+        let mut inflight = tokio::task::JoinSet::new();
+        while let Some(line) = line_rx.recv().await {
+            let Ok(msg) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let (svc, out) = (svc.clone(), out.clone());
+            inflight.spawn(async move {
+                if let Some(resp) = svc.handle(&msg, &out).await {
+                    out.send(&resp);
+                }
+            });
+        }
+        while inflight.join_next().await.is_some() {}
     });
-    // The stdin reader is a blocking task; do not wait for it.
     rt.shutdown_background();
-    r
+    Ok(())
 }
 
 #[cfg(test)]
@@ -550,7 +684,7 @@ mod tests {
                 .and_then(|m| m.0.get("anthropic/alwaysLoad"))
                 .and_then(|v| v.as_bool());
             let core = matches!(
-                t.name.as_ref(),
+                t.name.as_str(),
                 "navigate" | "observe" | "act" | "fill_form" | "extract" | "type" | "evaluate"
             );
             assert_eq!(
