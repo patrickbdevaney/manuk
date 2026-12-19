@@ -1,15 +1,15 @@
 # FL.J2 — JS execution policy seam: which engine and tier per context
 
 Finish-line rows touched: **A1/H3** (agent turnaround, daily-driver feel) against the security axis. chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN).
-Raw rows: `docs/sprint/fl/JS-POLICY.tsv` (kernels, call, realm; 3 runs) and `docs/sprint/fl/JS-POLICY-settle.tsv` (8 live sites x 3 runs).
-Reproduce: `cargo build --release --bin a11y-dump && python3 -I bench/js-policy/run.py --runs 3 --out X.tsv` (settle: `--only settle --sites 8 --timeout 20`).
+Raw rows: `docs/sprint/fl/JS-POLICY.tsv` (kernels, call, realm; 3 runs) and `docs/sprint/fl/JS-POLICY-settle.tsv` (200 live sites x 3 tiers x 3 runs = 1800 rows; FL.J2.c).
+Reproduce: `cargo build --release --bin a11y-dump && python3 -I bench/js-policy/run.py --runs 3 --out X.tsv` (settle: `--only settle --sites 200 --timeout 30`; ~7 h at this network speed, run it in its own `systemd-run --user --unit=... --slice=backseat.slice` service).
 Arms: SpiderMonkey (mozjs_sys 153.9) through `a11y-dump` with `MANUK_JIT_MODE=full|baseline|none`; "full" = every tier, "baseline" = baseline interpreter+compiler only (Ion, native regexp, wasm JIT off), "none" = no JIT tier (jitless).
 
 ## Policy table (the code is `tier_for` in `engine/js/src/sm/hardening.rs`; one function, tested)
 | context | tier | why (numbers below) | measured cost vs the alternative |
 |---|---|---|---|
-| agent on an untrusted page (default) | SpiderMonkey **baseline** | Ion and wasm-JIT off removes the tier all 12 recent SpiderMonkey CVEs in our evidence base sat in (JIT or wasm); page settle is indistinguishable from full | CPU-bound kernels 1.1x-8x slower than full (fib27 9.0 vs 2.6 ms); settle: no measurable difference on 8 sites |
-| agent, operator `--jitless` | SpiderMonkey **none** | no generated machine code at all | 1.9x-9.6x slower than baseline on kernels (fib27 86 vs 9.0 ms); ebay settle 25.1 s vs 16.3 s (1.5x), fdown 1.6 vs 0.9 s |
+| agent on an untrusted page (default) | SpiderMonkey **baseline** | Ion and wasm-JIT off removes the tier all 12 recent SpiderMonkey CVEs in our evidence base sat in (JIT or wasm); page settle costs little (see below) | CPU-bound kernels 1.1x-8x slower than full (fib27 9.0 vs 2.6 ms); settle over 200 sites: +5% sum of per-site medians vs full (2097 vs 1998 s), but 26 of 190 sites are disjoint-band slower under baseline and 5 faster |
+| agent, operator `--jitless` | SpiderMonkey **none** | no generated machine code at all | 1.9x-9.6x slower than baseline on kernels (fib27 86 vs 9.0 ms); settle over 200 sites: +12.5% vs baseline (2360 vs 2097 s), 44 sites disjoint-slower vs 10 faster |
 | human browsing (address bar, any site) | SpiderMonkey **baseline** | any URL is untrusted; same exposure argument as the agent | same as row 1; a heavy web app that is CPU-bound pays the kernel ratios (Speedometer is unscoreable, see below) |
 | local page (loopback/file/about, operator-controlled) | SpiderMonkey **full** | no untrusted code; fastest tier | none (this is the fastest) |
 | reader / extraction | **no script** | page script is not needed to read; I6 | zero script cost; pages that render only via JS read as empty |
@@ -29,19 +29,17 @@ Engines not selectable today (stated, not hidden): **own engine (`engine/ownjs`)
 
 Reading: the tier does not change memory per realm or per-call fixed cost (bands overlap; ~0.33 MB/realm, ~35 MB RSS, ~54 ms one-shot call) — the entire cost of a tier is JS throughput on hot loops. Matches the earlier JIT.BASE microbench (full 30 / baseline 394 / jitless 3620 ms on a 10M loop; ratios 13x and 9.2x).
 
-### Settle time, live web (a11y-dump wall ms per page, min-max (median), 3 runs, 8 sites = first 8 of the 200-site trend corpus; NOT the 200-site corpus)
-| site | full | baseline | none |
-|---|---|---|---|
-| bill.pitc.com.pk | 2932-4158 (3436) | 2875-3540 (3160) | 3421-4157 (3839) |
-| comix.to | 1120-1137 (1133) | 1136-1193 (1150) | 1126-1291 (1225) |
-| fdown.net | 804-1094 (1076) | 808-2007 (881) | 1426-1962 (1594) |
-| service.smt.docomo.ne.jp | 1365-1884 (1435) | 1343-1791 (1370) | 1341-1402 (1367) |
-| www.agoda.com | 19881-32756 (28807) | 23626-26309 (24146) | 11839-25041 (17298) |
-| www.ebay.com | 14069-19228 (16708) | 14720-18060 (16289) | 25107-25460 (25123) |
-| www.mangago.me | 12972-14578 (13179) | 12979-13550 (13460) | 12788-16228 (13192) |
-| www.naukri.com | 5322-5981 (5633) | 5136-8627 (5259) | 5730-10393 (6747) |
+### Settle time, live web (FL.J2.c: a11y-dump wall ms per page, 200 sites = `docs/bench/corpus-crux-trend.txt`, 3 runs per tier, 1800 rows, chrome_ver=145.0.7632.116)
+Per site, the 3-run median is taken; the paired comparison uses the 190 sites that returned a number in all 9 rows (10 sites had at least one 120 s TIMEOUT: 7 full / 16 baseline / 21 none rows in total, kept as TIMEOUT in the TSV and excluded here).
 
-full vs baseline: bands overlap on all 8 sites; no difference claimed. none vs baseline: ebay (25.1 s vs 16.3 s, bands disjoint) and fdown.net (1.6 s vs 0.9 s) are slower under jitless; agoda is network-noisy (bands span 12-33 s) and reads the other way, so it is noise, not a jitless win. Sites are network-bound; one box, one time window.
+| tier | sum of per-site medians (190 sites) | median per-site ratio vs full | sites disjoint-band slower / faster than full |
+|---|---|---|---|
+| full | 1998 s | 1.00 | - |
+| baseline | 2097 s (+5.0%) | 1.013 | 26 / 5 |
+| none | 2360 s (+18.1% vs full, +12.5% vs baseline) | 1.043 | 44 / 10 (vs baseline) |
+
+Paired median ratios: baseline/full 1.013, none/baseline 1.047, none/full 1.043.
+Reading: the baseline tier's settle cost is small in aggregate (+5%) but is not zero: on the sites whose 3-run bands do not overlap, baseline is slower on 26 and faster on 5, so "indistinguishable from full" is withdrawn and replaced by these numbers. Jitless is the costly arm (+12.5% vs baseline in the sum; bands disjoint and slower on 44 sites). Per-site single examples (3-run median, ms): ebay full 14708 / baseline 17009 / none 26421; fdown.net 771 / 858 / 1551; bill.pitc.com.pk 3437 / 4948 / 3581; agoda full 21110 / baseline 31680 / none 18929 (agoda's bands span 12-33 s on every tier: network noise, read as no tier effect). Sites are network-bound; one box, one time window; the rows are not a controlled network. The policy decision (baseline for untrusted pages) was taken on the security axis; this table is the price, now measured, and it is a follow-up candidate for a re-measure on the 26 disjoint-slower sites (FL.J2.c.a).
 
 ## Security exposure per tier (from the repo's evidence; not re-derived)
 | tier | JIT code pages | SpiderMonkey CVE exposure | unsafe surface |
@@ -62,7 +60,7 @@ CVE history **by tier since 2020** is NOT measured: only the 12-CVE sample above
   | none (`--jitless`) | 2.171 / 2.171 / 2.17 | 2.17 | 95-96 |
 
   Baseline costs 12% against full; jitless costs 55% against full (48% against baseline). Chrome pin on the same box: 20.0-21.0, so even full is ~4.2x slower; the tier choice moves a heavy web app by at most 2.2x, the engine gap is mostly not the JIT. Gate: a mutant server answering 404 for the workload `.js`/`.css` scores `none` (0), steps 1/174. Earlier rows in that file without a `jit=` column ran before `--jit-tier` existed (the `MANUK_JIT_MODE` env is ignored by shipping binaries) and are all baseline.
-- **200-site settle**: 8 sites here; 200 sites x 3 tiers x 3 runs is ~15 h at this network speed. Follow-up FL.J2.c.
+- 200-site settle: measured above (FL.J2.c). Settle on a non-network-bound page set is still not measured.
 - Agent ms/call under a multi-step task (only the one-shot empty-page call and the settle wall).
 
 ## Wiring and the gate
