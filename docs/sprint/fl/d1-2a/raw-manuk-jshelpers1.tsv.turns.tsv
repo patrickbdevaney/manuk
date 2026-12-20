@@ -1,0 +1,387 @@
+chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens	thinking_tokens
+145.0.7632.116	manuk+jshelpers1	L01	1	1	mcp__browser__navigate	8062	30	0
+145.0.7632.116	manuk+jshelpers1	L01	1	2		0	105	0
+145.0.7632.116	manuk+jshelpers1	L02	1	1	mcp__browser__navigate	2359	140	0
+145.0.7632.116	manuk+jshelpers1	L02	1	2	mcp__browser__navigate	856	174	277
+145.0.7632.116	manuk+jshelpers1	L02	1	3		0	224	0
+145.0.7632.116	manuk+jshelpers1	L03	1	1	mcp__browser__navigate	8062	47	0
+145.0.7632.116	manuk+jshelpers1	L03	1	2	mcp__browser__act	8554	40	0
+145.0.7632.116	manuk+jshelpers1	L03	1	3		0	104	0
+145.0.7632.116	manuk+jshelpers1	L04	1	1	mcp__browser__navigate	8062	39	0
+145.0.7632.116	manuk+jshelpers1	L04	1	2	mcp__browser__act	1327	35	0
+145.0.7632.116	manuk+jshelpers1	L04	1	3		0	157	0
+145.0.7632.116	manuk+jshelpers1	L05	1	1	mcp__browser__navigate	2396	87	81
+145.0.7632.116	manuk+jshelpers1	L05	1	2	mcp__browser__navigate	1747	130	121
+145.0.7632.116	manuk+jshelpers1	L05	1	3		0	309	0
+145.0.7632.116	manuk+jshelpers1	L06	1	1	mcp__browser__navigate	8250	77	0
+145.0.7632.116	manuk+jshelpers1	L06	1	2		0	164	89
+145.0.7632.116	manuk+jshelpers1	L07	1	1	mcp__browser__navigate	8062	66	0
+145.0.7632.116	manuk+jshelpers1	L07	1	2		0	83	55
+145.0.7632.116	manuk+jshelpers1	L08	1	1	mcp__browser__navigate	3406	30	0
+145.0.7632.116	manuk+jshelpers1	L08	1	2		0	93	0
+145.0.7632.116	manuk+jshelpers1	L09	1	1	mcp__browser__navigate	3406	53	0
+145.0.7632.116	manuk+jshelpers1	L09	1	2	mcp__browser__act+mcp__browser__navigate	7715	106	0
+145.0.7632.116	manuk+jshelpers1	L09	1	3		0	413	144
+145.0.7632.116	manuk+jshelpers1	L10	1	1	mcp__browser__navigate	1163	87	0
+145.0.7632.116	manuk+jshelpers1	L10	1	2	mcp__browser__find	282	64	25
+145.0.7632.116	manuk+jshelpers1	L10	1	3	mcp__browser__evaluate	174	232	90
+145.0.7632.116	manuk+jshelpers1	L10	1	4	mcp__browser__act	956	158	0
+145.0.7632.116	manuk+jshelpers1	L10	1	5	mcp__browser__navigate	563	164	64
+145.0.7632.116	manuk+jshelpers1	L10	1	6		0	297	116
+145.0.7632.116	manuk+jshelpers1	L11	1	1	mcp__browser__navigate	259	55	0
+145.0.7632.116	manuk+jshelpers1	L11	1	2	mcp__browser__extract	1620	23	0
+145.0.7632.116	manuk+jshelpers1	L11	1	3		0	146	0
+145.0.7632.116	manuk+jshelpers1	L12	1	1	mcp__browser__navigate	2846	172	123
+145.0.7632.116	manuk+jshelpers1	L12	1	2	ToolSearch	0	187	134
+145.0.7632.116	manuk+jshelpers1	L12	1	3	mcp__browser__scroll	1470	82	0
+145.0.7632.116	manuk+jshelpers1	L12	1	4	mcp__browser__scroll+mcp__browser__wait_for	309	264	189
+145.0.7632.116	manuk+jshelpers1	L12	1	5	mcp__browser__scroll+mcp__browser__scroll	2110	159	114
+145.0.7632.116	manuk+jshelpers1	L12	1	6	mcp__browser__extract	2429	161	116
+145.0.7632.116	manuk+jshelpers1	L12	1	7		0	1051	754
+145.0.7632.116	manuk+jshelpers1	L13	1	1	mcp__browser__navigate	3887	46	0
+145.0.7632.116	manuk+jshelpers1	L13	1	2		0	169	55
+145.0.7632.116	manuk+jshelpers1	L14	1	1	mcp__browser__navigate	877	54	0
+145.0.7632.116	manuk+jshelpers1	L14	1	2	mcp__browser__evaluate	96	138	73
+145.0.7632.116	manuk+jshelpers1	L14	1	3	mcp__browser__extract	357	97	0
+145.0.7632.116	manuk+jshelpers1	L14	1	4		0	338	178
+145.0.7632.116	manuk+jshelpers1	L15	1	1	mcp__browser__navigate	288	36	0
+145.0.7632.116	manuk+jshelpers1	L15	1	2		0	147	35
+145.0.7632.116	manuk+jshelpers1	L16	1	1	mcp__browser__navigate	1732	190	106
+145.0.7632.116	manuk+jshelpers1	L16	1	2	mcp__browser__extract	1575	97	54
+145.0.7632.116	manuk+jshelpers1	L16	1	3	mcp__browser__evaluate	96	362	201
+145.0.7632.116	manuk+jshelpers1	L16	1	4	mcp__browser__extract	1842	180	0
+145.0.7632.116	manuk+jshelpers1	L16	1	5	mcp__browser__extract	1482	128	71
+145.0.7632.116	manuk+jshelpers1	L16	1	6	mcp__browser__extract	214	71	40
+145.0.7632.116	manuk+jshelpers1	L16	1	7	WebSearch	732	148	82
+145.0.7632.116	manuk+jshelpers1	L16	1	8		0	675	376
+145.0.7632.116	manuk+jshelpers1	L17	1	1	mcp__browser__navigate	4044	117	0
+145.0.7632.116	manuk+jshelpers1	L17	1	2	mcp__browser__extract	3883	146	66
+145.0.7632.116	manuk+jshelpers1	L17	1	3	mcp__browser__observe	32356	95	43
+145.0.7632.116	manuk+jshelpers1	L17	1	4		0	137	61
+145.0.7632.116	manuk+jshelpers1	L18	1	1	mcp__browser__navigate	1867	83	0
+145.0.7632.116	manuk+jshelpers1	L18	1	2		0	109	0
+145.0.7632.116	manuk+jshelpers1	L19	1	1	mcp__browser__navigate	1917	99	34
+145.0.7632.116	manuk+jshelpers1	L19	1	2		0	108	0
+145.0.7632.116	manuk+jshelpers1	L20	1	1	mcp__browser__navigate	3706	137	63
+145.0.7632.116	manuk+jshelpers1	L20	1	2		0	208	96
+145.0.7632.116	manuk+jshelpers1	L21	1	1	mcp__browser__navigate	12245	90	79
+145.0.7632.116	manuk+jshelpers1	L21	1	2	mcp__browser__type	16305	91	0
+145.0.7632.116	manuk+jshelpers1	L21	1	3	mcp__browser__find	905	100	88
+145.0.7632.116	manuk+jshelpers1	L21	1	4		0	239	0
+145.0.7632.116	manuk+jshelpers1	L22	1	1	mcp__browser__navigate	12121	53	0
+145.0.7632.116	manuk+jshelpers1	L22	1	2		0	130	39
+145.0.7632.116	manuk+jshelpers1	L23	1	1	mcp__browser__navigate	8062	44	60
+145.0.7632.116	manuk+jshelpers1	L23	1	2	mcp__browser__act	5764	39	0
+145.0.7632.116	manuk+jshelpers1	L23	1	3		0	219	0
+145.0.7632.116	manuk+jshelpers1	L24	1	1	mcp__browser__navigate	12121	86	0
+145.0.7632.116	manuk+jshelpers1	L24	1	2		0	164	121
+145.0.7632.116	manuk+jshelpers1	L25	1	1	mcp__browser__navigate	8250	75	0
+145.0.7632.116	manuk+jshelpers1	L25	1	2		0	94	56
+145.0.7632.116	manuk+jshelpers1	F01	1	1	mcp__browser__navigate	235	39	0
+145.0.7632.116	manuk+jshelpers1	F01	1	2	mcp__browser__fill_form	580	82	0
+145.0.7632.116	manuk+jshelpers1	F01	1	3		0	157	0
+145.0.7632.116	manuk+jshelpers1	F02	1	1	mcp__browser__navigate	235	59	0
+145.0.7632.116	manuk+jshelpers1	F02	1	2	mcp__browser__type+mcp__browser__type	479	119	0
+145.0.7632.116	manuk+jshelpers1	F02	1	3	mcp__browser__act	429	91	0
+145.0.7632.116	manuk+jshelpers1	F02	1	4	mcp__browser__type+mcp__browser__type	469	115	0
+145.0.7632.116	manuk+jshelpers1	F02	1	5		0	225	0
+145.0.7632.116	manuk+jshelpers1	F03	1	1	mcp__browser__navigate	256	63	61
+145.0.7632.116	manuk+jshelpers1	F03	1	2	mcp__browser__fill_form	627	142	0
+145.0.7632.116	manuk+jshelpers1	F03	1	3	mcp__browser__act+mcp__browser__act	525	105	0
+145.0.7632.116	manuk+jshelpers1	F03	1	4	mcp__browser__act	407	53	51
+145.0.7632.116	manuk+jshelpers1	F03	1	5		0	252	0
+145.0.7632.116	manuk+jshelpers1	F04	1	1	mcp__browser__navigate	608	65	38
+145.0.7632.116	manuk+jshelpers1	F04	1	2	mcp__browser__type+mcp__browser__act	602	154	0
+145.0.7632.116	manuk+jshelpers1	F04	1	3	mcp__browser__navigate	615	127	74
+145.0.7632.116	manuk+jshelpers1	F04	1	4	mcp__browser__act	472	81	0
+145.0.7632.116	manuk+jshelpers1	F04	1	5	mcp__browser__act	425	160	0
+145.0.7632.116	manuk+jshelpers1	F04	1	6		0	228	0
+145.0.7632.116	manuk+jshelpers1	F05	1	1	mcp__browser__navigate	717	48	0
+145.0.7632.116	manuk+jshelpers1	F05	1	2	mcp__browser__act	447	93	23
+145.0.7632.116	manuk+jshelpers1	F05	1	3	mcp__browser__act	425	91	0
+145.0.7632.116	manuk+jshelpers1	F05	1	4		0	129	0
+145.0.7632.116	manuk+jshelpers1	F06	1	1	mcp__browser__navigate	189	51	15
+145.0.7632.116	manuk+jshelpers1	F06	1	2	mcp__browser__act	159	43	0
+145.0.7632.116	manuk+jshelpers1	F06	1	3	mcp__browser__type	82	54	0
+145.0.7632.116	manuk+jshelpers1	F06	1	4	mcp__browser__act	143	43	0
+145.0.7632.116	manuk+jshelpers1	F06	1	5		0	219	0
+145.0.7632.116	manuk+jshelpers1	F07	1	1	mcp__browser__navigate	276	58	0
+145.0.7632.116	manuk+jshelpers1	F07	1	2	mcp__browser__act	84	48	0
+145.0.7632.116	manuk+jshelpers1	F07	1	3	mcp__browser__observe	163	37	0
+145.0.7632.116	manuk+jshelpers1	F07	1	4		0	100	0
+145.0.7632.116	manuk+jshelpers1	F08	1	1	mcp__browser__navigate	1258	63	0
+145.0.7632.116	manuk+jshelpers1	F08	1	2	mcp__browser__scroll+mcp__browser__observe	3182	136	0
+145.0.7632.116	manuk+jshelpers1	F08	1	3		0	187	135
+145.0.7632.116	manuk+jshelpers1	F09	1	1	mcp__browser__navigate	384	96	0
+145.0.7632.116	manuk+jshelpers1	F09	1	2	mcp__browser__act+mcp__browser__observe	662	101	58
+145.0.7632.116	manuk+jshelpers1	F09	1	3	mcp__browser__extract	302	67	39
+145.0.7632.116	manuk+jshelpers1	F09	1	4	mcp__browser__navigate	391	103	59
+145.0.7632.116	manuk+jshelpers1	F09	1	5		0	307	0
+145.0.7632.116	manuk+jshelpers1	F10	1	1	mcp__browser__navigate	346	81	0
+145.0.7632.116	manuk+jshelpers1	F10	1	2	mcp__browser__act+mcp__browser__extract	274	73	48
+145.0.7632.116	manuk+jshelpers1	F10	1	3		0	216	0
+145.0.7632.116	manuk+jshelpers1	F11	1	1	mcp__browser__navigate	560	50	0
+145.0.7632.116	manuk+jshelpers1	F11	1	2	mcp__browser__fill_form	805	83	51
+145.0.7632.116	manuk+jshelpers1	F11	1	3		0	183	0
+145.0.7632.116	manuk+jshelpers1	F12	1	1	mcp__browser__navigate	240	62	0
+145.0.7632.116	manuk+jshelpers1	F12	1	2		0	105	42
+145.0.7632.116	manuk+jshelpers1	F13	1	1	mcp__browser__navigate	405	94	0
+145.0.7632.116	manuk+jshelpers1	F13	1	2		0	201	117
+145.0.7632.116	manuk+jshelpers1	F14	1	1	mcp__browser__navigate	371	49	0
+145.0.7632.116	manuk+jshelpers1	F14	1	2		0	164	64
+145.0.7632.116	manuk+jshelpers1	F15	1	1	mcp__browser__navigate	345	67	0
+145.0.7632.116	manuk+jshelpers1	F15	1	2		0	206	131
+145.0.7632.116	manuk+jshelpers1	L01	2	1	mcp__browser__navigate	8062	34	0
+145.0.7632.116	manuk+jshelpers1	L01	2	2		0	87	0
+145.0.7632.116	manuk+jshelpers1	L02	2	1	mcp__browser__navigate	2359	135	0
+145.0.7632.116	manuk+jshelpers1	L02	2	2		0	298	262
+145.0.7632.116	manuk+jshelpers1	L03	2	1	mcp__browser__navigate	8062	57	0
+145.0.7632.116	manuk+jshelpers1	L03	2	2	mcp__browser__act	8554	49	0
+145.0.7632.116	manuk+jshelpers1	L03	2	3		0	177	77
+145.0.7632.116	manuk+jshelpers1	L04	2	1	mcp__browser__navigate	2396	91	29
+145.0.7632.116	manuk+jshelpers1	L04	2	2	mcp__browser__find	1066	80	0
+145.0.7632.116	manuk+jshelpers1	L04	2	3	mcp__browser__act	1325	72	0
+145.0.7632.116	manuk+jshelpers1	L04	2	4		0	237	76
+145.0.7632.116	manuk+jshelpers1	L05	2	1	mcp__browser__navigate	2396	84	0
+145.0.7632.116	manuk+jshelpers1	L05	2	2	mcp__browser__observe	5714	40	38
+145.0.7632.116	manuk+jshelpers1	L05	2	3	mcp__browser__act+mcp__browser__extract	3101	83	0
+145.0.7632.116	manuk+jshelpers1	L05	2	4		0	179	0
+145.0.7632.116	manuk+jshelpers1	L06	2	1	mcp__browser__navigate	8250	72	23
+145.0.7632.116	manuk+jshelpers1	L06	2	2		0	154	50
+145.0.7632.116	manuk+jshelpers1	L07	2	1	mcp__browser__navigate	8062	85	0
+145.0.7632.116	manuk+jshelpers1	L07	2	2		0	236	193
+145.0.7632.116	manuk+jshelpers1	L08	2	1	mcp__browser__navigate	3406	30	0
+145.0.7632.116	manuk+jshelpers1	L08	2	2		0	96	0
+145.0.7632.116	manuk+jshelpers1	L09	2	1	mcp__browser__navigate	3406	59	0
+145.0.7632.116	manuk+jshelpers1	L09	2	2	mcp__browser__act+mcp__browser__extract	7776	89	0
+145.0.7632.116	manuk+jshelpers1	L09	2	3		0	240	103
+145.0.7632.116	manuk+jshelpers1	L10	2	1	mcp__browser__navigate	1163	109	0
+145.0.7632.116	manuk+jshelpers1	L10	2	2	mcp__browser__observe	1623	49	38
+145.0.7632.116	manuk+jshelpers1	L10	2	3	mcp__browser__act	878	59	46
+145.0.7632.116	manuk+jshelpers1	L10	2	4	mcp__browser__back+mcp__browser__find	3831	194	151
+145.0.7632.116	manuk+jshelpers1	L10	2	5	mcp__browser__act	828	163	126
+145.0.7632.116	manuk+jshelpers1	L10	2	6		0	372	0
+145.0.7632.116	manuk+jshelpers1	L11	2	1	mcp__browser__navigate	259	53	0
+145.0.7632.116	manuk+jshelpers1	L11	2	2	mcp__browser__extract	1620	22	0
+145.0.7632.116	manuk+jshelpers1	L11	2	3		0	155	0
+145.0.7632.116	manuk+jshelpers1	L12	2	1	mcp__browser__navigate	2846	117	0
+145.0.7632.116	manuk+jshelpers1	L12	2	2	mcp__browser__scroll	556	216	154
+145.0.7632.116	manuk+jshelpers1	L12	2	3	mcp__browser__scroll	1470	92	0
+145.0.7632.116	manuk+jshelpers1	L12	2	4	mcp__browser__scroll+mcp__browser__scroll	1114	387	277
+145.0.7632.116	manuk+jshelpers1	L12	2	5		0	715	512
+145.0.7632.116	manuk+jshelpers1	L13	2	1	mcp__browser__navigate	3887	49	0
+145.0.7632.116	manuk+jshelpers1	L13	2	2		0	223	94
+145.0.7632.116	manuk+jshelpers1	L14	2	1	mcp__browser__navigate	877	51	0
+145.0.7632.116	manuk+jshelpers1	L14	2	2	mcp__browser__evaluate	96	110	57
+145.0.7632.116	manuk+jshelpers1	L14	2	3	mcp__browser__extract	279	72	0
+145.0.7632.116	manuk+jshelpers1	L14	2	4		0	383	197
+145.0.7632.116	manuk+jshelpers1	L15	2	1	mcp__browser__navigate	288	53	0
+145.0.7632.116	manuk+jshelpers1	L15	2	2		0	103	51
+145.0.7632.116	manuk+jshelpers1	L16	2	1	mcp__browser__navigate	2467	110	0
+145.0.7632.116	manuk+jshelpers1	L16	2	2		0	145	83
+145.0.7632.116	manuk+jshelpers1	L17	2	1	mcp__browser__navigate	4044	101	0
+145.0.7632.116	manuk+jshelpers1	L17	2	2	mcp__browser__extract	3883	142	67
+145.0.7632.116	manuk+jshelpers1	L17	2	3	mcp__browser__observe	32384	115	54
+145.0.7632.116	manuk+jshelpers1	L17	2	4	mcp__browser__find	1125	145	69
+145.0.7632.116	manuk+jshelpers1	L17	2	5		0	186	0
+145.0.7632.116	manuk+jshelpers1	L18	2	1	mcp__browser__navigate	2657	125	0
+145.0.7632.116	manuk+jshelpers1	L18	2	2		0	243	156
+145.0.7632.116	manuk+jshelpers1	L19	2	1	mcp__browser__navigate	1915	157	66
+145.0.7632.116	manuk+jshelpers1	L19	2	2		0	134	57
+145.0.7632.116	manuk+jshelpers1	L20	2	1	mcp__browser__navigate	4016	130	54
+145.0.7632.116	manuk+jshelpers1	L20	2	2		0	135	57
+145.0.7632.116	manuk+jshelpers1	L21	2	1	mcp__browser__navigate	12245	78	71
+145.0.7632.116	manuk+jshelpers1	L21	2	2	mcp__browser__type	16305	79	0
+145.0.7632.116	manuk+jshelpers1	L21	2	3	mcp__browser__find	1546	90	81
+145.0.7632.116	manuk+jshelpers1	L21	2	4		0	310	0
+145.0.7632.116	manuk+jshelpers1	L22	2	1	mcp__browser__navigate	12121	37	0
+145.0.7632.116	manuk+jshelpers1	L22	2	2		0	123	0
+145.0.7632.116	manuk+jshelpers1	L23	2	1	mcp__browser__navigate	8062	52	67
+145.0.7632.116	manuk+jshelpers1	L23	2	2	mcp__browser__act	5764	45	0
+145.0.7632.116	manuk+jshelpers1	L23	2	3		0	181	0
+145.0.7632.116	manuk+jshelpers1	L24	2	1	mcp__browser__navigate	12121	65	0
+145.0.7632.116	manuk+jshelpers1	L24	2	2		0	151	77
+145.0.7632.116	manuk+jshelpers1	L25	2	1	mcp__browser__navigate	8250	80	0
+145.0.7632.116	manuk+jshelpers1	L25	2	2		0	97	62
+145.0.7632.116	manuk+jshelpers1	F01	2	1	mcp__browser__navigate	235	39	0
+145.0.7632.116	manuk+jshelpers1	F01	2	2	mcp__browser__fill_form	580	82	0
+145.0.7632.116	manuk+jshelpers1	F01	2	3		0	147	0
+145.0.7632.116	manuk+jshelpers1	F02	2	1	mcp__browser__navigate	235	62	0
+145.0.7632.116	manuk+jshelpers1	F02	2	2	mcp__browser__type+mcp__browser__type	479	126	0
+145.0.7632.116	manuk+jshelpers1	F02	2	3	mcp__browser__act	429	53	0
+145.0.7632.116	manuk+jshelpers1	F02	2	4	mcp__browser__type+mcp__browser__type	469	121	0
+145.0.7632.116	manuk+jshelpers1	F02	2	5		0	221	0
+145.0.7632.116	manuk+jshelpers1	F03	2	1	mcp__browser__navigate	256	57	0
+145.0.7632.116	manuk+jshelpers1	F03	2	2	mcp__browser__fill_form	627	148	0
+145.0.7632.116	manuk+jshelpers1	F03	2	3	mcp__browser__act+mcp__browser__act	603	134	0
+145.0.7632.116	manuk+jshelpers1	F03	2	4	mcp__browser__act	407	136	61
+145.0.7632.116	manuk+jshelpers1	F03	2	5		0	233	0
+145.0.7632.116	manuk+jshelpers1	F04	2	1	mcp__browser__navigate	608	61	0
+145.0.7632.116	manuk+jshelpers1	F04	2	2	mcp__browser__fill_form+mcp__browser__act	669	164	0
+145.0.7632.116	manuk+jshelpers1	F04	2	3	mcp__browser__act	837	151	69
+145.0.7632.116	manuk+jshelpers1	F04	2	4	mcp__browser__act	472	75	0
+145.0.7632.116	manuk+jshelpers1	F04	2	5	mcp__browser__act	425	141	0
+145.0.7632.116	manuk+jshelpers1	F04	2	6		0	207	0
+145.0.7632.116	manuk+jshelpers1	F05	2	1	mcp__browser__navigate	717	48	0
+145.0.7632.116	manuk+jshelpers1	F05	2	2	mcp__browser__act	447	94	23
+145.0.7632.116	manuk+jshelpers1	F05	2	3	mcp__browser__act	425	87	0
+145.0.7632.116	manuk+jshelpers1	F05	2	4		0	129	0
+145.0.7632.116	manuk+jshelpers1	F06	2	1	mcp__browser__navigate	189	54	0
+145.0.7632.116	manuk+jshelpers1	F06	2	2	mcp__browser__act+mcp__browser__observe	487	84	0
+145.0.7632.116	manuk+jshelpers1	F06	2	3	mcp__browser__type	82	56	0
+145.0.7632.116	manuk+jshelpers1	F06	2	4	mcp__browser__act	143	46	0
+145.0.7632.116	manuk+jshelpers1	F06	2	5		0	198	0
+145.0.7632.116	manuk+jshelpers1	F07	2	1	mcp__browser__navigate	276	54	0
+145.0.7632.116	manuk+jshelpers1	F07	2	2	mcp__browser__act	84	45	0
+145.0.7632.116	manuk+jshelpers1	F07	2	3	mcp__browser__observe	163	34	0
+145.0.7632.116	manuk+jshelpers1	F07	2	4		0	118	0
+145.0.7632.116	manuk+jshelpers1	F08	2	1	mcp__browser__navigate	1258	75	0
+145.0.7632.116	manuk+jshelpers1	F08	2	2	mcp__browser__scroll+mcp__browser__wait_for	1238	197	0
+145.0.7632.116	manuk+jshelpers1	F08	2	3	mcp__browser__scroll	1422	66	0
+145.0.7632.116	manuk+jshelpers1	F08	2	4		0	257	216
+145.0.7632.116	manuk+jshelpers1	F09	2	1	mcp__browser__navigate	384	78	0
+145.0.7632.116	manuk+jshelpers1	F09	2	2	mcp__browser__act+mcp__browser__extract	909	212	115
+145.0.7632.116	manuk+jshelpers1	F09	2	3	mcp__browser__navigate	391	171	0
+145.0.7632.116	manuk+jshelpers1	F09	2	4		0	219	0
+145.0.7632.116	manuk+jshelpers1	F10	2	1	mcp__browser__navigate	279	43	0
+145.0.7632.116	manuk+jshelpers1	F10	2	2	mcp__browser__act	135	36	0
+145.0.7632.116	manuk+jshelpers1	F10	2	3	mcp__browser__observe	178	42	0
+145.0.7632.116	manuk+jshelpers1	F10	2	4		0	212	0
+145.0.7632.116	manuk+jshelpers1	F11	2	1	mcp__browser__navigate	560	53	0
+145.0.7632.116	manuk+jshelpers1	F11	2	2	mcp__browser__act	207	95	14
+145.0.7632.116	manuk+jshelpers1	F11	2	3	mcp__browser__act+mcp__browser__act	792	100	0
+145.0.7632.116	manuk+jshelpers1	F11	2	4		0	187	0
+145.0.7632.116	manuk+jshelpers1	F12	2	1	mcp__browser__navigate	240	84	0
+145.0.7632.116	manuk+jshelpers1	F12	2	2		0	145	104
+145.0.7632.116	manuk+jshelpers1	F13	2	1	mcp__browser__navigate	405	87	0
+145.0.7632.116	manuk+jshelpers1	F13	2	2		0	197	105
+145.0.7632.116	manuk+jshelpers1	F14	2	1	mcp__browser__navigate	371	71	0
+145.0.7632.116	manuk+jshelpers1	F14	2	2		0	224	147
+145.0.7632.116	manuk+jshelpers1	F15	2	1	mcp__browser__navigate	345	60	0
+145.0.7632.116	manuk+jshelpers1	F15	2	2		0	181	102
+145.0.7632.116	manuk+jshelpers1	L01	3	1	mcp__browser__navigate	8062	39	0
+145.0.7632.116	manuk+jshelpers1	L01	3	2		0	68	0
+145.0.7632.116	manuk+jshelpers1	L02	3	1	mcp__browser__navigate	2359	87	0
+145.0.7632.116	manuk+jshelpers1	L02	3	2	mcp__browser__navigate	2201	221	148
+145.0.7632.116	manuk+jshelpers1	L02	3	3		0	146	0
+145.0.7632.116	manuk+jshelpers1	L03	3	1	mcp__browser__navigate	8062	43	0
+145.0.7632.116	manuk+jshelpers1	L03	3	2	mcp__browser__act	8554	37	0
+145.0.7632.116	manuk+jshelpers1	L03	3	3		0	119	0
+145.0.7632.116	manuk+jshelpers1	L04	3	1	mcp__browser__navigate	8062	42	0
+145.0.7632.116	manuk+jshelpers1	L04	3	2	mcp__browser__act	1327	37	0
+145.0.7632.116	manuk+jshelpers1	L04	3	3		0	140	0
+145.0.7632.116	manuk+jshelpers1	L05	3	1	mcp__browser__navigate	8062	43	24
+145.0.7632.116	manuk+jshelpers1	L05	3	2	mcp__browser__act	1327	38	0
+145.0.7632.116	manuk+jshelpers1	L05	3	3		0	155	0
+145.0.7632.116	manuk+jshelpers1	L06	3	1	mcp__browser__navigate	8250	89	42
+145.0.7632.116	manuk+jshelpers1	L06	3	2		0	207	97
+145.0.7632.116	manuk+jshelpers1	L07	3	1	mcp__browser__navigate	8062	63	0
+145.0.7632.116	manuk+jshelpers1	L07	3	2		0	76	48
+145.0.7632.116	manuk+jshelpers1	L08	3	1	mcp__browser__navigate	3406	30	0
+145.0.7632.116	manuk+jshelpers1	L08	3	2		0	95	0
+145.0.7632.116	manuk+jshelpers1	L09	3	1	mcp__browser__navigate	3406	53	0
+145.0.7632.116	manuk+jshelpers1	L09	3	2	mcp__browser__act+mcp__browser__extract	7776	80	0
+145.0.7632.116	manuk+jshelpers1	L09	3	3		0	353	112
+145.0.7632.116	manuk+jshelpers1	L10	3	1	mcp__browser__navigate	1163	84	0
+145.0.7632.116	manuk+jshelpers1	L10	3	2	mcp__browser__act	877	135	58
+145.0.7632.116	manuk+jshelpers1	L10	3	3	mcp__browser__navigate	563	213	91
+145.0.7632.116	manuk+jshelpers1	L10	3	4		0	381	162
+145.0.7632.116	manuk+jshelpers1	L11	3	1	mcp__browser__navigate	259	54	0
+145.0.7632.116	manuk+jshelpers1	L11	3	2	mcp__browser__extract	1620	22	0
+145.0.7632.116	manuk+jshelpers1	L11	3	3		0	158	0
+145.0.7632.116	manuk+jshelpers1	L12	3	1	mcp__browser__navigate	2846	79	0
+145.0.7632.116	manuk+jshelpers1	L12	3	2	mcp__browser__scroll+mcp__browser__observe	3319	239	117
+145.0.7632.116	manuk+jshelpers1	L12	3	3	mcp__browser__scroll	1470	63	0
+145.0.7632.116	manuk+jshelpers1	L12	3	4	mcp__browser__scroll	200	62	30
+145.0.7632.116	manuk+jshelpers1	L12	3	5	mcp__browser__scroll	836	62	30
+145.0.7632.116	manuk+jshelpers1	L12	3	6		0	688	336
+145.0.7632.116	manuk+jshelpers1	L13	3	1	mcp__browser__navigate	3887	104	0
+145.0.7632.116	manuk+jshelpers1	L13	3	2		0	232	212
+145.0.7632.116	manuk+jshelpers1	L14	3	1	mcp__browser__navigate	877	53	0
+145.0.7632.116	manuk+jshelpers1	L14	3	2	mcp__browser__evaluate	96	260	119
+145.0.7632.116	manuk+jshelpers1	L14	3	3	mcp__browser__extract	357	95	0
+145.0.7632.116	manuk+jshelpers1	L14	3	4	mcp__browser__observe	910	58	27
+145.0.7632.116	manuk+jshelpers1	L14	3	5		0	419	192
+145.0.7632.116	manuk+jshelpers1	L15	3	1	mcp__browser__navigate	288	51	0
+145.0.7632.116	manuk+jshelpers1	L15	3	2		0	138	64
+145.0.7632.116	manuk+jshelpers1	L16	3	1	mcp__browser__navigate	2467	131	0
+145.0.7632.116	manuk+jshelpers1	L16	3	2		0	164	120
+145.0.7632.116	manuk+jshelpers1	L17	3	1	mcp__browser__navigate	4044	113	0
+145.0.7632.116	manuk+jshelpers1	L17	3	2	mcp__browser__extract	3896	148	62
+145.0.7632.116	manuk+jshelpers1	L17	3	3	mcp__browser__observe	32356	35	15
+145.0.7632.116	manuk+jshelpers1	L17	3	4		0	246	104
+145.0.7632.116	manuk+jshelpers1	L18	3	1	mcp__browser__navigate	1858	93	0
+145.0.7632.116	manuk+jshelpers1	L18	3	2		0	198	74
+145.0.7632.116	manuk+jshelpers1	L19	3	1	mcp__browser__navigate	1917	113	72
+145.0.7632.116	manuk+jshelpers1	L19	3	2		0	143	0
+145.0.7632.116	manuk+jshelpers1	L20	3	1	mcp__browser__navigate	3872	123	62
+145.0.7632.116	manuk+jshelpers1	L20	3	2		0	337	168
+145.0.7632.116	manuk+jshelpers1	L21	3	1	mcp__browser__navigate	12245	89	76
+145.0.7632.116	manuk+jshelpers1	L21	3	2	mcp__browser__type	16305	90	0
+145.0.7632.116	manuk+jshelpers1	L21	3	3	mcp__browser__find	964	96	83
+145.0.7632.116	manuk+jshelpers1	L21	3	4		0	230	0
+145.0.7632.116	manuk+jshelpers1	L22	3	1	mcp__browser__navigate	3433	129	0
+145.0.7632.116	manuk+jshelpers1	L22	3	2		0	258	195
+145.0.7632.116	manuk+jshelpers1	L23	3	1	mcp__browser__navigate	8062	40	0
+145.0.7632.116	manuk+jshelpers1	L23	3	2	mcp__browser__act	5764	34	0
+145.0.7632.116	manuk+jshelpers1	L23	3	3		0	136	0
+145.0.7632.116	manuk+jshelpers1	L24	3	1	mcp__browser__navigate	12121	62	0
+145.0.7632.116	manuk+jshelpers1	L24	3	2		0	178	85
+145.0.7632.116	manuk+jshelpers1	L25	3	1	mcp__browser__navigate	8250	92	0
+145.0.7632.116	manuk+jshelpers1	L25	3	2		0	82	72
+145.0.7632.116	manuk+jshelpers1	F01	3	1	mcp__browser__navigate	235	40	0
+145.0.7632.116	manuk+jshelpers1	F01	3	2	mcp__browser__fill_form	580	84	0
+145.0.7632.116	manuk+jshelpers1	F01	3	3		0	143	0
+145.0.7632.116	manuk+jshelpers1	F02	3	1	mcp__browser__navigate	235	49	0
+145.0.7632.116	manuk+jshelpers1	F02	3	2	mcp__browser__fill_form	580	104	0
+145.0.7632.116	manuk+jshelpers1	F02	3	3	mcp__browser__act	429	42	0
+145.0.7632.116	manuk+jshelpers1	F02	3	4	mcp__browser__fill_form	571	100	0
+145.0.7632.116	manuk+jshelpers1	F02	3	5		0	168	0
+145.0.7632.116	manuk+jshelpers1	F03	3	1	mcp__browser__navigate	256	43	0
+145.0.7632.116	manuk+jshelpers1	F03	3	2	mcp__browser__fill_form	627	98	0
+145.0.7632.116	manuk+jshelpers1	F03	3	3	mcp__browser__fill_form	564	73	0
+145.0.7632.116	manuk+jshelpers1	F03	3	4	mcp__browser__act	407	103	0
+145.0.7632.116	manuk+jshelpers1	F03	3	5		0	174	0
+145.0.7632.116	manuk+jshelpers1	F04	3	1	mcp__browser__navigate	608	63	0
+145.0.7632.116	manuk+jshelpers1	F04	3	2	mcp__browser__fill_form+mcp__browser__act	669	168	0
+145.0.7632.116	manuk+jshelpers1	F04	3	3	mcp__browser__act	837	157	56
+145.0.7632.116	manuk+jshelpers1	F04	3	4	mcp__browser__act	472	77	0
+145.0.7632.116	manuk+jshelpers1	F04	3	5	mcp__browser__act	425	148	0
+145.0.7632.116	manuk+jshelpers1	F04	3	6		0	146	0
+145.0.7632.116	manuk+jshelpers1	F05	3	1	mcp__browser__navigate	717	48	0
+145.0.7632.116	manuk+jshelpers1	F05	3	2	mcp__browser__act	447	93	23
+145.0.7632.116	manuk+jshelpers1	F05	3	3	mcp__browser__act	425	90	0
+145.0.7632.116	manuk+jshelpers1	F05	3	4		0	132	0
+145.0.7632.116	manuk+jshelpers1	F06	3	1	mcp__browser__navigate	189	51	0
+145.0.7632.116	manuk+jshelpers1	F06	3	2	mcp__browser__act	159	43	0
+145.0.7632.116	manuk+jshelpers1	F06	3	3	mcp__browser__type	82	54	0
+145.0.7632.116	manuk+jshelpers1	F06	3	4	mcp__browser__act	143	43	0
+145.0.7632.116	manuk+jshelpers1	F06	3	5		0	194	0
+145.0.7632.116	manuk+jshelpers1	F07	3	1	mcp__browser__navigate	276	54	0
+145.0.7632.116	manuk+jshelpers1	F07	3	2	mcp__browser__act	84	46	0
+145.0.7632.116	manuk+jshelpers1	F07	3	3	mcp__browser__observe	163	32	0
+145.0.7632.116	manuk+jshelpers1	F07	3	4		0	119	0
+145.0.7632.116	manuk+jshelpers1	F08	3	1	mcp__browser__navigate	1258	70	0
+145.0.7632.116	manuk+jshelpers1	F08	3	2	mcp__browser__scroll+mcp__browser__observe	3260	185	141
+145.0.7632.116	manuk+jshelpers1	F08	3	3	mcp__browser__extract	707	72	55
+145.0.7632.116	manuk+jshelpers1	F08	3	4		0	276	0
+145.0.7632.116	manuk+jshelpers1	F09	3	1	mcp__browser__navigate	384	100	0
+145.0.7632.116	manuk+jshelpers1	F09	3	2	mcp__browser__act+mcp__browser__observe	662	105	37
+145.0.7632.116	manuk+jshelpers1	F09	3	3	mcp__browser__navigate	385	101	36
+145.0.7632.116	manuk+jshelpers1	F09	3	4		0	334	117
+145.0.7632.116	manuk+jshelpers1	F10	3	1	mcp__browser__navigate	279	55	0
+145.0.7632.116	manuk+jshelpers1	F10	3	2	mcp__browser__act	135	45	0
+145.0.7632.116	manuk+jshelpers1	F10	3	3	mcp__browser__observe	178	53	48
+145.0.7632.116	manuk+jshelpers1	F10	3	4		0	210	0
+145.0.7632.116	manuk+jshelpers1	F11	3	1	mcp__browser__navigate	560	57	0
+145.0.7632.116	manuk+jshelpers1	F11	3	2	mcp__browser__act	207	102	56
+145.0.7632.116	manuk+jshelpers1	F11	3	3	mcp__browser__act+mcp__browser__act	792	108	0
+145.0.7632.116	manuk+jshelpers1	F11	3	4		0	216	0
+145.0.7632.116	manuk+jshelpers1	F12	3	1	mcp__browser__navigate	240	56	0
+145.0.7632.116	manuk+jshelpers1	F12	3	2		0	169	80
+145.0.7632.116	manuk+jshelpers1	F13	3	1	mcp__browser__navigate	405	81	0
+145.0.7632.116	manuk+jshelpers1	F13	3	2		0	226	104
+145.0.7632.116	manuk+jshelpers1	F14	3	1	mcp__browser__navigate	371	71	0
+145.0.7632.116	manuk+jshelpers1	F14	3	2		0	238	159
+145.0.7632.116	manuk+jshelpers1	F15	3	1	mcp__browser__navigate	345	52	0
+145.0.7632.116	manuk+jshelpers1	F15	3	2		0	190	91

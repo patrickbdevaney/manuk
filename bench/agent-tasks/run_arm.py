@@ -21,7 +21,9 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile, threading
 import psutil
 
 # W4.B1: arm name -> extra environment for `claude` (the load-upfront treatment for Playwright).
-ARM_ENV = {"playwright+preload": {"ENABLE_TOOL_SEARCH": "false"}, "manuk+preload": {"ENABLE_TOOL_SEARCH": "false"}}
+ARM_ENV = {"playwright+preload": {"ENABLE_TOOL_SEARCH": "false"}, "manuk+preload": {"ENABLE_TOOL_SEARCH": "false"},
+           # FL.D1.2.a: the manuk arm with the 1-thread SpiderMonkey helper pool (forkpool.rs); inherited by manuk-mcp.
+           "manuk+jshelpers1": {"MANUK_JS_HELPERS": "1"}}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -90,7 +92,7 @@ def arm_config(arm, tmp):
             return None, None
         cfg = {"mcpServers": {"browser": {"command": exe, "args": ["--backend", "engine"], "env": {"MANUK_NO_RETRY": "1"}}}}
         allowed = "mcp__browser"
-    elif arm in ("manuk", "manuk+preload", "manuk+rollback", "manuk+rollback.v2", "manuk-prealwaysload", "manuk-lean", "manuk-noquery", "manuk-legacy-observe", "manuk-diffview-off", "manuk-navcut", "manuk-textoff"):  # W4.B1 before-arm: MANUK_MCP_BIN
+    elif arm in ("manuk", "manuk+jshelpers1", "manuk+preload", "manuk+rollback","manuk+rollback.v2", "manuk-prealwaysload", "manuk-lean", "manuk-noquery", "manuk-legacy-observe", "manuk-diffview-off", "manuk-navcut", "manuk-textoff"):  # W4.B1 before-arm: MANUK_MCP_BIN
         exe = mcp_bin()
         if not os.path.exists(exe):
             return None, None
