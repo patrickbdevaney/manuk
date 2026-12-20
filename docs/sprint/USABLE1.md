@@ -52,3 +52,14 @@ reference got ebay's "SORRY, something went wrong" page while manuk rendered the
 gate); h52 bestbuy engine:timeout 3/3 (60 s; no Chrome reference either). Still broken 3/3: h07 bbc, h24 target, h38 npmjs
 (reference-side artifacts per USABLE0/round 2), h09 guardian (D=99.7, not eyeballed), h10 apnews (timeout, USABLE.1.b chain), h36 stackoverflow (engine-blank).
 Unlanded: the O(n^2) childNodes snapshot fix remains on branch wip/USABLE.1 (moves no page) -> USABLE.1.c.
+
+## USABLE.2 (2026-12-19): h09 guardian eyeballed — reference-side artifact, no page moved
+Command: `MANUK_CHROME_PIN=145.0.7632.116 scripts/human-scorecard.py --runs 1 --ref-retry --corpus <h09 only>`, release `manuk`
+(target/release, Dec 18 build), chrome_ver=145.0.7632.116, PSI memory avg300 0.05, load 1.9. Result h09: broken, D=99.7 (identical to round 3's 3/3).
+Eyeballed engine vs reference PNG: Chrome's reference is covered by a grey "Legal Terms and Privacy" consent modal overlay plus a grey
+ad slot (whole frame dimmed); manuk paints the real header, carousel and nav un-dimmed. So D=99.7 is a rubric artifact of the same class as
+h07/h21/h24/h38 and cannot move to usable by any engine fix (and the rubric must not be tuned). Not claimed as improvement.
+Separate REAL manuk defect seen in the same PNG: below the nav the main content is pushed to the right edge (x>=1170, "Twenty-" clipped,
+"News" heading overlapping a card) with ~250 px of blank space at left, and the carousel "next" arrow sits at (132,208) instead of the row's
+right edge. Does not affect the score; tracked as USABLE.2.a. Remaining real broken causes: h10 apnews and h52 bestbuy (own BLOCKED/TODO chains),
+h20 amazon (server-side bot interstitial), h14 twitch (flapping degraded/broken). No broken% change measured this node.
