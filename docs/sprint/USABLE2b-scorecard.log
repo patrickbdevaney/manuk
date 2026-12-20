@@ -1,0 +1,346 @@
+Running as unit: run-rb1c14e2f6b624cb293eb703fc54bca39.scope; invocation ID: 102f8d1b271e48beabfe828b62f8bfe9
+h01 r1 search         usable   D=4.7 ink_ratio=0.75 cold=3.9s rss=274.9 p95=12.36
+h01 r2 search         usable   D=4.7 ink_ratio=0.75 cold=4.5s rss=264.9 p95=12.39
+h01 r3 search         usable   D=4.7 ink_ratio=0.75 cold=6.8s rss=274.7 p95=12.52
+h02 r1 search         degraded D=36.1 ink_ratio=0.54 cold=1.7s rss=118.8 p95=13.16
+h02 r2 search         degraded D=36.1 ink_ratio=0.54 cold=1.2s rss=118.2 p95=13.18
+h02 r3 search         degraded D=36.1 ink_ratio=0.54 cold=1.2s rss=112.8 p95=13.14
+h03 r1 search         usable   D=3.9 ink_ratio=0.65 cold=3.3s rss=284.2 p95=0.98
+h03 r2 search         usable   D=3.9 ink_ratio=0.65 cold=3.1s rss=282.3 p95=0.99
+h03 r3 search         usable   D=3.9 ink_ratio=0.65 cold=3.2s rss=292.3 p95=1.0
+h04 r1 search         degraded D=9.1 ink_ratio=0.44 cold=2.3s rss=206.3 p95=0.96
+h04 r2 search         degraded D=9.1 ink_ratio=0.44 cold=2.2s rss=205.4 p95=0.68
+h04 r3 search         degraded D=9.1 ink_ratio=0.44 cold=2.5s rss=216.6 p95=0.68
+h05 r1 search         usable   D=3.3 ink_ratio=1.23 cold=1.5s rss=67.7 p95=0.78
+h05 r2 search         usable   D=3.3 ink_ratio=1.23 cold=1.1s rss=68.1 p95=0.77
+h05 r3 search         usable   D=3.3 ink_ratio=1.23 cold=1.1s rss=68.1 p95=0.79
+h06 r1 news           usable   D=2.2 ink_ratio=1.09 cold=1.1s rss=62.4 p95=2.25
+h06 r2 news           usable   D=2.2 ink_ratio=1.09 cold=1.1s rss=63.1 p95=2.27
+h06 r3 news           usable   D=2.2 ink_ratio=1.09 cold=1.1s rss=62.2 p95=2.26
+h07 ref-retry: failed (no reference after first capture)
+h07 r1 news           noref    no usable Chrome reference cold=18.7s rss=410.5 p95=4.68
+h07 r2 news           noref    no usable Chrome reference cold=16.8s rss=355.0 p95=4.75
+h07 r3 news           noref    no usable Chrome reference cold=18.2s rss=364.1 p95=4.51
+h08 r1 news           usable   D=2.4 ink_ratio=1.10 cold=1.6s rss=121.2 p95=0.36
+h08 r2 news           usable   D=2.4 ink_ratio=1.10 cold=1.5s rss=122.4 p95=0.35
+h08 r3 news           usable   D=2.4 ink_ratio=1.10 cold=1.6s rss=121.7 p95=0.36
+h09 r1 news           broken   D=98.0 ink_ratio=0.84 cold=14.7s rss=897.7 p95=11.27
+h09 r2 news           broken   D=98.0 ink_ratio=0.84 cold=13.7s rss=915.5 p95=13.27
+h09 r3 news           broken   D=98.0 ink_ratio=0.84 cold=14.8s rss=917.1 p95=10.09
+h10 r1 news           broken   D=61.5 ink_ratio=9.90 cold=52.4s rss=3927.5 p95=16.29
+h10 r2 news           broken   D=61.5 ink_ratio=9.90 cold=55.9s rss=3684.1 p95=45.8
+h10 r3 news           broken   D=61.5 ink_ratio=9.90 cold=55.7s rss=3670.8 p95=47.99
+h11 r1 news           usable   D=3.4 ink_ratio=0.86 cold=0.5s rss=106.1 p95=2.36
+h11 r2 news           usable   D=3.4 ink_ratio=0.86 cold=0.5s rss=105.8 p95=3.29
+h11 r3 news           usable   D=3.4 ink_ratio=0.86 cold=0.5s rss=106.8 p95=3.76
+h12 r1 video          degraded D=6.5 ink_ratio=8.41 cold=7.4s rss=532.2 p95=0.88
+h12 r2 video          degraded D=6.5 ink_ratio=8.41 cold=6.6s rss=531.3 p95=1.21
+h12 r3 video          degraded D=6.5 ink_ratio=8.41 cold=6.9s rss=533.0 p95=1.32
+h13 ref-retry: recovered (no reference after first capture)
+h13 r1 video          usable   D=11.2 ink_ratio=1.07 cold=10.0s rss=840.3 p95=3.82
+h13 r2 video          usable   D=11.2 ink_ratio=1.07 cold=7.5s rss=846.0 p95=3.82
+h13 r3 video          usable   D=11.2 ink_ratio=1.07 cold=6.9s rss=846.2 p95=3.3
+h14 r1 video          degraded D=37.8 ink_ratio=0.77 cold=19.3s rss=666.3 p95=1.85
+h14 r2 video          degraded D=37.6 ink_ratio=0.77 cold=19.0s rss=671.6 p95=1.76
+h14 r3 video          degraded D=37.7 ink_ratio=0.78 cold=18.4s rss=668.8 p95=1.76
+h15 r1 video          degraded D=20.5 ink_ratio=0.15 cold=11.7s rss=328.9 p95=0.34
+h15 r2 video          degraded D=20.5 ink_ratio=0.15 cold=11.1s rss=328.7 p95=0.6
+h15 r3 video          degraded D=20.5 ink_ratio=0.15 cold=10.8s rss=330.9 p95=0.34
+h16 r1 mail-login     usable   D=1.3 ink_ratio=0.67 cold=1.0s rss=78.0 p95=1.41
+h16 r2 mail-login     usable   D=1.3 ink_ratio=0.67 cold=1.0s rss=78.2 p95=1.39
+h16 r3 mail-login     usable   D=1.3 ink_ratio=0.67 cold=1.0s rss=76.4 p95=1.43
+h17 r1 mail-login     degraded D=8.7 ink_ratio=0.16 cold=2.5s rss=135.1 p95=0.34
+h17 r2 mail-login     degraded D=8.7 ink_ratio=0.16 cold=1.8s rss=141.4 p95=0.69
+h17 r3 mail-login     degraded D=8.7 ink_ratio=0.16 cold=1.7s rss=135.0 p95=0.35
+h18 r1 mail-login     usable   D=6.1 ink_ratio=1.04 cold=5.3s rss=179.5 p95=0.34
+h18 r2 mail-login     usable   D=6.1 ink_ratio=1.04 cold=3.4s rss=180.5 p95=0.33
+h18 r3 mail-login     usable   D=6.1 ink_ratio=1.04 cold=3.2s rss=178.2 p95=0.37
+h19 r1 mail-login     degraded D=37.7 ink_ratio=0.35 cold=11.4s rss=286.4 p95=11.37
+h19 r2 mail-login     degraded D=37.7 ink_ratio=0.35 cold=12.3s rss=292.4 p95=6.65
+h19 r3 mail-login     degraded D=37.7 ink_ratio=0.35 cold=12.2s rss=292.8 p95=8.18
+h20 r1 shopping       broken   engine-blank cold=1.3s rss=71.1 p95=0.65
+h20 r2 shopping       broken   D=106.9 ink_ratio=0.03 cold=0.5s rss=43.5 p95=0.34
+h20 r3 shopping       broken   D=106.9 ink_ratio=0.03 cold=0.6s rss=43.5 p95=0.43
+h21 r1 shopping       usable   D=0.3 ink_ratio=1.02 cold=1.7s rss=84.4 p95=0.71
+h21 r2 shopping       broken   D=94.5 ink_ratio=5.97 cold=10.5s rss=618.1 p95=1.72
+h21 r3 shopping       broken   D=60.7 ink_ratio=5.38 cold=10.1s rss=630.1 p95=4.99
+h22 r1 shopping       noref    no usable Chrome reference cold=1.5s rss=115.8 p95=0.69
+h22 r2 shopping       noref    no usable Chrome reference cold=1.5s rss=115.5 p95=0.38
+h22 r3 shopping       noref    no usable Chrome reference cold=5.5s rss=116.0 p95=0.73
+h23 ref-retry: failed (no reference after first capture)
+h23 r1 shopping       broken   engine-blank cold=12.6s rss=322.3 p95=4.65
+h23 r2 shopping       broken   engine-blank cold=11.8s rss=247.1 p95=4.4
+h23 r3 shopping       broken   engine-blank cold=11.6s rss=317.9 p95=6.85
+h24 r1 shopping       broken   D=94.8 ink_ratio=1.64 cold=22.0s rss=663.2 p95=2.94
+h24 r2 shopping       broken   D=94.0 ink_ratio=1.67 cold=23.2s rss=1295.9 p95=3.48
+h24 r3 shopping       broken   D=94.0 ink_ratio=1.67 cold=23.2s rss=1312.6 p95=4.16
+h25 r1 docs-wiki      usable   D=9.1 ink_ratio=1.16 cold=8.0s rss=385.9 p95=17.82
+h25 r2 docs-wiki      usable   D=9.1 ink_ratio=1.16 cold=7.6s rss=385.6 p95=22.87
+h25 r3 docs-wiki      usable   D=9.1 ink_ratio=1.16 cold=8.0s rss=385.3 p95=24.27
+h26 r1 docs-wiki      usable   D=18.5 ink_ratio=1.04 cold=7.6s rss=184.8 p95=5.69
+h26 r2 docs-wiki      usable   D=19.3 ink_ratio=1.05 cold=7.7s rss=184.4 p95=5.25
+h26 r3 docs-wiki      usable   D=19.7 ink_ratio=1.05 cold=7.5s rss=184.9 p95=6.68
+h27 r1 docs-wiki      usable   D=3.9 ink_ratio=1.04 cold=0.9s rss=83.2 p95=3.01
+h27 r2 docs-wiki      usable   D=3.9 ink_ratio=1.04 cold=1.0s rss=82.0 p95=2.63
+h27 r3 docs-wiki      usable   D=3.9 ink_ratio=1.04 cold=0.9s rss=82.5 p95=2.34
+h28 r1 docs-wiki      usable   D=1.0 ink_ratio=1.01 cold=1.1s rss=94.2 p95=2.34
+h28 r2 docs-wiki      usable   D=1.0 ink_ratio=1.01 cold=1.1s rss=93.6 p95=2.24
+h28 r3 docs-wiki      usable   D=1.0 ink_ratio=1.01 cold=1.1s rss=93.9 p95=2.15
+h29 ref-retry: failed (no reference after first capture)
+h29 r1 docs-wiki      noref    no usable Chrome reference cold=7.7s rss=198.3 p95=21.72
+h29 r2 docs-wiki      noref    no usable Chrome reference cold=5.7s rss=197.7 p95=10.22
+h29 r3 docs-wiki      noref    no usable Chrome reference cold=6.1s rss=197.5 p95=13.22
+h30 r1 social         usable   D=7.7 ink_ratio=0.59 cold=0.2s rss=50.5 p95=0.73
+h30 r2 social         usable   D=7.7 ink_ratio=0.59 cold=0.2s rss=49.2 p95=0.53
+h30 r3 social         usable   D=7.7 ink_ratio=0.59 cold=0.2s rss=49.6 p95=0.62
+h31 r1 social         degraded D=21.8 ink_ratio=11.25 cold=10.3s rss=356.1 p95=0.34
+h31 r2 social         degraded D=21.8 ink_ratio=11.25 cold=10.7s rss=362.5 p95=0.33
+h31 r3 social         degraded D=21.8 ink_ratio=11.25 cold=10.7s rss=355.3 p95=0.34
+h32 r1 social         degraded D=28.9 ink_ratio=1.20 cold=2.1s rss=216.8 p95=2.86
+h32 r2 social         degraded D=28.9 ink_ratio=1.20 cold=1.9s rss=218.2 p95=5.02
+h32 r3 social         degraded D=28.9 ink_ratio=1.20 cold=2.0s rss=216.3 p95=2.41
+h33 r1 social         usable   D=22.7 ink_ratio=1.02 cold=4.0s rss=388.7 p95=0.82
+h33 r2 social         usable   D=22.7 ink_ratio=1.02 cold=3.9s rss=387.7 p95=0.91
+h33 r3 social         usable   D=22.7 ink_ratio=1.02 cold=3.9s rss=388.0 p95=2.28
+h34 ref-retry: failed (no reference after first capture)
+h34 r1 social         noref    no usable Chrome reference cold=7.5s rss=192.6 p95=0.38
+h34 r2 social         noref    no usable Chrome reference cold=7.5s rss=192.6 p95=0.64
+h34 r3 social         noref    no usable Chrome reference cold=6.1s rss=191.1 p95=0.38
+h35 r1 dev            degraded D=9.0 ink_ratio=0.38 cold=38.9s rss=2040.5 p95=2.77
+h35 r2 dev            degraded D=9.0 ink_ratio=0.38 cold=35.3s rss=2042.1 p95=3.05
+h35 r3 dev            degraded D=9.0 ink_ratio=0.38 cold=34.2s rss=2045.9 p95=4.1
+h36 ref-retry: failed (no reference after first capture)
+h36 r1 dev            noref    no usable Chrome reference cold=7.1s rss=119.0 p95=0.35
+h36 r2 dev            noref    no usable Chrome reference cold=1.3s rss=135.5 p95=0.32
+h36 r3 dev            noref    no usable Chrome reference cold=1.5s rss=129.3 p95=0.36
+h37 r1 dev            degraded D=37.9 ink_ratio=0.18 cold=23.2s rss=230.9 p95=14.49
+h37 r2 dev            degraded D=37.9 ink_ratio=0.18 cold=22.0s rss=219.3 p95=14.67
+h37 r3 dev            degraded D=37.9 ink_ratio=0.18 cold=24.5s rss=222.5 p95=17.27
+h38 r1 dev            broken   D=108.4 ink_ratio=24.41 cold=2.1s rss=124.9 p95=0.34
+h38 r2 dev            broken   D=108.4 ink_ratio=24.41 cold=1.8s rss=126.0 p95=2.22
+h38 r3 dev            broken   D=108.4 ink_ratio=24.41 cold=1.8s rss=124.6 p95=1.27
+h39 r1 dev            degraded D=51.6 ink_ratio=0.78 cold=1.5s rss=129.8 p95=0.6
+h39 r2 dev            degraded D=51.6 ink_ratio=0.78 cold=1.5s rss=128.9 p95=0.35
+h39 r3 dev            degraded D=51.6 ink_ratio=0.78 cold=1.6s rss=128.5 p95=0.33
+h40 ref-retry: failed (no reference after first capture)
+h40 r1 banking-login  noref    no usable Chrome reference cold=14.6s rss=687.3 p95=3.25
+h40 r2 banking-login  noref    no usable Chrome reference cold=13.4s rss=740.1 p95=3.27
+h40 r3 banking-login  noref    no usable Chrome reference cold=13.5s rss=631.6 p95=3.23
+h41 r1 banking-login  degraded D=1.4 ink_ratio=0.29 cold=7.8s rss=258.6 p95=2.3
+h41 r2 banking-login  degraded D=1.4 ink_ratio=0.29 cold=8.1s rss=257.5 p95=3.33
+h41 r3 banking-login  degraded D=1.4 ink_ratio=0.29 cold=8.1s rss=256.4 p95=2.24
+h42 r1 banking-login  usable   D=6.8 ink_ratio=0.94 cold=6.8s rss=184.1 p95=2.96
+h42 r2 banking-login  usable   D=6.8 ink_ratio=0.94 cold=6.6s rss=187.1 p95=3.59
+h42 r3 banking-login  usable   D=6.8 ink_ratio=0.94 cold=11.7s rss=189.2 p95=2.53
+h43 r1 banking-login  degraded D=4.3 ink_ratio=2.89 cold=6.7s rss=109.7 p95=0.69
+h43 r2 banking-login  degraded D=4.3 ink_ratio=2.89 cold=6.7s rss=112.4 p95=0.34
+h43 r3 banking-login  degraded D=4.3 ink_ratio=2.89 cold=6.1s rss=102.4 p95=0.47
+h44 r1 gov            degraded D=29.0 ink_ratio=1.14 cold=4.7s rss=169.3 p95=2.03
+h44 r2 gov            degraded D=29.0 ink_ratio=1.14 cold=4.3s rss=169.3 p95=2.12
+h44 r3 gov            degraded D=29.0 ink_ratio=1.14 cold=4.4s rss=171.2 p95=2.03
+h45 r1 gov            degraded D=30.3 ink_ratio=1.20 cold=15.3s rss=312.5 p95=3.35
+h45 r2 gov            degraded D=30.3 ink_ratio=1.20 cold=14.0s rss=303.5 p95=3.35
+h45 r3 gov            degraded D=30.3 ink_ratio=1.20 cold=14.2s rss=326.8 p95=3.38
+h46 r1 gov            degraded D=40.2 ink_ratio=0.88 cold=10.4s rss=982.6 p95=3.53
+h46 r2 gov            degraded D=40.2 ink_ratio=0.88 cold=10.4s rss=944.1 p95=5.05
+h46 r3 gov            degraded D=40.2 ink_ratio=0.88 cold=9.9s rss=941.8 p95=3.23
+h47 r1 gov            usable   D=15.1 ink_ratio=1.07 cold=1.6s rss=153.6 p95=1.8
+h47 r2 gov            usable   D=15.1 ink_ratio=1.07 cold=1.5s rss=152.5 p95=2.54
+h47 r3 gov            usable   D=15.1 ink_ratio=1.07 cold=1.5s rss=152.2 p95=3.12
+h48 r1 gov            degraded D=54.0 ink_ratio=1.11 cold=11.3s rss=238.3 p95=0.76
+h48 r2 gov            degraded D=54.0 ink_ratio=1.11 cold=8.9s rss=238.6 p95=0.62
+h48 r3 gov            degraded D=54.0 ink_ratio=1.11 cold=9.1s rss=240.6 p95=0.87
+h49 r1 docs-wiki      usable   D=7.2 ink_ratio=1.27 cold=2.7s rss=241.2 p95=6.65
+h49 r2 docs-wiki      usable   D=7.2 ink_ratio=1.27 cold=2.6s rss=241.9 p95=7.86
+h49 r3 docs-wiki      usable   D=7.2 ink_ratio=1.27 cold=2.6s rss=240.9 p95=8.45
+h50 ref-retry: failed (no reference after first capture)
+h50 r1 news           noref    no usable Chrome reference cold=27.7s rss=998.7 p95=22.37
+h50 r2 news           noref    no usable Chrome reference cold=23.3s rss=970.1 p95=31.38
+h50 r3 news           noref    no usable Chrome reference cold=23.9s rss=972.6 p95=31.25
+h51 r1 dev            usable   D=1.0 ink_ratio=0.94 cold=1.0s rss=53.5 p95=1.07
+h51 r2 dev            usable   D=1.0 ink_ratio=0.94 cold=1.0s rss=53.6 p95=1.46
+h51 r3 dev            usable   D=1.0 ink_ratio=0.94 cold=1.3s rss=53.4 p95=1.01
+h52 ref-retry: failed (no reference after first capture)
+h52 r1 shopping       noref    no usable Chrome reference cold=48.0s rss=703.8 p95=2.99
+h52 r2 shopping       noref    no usable Chrome reference cold=48.5s rss=718.8 p95=2.24
+h52 r3 shopping       noref    no usable Chrome reference cold=46.9s rss=715.3 p95=2.23
+h53 r1 social         degraded D=11.4 ink_ratio=0.04 cold=3.2s rss=356.8 p95=1.26
+h53 r2 social         degraded D=11.4 ink_ratio=0.04 cold=3.1s rss=359.3 p95=0.98
+h53 r3 social         degraded D=11.4 ink_ratio=0.04 cold=3.2s rss=360.3 p95=1.63
+h54 r1 social         broken   engine-blank cold=1.9s rss=109.4 p95=0.65
+h54 r2 social         broken   engine-blank cold=1.5s rss=109.9 p95=0.6
+h54 r3 social         broken   engine-blank cold=1.5s rss=112.2 p95=0.61
+h55 r1 social         usable   D=4.1 ink_ratio=1.05 cold=14.6s rss=760.8 p95=0.61
+h55 r2 social         usable   D=20.3 ink_ratio=0.99 cold=21.4s rss=721.9 p95=0.61
+h55 r3 social         usable   D=4.1 ink_ratio=1.05 cold=13.5s rss=762.3 p95=0.45
+h56 r1 social         degraded D=33.3 ink_ratio=1.15 cold=18.7s rss=1265.5 p95=0.85
+h56 r2 social         degraded D=33.5 ink_ratio=1.14 cold=19.9s rss=1268.6 p95=0.86
+h56 r3 social         degraded D=33.5 ink_ratio=1.14 cold=18.5s rss=1284.3 p95=1.67
+h57 r1 social         usable   D=16.1 ink_ratio=0.86 cold=24.1s rss=1231.6 p95=3.16
+h57 r2 social         usable   D=16.5 ink_ratio=0.87 cold=18.3s rss=1236.1 p95=2.27
+h57 r3 social         usable   D=16.1 ink_ratio=0.86 cold=21.9s rss=1230.2 p95=2.38
+h58 r1 video          usable   D=17.1 ink_ratio=1.15 cold=12.5s rss=313.6 p95=23.17
+h58 r2 video          usable   D=17.1 ink_ratio=1.15 cold=11.0s rss=315.7 p95=21.77
+h58 r3 video          usable   D=17.1 ink_ratio=1.15 cold=10.9s rss=313.4 p95=24.18
+h59 r1 video          degraded D=35.6 ink_ratio=0.35 cold=10.8s rss=382.2 p95=11.27
+h59 r2 video          degraded D=35.6 ink_ratio=0.35 cold=10.9s rss=376.6 p95=9.16
+h59 r3 video          degraded D=35.6 ink_ratio=0.35 cold=9.7s rss=377.3 p95=8.41
+h60 r1 video          broken   D=223.5 ink_ratio=0.00 cold=6.9s rss=592.3 p95=5.2
+h60 r2 video          broken   D=223.5 ink_ratio=0.00 cold=5.0s rss=563.8 p95=4.78
+h60 r3 video          broken   D=223.5 ink_ratio=0.00 cold=6.3s rss=559.1 p95=4.51
+h61 r1 video          degraded D=57.4 ink_ratio=2.85 cold=17.1s rss=1137.0 p95=1.84
+h61 r2 video          degraded D=58.2 ink_ratio=2.87 cold=15.6s rss=975.5 p95=2.57
+h61 r3 video          broken   D=60.9 ink_ratio=2.89 cold=20.3s rss=983.2 p95=2.81
+h62 r1 video          degraded D=38.6 ink_ratio=1.03 cold=5.6s rss=174.7 p95=1.18
+h62 r2 video          degraded D=38.6 ink_ratio=1.03 cold=3.3s rss=175.4 p95=1.34
+h62 r3 video          degraded D=38.6 ink_ratio=1.03 cold=3.7s rss=175.3 p95=1.18
+h63 ref-retry: failed (no reference after first capture)
+h63 r1 video          noref    no usable Chrome reference cold=18.0s rss=262.8 p95=0.66
+h63 r2 video          noref    no usable Chrome reference cold=11.5s rss=274.0 p95=0.48
+h63 r3 video          noref    no usable Chrome reference cold=11.9s rss=312.6 p95=0.5
+h64 r1 mail-login     usable   D=1.4 ink_ratio=0.61 cold=1.2s rss=76.8 p95=1.39
+h64 r2 mail-login     usable   D=1.4 ink_ratio=0.61 cold=1.1s rss=76.8 p95=2.39
+h64 r3 mail-login     usable   D=1.4 ink_ratio=0.61 cold=1.3s rss=78.3 p95=1.37
+h65 ref-retry: failed (no reference after first capture)
+h65 r1 mail-login     noref    no usable Chrome reference cold=1.2s rss=74.1 p95=1.23
+h65 r2 mail-login     noref    no usable Chrome reference cold=1.0s rss=73.4 p95=1.87
+h65 r3 mail-login     noref    no usable Chrome reference cold=1.0s rss=75.1 p95=1.25
+h66 r1 mail-login     degraded D=39.8 ink_ratio=0.15 cold=3.9s rss=178.1 p95=0.33
+h66 r2 mail-login     degraded D=39.8 ink_ratio=0.15 cold=3.6s rss=179.1 p95=0.34
+h66 r3 mail-login     degraded D=39.8 ink_ratio=0.15 cold=3.3s rss=184.7 p95=0.87
+h67 r1 mail-login     usable   D=13.7 ink_ratio=0.77 cold=9.0s rss=422.3 p95=0.37
+h67 r2 mail-login     usable   D=13.7 ink_ratio=0.77 cold=8.6s rss=433.3 p95=0.34
+h67 r3 mail-login     usable   D=13.7 ink_ratio=0.77 cold=8.5s rss=425.0 p95=0.4
+h68 ref-retry: failed (no reference after first capture)
+h68 r1 mail-login     noref    no usable Chrome reference cold=10.1s rss=238.3 p95=0.6
+h68 r2 mail-login     noref    no usable Chrome reference cold=11.2s rss=231.7 p95=0.35
+h68 r3 mail-login     noref    no usable Chrome reference cold=10.2s rss=230.0 p95=0.67
+h69 r1 mail-login     broken   D=157.9 ink_ratio=0.83 cold=4.1s rss=284.8 p95=2.02
+h69 r2 mail-login     broken   D=157.9 ink_ratio=0.83 cold=3.3s rss=287.8 p95=2.58
+h69 r3 mail-login     broken   D=157.9 ink_ratio=0.83 cold=2.8s rss=286.4 p95=2.55
+h70 r1 docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.1s rss=77.9 p95=1.74
+h70 r2 docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.1s rss=77.8 p95=2.39
+h70 r3 docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.0s rss=78.1 p95=1.99
+h71 r1 docs-wiki      degraded D=25.5 ink_ratio=1.30 cold=7.2s rss=254.9 p95=2.3
+h71 r2 docs-wiki      degraded D=25.5 ink_ratio=1.30 cold=7.0s rss=255.2 p95=2.44
+h71 r3 docs-wiki      degraded D=25.5 ink_ratio=1.30 cold=7.3s rss=252.8 p95=2.49
+h72 r1 docs-wiki      degraded D=44.4 ink_ratio=1.76 cold=24.9s rss=705.9 p95=3.54
+h72 r2 docs-wiki      degraded D=44.4 ink_ratio=1.76 cold=24.7s rss=710.7 p95=2.23
+h72 r3 docs-wiki      degraded D=44.4 ink_ratio=1.76 cold=24.5s rss=719.4 p95=2.44
+h73 r1 docs-wiki      usable   D=23.0 ink_ratio=0.94 cold=22.7s rss=930.4 p95=2.24
+h73 r2 docs-wiki      degraded D=28.7 ink_ratio=0.43 cold=18.6s rss=898.7 p95=3.15
+h73 r3 docs-wiki      usable   D=23.0 ink_ratio=0.94 cold=22.4s rss=892.8 p95=2.71
+h74 r1 maps           degraded D=19.5 ink_ratio=0.01 cold=4.2s rss=210.8 p95=0.38
+h74 r2 maps           degraded D=19.5 ink_ratio=0.01 cold=3.0s rss=214.0 p95=0.38
+h74 r3 maps           degraded D=19.5 ink_ratio=0.01 cold=3.1s rss=206.7 p95=0.33
+h75 r1 maps           degraded D=18.0 ink_ratio=0.10 cold=3.1s rss=150.3 p95=2.2
+h75 r2 maps           degraded D=18.0 ink_ratio=0.10 cold=3.0s rss=148.4 p95=2.07
+h75 r3 maps           degraded D=18.0 ink_ratio=0.10 cold=3.2s rss=151.4 p95=2.17
+h76 r1 maps           degraded D=11.6 ink_ratio=0.39 cold=4.3s rss=172.2 p95=0.43
+h76 r2 maps           degraded D=11.6 ink_ratio=0.39 cold=3.9s rss=172.2 p95=0.57
+h76 r3 maps           degraded D=11.6 ink_ratio=0.39 cold=4.6s rss=172.5 p95=0.45
+h77 ref-retry: failed (no reference after first capture)
+h77 r1 maps           noref    no usable Chrome reference cold=3.1s rss=144.5 p95=0.43
+h77 r2 maps           noref    no usable Chrome reference cold=2.7s rss=133.6 p95=0.48
+h77 r3 maps           noref    no usable Chrome reference cold=3.3s rss=137.5 p95=0.69
+h78 ref-retry: recovered (no reference after first capture)
+h78 r1 maps           broken   engine-blank cold=9.8s rss=319.4 p95=1.61
+h78 r2 maps           broken   engine-blank cold=9.9s rss=304.7 p95=1.56
+h78 r3 maps           broken   engine-blank cold=11.2s rss=302.1 p95=2.1
+h79 r1 maps           usable   D=19.4 ink_ratio=0.82 cold=6.2s rss=239.8 p95=0.39
+h79 r2 maps           usable   D=19.4 ink_ratio=0.82 cold=6.0s rss=234.7 p95=0.71
+h79 r3 maps           usable   D=19.4 ink_ratio=0.82 cold=5.9s rss=238.0 p95=0.64
+h80 r1 maps           degraded D=5.4 ink_ratio=2.43 cold=2.6s rss=71.4 p95=0.34
+h80 r2 maps           degraded D=5.4 ink_ratio=2.42 cold=3.6s rss=70.6 p95=0.35
+h80 r3 maps           degraded D=5.4 ink_ratio=2.44 cold=3.5s rss=70.7 p95=0.36
+h81 r1 maps           noref    no usable Chrome reference cold=3.6s rss=71.6 p95=0.44
+h81 r2 maps           noref    no usable Chrome reference cold=3.0s rss=71.4 p95=0.52
+h81 r3 maps           noref    no usable Chrome reference cold=3.6s rss=71.7 p95=1.58
+h82 r1 maps           degraded D=7.9 ink_ratio=0.48 cold=4.1s rss=143.7 p95=0.87
+h82 r2 maps           degraded D=7.9 ink_ratio=0.48 cold=3.0s rss=147.9 p95=0.88
+h82 r3 maps           degraded D=7.9 ink_ratio=0.48 cold=2.9s rss=145.2 p95=1.11
+h83 r1 maps           degraded D=52.9 ink_ratio=1.08 cold=23.4s rss=535.4 p95=0.32
+h83 r2 maps           degraded D=52.9 ink_ratio=1.08 cold=16.5s rss=510.6 p95=0.33
+h83 r3 maps           degraded D=52.9 ink_ratio=1.08 cold=16.4s rss=604.1 p95=0.33
+h84 r1 shopping       broken   D=113.8 ink_ratio=0.46 cold=15.9s rss=414.1 p95=0.34
+h84 r2 shopping       broken   D=119.1 ink_ratio=0.09 cold=2.1s rss=84.2 p95=0.32
+h84 r3 shopping       broken   D=119.1 ink_ratio=0.09 cold=1.9s rss=86.3 p95=0.32
+h85 ref-retry: failed (no reference after first capture)
+h85 r1 shopping       noref    no usable Chrome reference cold=34.0s rss=979.8 p95=4.0
+h85 r2 shopping       noref    no usable Chrome reference cold=33.2s rss=954.4 p95=4.17
+h85 r3 shopping       noref    no usable Chrome reference cold=35.5s rss=954.8 p95=4.05
+h86 ref-retry: failed (no reference after first capture)
+h86 r1 shopping       noref    no usable Chrome reference cold=41.0s rss=534.5 p95=6.6
+h86 r2 shopping       noref    no usable Chrome reference cold=34.7s rss=534.5 p95=6.64
+h86 r3 shopping       noref    no usable Chrome reference cold=55.1s rss=530.7 p95=7.3
+h87 r1 shopping       degraded D=29.0 ink_ratio=1.20 cold=5.5s rss=439.6 p95=3.74
+h87 r2 shopping       degraded D=29.0 ink_ratio=1.20 cold=4.9s rss=436.9 p95=3.82
+h87 r3 shopping       degraded D=29.0 ink_ratio=1.20 cold=5.5s rss=443.9 p95=3.78
+h88 r1 news           broken   engine:timeout cold=60.1s rss=None p95=None
+h88 r2 news           broken   engine:timeout cold=60.1s rss=None p95=None
+h88 r3 news           broken   engine:timeout cold=60.1s rss=None p95=None
+h89 r1 news           degraded D=18.0 ink_ratio=6.46 cold=11.6s rss=579.9 p95=10.86
+h89 r2 news           degraded D=18.0 ink_ratio=6.46 cold=9.7s rss=581.6 p95=11.3
+h89 r3 news           degraded D=18.0 ink_ratio=6.46 cold=11.7s rss=585.8 p95=10.47
+h90 r1 news           noref    no usable Chrome reference cold=44.6s rss=4802.4 p95=24.64
+h90 r2 news           noref    no usable Chrome reference cold=44.6s rss=4808.6 p95=21.02
+h90 r3 news           noref    no usable Chrome reference cold=44.2s rss=4815.6 p95=21.73
+h91 r1 search         degraded D=28.4 ink_ratio=17.60 cold=4.9s rss=144.8 p95=1.67
+h91 r2 search         usable   D=0.4 ink_ratio=0.83 cold=1.2s rss=126.4 p95=1.66
+h91 r3 search         usable   D=0.4 ink_ratio=0.83 cold=1.2s rss=131.9 p95=1.65
+h92 r1 search         degraded D=18.2 ink_ratio=0.12 cold=5.3s rss=130.8 p95=0.48
+h92 r2 search         degraded D=18.2 ink_ratio=0.12 cold=5.9s rss=130.7 p95=0.48
+h92 r3 search         degraded D=18.2 ink_ratio=0.12 cold=5.5s rss=130.5 p95=0.48
+h93 ref-retry: failed (no reference after first capture)
+h93 r1 search         noref    no usable Chrome reference cold=9.8s rss=126.8 p95=16.1
+h93 r2 search         noref    no usable Chrome reference cold=8.4s rss=124.1 p95=15.64
+h93 r3 search         noref    no usable Chrome reference cold=8.3s rss=123.6 p95=16.37
+h94 r1 search         broken   engine:rc=1 cold=0.3s rss=None p95=None
+h94 r2 search         degraded D=5.2 ink_ratio=3.46 cold=6.3s rss=401.7 p95=1.46
+h94 r3 search         broken   engine:rc=1 cold=0.3s rss=None p95=None
+h95 r1 search         degraded D=10.8 ink_ratio=2.54 cold=11.6s rss=685.5 p95=0.32
+h95 r2 search         degraded D=10.6 ink_ratio=2.54 cold=9.9s rss=683.1 p95=0.32
+h95 r3 search         degraded D=10.0 ink_ratio=0.15 cold=11.4s rss=806.2 p95=0.33
+h96 r1 dev            usable   D=7.7 ink_ratio=0.59 cold=1.1s rss=49.3 p95=0.51
+h96 r2 dev            usable   D=7.7 ink_ratio=0.59 cold=0.6s rss=49.4 p95=0.64
+h96 r3 dev            usable   D=7.7 ink_ratio=0.59 cold=0.9s rss=49.9 p95=0.49
+h97 r1 dev            broken   D=88.1 ink_ratio=0.80 cold=2.7s rss=193.0 p95=1.64
+h97 r2 dev            broken   D=88.1 ink_ratio=0.80 cold=1.9s rss=193.6 p95=1.63
+h97 r3 dev            broken   D=88.1 ink_ratio=0.80 cold=2.3s rss=192.9 p95=1.66
+h98 r1 dev            usable   D=9.5 ink_ratio=0.99 cold=35.6s rss=934.7 p95=5.82
+h98 r2 dev            usable   D=9.5 ink_ratio=0.99 cold=34.1s rss=938.0 p95=5.84
+h98 r3 dev            usable   D=9.5 ink_ratio=0.99 cold=35.6s rss=938.4 p95=5.88
+h99 r1 dev            broken   D=168.0 ink_ratio=2.67 cold=15.7s rss=873.4 p95=2.57
+h99 r2 dev            broken   D=168.0 ink_ratio=2.67 cold=20.0s rss=1009.1 p95=2.5
+h99 r3 dev            broken   D=168.0 ink_ratio=2.67 cold=19.5s rss=1011.5 p95=2.55
+h100 r1 gov            broken   D=134.2 ink_ratio=0.01 cold=7.0s rss=318.2 p95=2.25
+h100 r2 gov            broken   D=134.2 ink_ratio=0.01 cold=7.0s rss=316.6 p95=2.24
+h100 r3 gov            broken   D=134.2 ink_ratio=0.01 cold=7.0s rss=317.4 p95=2.23
+
+chrome_ver=145.0.7632.116 runs=3 sites=100
+
+overall usable%: 34.9-36.1
+overall degraded%: 42.2-45.8
+overall broken%: 19.3-21.7
+scored sites per run: [83, 83, 83]; no-reference sites: [17, 17, 17]
+
+category usable% (min-max over runs) | n
+banking-login  33-33 | 3
+dev            33-33 | 9
+docs-wiki      67-78 | 9
+gov            17-17 | 6
+mail-login     50-50 | 8
+maps           12-12 | 8
+news           43-43 | 7
+search         33-44 | 9
+shopping       0-17 | 6
+social         44-44 | 9
+video          22-22 | 9
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 1.77-2.125
+cold start s, process->PNG (median site): 6.23-6.965
+MB per tab (median site): 240.5-241.9
+scroll frame p95 ms (worst site, all runs): 47.99
+reference retries: 17 attempted, 2 recovered; h07=failed, h13=recovered, h23=failed, h29=failed, h34=failed, h36=failed, h40=failed, h50=failed, h52=failed, h63=failed, h65=failed, h68=failed, h77=failed, h78=recovered, h85=failed, h86=failed, h93=failed
+EXIT=0

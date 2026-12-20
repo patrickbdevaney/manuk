@@ -85,3 +85,23 @@ the 5 eyeballed reference-side artifacts (h07 h09 h21 h24 h38) plus the amazon b
 and at most 48 sites are scored per run, so broken >= 12.5 % until those references change (no full-corpus re-measure was taken this
 invocation; that is a projection from round 3, not a band). The engine-fixable broken causes left in round 3 (apnews timeout, bestbuy timeout,
 stackoverflow blank) are no longer broken. Next H1 moves are in degraded (FL.H3.2/.3/.5) and in classification (FL.H3.1/.4).
+
+## USABLE.2.b (2026-12-20): full-corpus band at HEAD, 100 sites
+Command: `MANUK_CHROME_PIN=145.0.7632.116 scripts/human-scorecard.py --runs 3 --ref-retry --manuk target/release/manuk --out target/human-scorecard-USABLE2b`
+(default corpus docs/sprint/w7/human-corpus.tsv, sha256 3cfd5cec…). Release `manuk` at 91f8bb1e2; no engine/crates commit after the 15:05 build.
+Raw log: `USABLE2b-scorecard.log`. SCOREBOARD rows 2026-12-20T17:18:33 (task human-corpus runs 1-3). PSI memory avg300 0.12 at start.
+Note: the corpus file has 100 sites (h01-h100, FL.H1 on 12-18), not the 52 quoted in older notes; the 12-17 band above was on the earlier corpus.
+
+| run | usable % | degraded % | broken % | scored / noref |
+|---|---|---|---|---|
+| 1 | 36.1 | 44.6 | 19.3 | 83 / 17 |
+| 2 | 34.9 | 45.8 | 19.3 | 83 / 17 |
+| 3 | 36.1 | 42.2 | 21.7 | 83 / 17 |
+
+Band: usable **34.9-36.1 %**, degraded **42.2-45.8 %**, broken **19.3-21.7 %**. Broken <= 10 %: NOT met (USABLE.2 target unchanged).
+Reference retries: 17 attempted in total (one per missing reference), 2 recovered (h13, h78); the rest have no Chrome reference and are noref in all 3 runs.
+Category usable % (min-max): banking-login 33, dev 33, docs-wiki 67-78, gov 17, mail-login 50, maps 12, news 43, search 33-44, shopping 0-17, social 44, video 22.
+Metrics (median site, min-max over runs): scroll frame p95 1.77-2.13 ms; cold start 6.2-7.0 s; 240.5-241.9 MB per tab.
+
+Red control (same command, `--manuk /bin/true`, out target/human-scorecard-USABLE2b-red, reference PNGs reused): all 300 site-runs
+broken (engine:rc=0), overall broken 100.0 %. Log `USABLE2b-red-bin-true.log`; SCOREBOARD row task human-corpus-red-bin-true.
