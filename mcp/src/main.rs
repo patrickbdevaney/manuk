@@ -265,12 +265,23 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
             .extend(std::env::var_os("MANUK_HTTP_CACHE_DIR").map(std::path::PathBuf::from));
         g.read.extend(opts.storage_state.clone());
         g.read.extend(std::env::current_dir().ok());
+        // FL.S1.b.a: the isolated broker may execute its renderer and the loader that starts it, nothing else by path.
+        if manuk_mcp::isolated::requested() {
+            g.exec.extend([
+                std::env::current_exe()?.with_file_name("manuk-renderer"),
+                "/lib64/ld-linux-x86-64.so.2".into(),
+                "/lib/ld-linux-aarch64.so.1".into(),
+            ]);
+        }
         if let manuk_mcp::confine::Outcome::Unsupported(why) = manuk_mcp::confine::confine(&g) {
             eprintln!("manuk-mcp: WARNING: OS confinement unavailable ({why}); running unconfined");
         }
     }
     #[cfg(unix)]
     let r = match preloaded {
+        None if manuk_mcp::isolated::requested() => {
+            manuk_mcp::server::run_stdio_isolated(1280, 800, grants)
+        }
         Some(p) => manuk_mcp::server::run_stdio_preloaded(p.wake(), 1280, 800, grants),
         None => manuk_mcp::server::run_stdio(1280, 800, grants),
     };

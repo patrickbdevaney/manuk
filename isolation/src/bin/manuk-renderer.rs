@@ -253,6 +253,96 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
             },
             Err(e) => err(e),
         },
+        // ---- FL.S1.b.a: node-addressed requests for manuk-mcp ----
+        AgentReq::Tree => match b.a11y_tree_with_text() {
+            Ok(t) => AgentReply::Tree {
+                root: proto::WireNode::from_node(&t),
+            },
+            Err(e) => err(e),
+        },
+        AgentReq::ActivateNode { node } => {
+            activated(rt.block_on(b.activate(manuk_dom::NodeId(node))))
+        }
+        AgentReq::SubmitNode { node } => {
+            activated(rt.block_on(b.submit_at(manuk_dom::NodeId(node))))
+        }
+        AgentReq::TypeNode { node, text } => {
+            done(b.type_into_handle(manuk_dom::NodeId(node), &text))
+        }
+        AgentReq::FocusNode { node } => match b.focus_handle(manuk_dom::NodeId(node)) {
+            Ok(v) => AgentReply::Value {
+                value: v.to_string(),
+            },
+            Err(e) => err(e),
+        },
+        AgentReq::HoverNode { node } => done(b.hover_handle(manuk_dom::NodeId(node))),
+        AgentReq::RevealNode { node } => {
+            b.reveal(manuk_dom::NodeId(node));
+            done(Ok(()))
+        }
+        AgentReq::PressKey { key } => match b.press_key(&key) {
+            Ok(v) => AgentReply::Value {
+                value: v.to_string(),
+            },
+            Err(e) => err(e),
+        },
+        AgentReq::BeginAct => {
+            b.begin_act();
+            done(Ok(()))
+        }
+        AgentReq::SettleLine => {
+            rt.block_on(b.settle());
+            AgentReply::Value {
+                value: b.pending().line(),
+            }
+        }
+        AgentReq::DocGen => AgentReply::Value {
+            value: b.doc_gen().to_string(),
+        },
+        AgentReq::Clickables => AgentReply::Value {
+            value: serde_json::to_string(
+                &b.clickable_nodes()
+                    .into_iter()
+                    .map(|(n, t)| (n.0, t))
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_default(),
+        },
+        AgentReq::HiddenLabels => AgentReply::Value {
+            value: serde_json::to_string(&b.hidden_labels()).unwrap_or_default(),
+        },
+        AgentReq::Query { what, node } => {
+            let n = node.map(manuk_dom::NodeId);
+            let json = |v: serde_json::Value| AgentReply::Value {
+                value: v.to_string(),
+            };
+            match (what.as_str(), n) {
+                ("shield", _) => match b.shield() {
+                    Ok(sh) => json(serde_json::json!({
+                        "text": sh.text,
+                        "marked": sh.marked,
+                        "withheld": sh.withheld.iter().map(|(r, t)| serde_json::json!([r, t])).collect::<Vec<_>>(),
+                        "nodes": sh.nodes.iter().map(|(k, r)| serde_json::json!([k.0, r])).collect::<Vec<_>>(),
+                    })),
+                    Err(e) => err(e),
+                },
+                ("node_facts", Some(n)) => json(match b.node_facts(n) {
+                    Some(f) => serde_json::json!({
+                        "tag": f.tag, "input_type": f.input_type, "autocomplete": f.autocomplete,
+                        "name": f.name, "href": f.href, "form_method": f.form_method,
+                        "form_action": f.form_action, "download": f.download,
+                    }),
+                    None => serde_json::Value::Null,
+                }),
+                ("act_errors", _) => json(serde_json::json!(b.act_errors())),
+                ("click_handlers", Some(n)) => json(serde_json::json!(b.click_handlers_on_path(n))),
+                ("class_attr", Some(n)) => json(serde_json::json!(b.class_attr(n))),
+                ("clipped_hidden_slides", _) => json(serde_json::json!(b.clipped_hidden_slides())),
+                _ => AgentReply::Err {
+                    error: format!("unknown query {what}"),
+                },
+            }
+        }
         AgentReq::ObserveDiff => match b.observe_diff() {
             Ok(d) => {
                 let f = |v: Vec<(manuk_a11y::Role, String)>| {
@@ -748,6 +838,10 @@ fn main() {
         }
     };
     // W7.S6.a.b.a.a: the broker's `--jitless` must reach the process that actually runs the page's script.
+    // FL.S1.b.a: manuk-mcp's observation exposes labelled aria-hidden icons as controls (`new_agent_browser` does the same).
+    if args.iter().any(|a| a == "--mcp") {
+        manuk_a11y::set_expose_labelled_hidden_icons(true);
+    }
     if args.iter().any(|a| a == "--jitless") {
         manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentStrict);
     } else {

@@ -3464,6 +3464,7 @@ dependencies = [
  "manuk-agent",
  "manuk-css",
  "manuk-dom",
+ "manuk-isolation",
  "manuk-js",
  "manuk-net",
  "manuk-pagestore",

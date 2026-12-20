@@ -272,6 +272,46 @@ pub enum AgentReq {
         content_type: String,
         body: String,
     },
+    // ---- FL.S1.b.a: node-addressed requests, for `manuk-mcp`'s handle-based tool surface ----
+    /// The observation tree (paragraph/cell text surfaced as names), with the renderer's node ids.
+    Tree,
+    ActivateNode {
+        node: u64,
+    },
+    SubmitNode {
+        node: u64,
+    },
+    TypeNode {
+        node: u64,
+        text: String,
+    },
+    FocusNode {
+        node: u64,
+    },
+    HoverNode {
+        node: u64,
+    },
+    RevealNode {
+        node: u64,
+    },
+    PressKey {
+        key: String,
+    },
+    BeginAct,
+    /// Settle, then the pending-work line (`0 fetch, 0 timers<=2s, layout clean`).
+    SettleLine,
+    /// The renderer's document generation (changes on a NEW document, not a same-document route change).
+    DocGen,
+    /// JSON object `{node id: text}` of role-less clickables.
+    Clickables,
+    /// JSON array of aria-hidden label strings.
+    HiddenLabels,
+    /// A read-only question about the page, answered as JSON in `Value`: `shield`, `node_facts`, `act_errors`,
+    /// `click_handlers`, `class_attr`, `clipped_hidden_slides`.
+    Query {
+        what: String,
+        node: Option<u64>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -304,6 +344,10 @@ pub enum AgentReply {
     },
     Png {
         bytes: Option<Vec<u8>>,
+    },
+    /// FL.S1.b.a: the observation tree.
+    Tree {
+        root: WireNode,
     },
     Activated {
         activation: manuk_agent::Activation,
@@ -375,4 +419,133 @@ pub fn render_tree(n: &manuk_a11y::A11yNode) -> String {
     let mut s = String::new();
     go(n, 0, &mut s);
     s
+}
+
+/// FL.S1.b.a: an accessibility node on the wire. `manuk-a11y` carries no serde (it is an engine crate), so the
+/// broker-side mirror lives here; `node` is the renderer's arena id, valid only against that renderer's document.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct WireNode {
+    pub node: u64,
+    pub role: String,
+    /// A heading's level (`Role::Heading` is the one role that carries data); 0 otherwise.
+    pub level: u8,
+    pub name: String,
+    pub bbox: Option<[f32; 4]>,
+    pub z: i32,
+    pub hittable: bool,
+    pub positioned: bool,
+    pub clip: Option<[f32; 4]>,
+    pub state: WireState,
+    pub children: Vec<WireNode>,
+}
+
+/// `Checked` as 0 = false, 1 = true, 2 = mixed.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct WireState {
+    pub checked: Option<u8>,
+    pub expanded: Option<bool>,
+    pub selected: Option<bool>,
+    pub disabled: bool,
+    pub required: bool,
+    pub readonly: bool,
+    pub pressed: Option<u8>,
+    pub invalid: bool,
+    pub focused: bool,
+    pub value: Option<String>,
+}
+
+fn rect4(r: &manuk_a11y::Rect) -> [f32; 4] {
+    [r.x, r.y, r.width, r.height]
+}
+fn rect_of(a: [f32; 4]) -> manuk_a11y::Rect {
+    manuk_a11y::Rect {
+        x: a[0],
+        y: a[1],
+        width: a[2],
+        height: a[3],
+    }
+}
+fn chk(c: manuk_a11y::Checked) -> u8 {
+    match c {
+        manuk_a11y::Checked::False => 0,
+        manuk_a11y::Checked::True => 1,
+        manuk_a11y::Checked::Mixed => 2,
+    }
+}
+fn unchk(c: u8) -> manuk_a11y::Checked {
+    match c {
+        0 => manuk_a11y::Checked::False,
+        1 => manuk_a11y::Checked::True,
+        _ => manuk_a11y::Checked::Mixed,
+    }
+}
+
+impl WireNode {
+    pub fn from_node(n: &manuk_a11y::A11yNode) -> WireNode {
+        let s = &n.state;
+        WireNode {
+            node: n.node.0,
+            role: n.role.as_str().to_string(),
+            level: match n.role {
+                manuk_a11y::Role::Heading { level } => level,
+                _ => 0,
+            },
+            name: n.name.clone(),
+            bbox: n.bbox.as_ref().map(rect4),
+            z: n.z,
+            hittable: n.hittable,
+            positioned: n.positioned,
+            clip: n.clip.as_ref().map(rect4),
+            state: WireState {
+                checked: s.checked.map(chk),
+                expanded: s.expanded,
+                selected: s.selected,
+                disabled: s.disabled,
+                required: s.required,
+                readonly: s.readonly,
+                pressed: s.pressed.map(chk),
+                invalid: s.invalid,
+                focused: s.focused,
+                value: s.value.clone(),
+            },
+            children: n.children.iter().map(WireNode::from_node).collect(),
+        }
+    }
+
+    pub fn into_node(self) -> anyhow::Result<manuk_a11y::A11yNode> {
+        let mut role = manuk_a11y::Role::parse(&self.role)
+            .ok_or_else(|| anyhow::anyhow!("unknown role {}", self.role))?;
+        if let manuk_a11y::Role::Heading { level } = &mut role {
+            *level = self.level;
+        }
+        let s = self.state;
+        let children = self
+            .children
+            .into_iter()
+            .map(WireNode::into_node)
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        Ok(manuk_a11y::A11yNode {
+            node: manuk_dom::NodeId(self.node),
+            role,
+            name: self.name,
+            bbox: self.bbox.map(rect_of),
+            z: self.z,
+            hittable: self.hittable,
+            positioned: self.positioned,
+            clip: self.clip.map(rect_of),
+            state: manuk_a11y::A11yState {
+                checked: s.checked.map(unchk),
+                expanded: s.expanded,
+                selected: s.selected,
+                disabled: s.disabled,
+                required: s.required,
+                readonly: s.readonly,
+                pressed: s.pressed.map(unchk),
+                invalid: s.invalid,
+                focused: s.focused,
+                value: s.value,
+            },
+            children,
+        })
+    }
 }

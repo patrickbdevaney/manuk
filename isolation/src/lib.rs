@@ -940,7 +940,21 @@ impl AgentBackend {
                 | Q::ResetHistory
                 | Q::Enter { .. }
                 | Q::TakeDeferred
-                | Q::NavigatePost { .. } => R::Err {
+                | Q::NavigatePost { .. }
+                | Q::Tree
+                | Q::ActivateNode { .. }
+                | Q::SubmitNode { .. }
+                | Q::TypeNode { .. }
+                | Q::FocusNode { .. }
+                | Q::HoverNode { .. }
+                | Q::RevealNode { .. }
+                | Q::PressKey { .. }
+                | Q::BeginAct
+                | Q::SettleLine
+                | Q::DocGen
+                | Q::Clickables
+                | Q::HiddenLabels
+                | Q::Query { .. } => R::Err {
                     error: "loop-only request: drive it through `LoopBrowser`".into(),
                 },
                 Q::ObserveDiff => reply_of(b.observe_diff().map(|d| {
@@ -992,6 +1006,30 @@ fn loop_reply(r: Result<proto::AgentReply, RendererError>) -> anyhow::Result<pro
 }
 
 impl IsolatedAgent {
+    /// FL.S1.b.a: one request, with the renderer's `Err` reply raised as an error (for `manuk-mcp`'s backend, which
+    /// runs this agent on its own plain thread).
+    pub fn call(&mut self, req: proto::AgentReq) -> anyhow::Result<proto::AgentReply> {
+        self.loop_ask(req)
+    }
+
+    /// An activating request (`ActivateNode`, `SubmitNode`, ...), performing a cross-site hop the renderer declined.
+    pub fn call_activation(
+        &mut self,
+        req: proto::AgentReq,
+    ) -> anyhow::Result<manuk_agent::Activation> {
+        self.activation(req)
+    }
+
+    /// Back / forward across renderers.
+    pub fn go_history(&mut self, fwd: bool) -> anyhow::Result<()> {
+        self.traverse(fwd)
+    }
+
+    /// Pid of the renderer holding the live page, if any.
+    pub fn renderer_pid(&self) -> Option<u32> {
+        self.pid()
+    }
+
     fn loop_ask(&mut self, req: proto::AgentReq) -> anyhow::Result<proto::AgentReply> {
         loop_reply(blocking(|| self.ask(req)))
     }

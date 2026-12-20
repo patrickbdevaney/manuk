@@ -226,7 +226,7 @@ pub trait Backend {
     }
 }
 
-fn describe(a: Activation) -> String {
+pub(crate) fn describe(a: Activation) -> String {
     match a {
         Activation::Navigated(u) => format!("followed link to {u}"),
         Activation::Submitted(u) => format!("submitted form to {u}"),

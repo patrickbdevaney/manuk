@@ -645,6 +645,21 @@ pub fn run_stdio_preloaded(
         .map_err(|_| anyhow::anyhow!("stdio thread panicked"))?
 }
 
+/// FL.S1.b.a: the same tool surface with the page in a sandboxed renderer (`MANUK_ISOLATE=1`).
+pub fn run_stdio_isolated(width: u32, height: u32, grants: crate::policy::Grants) -> Result<()> {
+    let log_dir = std::env::var_os("MANUK_ACTLOG_DIR").map(std::path::PathBuf::from);
+    manuk_a11y::set_expose_labelled_hidden_icons(true);
+    let tx = spawn_session(
+        move || {
+            crate::isolated::IsolatedBackend::new(width, height)
+                .expect("start the isolated backend (MANUK_ISOLATE=1)")
+        },
+        log_dir,
+        grants,
+    );
+    serve(tx)
+}
+
 /// R4.1: the same tool surface over Chrome (CDP) instead of the in-process engine.
 pub fn run_stdio_chrome(width: u32, height: u32, grants: crate::policy::Grants) -> Result<()> {
     set_backend_name("chrome");
