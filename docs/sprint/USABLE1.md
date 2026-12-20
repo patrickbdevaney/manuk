@@ -63,3 +63,25 @@ Separate REAL manuk defect seen in the same PNG: below the nav the main content 
 "News" heading overlapping a card) with ~250 px of blank space at left, and the carousel "next" arrow sits at (132,208) instead of the row's
 right edge. Does not affect the score; tracked as USABLE.2.a. Remaining real broken causes: h10 apnews and h52 bestbuy (own BLOCKED/TODO chains),
 h20 amazon (server-side bot interstitial), h14 twitch (flapping degraded/broken). No broken% change measured this node.
+
+## USABLE.2 re-dispatch (2026-12-20): re-score of the 8 non-artifact broken sites at HEAD — none usable, target unreachable
+Command: `scripts/human-scorecard.py --runs 3 --ref-retry --corpus docs/sprint/USABLE2-corpus.tsv --manuk target/release/manuk`
+(MANUK_CHROME_PIN=145.0.7632.116), release `manuk` rebuilt at shared-tree HEAD c8ae1df9e (contains USABLE.1.c, 1.d, 1.e, 2.a),
+fresh Chrome references, PSI memory avg300 <= 4 at start. Raw log: `USABLE2-scorecard.log`. SCOREBOARD rows 2026-12-20T15:40:00 (task human-corpus-broken8).
+
+| site | round 3 (12-17) | now (3 runs) |
+|---|---|---|
+| h09 guardian | broken 3/3 D=99.7 | broken 3/3 D=98.0 (reference-side consent modal, see above) |
+| h10 apnews | broken 3/3 (60 s timeout) | **degraded 3/3** D=56.6, cold 47.9-52.6 s, rss 3.7-3.9 GB |
+| h14 twitch | degraded 2/3, broken 1/3 | **degraded 3/3** D=37.4 |
+| h20 amazon | broken 3/3 | broken 3/3 (engine-blank 1, D=106.9 x2: bot interstitial) |
+| h22 etsy | broken 1/3, noref 2/3 | noref 3/3 |
+| h36 stackoverflow | broken 3/3 engine-blank | noref 3/3 (Cloudflare challenge painted, USABLE.1.e) |
+| h43 paypal | broken 1/3, noref 2/3 | broken 1/3 (engine-blank), noref 2/3 |
+| h52 bestbuy | broken 3/3 (60 s timeout) | noref 3/3 (renders, cold 44.5-45.7 s; Chrome writes no reference) |
+
+Gate: NOT met. No named cause moved broken -> usable. Broken <= 10 % is out of reach for engine work under the frozen rubric:
+the 5 eyeballed reference-side artifacts (h07 h09 h21 h24 h38) plus the amazon bot interstitial (h20) are 6 broken sites,
+and at most 48 sites are scored per run, so broken >= 12.5 % until those references change (no full-corpus re-measure was taken this
+invocation; that is a projection from round 3, not a band). The engine-fixable broken causes left in round 3 (apnews timeout, bestbuy timeout,
+stackoverflow blank) are no longer broken. Next H1 moves are in degraded (FL.H3.2/.3/.5) and in classification (FL.H3.1/.4).
