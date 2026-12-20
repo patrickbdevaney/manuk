@@ -249,7 +249,12 @@ impl Backend for IsolatedBackend {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|e| (intern(e[0].as_str().unwrap_or("")), e[1].as_str().unwrap_or("").to_string()))
+            .map(|e| {
+                (
+                    intern(e[0].as_str().unwrap_or("")),
+                    e[1].as_str().unwrap_or("").to_string(),
+                )
+            })
             .collect();
         let nodes = v["nodes"]
             .as_array()

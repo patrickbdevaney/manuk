@@ -9,14 +9,20 @@ fn main() {
     println!("cargo:rerun-if-changed=link-order.txt");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=MANUK_NO_LINK_ORDER");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu") {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux")
+        || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu")
+    {
         return;
     }
     if env::var("MANUK_NO_LINK_ORDER").as_deref() == Ok("1") {
         return;
     }
-    let have_gold = env::var_os("PATH").map(|p| env::split_paths(&p).any(|d| d.join("ld.gold").is_file())).unwrap_or(false);
-    let Ok(list) = fs::read_to_string("link-order.txt") else { return };
+    let have_gold = env::var_os("PATH")
+        .map(|p| env::split_paths(&p).any(|d| d.join("ld.gold").is_file()))
+        .unwrap_or(false);
+    let Ok(list) = fs::read_to_string("link-order.txt") else {
+        return;
+    };
     if !have_gold {
         return;
     }
@@ -45,5 +51,8 @@ fn main() {
         return;
     }
     println!("cargo:rustc-link-arg-bins=-fuse-ld=gold");
-    println!("cargo:rustc-link-arg-bins=-Wl,--section-ordering-file={}", path.display());
+    println!(
+        "cargo:rustc-link-arg-bins=-Wl,--section-ordering-file={}",
+        path.display()
+    );
 }

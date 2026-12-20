@@ -212,6 +212,15 @@ pub const MUTATION_JS: &str = r#"
 
   // The setters. `el.innerHTML = ''` and `el.textContent = ''` are how most code clears a subtree, and an
   // observer that misses them misses most of what happens on a page.
+  // Snapshot of the children. `childNodes` is a LIVE proxy whose every indexed read re-walks the whole
+  // child list, so `Array.prototype.slice.call(childNodes)` was O(n^2) (yahoo login: one React task of
+  // thousands of innerHTML/textContent writes ran >5 s and was preempted, painting a 0px page). The
+  // iterator path computes the list once.
+  function snapKids(n) {
+    var c = n.childNodes;
+    if (!c) return [];
+    return Array.from(c);
+  }
   ['innerHTML', 'textContent'].forEach(function (name) {
     var proto = ownerOf(NP, name) || ownerOf(EP, name);
     if (!proto) return;
@@ -223,9 +232,9 @@ pub const MUTATION_JS: &str = r#"
       enumerable: d.enumerable,
       get: get,
       set: function (v) {
-        var removed = this.childNodes ? Array.prototype.slice.call(this.childNodes) : [];
+        var removed = snapKids(this);
         set.call(this, v);
-        var added = this.childNodes ? Array.prototype.slice.call(this.childNodes) : [];
+        var added = snapKids(this);
         record({ type: 'childList', target: this, addedNodes: added, removedNodes: removed });
       },
     });
