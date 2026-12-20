@@ -20,9 +20,15 @@ Functional verdicts are recorded per flow; they are not the gate's crash/hang co
 
 --inject crash@N : SIGKILL the manuk-mcp before flow N   (control: must count exactly 1 crash)
 --inject hang@N  : SIGSTOP the manuk-mcp before flow N   (control: must count exactly 1 hang)
+--fresh-profile-per-cycle : FL.A5.b. A new manuk-mcp process and a new empty profile/download dir at every cycle
+                    boundary (every 54 flows). Replay then measures engine nondeterminism, not state carried
+                    across cycles. Every replay mismatch must name a served page that reads a clock or random
+                    value (see replay_gate in the summary); otherwise the gate is RED and the script exits 1.
+--mutate-random FID : control for the replay gate: the verdict of flow FID is drawn from random.random() in
+                    cycles 2+ (a verdict that reads Math.random). The gate must go RED.
 Writes one TSV row per flow and a JSON summary (--summary). Touches .git/sprint-working every flow.
 """
-import argparse, json, os, pathlib, signal, sys, threading, time, tempfile, hashlib, csv
+import argparse, json, os, pathlib, random, re, signal, sys, threading, time, tempfile, hashlib, csv
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -151,6 +157,8 @@ def main():
     ap.add_argument("--smaps-at", default="", help="comma list of flow numbers (1-based) at which to dump smaps_by_mapping")
     ap.add_argument("--smaps-out", default="")
     ap.add_argument("--only", default="", help="comma list of flow ids: soak only these (attribution runs)")
+    ap.add_argument("--fresh-profile-per-cycle", action="store_true", help="FL.A5.b: new manuk-mcp + empty profile per cycle")
+    ap.add_argument("--mutate-random", default="", help="FL.A5.b control: flow id whose verdict draws from random in cycles 2+")
     ap.add_argument("--trim-probe", action="store_true", help="at each smaps point call malloc_trim(0) via gdb and record the RSS drop (free-but-held vs live)")
     a = ap.parse_args()
 
@@ -175,7 +183,7 @@ def main():
         return R.ManukArm(f"http://127.0.0.1:{port}/f/x/", prof, dl, None)
 
     arm = new_arm()
-    counts = {"crash": 0, "hang": 0, "restarts": 0, "step_error_flows": 0}
+    counts = {"crash": 0, "hang": 0, "restarts": 0, "step_error_flows": 0, "cycle_restarts": 0}
     first_pass = {}          # flow id -> pass bit in cycle 1
     replay_mismatch = []
     seg_start = 0            # index of the first flow since the last restart (RSS fit segment)
@@ -187,6 +195,11 @@ def main():
     for i in range(a.flows):
         touch()
         fl = soak_flows[i % len(soak_flows)]; cycle = i // len(soak_flows) + 1; fid = fl["id"]
+        if a.fresh_profile_per_cycle and i > 0 and i % len(soak_flows) == 0:
+            try: arm.stop()
+            except Exception: pass
+            prof, dl = tmp / f"profile-c{cycle}", tmp / f"dl-c{cycle}"; prof.mkdir(); dl.mkdir()
+            arm = new_arm(); counts["cycle_restarts"] += 1
         if i == inj_at:
             pid = arm.m.p.pid
             os.kill(pid, signal.SIGKILL if inj_kind == "crash" else signal.SIGSTOP)
@@ -223,6 +236,7 @@ def main():
         X = {"dl": {f: hashlib.sha256((dl / f).read_bytes()).hexdigest() for f in new}}
         ok, why = verify.check(fl["verify"], fid, server.events(fid), T, X)
         ok = bool(ok) and not err and status == "ok"
+        if a.mutate_random and fid == a.mutate_random and cycle > 1: ok = random.random() < 0.5
         secs = round(time.time() - t0, 2)
         pids = tree(arm.m.p.pid)
         th, fd = threads_fds(arm.m.p.pid)
@@ -253,13 +267,21 @@ def main():
     out.close()
     try: arm.stop()
     except Exception: pass
+    # FL.A5.b replay gate: every mismatch must name a served page of its flow that reads a clock or random value.
+    CLOCK = re.compile(r"Math\.random|Date\.now|new Date|performance\.now|getRandomValues")
+    attrib = []
+    for (i, fid, cyc) in replay_mismatch:
+        pages = [k for k in server.PAGES if k.startswith(f"{fid}/")]
+        hits = [k for k in pages if CLOCK.search(server.PAGES[k][1].decode() if isinstance(server.PAGES[k][1], bytes) else str(server.PAGES[k][1]))]
+        attrib.append({"idx": i, "flow": fid, "cycle": cyc, "clock_random_pages": hits})
+    replay_gate = "PASS" if all(x["clock_random_pages"] for x in attrib) else "RED"
     seg = [r for r in rows if r["idx"] >= seg_start]
     xs = [r["idx"] for r in seg]; ys = [r["rss_kb"] for r in seg]
     n = len(rows)
     summary = {
         "chrome_ver": PIN, "flows": n, "cycles": n // len(soak_flows) + (1 if n % len(soak_flows) else 0),
         "flow_set": len(soak_flows), "excluded_restart_flows": [f["id"] for f in flows.FLOWS if f not in soak_flows],
-        "crashes": counts["crash"], "hangs": counts["hang"], "restarts": counts["restarts"],
+        "crashes": counts["crash"], "hangs": counts["hang"], "restarts": counts["restarts"], "cycle_restarts": counts["cycle_restarts"],
         "rss_slope_mb_per_100_flows": round(slope_mb_per_100(xs, ys), 3),
         "rss_first_mb": round(ys[0] / 1024, 1) if ys else None, "rss_last_mb": round(ys[-1] / 1024, 1) if ys else None,
         "rss_segment_flows": len(seg),
@@ -268,10 +290,13 @@ def main():
         "functional_pass_rate": round(sum(r["pass"] for r in rows) / max(1, n), 4),
         "flows_with_step_error": counts["step_error_flows"],
         "replay_mismatches_vs_cycle1": len(replay_mismatch), "replay_mismatch_examples": replay_mismatch[:10],
+        "replay_mismatch_attribution": attrib, "replay_gate": replay_gate,
+        "fresh_profile_per_cycle": a.fresh_profile_per_cycle, "mutate_random": a.mutate_random or None,
         "inject": a.inject or None, "call_timeout_s": a.call_timeout, "wall_s": round(time.time() - t_begin, 1),
     }
     pathlib.Path(a.summary).write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
+    if replay_gate == "RED": sys.exit(1)
 
 
 if __name__ == "__main__":
