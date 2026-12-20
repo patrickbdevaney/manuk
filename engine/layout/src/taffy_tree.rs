@@ -1404,6 +1404,45 @@ impl<'m> TaffyDom<'m> {
                 }
             }
         }
+        // CSS Grid §8.3 (implicit named lines): `grid-column: content` (a bare ident) names no
+        // line called `content` in a template that only wrote `[content-start] … [content-end]`
+        // — the ident then means the implicit AREA `content`, i.e. `content-start` for the start
+        // edge and `content-end` for the end edge. Taffy only looks up the literal name, so the
+        // item fell back to an auto-placed track (theguardian.com: the whole main grid landed on
+        // the far-right 1fr column). Rewrite to the `-start`/`-end` lines when the container has
+        // them and has no line of the literal name.
+        if container
+            && (!cs.grid_template_columns_line_names.is_empty()
+                || !cs.grid_template_rows_line_names.is_empty())
+        {
+            let has =
+                |names: &[Vec<String>], n: &str| names.iter().any(|l| l.iter().any(|x| x == n));
+            for &child in &children {
+                let n = &mut self.nodes[usize::from(child)];
+                for (axis_cols, names) in [
+                    (true, &cs.grid_template_columns_line_names),
+                    (false, &cs.grid_template_rows_line_names),
+                ] {
+                    if names.is_empty() {
+                        continue;
+                    }
+                    let line = if axis_cols {
+                        &mut n.style.grid_column
+                    } else {
+                        &mut n.style.grid_row
+                    };
+                    for (p, suffix) in [(&mut line.start, "-start"), (&mut line.end, "-end")] {
+                        if let GridPlacement::NamedLine(name, 1) = p {
+                            let base = name.to_string();
+                            let implicit = format!("{base}{suffix}");
+                            if !has(names, &base) && has(names, &implicit) {
+                                *p = GridPlacement::NamedLine(implicit.into(), 1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let id = self.nodes.len();
         self.nodes.push(TNode {
             dom: node,
