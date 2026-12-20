@@ -2,9 +2,9 @@
 //! [`backend::Backend`]; `server` is the stdio JSON-RPC adapter.
 
 pub mod backend;
-pub mod isolated;
 pub mod cdp;
 pub mod downloads;
+pub mod isolated;
 pub use manuk_agent::confine;
 pub mod hub;
 pub mod isolation;

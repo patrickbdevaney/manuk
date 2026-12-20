@@ -194,6 +194,7 @@ _launch ga cargo test -q -p manuk-page --features stylo,spidermonkey --test g_al
 # all shell tests, checked for ZERO failures below (nothing masked), and faster than four separate builds.
 _launch shell cargo test -q -p manuk-shell -- --nocapture
 _launch glb cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_budget
+_launch gmsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_mutation_snapshot_linear
 _launch gg cargo test -q -p manuk-page --features stylo,spidermonkey --test g_globals
 _launch gau cargo test -q -p manuk-dom pointer_width
 _launch gvp cargo test -q -p manuk-page --features stylo,spidermonkey --test g_viewport
