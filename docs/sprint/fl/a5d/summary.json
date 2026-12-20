@@ -1,0 +1,27 @@
+{
+ "runs": 120,
+ "run_ids": [
+  1,
+  120
+ ],
+ "task_runs": 4800,
+ "crashes": 0,
+ "hangs": 0,
+ "zygote_pids_seen": [
+  "2702487"
+ ],
+ "zygote_pool_restarts": 0,
+ "rss_slope_mb_per_100_task_runs": -0.01,
+ "rss_first_mb": 7.9,
+ "rss_last_mb": 5.9,
+ "leftover_procs_max": 0,
+ "leftover_task_runs": 0,
+ "chrome_ver": [
+  "145.0.7632.116"
+ ],
+ "suite_hash": [
+  "69903c7d53b2856e5f993f8e510a32173584da3bfadd2b099693419bfd6d5f5e"
+ ],
+ "info_pass_rate": 0.991,
+ "info_is_error_rate": 0.0
+}

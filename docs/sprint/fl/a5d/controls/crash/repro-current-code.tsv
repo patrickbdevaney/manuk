@@ -1,0 +1,2 @@
+run	idx	task	event	shim_state	mcp_status	file
+1	2	L02	crash	EARLY_EOF	connected	/tmp/a5d-ctrl3/repro/crash_r1_02_L02.json

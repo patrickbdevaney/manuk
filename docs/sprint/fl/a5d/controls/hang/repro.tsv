@@ -1,0 +1,2 @@
+run	idx	task	event	shim_state	mcp_status	file
+1	2	L02	hang	-	connected	/tmp/a5d-ctrl-hang/repro/hang_r1_02_L02.json
