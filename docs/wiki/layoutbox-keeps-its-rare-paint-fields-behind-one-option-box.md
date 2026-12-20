@@ -14,3 +14,12 @@ in paint, a11y and page. `MANUK_BOX_EXT=0` makes `pack` always allocate: the old
 Layout values are unchanged (206 manuk-layout tests plus the full wall). Boxing `border` as well was tried and measured:
 no change in the "on" arm, so it was reverted. What remains per box (rect, border, radius, node, generated, content) is the
 FL.P1.5.a target.
+
+## FL.P1.5.a — the second cut (chrome_ver=145.0.7632.116)
+
+`radius` and `generated` (the `::before/::after` owner) also moved into `BoxExt` (reads still go through `Deref`; a box
+with a non-zero radius or a generated owner allocates the extension), and `LayoutBox::border` became
+`Option<Box<Border>>`. Gate `bench/conc/fl_p1_5_ab.py 3`, two runs of the same binary: on 73.83 [73.76-73.85] vs off
+76.36 [76.26-76.45] MB (gap 2.41), and on 73.75 [73.61-73.84] vs off 76.32 [76.19-76.41] MB (gap 2.35). Both FAIL the 2.5 MB
+bar (it was 2.26 before); `--mutate` gap -0.13 MB FAIL (can go red). The bar is NOT met; the remaining per-box cost is
+rect, node, content and the Vec headers (follow-up FL.P1.5.a.a). 206 manuk-layout tests unchanged.

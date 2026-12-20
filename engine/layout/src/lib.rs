@@ -923,6 +923,12 @@ pub enum BoxContent {
 /// used as the A/B "arm off" and as the mutant for the memory gate).
 #[derive(Clone, Debug)]
 pub struct BoxExt {
+    /// `border-radius` (uniform, px or `%` of the box); zero = square corners. Rounds the painted
+    /// background, border, shadow and replaced image.
+    pub radius: manuk_css::CornerRadius,
+    /// The `::before`/`::after` this box is, as `(owner, is_after)`. Its `node` stays `None` (it is
+    /// not in the document); paint finds its layer, clip and bitmap through [`LayoutBox::paint_key`].
+    pub generated: Option<(NodeId, bool)>,
     /// `box-shadow` layers (source order, first on top), painted beneath the box.
     pub shadows: Vec<manuk_css::BoxShadow>,
     /// `filter` — this box's OWN function list, empty == `none`. Unlike [`Self::opacity`] it is not
@@ -971,6 +977,8 @@ pub struct BoxExt {
 impl Default for BoxExt {
     fn default() -> Self {
         BoxExt {
+            radius: Default::default(),
+            generated: None,
             shadows: Vec::new(),
             filters: Vec::new(),
             clip_path: None,
@@ -996,7 +1004,9 @@ fn box_ext_always() -> bool {
 
 impl BoxExt {
     fn is_default(&self) -> bool {
-        self.shadows.is_empty()
+        self.radius == manuk_css::CornerRadius::default()
+            && self.generated.is_none()
+            && self.shadows.is_empty()
             && self.filters.is_empty()
             && self.clip_path.is_none()
             && self.blend == manuk_css::BlendMode::Normal
@@ -1020,6 +1030,8 @@ impl BoxExt {
     /// The extension a style asks for (and an optional list marker).
     pub fn from_style(s: &ComputedStyle, marker: Option<TextFragment>) -> BoxExt {
         BoxExt {
+            radius: s.corner_radius(),
+            generated: None,
             shadows: s.box_shadows.clone(),
             filters: s.filter.clone(),
             clip_path: s.clip_path.clone(),
@@ -1062,10 +1074,7 @@ pub struct LayoutBox {
     pub rect: Rect,
     pub background: Option<Rgba>,
     /// Border edge widths (top, right, bottom, left) + color, when any edge is non-zero.
-    pub border: Option<Border>,
-    /// `border-radius` (uniform, px or `%` of the box); zero = square corners. Rounds the painted
-    /// background, border, shadow and replaced image.
-    pub radius: manuk_css::CornerRadius,
+    pub border: Option<Box<Border>>,
     /// `visibility: hidden|collapse` — the box still OCCUPIES its space but is not painted.
     pub hidden: bool,
     /// **Effective** opacity (own × ancestors'). `0.0` = invisible, `1.0` = opaque.
@@ -1086,9 +1095,6 @@ pub struct LayoutBox {
     /// one bool is the larger change. The 20 construction sites are all in this file and the
     /// compiler enumerates them, so this cannot be half-applied.
     pub out_of_flow: bool,
-    /// The `::before`/`::after` this box is, as `(owner, is_after)`. Its `node` stays `None` (it is
-    /// not in the document); paint finds its layer, clip and bitmap through [`Self::paint_key`].
-    pub generated: Option<(NodeId, bool)>,
     /// The RARE paint fields (see [`BoxExt`]); `None` for the common plain box. Reads of those
     /// fields go through `Deref`, so `b.shadows` still works; a write allocates the extension.
     pub ext: Option<Box<BoxExt>>,
@@ -1122,13 +1128,11 @@ impl LayoutBox {
             },
             background: None,
             border: None,
-            radius: Default::default(),
             ext: BoxExt::default().pack(),
             hidden: false,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
-            generated: None,
             content: BoxContent::Block(Vec::new()),
         }
     }
@@ -1572,13 +1576,11 @@ impl LayoutBox {
             rect,
             background: None,
             border: None,
-            radius: Default::default(),
             ext: BoxExt::default().pack(),
             hidden: false,
             opacity: 1.0,
             node: Some(node),
             out_of_flow: false,
-            generated: None,
             content: BoxContent::Block(vec![]),
         }
     }
@@ -2617,13 +2619,11 @@ pub fn layout_document(
             rect: Rect::ZERO,
             background: None,
             border: None,
-            radius: Default::default(),
             ext: BoxExt::default().pack(),
             hidden: false,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
-            generated: None,
             content: BoxContent::Block(vec![]),
         },
     };
@@ -2769,18 +2769,18 @@ fn affine_mul(m1: &[f32; 6], m2: &[f32; 6]) -> [f32; 6] {
 }
 
 /// The paintable border of a styled box, or `None` when every edge is zero-width.
-fn border_of(s: &ComputedStyle) -> Option<Border> {
+fn border_of(s: &ComputedStyle) -> Option<Box<Border>> {
     let w = s.border_width;
     if w.top == 0.0 && w.right == 0.0 && w.bottom == 0.0 && w.left == 0.0 {
         None
     } else {
         let c = s.border_color;
         let st = s.border_style;
-        Some(Border {
+        Some(Box::new(Border {
             widths: [w.top, w.right, w.bottom, w.left],
             colors: [c.top, c.right, c.bottom, c.left],
             styles: [st.top, st.right, st.bottom, st.left],
-        })
+        }))
     }
 }
 
@@ -7366,11 +7366,9 @@ impl Ctx<'_> {
         let marker = self.list_marker(node, &s, content_x, content_y);
         let mut boxx = LayoutBox {
             out_of_flow: false,
-            generated: None,
             rect,
             background: s.background_color,
             border: border_of(&s),
-            radius: s.corner_radius(),
             ext: BoxExt::from_style(&s, marker).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
             opacity: s.opacity,
@@ -7747,13 +7745,11 @@ impl Ctx<'_> {
                     },
                     background: None,
                     border: None,
-                    radius: Default::default(),
                     ext: BoxExt::default().pack(),
                     hidden: false,
                     opacity: 1.0,
                     node: None,
                     out_of_flow: false,
-                    generated: None,
                     content: BoxContent::Inline(frags),
                 });
             }
@@ -8565,7 +8561,6 @@ impl Ctx<'_> {
 
         let mut boxx = LayoutBox {
             out_of_flow: false,
-            generated: None,
             rect: Rect {
                 x: border_x,
                 y: border_y,
@@ -8574,7 +8569,6 @@ impl Ctx<'_> {
             },
             background: s.background_color,
             border: border_of(&s),
-            radius: s.corner_radius(),
             ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
             opacity: s.opacity,
@@ -10785,7 +10779,6 @@ impl Ctx<'_> {
                 rect,
                 background: st.background_color,
                 border: None,
-                radius: st.corner_radius(),
                 ext: {
                     let mut e = BoxExt::from_style(st, None);
                     e.shadows.clear();
@@ -10798,7 +10791,6 @@ impl Ctx<'_> {
                 opacity: st.opacity,
                 node: Some(node),
                 out_of_flow: false,
-                generated: None,
                 content: BoxContent::Block(Vec::new()),
             })
         };
@@ -10925,7 +10917,6 @@ impl Ctx<'_> {
                 },
                 background: rs.and_then(|s| s.background_color),
                 border: rs.and_then(|s| border_of(s)),
-                radius: rs.map(|s| s.corner_radius()).unwrap_or_default(),
                 ext: rs.and_then(|s| BoxExt::from_style(s, None).pack()),
                 hidden: rs
                     .map(|s| s.visibility != manuk_css::Visibility::Visible)
@@ -10933,7 +10924,6 @@ impl Ctx<'_> {
                 opacity: rs.map(|s| s.opacity).unwrap_or(1.0),
                 node: rn,
                 out_of_flow: false,
-                generated: None,
                 content: BoxContent::Block(std::mem::take(&mut row_cells[r])),
             });
         }
@@ -10957,11 +10947,12 @@ impl Ctx<'_> {
             background: s.background_color,
             // Same as the cells: in the collapsing model the table occupies only the OUTER half of
             // its outer grid lines, so it must paint only that half.
-            border: border_of(&s).map(|b| Border {
-                widths: [bt, br, bb, bl],
-                ..b
+            border: border_of(&s).map(|b| {
+                Box::new(Border {
+                    widths: [bt, br, bb, bl],
+                    ..*b
+                })
             }),
-            radius: s.corner_radius(),
             ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
             opacity: s.opacity,
@@ -10971,7 +10962,6 @@ impl Ctx<'_> {
             // The caption boxes come FIRST in the table's children — they paint above the rows
             // and, more importantly, they read first in the semantic order the agent surface walks.
             out_of_flow: false,
-            generated: None,
             content: BoxContent::Block(caption_boxes.into_iter().chain(row_boxes).collect()),
         };
         // **Auto margins centre a table.** `layout_block` does this; `layout_table` did not, so
@@ -11816,7 +11806,6 @@ impl Ctx<'_> {
         (
             LayoutBox {
                 out_of_flow: false,
-                generated: None,
                 rect: Rect {
                     x,
                     y,
@@ -11824,11 +11813,12 @@ impl Ctx<'_> {
                     height: border_box_h,
                 },
                 background: s.background_color,
-                border: border_of(&s).map(|b| Border {
-                    widths: [bt, br, bb, bl],
-                    ..b
+                border: border_of(&s).map(|b| {
+                    Box::new(Border {
+                        widths: [bt, br, bb, bl],
+                        ..*b
+                    })
                 }),
-                radius: s.corner_radius(),
                 ext: BoxExt::from_style(&s, None).pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
                 opacity: s.opacity,
@@ -12106,13 +12096,11 @@ impl Ctx<'_> {
                         rect: root.rect,
                         background: None,
                         border: None,
-                        radius: Default::default(),
                         ext: BoxExt::default().pack(),
                         hidden: false,
                         opacity: 1.0,
                         node: None,
                         out_of_flow: false,
-                        generated: None,
                         content: BoxContent::Inline(std::mem::take(frags)),
                     });
                 }
@@ -13268,7 +13256,6 @@ impl Ctx<'_> {
 
         let mut boxx = LayoutBox {
             out_of_flow: false,
-            generated: None,
             rect: Rect {
                 x: bx,
                 y: by,
@@ -13277,7 +13264,6 @@ impl Ctx<'_> {
             },
             background: s.background_color,
             border: border_of(&s),
-            radius: s.corner_radius(),
             ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
             opacity: s.opacity,
@@ -13401,13 +13387,11 @@ impl Ctx<'_> {
             },
             background: None,
             border: None,
-            radius: Default::default(),
             ext: BoxExt::default().pack(),
             hidden: false,
             opacity: 1.0,
             node: None,
             out_of_flow: false,
-            generated: None,
             content: BoxContent::Inline(frags),
         });
         // Inline-block atomic boxes are already absolutely positioned; add them as siblings.
@@ -13983,13 +13967,15 @@ impl Ctx<'_> {
             },
             background: style.background_color,
             border: border_of(&style),
-            radius: style.corner_radius(),
-            ext: BoxExt::from_style(&style, None).pack(),
+            ext: {
+                let mut e = BoxExt::from_style(&style, None);
+                e.generated = Some((p.dom, matches!(ps, taffy_tree::Pseudo::After)));
+                e.pack()
+            },
             hidden: style.visibility != manuk_css::Visibility::Visible,
             opacity: style.opacity,
             node: None,
             out_of_flow: false,
-            generated: Some((p.dom, matches!(ps, taffy_tree::Pseudo::After))),
             content,
         };
         (boxx, p.slot.y + p.slot.height)
@@ -14213,13 +14199,11 @@ impl Ctx<'_> {
                 },
                 background: s.background_color,
                 border: border_of(s),
-                radius: s.corner_radius(),
                 ext: BoxExt::from_style(&s, None).pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
                 opacity: s.opacity,
                 node: Some(p.dom),
                 out_of_flow: false,
-                generated: None,
                 content: BoxContent::Block(children),
             };
             // ⚠⚠⚠ **`transform` — THE THIRD PLACE THIS RULE HAD TO BE WRITTEN, AND IT WAS MISSING.**
@@ -14270,7 +14254,6 @@ impl Ctx<'_> {
             let height = p.slot.height.max(h);
             let boxx = LayoutBox {
                 out_of_flow: false,
-                generated: None,
                 rect: Rect {
                     x: abs_x,
                     y: abs_y,
@@ -14279,7 +14262,6 @@ impl Ctx<'_> {
                 },
                 background: None,
                 border: None,
-                radius: Default::default(),
                 ext: BoxExt::default().pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,
                 opacity: s.opacity,

@@ -2804,6 +2804,7 @@
 ## LayoutBox keeps its rare paint fields behind one Option<Box<BoxExt>>
 `docs/wiki/layoutbox-keeps-its-rare-paint-fields-behind-one-option-box.md`
 
+  - L18 · FL.P1.5.a — the second cut (chrome_ver=145.0.7632.116)
 
 ## A finished box tree keeps its `Vec` growth slack for as long as the page lives
 `docs/wiki/layout-output-vecs-keep-their-growth-slack.md`
@@ -4089,4 +4090,4 @@
 
 
 ---
-3208 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3209 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
