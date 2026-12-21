@@ -255,7 +255,7 @@ EOF
       --setenv=CARGO_BUILD_JOBS="$jobs" --setenv=WPT_DIR="$HOME/wpt" --setenv=MANUK_SPRINT_NODE="$node" \
       nice -n 10 "$CLAUDE" --model "$model" --dangerously-skip-permissions --permission-mode bypassPermissions \
       "${session[@]}" --output-format stream-json --verbose -p "$PROMPT" >"$AOUT" 2>&1 &
-  apid=$!
+  apid=$!; t0=$SECONDS
   watchdog "$apid" &
   wd=$!
   netwatch "$apid" &
@@ -267,7 +267,19 @@ EOF
   # only a FAILED attempt is logged as '■ node X exited' — that line is the escalation counter
   st=$(awk -F'\t' -v id="$node" '$1==id{print $6}' docs/sprint/GRAPH.tsv)
   tailout=$(tail -c +$((logoff + 1)) "$LOG" | tail -20)
-  if [ "$st" != DONE ] && [ "$rc" -ne 0 ] && grep -qE "$LIMIT_ERR" <<<"$tailout"; then
+  # observer 2026-12-21: 03:27-08:53 the API refused every call for 5.5 h with a message LIMIT_ERR did not match;
+  # 300 attempts exited in <10 s without one model turn and auto-BLOCKED 94 nodes. An attempt that ends fast with
+  # no assistant message is the API refusing, not the model failing: wait like a usage limit (capped per node).
+  noturn=0
+  if [ "$rc" -ne 0 ] && [ $(( SECONDS - t0 )) -lt 60 ] && ! grep -q '"type":"assistant"' "$AOUT" 2>/dev/null \
+     && [ "$(grep -c "⏸ node $node no model turn" "$LOG" 2>/dev/null || true)" -lt 12 ]; then
+    noturn=1; cp -f "$AOUT" .git/sprint-noturn-last.out 2>/dev/null || true
+  fi
+  if [ "$st" != DONE ] && [ "$rc" -ne 0 ] && [ "$noturn" = 1 ]; then
+    say "⏸ node $node no model turn on ${LADDER[$t]} (rc=$rc, $(( SECONDS - t0 ))s; API refused? see .git/sprint-noturn-last.out) — not counted; retrying in $(( LIMIT_WAIT / 60 )) min"
+    [ "$st" = BLOCKED ] && python3 scripts/sprint-graph.py set "$node" status TODO >>"$LOG" 2>&1
+    rm -f "$NETDOWN" "$RESUME"; sleep "$LIMIT_WAIT"; continue
+  elif [ "$st" != DONE ] && [ "$rc" -ne 0 ] && grep -qE "$LIMIT_ERR" <<<"$tailout"; then
     # checked before BLOCKED: a node picked while already BLOCKED must not log a second ⛔ (sprint-next counts them)
     printf '%s\t%s\t%s\t%s\n' "$node" "$t" "$sid" "${rn:-0}" >"$RESUME"
     say "⏸ node $node stopped by the usage limit on ${LADDER[$t]} — not counted; retrying in $(( LIMIT_WAIT / 60 )) min"
