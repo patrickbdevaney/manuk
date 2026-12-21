@@ -48,7 +48,72 @@ def classify(eng_png, ref_png, err):
 
 REF_RETRIES = []  # (site id, "recovered" | "failed"): one retry per missing reference, logged to summary.txt
 
+_ADHOSTS = None
+def ad_hosts():
+    """Hosts of the engine's pinned lists' plain `||host^` rules (network side of the human-view blocker)."""
+    global _ADHOSTS
+    if _ADHOSTS is None:
+        _ADHOSTS = set()
+        for f in ("easylist", "easyprivacy"):
+            for l in open(f"engine/net/data/{f}.txt", errors="replace"):
+                m = re.match(r"^\|\|([a-z0-9.-]+)\^(\$[a-z,~-]*)?$", l.strip())
+                if m and "~" not in (m[2] or ""): _ADHOSTS.add(m[1])
+    return _ADHOSTS
+
+def blocked(host, hosts):
+    parts = host.split(".")
+    return any(".".join(parts[i:]) in hosts for i in range(len(parts) - 1))
+
+def capture_ref_noads(chrome, url, ref):
+    """Chrome 720 reference with ad hosts refused through CDP Fetch (same request-level refusal the engine does)."""
+    import asyncio, base64, json as J, socket, tempfile, urllib.request, websockets
+    from urllib.parse import urlparse
+    hosts = ad_hosts()
+    async def run():
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+        prof = tempfile.mkdtemp(prefix="hs-noads-")
+        proc = subprocess.Popen([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{H + CHROME_UI_PX}", "--hide-scrollbars",
+                                 f"--remote-debugging-port={port}", f"--user-data-dir={prof}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            ws_url = None
+            for _ in range(60):
+                try:
+                    ws_url = [t for t in J.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json")) if t["type"] == "page"][0]["webSocketDebuggerUrl"]; break
+                except Exception: await asyncio.sleep(0.5)
+            if not ws_url: return
+            async with websockets.connect(ws_url, max_size=None) as ws:
+                n = [0]
+                async def call(m, **p):
+                    n[0] += 1; i = n[0]; await ws.send(J.dumps(dict(id=i, method=m, params=p)))
+                    while True:
+                        r = J.loads(await ws.recv())
+                        if r.get("id") == i: return r
+                        await ev(r)
+                async def ev(r):
+                    if r.get("method") == "Fetch.requestPaused":
+                        q = r["params"]; host = urlparse(q["request"]["url"]).hostname or ""
+                        # page-initiated only; top-level navigation is never blocked (as in the engine)
+                        top = q.get("resourceType") == "Document" and urlparse(q["request"]["url"]).geturl() == url
+                        if not top and blocked(host, hosts):
+                            n[0] += 1; await ws.send(J.dumps(dict(id=n[0], method="Fetch.failRequest", params=dict(requestId=q["requestId"], errorReason="BlockedByClient"))))
+                        else:
+                            n[0] += 1; await ws.send(J.dumps(dict(id=n[0], method="Fetch.continueRequest", params=dict(requestId=q["requestId"]))))
+                await call("Page.enable"); await call("Fetch.enable", patterns=[dict(urlPattern="*")])
+                await call("Emulation.setDeviceMetricsOverride", width=W, height=H, deviceScaleFactor=1, mobile=False)
+                await ws.send(J.dumps(dict(id=9999, method="Page.navigate", params=dict(url=url))))
+                end = time.time() + 12
+                while time.time() < end:
+                    try: await ev(J.loads(await asyncio.wait_for(ws.recv(), 0.5)))
+                    except asyncio.TimeoutError: pass
+                r = await call("Page.captureScreenshot", format="png")
+                if "result" in r: open(ref, "wb").write(base64.b64decode(r["result"]["data"]))
+        finally:
+            proc.kill()
+    try: asyncio.run(asyncio.wait_for(run(), 60))
+    except Exception as e: print(f"noads capture failed: {e!r}", file=sys.stderr)
+
 def capture_ref(chrome, url, ref, ref_mode):
+    if ref_mode == "noads": return capture_ref_noads(chrome, url, ref)
     win_h = H if ref_mode == "frozen" else H + CHROME_UI_PX
     sh([chrome, "--headless=new", "--disable-gpu", f"--window-size={W},{win_h}", f"--screenshot={ref}", "--hide-scrollbars", "--virtual-time-budget=8000", url], 45)
     if ref_mode == "720" and os.path.exists(ref):
@@ -67,7 +132,7 @@ def main():
     ap.add_argument("--runs", type=int, default=3); ap.add_argument("--limit", type=int)
     ap.add_argument("--out", default="target/human-scorecard"); ap.add_argument("--corpus", default="docs/sprint/w7/human-corpus.tsv")
     ap.add_argument("--manuk", default="target/release/manuk"); ap.add_argument("--engine-arg", default=None, help="test hook: replace the engine binary to prove the gate can go red")
-    ap.add_argument("--ref-mode", choices=("frozen", "720"), default="frozen", help="frozen = --window-size=1280,720 (rubric as written); 720 = fully painted 720 px reference (measurement only)")
+    ap.add_argument("--ref-mode", choices=("frozen", "720", "noads"), default="frozen", help="frozen = --window-size=1280,720 (rubric as written); 720 = fully painted 720 px reference (measurement only); noads = 720 reference whose Chrome refuses the engine's EasyList/EasyPrivacy ||host^ network rules (measurement only, W7.H1.a.a.b.a)")
     ap.add_argument("--ref-retry", action="store_true", help="W7.H5.4.d.a: retry a reference capture once when Chrome writes no PNG (logged; off = legacy behaviour)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
