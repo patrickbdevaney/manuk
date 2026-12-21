@@ -2101,6 +2101,186 @@ fn fill_shadow(
         return;
     }
     let mask = clip.and_then(|cl| rect_mask(pixmap.width(), pixmap.height(), cl));
+    // W7.H7.a: the ring stack is rendered once into a small transparent pixmap (keyed by size,
+    // sub-pixel phase, radius, blur, colour) and blitted — a scroll frame repaints the same
+    // shadows at the same phase, so the 24 AA ring fills become one pixmap draw.
+    let pad = blur.ceil() as i32 + 2;
+    let fx = rect.x.floor();
+    let fy = rect.y.floor();
+    let (px, py) = (fx as i32 - pad, fy as i32 - pad);
+    // Soft shadows (blur >= 8) tolerate a 1/2-px phase grid (<= 1/4 px shift); tight ones 1/8.
+    let q = if blur >= 8.0 { 2.0f32 } else { 8.0 };
+    let local = Rect {
+        // Sub-pixel phase snapped to the grid (invisible shift) so a smoothly
+        // scrolled shadow keeps hitting the tile cache instead of missing every frame.
+        x: ((rect.x - fx) * q).round() / q + pad as f32,
+        y: ((rect.y - fy) * q).round() / q + pad as f32,
+        width: rect.width,
+        height: rect.height,
+    };
+    let tw = (rect.width.ceil() as i64 + 2 * pad as i64 + 1).max(1);
+    let th = (rect.height.ceil() as i64 + 2 * pad as i64 + 1).max(1);
+    let cacheable = tw * th <= 4_000_000 && !shadow_cache_disabled();
+    if !cacheable {
+        shadow_rings(pixmap, rect, color, radius, blur, mask.as_ref());
+        return;
+    }
+    let key = (
+        tw as u32,
+        th as u32,
+        local.x.to_bits(),
+        local.y.to_bits(),
+        local.width.to_bits(),
+        local.height.to_bits(),
+        radius.to_bits(),
+        blur.to_bits(),
+        [color.r, color.g, color.b, color.a],
+    );
+    thread_local! {
+        static CACHE: std::cell::RefCell<std::collections::HashMap<ShadowKey, std::rc::Rc<tiny_skia::Pixmap>>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let cached = CACHE.with(|c| c.borrow().get(&key).cloned());
+    let tile = match cached {
+        Some(t) => t,
+        None => {
+            let Some(t) = shadow_tile(tw as u32, th as u32, local, color, radius, blur, pad) else {
+                return;
+            };
+            let t = std::rc::Rc::new(t);
+            CACHE.with(|c| {
+                let mut c = c.borrow_mut();
+                if c.len() >= 96 {
+                    c.clear();
+                }
+                c.insert(key, t.clone());
+            });
+            t
+        }
+    };
+    if mask.is_some() {
+        pixmap.draw_pixmap(
+            px,
+            py,
+            tile.as_ref().as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            tiny_skia::Transform::identity(),
+            mask.as_ref(),
+        );
+    } else {
+        blit_over(pixmap, &tile, px, py);
+    }
+}
+
+/// Premultiplied source-over of `src` onto `dst` at (`px`,`py`), clipped to `dst`; plain integer
+/// loop (tiny-skia's pattern pipeline costs ~10x more for these large mostly-soft tiles).
+fn blit_over(dst: &mut tiny_skia::Pixmap, src: &tiny_skia::Pixmap, px: i32, py: i32) {
+    let (dw, dh) = (dst.width() as i32, dst.height() as i32);
+    let (sw, sh) = (src.width() as i32, src.height() as i32);
+    let x0 = px.max(0);
+    let x1 = (px + sw).min(dw);
+    let y0 = py.max(0);
+    let y1 = (py + sh).min(dh);
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let sd = src.data();
+    let dd = dst.data_mut();
+    for y in y0..y1 {
+        let srow = (((y - py) * sw + (x0 - px)) * 4) as usize;
+        let drow = ((y * dw + x0) * 4) as usize;
+        let n = ((x1 - x0) * 4) as usize;
+        let s = &sd[srow..srow + n];
+        let d = &mut dd[drow..drow + n];
+        for (sp, dp) in s.chunks_exact(4).zip(d.chunks_exact_mut(4)) {
+            let inv = 255 - sp[3] as u32;
+            for k in 0..4 {
+                let t = dp[k] as u32 * inv + 128;
+                let v = sp[k] as u32 + ((t + (t >> 8)) >> 8);
+                dp[k] = v.min(255) as u8;
+            }
+        }
+    }
+}
+
+/// Shadow tile of `tw`×`th` for `local`. A big rect is rendered as a small one (same sub-pixel
+/// phase) whose constant middle row/column is replicated, so a cache miss costs a few hundred
+/// pixels of ring fills instead of the whole card; the result is identical because a shadow is
+/// constant along an edge farther than `radius` from any corner.
+fn shadow_tile(
+    tw: u32,
+    th: u32,
+    local: Rect,
+    color: Rgba,
+    radius: f32,
+    blur: f32,
+    pad: i32,
+) -> Option<tiny_skia::Pixmap> {
+    let k = radius.max(0.0).ceil() as i32 + pad + 2;
+    let shrink = |len: f32| -> i32 {
+        // integer amount removed from the rect's extent (0 = keep as is)
+        let target = (2 * k + 2) as f32 + (len - len.floor());
+        if len > target + 4.0 {
+            (len - target).round() as i32
+        } else {
+            0
+        }
+    };
+    let (dx, dy) = (shrink(local.width), shrink(local.height));
+    if dx == 0 && dy == 0 {
+        let mut t = tiny_skia::Pixmap::new(tw, th)?;
+        shadow_rings(&mut t, local, color, radius, blur, None);
+        return Some(t);
+    }
+    let (sw, sh) = (tw as i32 - dx, th as i32 - dy);
+    let small_rect = Rect {
+        width: local.width - dx as f32,
+        height: local.height - dy as f32,
+        ..local
+    };
+    let mut small = tiny_skia::Pixmap::new(sw as u32, sh as u32)?;
+    shadow_rings(&mut small, small_rect, color, radius, blur, None);
+    let keep = pad + k;
+    let map = |c: i32, full: i32, d: i32| -> i32 {
+        if d == 0 || c < keep {
+            c
+        } else if c >= full - keep {
+            c - d
+        } else {
+            keep
+        }
+    };
+    let mut t = tiny_skia::Pixmap::new(tw, th)?;
+    let sd = small.data();
+    let dd = t.data_mut();
+    let xs: Vec<usize> = (0..tw as i32).map(|c| map(c, tw as i32, dx) as usize).collect();
+    for r in 0..th as i32 {
+        let sr = map(r, th as i32, dy) as usize;
+        let srow = &sd[sr * sw as usize * 4..(sr + 1) * sw as usize * 4];
+        let drow = &mut dd[r as usize * tw as usize * 4..(r as usize + 1) * tw as usize * 4];
+        for (c, &sc) in xs.iter().enumerate() {
+            drow[c * 4..c * 4 + 4].copy_from_slice(&srow[sc * 4..sc * 4 + 4]);
+        }
+    }
+    Some(t)
+}
+
+type ShadowKey = (u32, u32, u32, u32, u32, u32, u32, u32, [u8; 4]);
+
+/// `MANUK_NO_SHADOW_CACHE=1` restores the per-frame 24-ring repaint (A/B + mutation switch).
+fn shadow_cache_disabled() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("MANUK_NO_SHADOW_CACHE").is_some())
+}
+
+fn shadow_rings(
+    pixmap: &mut tiny_skia::Pixmap,
+    rect: Rect,
+    color: Rgba,
+    radius: f32,
+    blur: f32,
+    mask: Option<&tiny_skia::Mask>,
+) {
     // One ring per px of blur (capped — a huge blur doesn't need hundreds of passes).
     let steps = (blur.ceil() as u32).clamp(1, 24);
     for i in (0..steps).rev() {
@@ -2130,7 +2310,7 @@ fn fill_shadow(
             &paint,
             tiny_skia::FillRule::Winding,
             tiny_skia::Transform::identity(),
-            mask.as_ref(),
+            mask,
         );
     }
 }
@@ -2841,6 +3021,44 @@ mod bg_tests {
 mod tests {
     use super::*;
     use manuk_css::{MinimalCascade, StyleEngine, Stylesheet};
+
+    /// W7.H7.a: the cached shadow tile must land within TOL levels (per channel, 0-255) of the
+    /// direct 24-ring paint, over fractional positions, radii and blurs; and stay clipped.
+    #[test]
+    fn shadow_cache_pixel_tolerance() {
+        const TOL: i32 = 6; // 1/4-px phase snap on a soft shadow; <= 2.4% of full scale
+        let cases = [
+            (20.0f32, 30.0f32, 120.0f32, 90.0f32, 14.0f32, 18.0f32),
+            (20.5, 30.25, 80.0, 60.0, 0.0, 10.0),
+            (7.75, 9.5, 200.0, 40.0, 20.0, 24.0),
+            (15.0, 15.0, 50.0, 50.0, 25.0, 40.0),
+        ];
+        for (x, y, w, h, r, blur) in cases {
+            let rect = Rect { x, y, width: w, height: h };
+            let c = Rgba::new(10, 20, 30, 90);
+            let mut a = tiny_skia::Pixmap::new(300, 200).unwrap();
+            a.fill(tiny_skia::Color::WHITE);
+            let mut b = a.clone();
+            fill_shadow(&mut a, rect, c, r, blur, None);
+            fill_shadow(&mut a.clone(), rect, c, r, blur, None); // second call hits the cache
+            let mut a2 = b.clone();
+            fill_shadow(&mut a2, rect, c, r, blur, None);
+            shadow_rings(&mut b, rect, c, r, blur, None);
+            let mut worst = 0;
+            for (p, q) in a2.data().iter().zip(b.data()) {
+                worst = worst.max((*p as i32 - *q as i32).abs());
+            }
+            assert!(worst <= TOL, "case {x},{y},{w},{h},{r},{blur}: worst diff {worst} > {TOL}");
+            assert_eq!(a.data(), a2.data(), "cache hit must equal cache miss");
+            // clip honoured
+            let mut cl = tiny_skia::Pixmap::new(300, 200).unwrap();
+            cl.fill(tiny_skia::Color::WHITE);
+            let clip = Rect { x: 0.0, y: 0.0, width: 40.0, height: 200.0 };
+            fill_shadow(&mut cl, rect, c, r, blur, Some(clip));
+            let px = cl.pixel(100, 60).unwrap();
+            assert_eq!((px.red(), px.green(), px.blue()), (255, 255, 255), "outside clip untouched");
+        }
+    }
 
     #[test]
     fn display_list_change_detection_and_damage() {
