@@ -853,3 +853,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-20 21:45:57	FL.D1.1.a.b	sonnet	1	137	full											22342	14005	145.0.7632.116
 2026-12-20 21:47:31	FL.D1.1.a.b	sonnet	1	137	pack	0	0	0	0	0	0	0	29	eef2cb7b-5858-4fca-abc3-a2d4adc37d2d	False	98026	97152	145.0.7632.116
 2026-12-20 22:00:07	FL.D1.1.a.b	sonnet	1	0	full	52	29886	889827	919765	7601	26	0.28464069999999997	722141	8cbfee3d-dca0-48f0-87b1-35593f986f6a	False	22454	14005	145.0.7632.116
+2026-12-20 22:07:55	FL.D1.1.a.c	sonnet	1	137	pack											22378	14005	145.0.7632.116
