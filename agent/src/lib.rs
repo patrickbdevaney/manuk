@@ -4928,6 +4928,10 @@ pub fn phase_log(name: &str, ms: f64) {
 }
 
 /// CPU.4.c: cumulative process cpu (all threads, user+sys) in ms, printed by `phase_log` so a stage's cpu is a difference.
+/// `CLOCK_PROCESS_CPUTIME_ID` is POSIX-only; on non-unix targets (windows-msvc) there is no libc process CPU clock
+/// wired here, so this reads 0 and the diagnostic `cpu_ms=` column is 0 there (same stance as the shell's
+/// procfs-less fallback). Wall-time phase timings are unaffected.
+#[cfg(unix)]
 pub fn process_cpu_ms() -> f64 {
     let mut ts = libc::timespec {
         tv_sec: 0,
@@ -4936,6 +4940,12 @@ pub fn process_cpu_ms() -> f64 {
     // SAFETY: clock_gettime writes into a valid timespec.
     unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
     ts.tv_sec as f64 * 1000.0 + ts.tv_nsec as f64 / 1e6
+}
+
+/// Non-unix fallback: no process CPU clock (see the unix variant above); reads 0.
+#[cfg(not(unix))]
+pub fn process_cpu_ms() -> f64 {
+    0.0
 }
 
 /// CPU.2: see [`AgentBrowser::build_counts_inner`].
