@@ -1,0 +1,1463 @@
+//! Builtin library natives (FL.D1.1.a.e): Function.prototype, Object.prototype/statics, Array, String,
+//! Number, Math, JSON, globals. Higher-order and collection builtins live in prelude.js (JS on top of
+//! these). Natives read their callee from `regs[b-2]` (calls place callee, this, args contiguously).
+use super::*;
+
+fn units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+fn from_units(u: &[u16]) -> String {
+    String::from_utf16_lossy(u)
+}
+/// relative index argument (slice/splice style): negative counts from the end, clamped to 0..=len
+fn rel(vm: &mut Vm, v: Value, len: usize, dflt: usize) -> usize {
+    if v.is_undef() {
+        return dflt;
+    }
+    let n = vm.to_num(v);
+    let n = if n.is_nan() { 0.0 } else { n.trunc() };
+    if n < 0.0 {
+        (len as f64 + n).max(0.0) as usize
+    } else {
+        n.min(len as f64) as usize
+    }
+}
+fn items(vm: &Vm, this: Value) -> R<Vec<Value>> {
+    if this.is_obj() {
+        if let Kind::Array(a) = &vm.heap.obj(this.handle()).kind {
+            return Ok(a.clone());
+        }
+    }
+    Err("TypeError: Array method called on a non-array".into())
+}
+fn set_items(vm: &mut Vm, this: Value, v: Vec<Value>) {
+    if let Kind::Array(a) = &mut vm.heap.obj_mut(this.handle()).kind {
+        *a = v;
+    }
+}
+fn this_str(vm: &mut Vm, this: Value) -> R<String> {
+    if this.is_undef() || this.is_null() {
+        return Err("TypeError: String method called on null or undefined".into());
+    }
+    Ok(vm.to_string(this))
+}
+fn s_arg(vm: &mut Vm, b: usize, c: usize, i: usize) -> String {
+    let v = arg(vm, b, c, i);
+    vm.to_string(v)
+}
+fn ret_str(vm: &mut Vm, s: String) -> R<Value> {
+    Ok(vm.new_string(s))
+}
+fn same_value_zero(vm: &mut Vm, a: Value, b: Value) -> bool {
+    if a.is_num() && b.is_num() {
+        let (x, y) = (a.as_f64(), b.as_f64());
+        return x == y || (x.is_nan() && y.is_nan());
+    }
+    vm.strict_eq(a, b)
+}
+
+impl Vm {
+    pub(super) fn method(&mut self, o: Value, name: &str, f: Native) {
+        let nf = self.native(f);
+        let a = self.intern(name);
+        self.define_own(o.handle(), a, nf, F_NOENUM);
+    }
+    pub(super) fn hide(&mut self, o: Value, name: &str, v: Value) {
+        let a = self.intern(name);
+        self.define_own(o.handle(), a, v, F_NOENUM);
+    }
+    pub(super) fn init_builtins(&mut self) {
+        let (ap, sp, op, g) = (
+            self.array_proto,
+            self.string_proto,
+            self.object_proto,
+            self.global,
+        );
+        let fp = self.new_object();
+        self.heap.obj_mut(fp.handle()).proto = op.handle();
+        self.function_proto = fp;
+        let np = self.new_object();
+        self.number_proto = np;
+        let bp = self.new_object();
+        self.boolean_proto = bp;
+        self.roots.extend([fp, np, bp]);
+        // existing natives become non-enumerable
+        for o in [ap, sp] {
+            for k in self.own_keys(o.handle(), true) {
+                let a = self.intern(&k);
+                if let Some(v) = self.lookup(o.handle(), a) {
+                    self.define_own(o.handle(), a, v, F_NOENUM);
+                }
+            }
+        }
+        let globalthis = self.intern("globalThis");
+        self.define_own(g.handle(), globalthis, g, F_NOENUM);
+        for (n, f) in [
+            ("call", n_fn_call as Native),
+            ("apply", n_fn_apply),
+            ("bind", n_fn_bind),
+            ("toString", n_fn_to_string),
+        ] {
+            self.method(fp, n, f);
+        }
+        for (n, f) in [
+            ("hasOwnProperty", n_has_own as Native),
+            ("toString", n_obj_to_string),
+            ("valueOf", n_value_of),
+            ("isPrototypeOf", n_is_prototype_of),
+            ("propertyIsEnumerable", n_prop_is_enum),
+        ] {
+            self.method(op, n, f);
+        }
+        let objf = self.get_global("Object").unwrap();
+        for (n, f) in [
+            ("assign", n_assign as Native),
+            ("values", n_values),
+            ("entries", n_entries),
+            ("is", n_is),
+            ("freeze", n_freeze),
+            ("isFrozen", n_is_frozen),
+            ("preventExtensions", n_identity),
+            ("seal", n_identity),
+        ] {
+            self.method(objf, n, f);
+        }
+        // constructors that are also conversion functions
+        for (name, f, proto) in [
+            ("Array", n_array_ctor as Native, ap),
+            ("String", n_string_ctor, sp),
+            ("Number", n_number_ctor, np),
+            ("Boolean", n_boolean_ctor, bp),
+        ] {
+            let c = self.native(f);
+            let pa = self.a_prototype;
+            self.set_prop(c, pa, proto);
+            self.hide(proto, "constructor", c);
+            self.set_global(name, c);
+        }
+        let fc = self.native(n_function_ctor);
+        let pa = self.a_prototype;
+        self.set_prop(fc, pa, fp);
+        self.hide(fp, "constructor", fc);
+        self.set_global("Function", fc);
+        self.hide(op, "constructor", objf);
+        let arrf = self.get_global("Array").unwrap();
+        self.method(arrf, "isArray", n_is_array);
+        let strf = self.get_global("String").unwrap();
+        self.method(strf, "fromCharCode", n_from_char_code);
+        let numf = self.get_global("Number").unwrap();
+        for (n, f) in [
+            ("isInteger", n_is_integer as Native),
+            ("isFinite", n_number_is_finite),
+            ("isNaN", n_number_is_nan),
+        ] {
+            self.method(numf, n, f);
+        }
+        for (n, v) in [
+            ("MAX_SAFE_INTEGER", 9007199254740991.0),
+            ("MIN_SAFE_INTEGER", -9007199254740991.0),
+            ("EPSILON", f64::EPSILON),
+            ("MAX_VALUE", f64::MAX),
+            ("POSITIVE_INFINITY", f64::INFINITY),
+            ("NEGATIVE_INFINITY", f64::NEG_INFINITY),
+        ] {
+            self.hide(numf, n, Value::num(v));
+        }
+        self.hide(numf, "NaN", Value::dbl(f64::NAN));
+        for (n, f) in [
+            ("toString", n_num_to_string as Native),
+            ("toFixed", n_to_fixed),
+            ("valueOf", n_value_of),
+        ] {
+            self.method(np, n, f);
+        }
+        for (n, f) in [
+            ("toString", n_bool_to_string as Native),
+            ("valueOf", n_value_of),
+        ] {
+            self.method(bp, n, f);
+        }
+        for (n, f) in [
+            ("parseInt", n_parse_int as Native),
+            ("parseFloat", n_parse_float),
+            ("isNaN", n_is_nan),
+            ("isFinite", n_is_finite),
+        ] {
+            let nf = self.native(f);
+            self.hide(g, n, nf);
+        }
+        for (n, f) in [
+            ("concat", n_concat as Native),
+            ("slice", n_slice),
+            ("splice", n_splice),
+            ("indexOf", n_arr_index_of),
+            ("lastIndexOf", n_arr_last_index_of),
+            ("includes", n_arr_includes),
+            ("reverse", n_reverse),
+            ("shift", n_shift),
+            ("unshift", n_unshift),
+            ("sort", n_sort),
+            ("reduce", n_reduce),
+            ("reduceRight", n_reduce_right),
+            ("toString", n_join_default),
+        ] {
+            self.method(ap, n, f);
+        }
+        for (n, f) in [
+            ("slice", n_str_slice as Native),
+            ("substring", n_substring),
+            ("substr", n_substr),
+            ("toUpperCase", n_upper),
+            ("toLowerCase", n_lower),
+            ("trim", n_trim),
+            ("lastIndexOf", n_str_last_index_of),
+            ("startsWith", n_starts_with),
+            ("endsWith", n_ends_with),
+            ("includes", n_str_includes),
+            ("replace", n_replace),
+            ("concat", n_str_concat),
+            ("repeat", n_repeat),
+            ("padStart", n_pad_start),
+            ("padEnd", n_pad_end),
+            ("toString", n_value_of),
+            ("valueOf", n_value_of),
+        ] {
+            self.method(sp, n, f);
+        }
+        let math = self.get_global("Math").unwrap();
+        for (n, f) in [
+            ("ceil", n_ceil as Native),
+            ("round", n_round),
+            ("trunc", n_trunc),
+            ("sign", n_sign),
+            ("pow", n_pow),
+            ("log", n_log),
+            ("exp", n_exp),
+            ("sin", n_sin),
+            ("cos", n_cos),
+            ("atan2", n_atan2),
+            ("random", n_random),
+        ] {
+            self.method(math, n, f);
+        }
+        for (n, v) in [("PI", std::f64::consts::PI), ("E", std::f64::consts::E)] {
+            self.hide(math, n, Value::dbl(v));
+        }
+        let json = self.new_object();
+        self.method(json, "stringify", n_json_stringify);
+        self.method(json, "parse", n_json_parse);
+        self.set_global("JSON", json);
+        // prelude.js: Symbol, Map/Set/WeakMap/WeakSet, Reflect, array iteration helpers
+        let src = include_str!("prelude.js");
+        if let Err(e) = self.eval(src) {
+            panic!("ownjs prelude failed: {}", e);
+        }
+    }
+}
+
+// ----- Function.prototype -----
+fn n_fn_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let t = arg(vm, b, c, 0);
+    let rest: Vec<Value> = (1..c).map(|i| vm.regs[b + i]).collect();
+    vm.call_value(this, t, &rest)
+}
+fn n_fn_apply(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let t = arg(vm, b, c, 0);
+    let a = arg(vm, b, c, 1);
+    let list = if a.is_undef() || a.is_null() {
+        vec![]
+    } else {
+        items(vm, a)
+            .map_err(|_| "TypeError: CreateListFromArrayLike called on non-object".to_string())?
+    };
+    vm.call_value(this, t, &list)
+}
+fn n_fn_bind(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    if !this.is_obj()
+        || !matches!(
+            vm.heap.obj(this.handle()).kind,
+            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+        )
+    {
+        return Err("TypeError: Bind must be called on a function".into());
+    }
+    let t = arg(vm, b, c, 0);
+    let pre: Vec<Value> = (1..c).map(|i| vm.regs[b + i]).collect();
+    let pre = vm.new_array(pre);
+    let bf = vm.native(n_bound_call);
+    vm.hide(bf, "__bt", this);
+    vm.hide(bf, "__bthis", t);
+    vm.hide(bf, "__bargs", pre);
+    Ok(bf)
+}
+fn n_bound_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let me = vm.regs[b - 2];
+    let get = |vm: &mut Vm, n: &str| {
+        let a = vm.intern(n);
+        vm.lookup(me.handle(), a).unwrap_or(UNDEF)
+    };
+    let (t, bt, pre) = (get(vm, "__bt"), get(vm, "__bthis"), get(vm, "__bargs"));
+    let mut args = items(vm, pre)?;
+    args.extend((0..c).map(|i| vm.regs[b + i]));
+    // `new bound()` passes a fresh object as this; keep it so constructors still work
+    let use_this = if this.is_obj() && vm.heap.obj(this.handle()).proto != vm.object_proto.handle()
+    {
+        this
+    } else {
+        bt
+    };
+    vm.call_value(t, use_this, &args)
+}
+fn n_fn_to_string(vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
+    ret_str(vm, "function () { [native code] }".into())
+}
+fn n_function_ctor(_vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
+    Err("EvalError: Function constructor is not supported".into())
+}
+
+// ----- Object -----
+fn n_has_own(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let k = arg(vm, b, c, 0);
+    if this.is_str() {
+        let s = vm.to_string(k);
+        return Ok(Value::bool(
+            s == "length"
+                || s.parse::<usize>()
+                    .map_or(false, |i| i < vm.heap.flatten(this.handle()).len()),
+        ));
+    }
+    if !this.is_obj() {
+        return Ok(FALSE);
+    }
+    if let Kind::Array(a) = &vm.heap.obj(this.handle()).kind {
+        let n = a.len();
+        if k.is_int() {
+            return Ok(Value::bool(k.as_int() >= 0 && (k.as_int() as usize) < n));
+        }
+        let s = vm.to_string(k);
+        if s == "length" {
+            return Ok(TRUE);
+        }
+        if let Some(i) = canon_index(&s) {
+            return Ok(Value::bool((i as usize) < n));
+        }
+    }
+    let atom = vm.key_atom(k);
+    Ok(Value::bool(
+        vm.own_flags_exist(this.handle(), atom) || vm.lookup(this.handle(), atom).is_some(),
+    ))
+}
+fn n_obj_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let s = if this.is_undef() {
+        "[object Undefined]"
+    } else if this.is_null() {
+        "[object Null]"
+    } else if this.is_obj() {
+        match vm.heap.obj(this.handle()).kind {
+            Kind::Array(_) => "[object Array]",
+            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) => "[object Function]",
+            _ if vm.is_error(this) => "[object Error]",
+            _ => "[object Object]",
+        }
+    } else if this.is_str() {
+        "[object String]"
+    } else if this.is_num() {
+        "[object Number]"
+    } else {
+        "[object Boolean]"
+    };
+    ret_str(vm, s.into())
+}
+fn n_value_of(_vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    Ok(this)
+}
+fn n_identity(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    Ok(arg(vm, b, c, 0))
+}
+fn n_is_prototype_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    if !o.is_obj() || !this.is_obj() {
+        return Ok(FALSE);
+    }
+    let mut cur = vm.proto_of(o.handle());
+    while cur != NIL {
+        if cur == this.handle() {
+            return Ok(TRUE);
+        }
+        cur = vm.proto_of(cur);
+    }
+    Ok(FALSE)
+}
+fn n_prop_is_enum(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let k = arg(vm, b, c, 0);
+    let s = vm.to_string(k);
+    Ok(Value::bool(
+        this.is_obj() && vm.own_keys(this.handle(), false).contains(&s),
+    ))
+}
+fn n_assign(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let target = arg(vm, b, c, 0);
+    if !target.is_obj() {
+        return Err("TypeError: Cannot convert undefined or null to object".into());
+    }
+    for i in 1..c {
+        let src = vm.regs[b + i];
+        if src.is_obj() {
+            for k in vm.own_keys(src.handle(), false) {
+                let a = vm.intern(&k);
+                let v = vm.get_prop_slow(src, a, None)?;
+                vm.set_prop_slow(target, a, v, None)?;
+            }
+        }
+    }
+    Ok(target)
+}
+fn n_values(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    let mut out = vec![];
+    if o.is_obj() {
+        for k in vm.key_names(o, false) {
+            let a = vm.intern(&k);
+            out.push(vm.get_prop_slow(o, a, None)?);
+        }
+    }
+    Ok(vm.new_array(out))
+}
+fn n_entries(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    let mut out = vec![];
+    if o.is_obj() {
+        for k in vm.key_names(o, false) {
+            let a = vm.intern(&k);
+            let v = vm.get_prop_slow(o, a, None)?;
+            let kv = vm.new_string(k);
+            out.push(vm.new_array(vec![kv, v]));
+        }
+    }
+    Ok(vm.new_array(out))
+}
+fn n_is(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (x, y) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    if x.is_num() && y.is_num() {
+        let (p, q) = (x.as_f64(), y.as_f64());
+        return Ok(Value::bool(
+            (p.is_nan() && q.is_nan()) || (p == q && p.is_sign_negative() == q.is_sign_negative()),
+        ));
+    }
+    Ok(Value::bool(vm.strict_eq(x, y)))
+}
+fn n_freeze(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    if o.is_obj() && !matches!(vm.heap.obj(o.handle()).kind, Kind::Array(_)) {
+        for k in vm.own_keys(o.handle(), true) {
+            let a = vm.intern(&k);
+            let f = vm.flag(o.handle(), a);
+            if f & F_ACC == 0 {
+                if let Some(v) = vm.lookup(o.handle(), a) {
+                    vm.define_own(o.handle(), a, v, f | F_RO | F_NOCFG);
+                }
+            }
+        }
+    }
+    Ok(o)
+}
+fn n_is_frozen(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    if !o.is_obj() {
+        return Ok(TRUE);
+    }
+    for k in vm.own_keys(o.handle(), true) {
+        let a = vm.intern(&k);
+        let f = vm.flag(o.handle(), a);
+        if f & F_ACC == 0 && f & F_RO == 0 {
+            return Ok(FALSE);
+        }
+    }
+    Ok(TRUE)
+}
+
+// ----- constructors / conversions -----
+fn n_array_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    if c == 1 && vm.regs[b].is_num() {
+        let n = vm.regs[b].as_f64();
+        if n < 0.0 || n.fract() != 0.0 || n > 4294967295.0 {
+            return Err("RangeError: Invalid array length".into());
+        }
+        return Ok(vm.new_array(vec![UNDEF; n as usize]));
+    }
+    let v: Vec<Value> = (0..c).map(|i| vm.regs[b + i]).collect();
+    Ok(vm.new_array(v))
+}
+fn n_string_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    if c == 0 {
+        return ret_str(vm, String::new());
+    }
+    let v = vm.regs[b];
+    let s = vm.to_string(v);
+    ret_str(vm, s)
+}
+fn n_number_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    if c == 0 {
+        return Ok(Value::int(0));
+    }
+    let v = vm.regs[b];
+    let n = vm.to_num(v);
+    Ok(Value::num(n))
+}
+fn n_boolean_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    Ok(Value::bool(c > 0 && vm.truthy(vm.regs[b])))
+}
+fn n_is_array(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(
+        v.is_obj() && matches!(vm.heap.obj(v.handle()).kind, Kind::Array(_)) && v.handle() != NIL,
+    ))
+}
+fn n_from_char_code(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let mut u = vec![];
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        u.push(vm.to_i32(v) as u16);
+    }
+    ret_str(vm, from_units(&u))
+}
+fn n_is_integer(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(
+        v.is_num() && v.as_f64().is_finite() && v.as_f64().fract() == 0.0,
+    ))
+}
+fn n_number_is_finite(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(v.is_num() && v.as_f64().is_finite()))
+}
+fn n_number_is_nan(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(v.is_num() && v.as_f64().is_nan()))
+}
+fn n_is_nan(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(vm.to_num(v).is_nan()))
+}
+fn n_is_finite(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    Ok(Value::bool(vm.to_num(v).is_finite()))
+}
+fn n_parse_float(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let s = s_arg(vm, b, c, 0);
+    let t = s.trim_start();
+    let mut end = 0;
+    let bytes = t.as_bytes();
+    let (mut seen_dot, mut seen_e, mut seen_digit) = (false, false, false);
+    while end < bytes.len() {
+        let ch = bytes[end];
+        let ok = match ch {
+            b'0'..=b'9' => {
+                seen_digit = true;
+                true
+            }
+            b'+' | b'-' => end == 0 || matches!(bytes[end - 1], b'e' | b'E'),
+            b'.' if !seen_dot && !seen_e => {
+                seen_dot = true;
+                true
+            }
+            b'e' | b'E' if seen_digit && !seen_e => {
+                seen_e = true;
+                true
+            }
+            _ => false,
+        };
+        if !ok {
+            break;
+        }
+        end += 1;
+    }
+    if t[end..].is_empty() || true {
+        if let Some(rest) = t.strip_prefix("Infinity") {
+            let _ = rest;
+            return Ok(Value::dbl(f64::INFINITY));
+        }
+        if let Some(rest) = t.strip_prefix("-Infinity") {
+            let _ = rest;
+            return Ok(Value::dbl(f64::NEG_INFINITY));
+        }
+    }
+    // back off a dangling exponent / sign
+    let mut cand = &t[..end];
+    while !cand.is_empty() {
+        if let Ok(n) = cand.parse::<f64>() {
+            return Ok(Value::num(n));
+        }
+        cand = &cand[..cand.len() - 1];
+    }
+    Ok(Value::dbl(f64::NAN))
+}
+fn n_parse_int(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let s = s_arg(vm, b, c, 0);
+    let rv = arg(vm, b, c, 1);
+    let mut radix = if rv.is_undef() { 0 } else { vm.to_i32(rv) };
+    let mut t = s.trim_start();
+    let neg = t.starts_with('-');
+    if neg || t.starts_with('+') {
+        t = &t[1..];
+    }
+    if (radix == 0 || radix == 16) && (t.starts_with("0x") || t.starts_with("0X")) {
+        t = &t[2..];
+        radix = 16;
+    }
+    if radix == 0 {
+        radix = 10;
+    }
+    if !(2..=36).contains(&radix) {
+        return Ok(Value::dbl(f64::NAN));
+    }
+    let mut acc = 0f64;
+    let mut any = false;
+    for ch in t.chars() {
+        match ch.to_digit(radix as u32) {
+            Some(d) => {
+                acc = acc * radix as f64 + d as f64;
+                any = true;
+            }
+            None => break,
+        }
+    }
+    if !any {
+        return Ok(Value::dbl(f64::NAN));
+    }
+    Ok(Value::num(if neg { -acc } else { acc }))
+}
+fn n_num_to_string(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let rv = arg(vm, b, c, 0);
+    let radix = if rv.is_undef() { 10 } else { vm.to_i32(rv) };
+    if !(2..=36).contains(&radix) {
+        return Err("RangeError: toString() radix must be between 2 and 36".into());
+    }
+    let n = vm.to_num(this);
+    if radix == 10 || !n.is_finite() {
+        let s = vm.to_string(Value::num(n));
+        let s = if n.is_nan() { "NaN".to_string() } else { s };
+        return ret_str(vm, s);
+    }
+    let neg = n < 0.0;
+    let mut ip = n.abs().trunc();
+    let mut fp = n.abs() - ip;
+    let mut digs = vec![];
+    if ip == 0.0 {
+        digs.push('0');
+    }
+    while ip > 0.0 {
+        let d = (ip % radix as f64) as u32;
+        digs.push(std::char::from_digit(d, radix as u32).unwrap());
+        ip = (ip / radix as f64).trunc();
+    }
+    digs.reverse();
+    let mut s: String = digs.into_iter().collect();
+    if fp > 0.0 {
+        s.push('.');
+        let mut n = 0;
+        while fp > 0.0 && n < 52 {
+            fp *= radix as f64;
+            let d = fp.trunc() as u32;
+            s.push(std::char::from_digit(d, radix as u32).unwrap());
+            fp -= d as f64;
+            n += 1;
+        }
+    }
+    if neg {
+        s.insert(0, '-');
+    }
+    ret_str(vm, s)
+}
+fn n_to_fixed(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let dv = arg(vm, b, c, 0);
+    let d = if dv.is_undef() { 0 } else { vm.to_i32(dv) };
+    if !(0..=100).contains(&d) {
+        return Err("RangeError: toFixed() digits argument must be between 0 and 100".into());
+    }
+    let n = vm.to_num(this);
+    if !n.is_finite() || n.abs() >= 1e21 {
+        let s = vm.to_string(Value::num(n));
+        return ret_str(vm, if n.is_nan() { "NaN".into() } else { s });
+    }
+    ret_str(vm, format!("{:.*}", d as usize, n))
+}
+fn n_bool_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    ret_str(vm, if this == TRUE { "true" } else { "false" }.into())
+}
+
+// ----- Array.prototype -----
+fn n_join_default(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let s = vm.to_string(this);
+    ret_str(vm, s)
+}
+fn n_concat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let mut out = items(vm, this)?;
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        if v.is_obj() && matches!(vm.heap.obj(v.handle()).kind, Kind::Array(_)) {
+            out.extend(items(vm, v)?);
+        } else {
+            out.push(v);
+        }
+    }
+    Ok(vm.new_array(out))
+}
+fn n_slice(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let it = items(vm, this)?;
+    let (s, e) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    let from = rel(vm, s, it.len(), 0);
+    let to = rel(vm, e, it.len(), it.len());
+    let out = if from < to {
+        it[from..to].to_vec()
+    } else {
+        vec![]
+    };
+    Ok(vm.new_array(out))
+}
+fn n_splice(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let mut it = items(vm, this)?;
+    let n = it.len();
+    let start = rel(vm, arg(vm, b, c, 0), n, 0);
+    let del = if c == 0 {
+        0
+    } else if c == 1 {
+        n - start
+    } else {
+        let dv = vm.regs[b + 1];
+        let d = vm.to_num(dv);
+        let d = if d.is_nan() { 0.0 } else { d.trunc() };
+        d.max(0.0).min((n - start) as f64) as usize
+    };
+    let ins: Vec<Value> = (2..c).map(|i| vm.regs[b + i]).collect();
+    let removed: Vec<Value> = it.splice(start..start + del, ins).collect();
+    set_items(vm, this, it);
+    Ok(vm.new_array(removed))
+}
+fn find_from(vm: &mut Vm, it: &[Value], x: Value, from: usize) -> Option<usize> {
+    (from..it.len()).find(|&i| vm.strict_eq(it[i], x))
+}
+fn n_arr_index_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let it = items(vm, this)?;
+    let x = arg(vm, b, c, 0);
+    let from = rel(vm, arg(vm, b, c, 1), it.len(), 0);
+    Ok(Value::int(
+        find_from(vm, &it, x, from).map_or(-1, |i| i as i32),
+    ))
+}
+fn n_arr_last_index_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let it = items(vm, this)?;
+    let x = arg(vm, b, c, 0);
+    for i in (0..it.len()).rev() {
+        if vm.strict_eq(it[i], x) {
+            return Ok(Value::int(i as i32));
+        }
+    }
+    Ok(Value::int(-1))
+}
+fn n_arr_includes(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let it = items(vm, this)?;
+    let x = arg(vm, b, c, 0);
+    for v in it {
+        if same_value_zero(vm, v, x) {
+            return Ok(TRUE);
+        }
+    }
+    Ok(FALSE)
+}
+fn n_reverse(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let mut it = items(vm, this)?;
+    it.reverse();
+    set_items(vm, this, it);
+    Ok(this)
+}
+fn n_shift(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let mut it = items(vm, this)?;
+    if it.is_empty() {
+        return Ok(UNDEF);
+    }
+    let v = it.remove(0);
+    set_items(vm, this, it);
+    Ok(v)
+}
+fn n_unshift(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let mut it = items(vm, this)?;
+    let new: Vec<Value> = (0..c).map(|i| vm.regs[b + i]).collect();
+    it.splice(0..0, new);
+    let n = it.len();
+    set_items(vm, this, it);
+    Ok(Value::int(n as i32))
+}
+fn n_sort(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let it = items(vm, this)?;
+    let cmp = arg(vm, b, c, 0);
+    if !cmp.is_undef()
+        && !(cmp.is_obj()
+            && matches!(
+                vm.heap.obj(cmp.handle()).kind,
+                Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+            ))
+    {
+        return Err(
+            "TypeError: The comparison function must be either a function or undefined".into(),
+        );
+    }
+    let (mut defined, undef): (Vec<Value>, Vec<Value>) =
+        it.into_iter().partition(|v| !v.is_undef());
+    // stable merge sort; the elements stay reachable through the array until the sorted copy is stored
+    let mut err = None;
+    let mut keys: Vec<(String, Value)> = vec![];
+    if cmp.is_undef() {
+        keys = defined.iter().map(|v| (vm.to_string(*v), *v)).collect();
+        keys.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        defined = keys.into_iter().map(|k| k.1).collect();
+    } else {
+        let mut width = 1;
+        let n = defined.len();
+        let mut src = defined.clone();
+        while width < n && err.is_none() {
+            let mut dst = Vec::with_capacity(n);
+            let mut i = 0;
+            while i < n {
+                let mid = (i + width).min(n);
+                let hi = (i + 2 * width).min(n);
+                let (mut l, mut r) = (i, mid);
+                while l < mid && r < hi {
+                    let res = if err.is_some() {
+                        Ok(Value::int(0))
+                    } else {
+                        vm.call_value(cmp, UNDEF, &[src[l], src[r]])
+                    };
+                    let take_right = match res {
+                        Ok(v) => vm.to_num(v) > 0.0,
+                        Err(e) => {
+                            err = Some(e);
+                            false
+                        }
+                    };
+                    if take_right {
+                        dst.push(src[r]);
+                        r += 1;
+                    } else {
+                        dst.push(src[l]);
+                        l += 1;
+                    }
+                }
+                dst.extend_from_slice(&src[l..mid]);
+                dst.extend_from_slice(&src[r..hi]);
+                i += 2 * width;
+            }
+            src = dst;
+            width *= 2;
+        }
+        defined = src;
+    }
+    if let Some(e) = err {
+        return Err(e);
+    }
+    defined.extend(undef);
+    set_items(vm, this, defined);
+    Ok(this)
+}
+
+// ----- String.prototype (UTF-16 indexing) -----
+fn n_str_slice(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = units(&this_str(vm, this)?);
+    let from = rel(vm, arg(vm, b, c, 0), s.len(), 0);
+    let to = rel(vm, arg(vm, b, c, 1), s.len(), s.len());
+    ret_str(
+        vm,
+        if from < to {
+            from_units(&s[from..to])
+        } else {
+            String::new()
+        },
+    )
+}
+fn clamp_idx(vm: &mut Vm, v: Value, len: usize, dflt: usize) -> usize {
+    if v.is_undef() {
+        return dflt;
+    }
+    let n = vm.to_num(v);
+    if n.is_nan() || n < 0.0 {
+        0
+    } else {
+        n.min(len as f64) as usize
+    }
+}
+fn n_substring(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = units(&this_str(vm, this)?);
+    let x = clamp_idx(vm, arg(vm, b, c, 0), s.len(), 0);
+    let y = clamp_idx(vm, arg(vm, b, c, 1), s.len(), s.len());
+    let (lo, hi) = (x.min(y), x.max(y));
+    ret_str(vm, from_units(&s[lo..hi]))
+}
+fn n_substr(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = units(&this_str(vm, this)?);
+    let from = rel(vm, arg(vm, b, c, 0), s.len(), 0);
+    let lv = arg(vm, b, c, 1);
+    let l = if lv.is_undef() {
+        s.len() - from
+    } else {
+        clamp_idx(vm, lv, s.len() - from, 0)
+    };
+    ret_str(vm, from_units(&s[from..from + l]))
+}
+fn n_upper(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let s = this_str(vm, this)?.to_uppercase();
+    ret_str(vm, s)
+}
+fn n_lower(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let s = this_str(vm, this)?.to_lowercase();
+    ret_str(vm, s)
+}
+fn n_trim(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    let s = this_str(vm, this)?.trim().to_string();
+    ret_str(vm, s)
+}
+fn n_str_last_index_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let n = s_arg(vm, b, c, 0);
+    let (hu, nu) = (units(&s), units(&n));
+    if nu.len() > hu.len() {
+        return Ok(Value::int(-1));
+    }
+    for i in (0..=hu.len() - nu.len()).rev() {
+        if hu[i..i + nu.len()] == nu[..] {
+            return Ok(Value::int(i as i32));
+        }
+    }
+    Ok(Value::int(-1))
+}
+fn n_starts_with(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = units(&this_str(vm, this)?);
+    let n = units(&s_arg(vm, b, c, 0));
+    let from = clamp_idx(vm, arg(vm, b, c, 1), s.len(), 0);
+    Ok(Value::bool(s[from..].starts_with(&n)))
+}
+fn n_ends_with(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = units(&this_str(vm, this)?);
+    let n = units(&s_arg(vm, b, c, 0));
+    let end = clamp_idx(vm, arg(vm, b, c, 1), s.len(), s.len());
+    Ok(Value::bool(s[..end].ends_with(&n)))
+}
+fn n_str_includes(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let n = s_arg(vm, b, c, 0);
+    Ok(Value::bool(s.contains(&n)))
+}
+fn n_replace(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let pat = arg(vm, b, c, 0);
+    if pat.is_obj() {
+        return Err("TypeError: replace with a RegExp is not supported yet (slice .d)".into());
+    }
+    let p = vm.to_string(pat);
+    let rep = arg(vm, b, c, 1);
+    let Some(at) = s.find(&p) else {
+        return ret_str(vm, s);
+    };
+    let with = if rep.is_obj() {
+        let pv = vm.new_string(p.clone());
+        let r = vm.call_value(rep, UNDEF, &[pv, Value::int(at as i32), this])?;
+        vm.to_string(r)
+    } else {
+        let r = vm.to_string(rep);
+        r.replace("$&", &p)
+    };
+    ret_str(vm, format!("{}{}{}", &s[..at], with, &s[at + p.len()..]))
+}
+fn n_str_concat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let mut s = this_str(vm, this)?;
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        s.push_str(&vm.to_string(v));
+    }
+    ret_str(vm, s)
+}
+fn n_repeat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let nv = arg(vm, b, c, 0);
+    let n = vm.to_num(nv);
+    if n < 0.0 || !n.is_finite() {
+        return Err("RangeError: Invalid count value".into());
+    }
+    ret_str(vm, s.repeat(n as usize))
+}
+fn pad(vm: &mut Vm, this: Value, b: usize, c: usize, start: bool) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let lv = arg(vm, b, c, 0);
+    let target = vm.to_num(lv).max(0.0) as usize;
+    let fv = arg(vm, b, c, 1);
+    let fill = if fv.is_undef() {
+        " ".to_string()
+    } else {
+        vm.to_string(fv)
+    };
+    let cur = units(&s).len();
+    if target <= cur || fill.is_empty() {
+        return ret_str(vm, s);
+    }
+    let fu = units(&fill);
+    let padu: Vec<u16> = (0..target - cur).map(|i| fu[i % fu.len()]).collect();
+    let p = from_units(&padu);
+    ret_str(
+        vm,
+        if start {
+            format!("{}{}", p, s)
+        } else {
+            format!("{}{}", s, p)
+        },
+    )
+}
+fn n_pad_start(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    pad(vm, this, b, c, true)
+}
+fn n_pad_end(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    pad(vm, this, b, c, false)
+}
+
+// ----- Math -----
+fn math1(vm: &mut Vm, b: usize, c: usize, f: fn(f64) -> f64) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    let n = vm.to_num(v);
+    Ok(Value::num(f(n)))
+}
+fn n_ceil(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::ceil)
+}
+fn n_round(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, |x| {
+        let r = (x + 0.5).floor();
+        if r == 0.0 && x < 0.0 {
+            -0.0
+        } else {
+            r
+        }
+    })
+}
+fn n_trunc(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::trunc)
+}
+fn n_sign(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, |x| {
+        if x.is_nan() || x == 0.0 {
+            x
+        } else {
+            x.signum()
+        }
+    })
+}
+fn n_log(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::ln)
+}
+fn n_exp(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::exp)
+}
+fn n_sin(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::sin)
+}
+fn n_cos(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    math1(vm, b, c, f64::cos)
+}
+fn n_pow(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (x, y) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    let (x, y) = (vm.to_num(x), vm.to_num(y));
+    Ok(Value::num(
+        if y.is_nan() || (x.abs() == 1.0 && y.is_infinite()) {
+            f64::NAN
+        } else {
+            x.powf(y)
+        },
+    ))
+}
+fn n_atan2(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (x, y) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    let (x, y) = (vm.to_num(x), vm.to_num(y));
+    Ok(Value::num(x.atan2(y)))
+}
+fn n_random(vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
+    vm.rng ^= vm.rng << 13;
+    vm.rng ^= vm.rng >> 7;
+    vm.rng ^= vm.rng << 17;
+    Ok(Value::dbl((vm.rng >> 11) as f64 / (1u64 << 53) as f64))
+}
+
+// ----- JSON -----
+fn quote(s: &str, out: &mut String) {
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+fn is_callable(vm: &Vm, v: Value) -> bool {
+    v.is_obj()
+        && matches!(
+            vm.heap.obj(v.handle()).kind,
+            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+        )
+}
+fn ser(vm: &mut Vm, v: Value, ind: &str, cur: &str, depth: usize, out: &mut String) -> R<bool> {
+    if depth > 200 {
+        return Err("TypeError: Converting circular structure to JSON".into());
+    }
+    let mut v = v;
+    if v.is_obj() {
+        let a = vm.intern("toJSON");
+        let tj = vm.get_prop_slow(v, a, None)?;
+        if is_callable(vm, tj) {
+            v = vm.call_value(tj, v, &[])?;
+            vm.roots.push(v);
+        }
+    }
+    let r = (|| {
+        if v.is_null() {
+            out.push_str("null");
+        } else if v == TRUE {
+            out.push_str("true");
+        } else if v == FALSE {
+            out.push_str("false");
+        } else if v.is_num() {
+            let n = v.as_f64();
+            if n.is_finite() {
+                out.push_str(&vm.to_string(v));
+            } else {
+                out.push_str("null");
+            }
+        } else if v.is_str() {
+            let s = vm.to_string(v);
+            quote(&s, out);
+        } else if v.is_undef() || is_callable(vm, v) {
+            return Ok(false);
+        } else if let Kind::Array(_) = vm.heap.obj(v.handle()).kind {
+            let it = items(vm, v)?;
+            if it.is_empty() {
+                out.push_str("[]");
+                return Ok(true);
+            }
+            let inner = format!("{}{}", cur, ind);
+            out.push('[');
+            for (i, x) in it.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                if !ind.is_empty() {
+                    out.push('\n');
+                    out.push_str(&inner);
+                }
+                if !ser(vm, *x, ind, &inner, depth + 1, out)? {
+                    out.push_str("null");
+                }
+            }
+            if !ind.is_empty() {
+                out.push('\n');
+                out.push_str(cur);
+            }
+            out.push(']');
+        } else {
+            let keys = vm.own_keys(v.handle(), false);
+            let inner = format!("{}{}", cur, ind);
+            out.push('{');
+            let mut first = true;
+            for k in keys {
+                let a = vm.intern(&k);
+                let x = vm.get_prop_slow(v, a, None)?;
+                let mark = out.len();
+                if !first {
+                    out.push(',');
+                }
+                if !ind.is_empty() {
+                    out.push('\n');
+                    out.push_str(&inner);
+                }
+                quote(&k, out);
+                out.push(':');
+                if !ind.is_empty() {
+                    out.push(' ');
+                }
+                if ser(vm, x, ind, &inner, depth + 1, out)? {
+                    first = false;
+                } else {
+                    out.truncate(mark);
+                }
+            }
+            if !first && !ind.is_empty() {
+                out.push('\n');
+                out.push_str(cur);
+            }
+            out.push('}');
+        }
+        Ok(true)
+    })();
+    r
+}
+fn n_json_stringify(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    let sp = arg(vm, b, c, 2);
+    let ind = if sp.is_num() {
+        " ".repeat(sp.as_f64().clamp(0.0, 10.0) as usize)
+    } else if sp.is_str() {
+        vm.to_string(sp).chars().take(10).collect()
+    } else {
+        String::new()
+    };
+    let roots = vm.roots.len();
+    let mut out = String::new();
+    let r = ser(vm, v, &ind, "", 0, &mut out);
+    vm.roots.truncate(roots);
+    Ok(if r? { vm.new_string(out) } else { UNDEF })
+}
+struct P<'a> {
+    s: &'a [u8],
+    i: usize,
+}
+fn perr(p: &P) -> String {
+    if p.i >= p.s.len() {
+        "SyntaxError: Unexpected end of JSON input".into()
+    } else {
+        format!(
+            "SyntaxError: Unexpected token {} in JSON at position {}",
+            p.s[p.i] as char, p.i
+        )
+    }
+}
+fn ws(p: &mut P) {
+    while p.i < p.s.len() && matches!(p.s[p.i], b' ' | b'\t' | b'\n' | b'\r') {
+        p.i += 1;
+    }
+}
+fn pstr(p: &mut P) -> R<String> {
+    p.i += 1;
+    let mut out: Vec<u16> = vec![];
+    loop {
+        if p.i >= p.s.len() {
+            return Err(perr(p));
+        }
+        let ch = p.s[p.i];
+        match ch {
+            b'"' => {
+                p.i += 1;
+                return Ok(from_units(&out));
+            }
+            b'\\' => {
+                p.i += 1;
+                let e = *p.s.get(p.i).ok_or_else(|| perr(p))?;
+                p.i += 1;
+                match e {
+                    b'n' => out.push(10),
+                    b't' => out.push(9),
+                    b'r' => out.push(13),
+                    b'b' => out.push(8),
+                    b'f' => out.push(12),
+                    b'/' | b'\\' | b'"' => out.push(e as u16),
+                    b'u' => {
+                        let h = std::str::from_utf8(p.s.get(p.i..p.i + 4).ok_or_else(|| perr(p))?)
+                            .map_err(|_| perr(p))?;
+                        out.push(u16::from_str_radix(h, 16).map_err(|_| perr(p))?);
+                        p.i += 4;
+                    }
+                    _ => {
+                        p.i -= 1;
+                        return Err(perr(p));
+                    }
+                }
+            }
+            c if c < 0x20 => return Err(perr(p)),
+            _ => {
+                let st = p.i;
+                while p.i < p.s.len() && p.s[p.i] != b'"' && p.s[p.i] != b'\\' && p.s[p.i] >= 0x20 {
+                    p.i += 1;
+                }
+                out.extend(String::from_utf8_lossy(&p.s[st..p.i]).encode_utf16());
+            }
+        }
+    }
+}
+fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
+    if depth > 500 {
+        return Err("RangeError: Maximum call stack size exceeded".into());
+    }
+    ws(p);
+    let Some(&ch) = p.s.get(p.i) else {
+        return Err(perr(p));
+    };
+    match ch {
+        b'{' => {
+            p.i += 1;
+            let o = vm.new_object();
+            vm.roots.push(o);
+            ws(p);
+            if p.s.get(p.i) == Some(&b'}') {
+                p.i += 1;
+                return Ok(o);
+            }
+            loop {
+                ws(p);
+                if p.s.get(p.i) != Some(&b'"') {
+                    return Err(perr(p));
+                }
+                let k = pstr(p)?;
+                ws(p);
+                if p.s.get(p.i) != Some(&b':') {
+                    return Err(perr(p));
+                }
+                p.i += 1;
+                let v = pval(vm, p, depth + 1)?;
+                let a = vm.intern(&k);
+                vm.set_prop_slow(o, a, v, None)?;
+                ws(p);
+                match p.s.get(p.i) {
+                    Some(b',') => p.i += 1,
+                    Some(b'}') => {
+                        p.i += 1;
+                        return Ok(o);
+                    }
+                    _ => return Err(perr(p)),
+                }
+            }
+        }
+        b'[' => {
+            p.i += 1;
+            let arr = vm.new_array(vec![]);
+            vm.roots.push(arr);
+            ws(p);
+            if p.s.get(p.i) == Some(&b']') {
+                p.i += 1;
+                return Ok(arr);
+            }
+            loop {
+                let v = pval(vm, p, depth + 1)?;
+                if let Kind::Array(a) = &mut vm.heap.obj_mut(arr.handle()).kind {
+                    a.push(v);
+                }
+                ws(p);
+                match p.s.get(p.i) {
+                    Some(b',') => p.i += 1,
+                    Some(b']') => {
+                        p.i += 1;
+                        return Ok(arr);
+                    }
+                    _ => return Err(perr(p)),
+                }
+            }
+        }
+        b'"' => {
+            let s = pstr(p)?;
+            let v = vm.new_string(s);
+            Ok(v)
+        }
+        b't' if p.s[p.i..].starts_with(b"true") => {
+            p.i += 4;
+            Ok(TRUE)
+        }
+        b'f' if p.s[p.i..].starts_with(b"false") => {
+            p.i += 5;
+            Ok(FALSE)
+        }
+        b'n' if p.s[p.i..].starts_with(b"null") => {
+            p.i += 4;
+            Ok(NULL)
+        }
+        b'-' | b'0'..=b'9' => {
+            let st = p.i;
+            p.i += 1;
+            while p.i < p.s.len()
+                && matches!(p.s[p.i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+            {
+                p.i += 1;
+            }
+            let t = std::str::from_utf8(&p.s[st..p.i]).unwrap();
+            match t.parse::<f64>() {
+                Ok(n)
+                    if !t.ends_with('.')
+                        && !(t.starts_with('0')
+                            && t.len() > 1
+                            && t.as_bytes()[1].is_ascii_digit()) =>
+                {
+                    Ok(Value::num(n))
+                }
+                _ => {
+                    p.i = st;
+                    Err(perr(p))
+                }
+            }
+        }
+        _ => Err(perr(p)),
+    }
+}
+fn n_json_parse(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let s = s_arg(vm, b, c, 0);
+    let mut p = P {
+        s: s.as_bytes(),
+        i: 0,
+    };
+    let roots = vm.roots.len();
+    let r = pval(vm, &mut p, 0).and_then(|v| {
+        ws(&mut p);
+        if p.i < p.s.len() {
+            Err(perr(&p))
+        } else {
+            Ok(v)
+        }
+    });
+    vm.roots.truncate(roots);
+    r
+}
+
+fn reduce_impl(vm: &mut Vm, this: Value, b: usize, c: usize, right: bool) -> R<Value> {
+    let it = items(vm, this)?;
+    let f = arg(vm, b, c, 0);
+    if !is_callable(vm, f) {
+        return Err(format!("TypeError: {} is not a function", vm.display(f)));
+    }
+    let mut order: Vec<usize> = (0..it.len()).collect();
+    if right {
+        order.reverse();
+    }
+    let mut pos = 0;
+    let mut acc = if c >= 2 {
+        vm.regs[b + 1]
+    } else if order.is_empty() {
+        return Err("TypeError: Reduce of empty array with no initial value".into());
+    } else {
+        pos = 1;
+        it[order[0]]
+    };
+    let mark = vm.roots.len();
+    for &i in &order[pos..] {
+        vm.roots.truncate(mark);
+        vm.roots.push(acc);
+        let cur = vm.heap.obj(this.handle());
+        let x = if let Kind::Array(a) = &cur.kind {
+            a.get(i).copied().unwrap_or(UNDEF)
+        } else {
+            UNDEF
+        };
+        match vm.call_value(f, UNDEF, &[acc, x, Value::int(i as i32), this]) {
+            Ok(v) => acc = v,
+            Err(e) => {
+                vm.roots.truncate(mark);
+                return Err(e);
+            }
+        }
+    }
+    vm.roots.truncate(mark);
+    Ok(acc)
+}
+fn n_reduce(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    reduce_impl(vm, this, b, c, false)
+}
+fn n_reduce_right(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    reduce_impl(vm, this, b, c, true)
+}

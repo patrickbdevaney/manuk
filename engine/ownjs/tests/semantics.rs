@@ -320,3 +320,391 @@ fn getters_survive_gc_and_deep_calls() {
     assert_eq!(vm.to_string(v), "150:150");
     assert!(vm.gc_runs > 0, "collector must have run inside getters");
 }
+
+#[test]
+fn builtins_match_node() {
+    // expected column produced by running each source through node (eval in a fresh function scope)
+    let cases: &[(&str, &str)] = &[
+        (
+            r#"function f(a,b){return this.x+a+b} f.call({x:1},2,3)"#,
+            r#"6"#,
+        ),
+        (
+            r#"function f(a,b){return this.x+a+b} f.apply({x:10},[2,3])"#,
+            r#"15"#,
+        ),
+        (
+            r#"function f(a,b,c){return this.x+':'+a+b+c} var g=f.bind({x:'t'},1); g(2,3)"#,
+            r#"t:123"#,
+        ),
+        (
+            r#"function f(){'use strict';return this} f.call(5)===5"#,
+            r#"true"#,
+        ),
+        (
+            r#"var o={a:1};o.hasOwnProperty('a')+':'+o.hasOwnProperty('toString')+':'+o.hasOwnProperty('b')"#,
+            r#"true:false:false"#,
+        ),
+        (
+            r#"Object.prototype.toString.call([])+Object.prototype.toString.call(null)+Object.prototype.toString.call({})+Object.prototype.toString.call(function(){})"#,
+            r#"[object Array][object Null][object Object][object Function]"#,
+        ),
+        (
+            r#"var a=[1,2,3,4,5];a.slice(1,3).join()+'|'+a.slice(-2).join()+'|'+a.slice().length+'|'+a.slice(3,1).length"#,
+            r#"2,3|4,5|5|0"#,
+        ),
+        (
+            r#"var a=[1,2,3,4,5];var r=a.splice(1,2,'x','y','z');r.join()+'|'+a.join()+'|'+a.length"#,
+            r#"2,3|1,x,y,z,4,5|6"#,
+        ),
+        (
+            r#"var a=[1,2,3];a.splice(1).join()+'|'+a.join()"#,
+            r#"2,3|1"#,
+        ),
+        (r#"var a=[1,2,3];a.splice(-1,1);a.join()"#, r#"1,2"#),
+        (
+            r#"[1,2,3,2].indexOf(2)+':'+[1,2,3,2].lastIndexOf(2)+':'+[1,2,3].indexOf(9)+':'+[1,2,3,2].indexOf(2,2)"#,
+            r#"1:3:-1:3"#,
+        ),
+        (
+            r#"[1,NaN].includes(NaN)+':'+[1,2].includes(3)+':'+[1,NaN].indexOf(NaN)"#,
+            r#"true:false:-1"#,
+        ),
+        (
+            r#"[1,2].concat([3,[4]],5).length+':'+[1].concat(2,[3]).join()"#,
+            r#"5:1,2,3"#,
+        ),
+        (r#"[1,2,3].reverse().join()"#, r#"3,2,1"#),
+        (
+            r#"var a=[1,2,3];a.shift()+':'+a.join()+':'+[].shift()"#,
+            r#"1:2,3:undefined"#,
+        ),
+        (r#"var a=[3];a.unshift(1,2)+':'+a.join()"#, r#"3:1,2,3"#),
+        (
+            r#"[3,1,2,10].sort().join()+'|'+[3,1,2,10].sort(function(a,b){return a-b}).join()+'|'+['b','a','c'].sort().join()"#,
+            r#"1,10,2,3|1,2,3,10|a,b,c"#,
+        ),
+        (
+            r#"var r=[{k:1,v:'a'},{k:0,v:'b'},{k:1,v:'c'},{k:0,v:'d'}].sort(function(a,b){return a.k-b.k});r.map(function(x){return x.v}).join('')"#,
+            r#"bdac"#,
+        ),
+        (
+            r#"[3,undefined,1].sort().join()+'|'+[3,undefined,1].sort().length"#,
+            r#"1,3,|3"#,
+        ),
+        (
+            r#"[1,2,3].map(function(x,i){return x*i}).join()+':'+[1,2,3,4].filter(function(x){return x%2}).join()"#,
+            r#"0,2,6:1,3"#,
+        ),
+        (r#"var s=0;[1,2,3].forEach(function(x){s+=x});s"#, r#"6"#),
+        (
+            r#"[1,2,3].some(function(x){return x>2})+':'+[1,2,3].every(function(x){return x>2})+':'+[1,2,3].find(function(x){return x>1})+':'+[1,2,3].findIndex(function(x){return x>5})"#,
+            r#"true:false:2:-1"#,
+        ),
+        (
+            r#"[1,2,3,4].reduce(function(a,b){return a+b})+':'+[1,2,3].reduce(function(a,b){return a+b},10)+':'+[[1],[2]].reduceRight(function(a,b){return a.concat(b)}).join()"#,
+            r#"10:16:2,1"#,
+        ),
+        (
+            r#"var t='';try{[].reduce(function(a,b){return a})}catch(e){t=e.name}t"#,
+            r#"TypeError"#,
+        ),
+        (
+            r#"Array.isArray([])+':'+Array.isArray({})+':'+Array.isArray('a')"#,
+            r#"true:false:false"#,
+        ),
+        (
+            r#"Array.from('abc').join('-')+':'+Array.from([1,2],function(x){return x*2}).join()+':'+Array.from({length:3,0:'a',1:'b'}).length"#,
+            r#"a-b-c:2,4:3"#,
+        ),
+        (
+            r#"new Array(3).length+':'+new Array(1,2).join()+':'+Array(2).length"#,
+            r#"3:1,2:2"#,
+        ),
+        (
+            r#"'hello'.slice(1,3)+'|'+'hello'.slice(-3)+'|'+'hello'.substring(3,1)+'|'+'hello'.substr(1,3)+'|'+'hello'.substr(-2)"#,
+            r#"el|llo|el|ell|lo"#,
+        ),
+        (
+            r#"'Hello'.toUpperCase()+'Hello'.toLowerCase()+'|'+'  x y  '.trim()+'|'"#,
+            r#"HELLOhello|x y|"#,
+        ),
+        (
+            r#"'abcabc'.lastIndexOf('b')+':'+'abc'.startsWith('ab')+':'+'abc'.endsWith('bc')+':'+'abc'.includes('d')+':'+'abc'.startsWith('b',1)"#,
+            r#"4:true:true:false:true"#,
+        ),
+        (
+            r#"'a-b-c'.replace('-','+')+':'+'abc'.replace('b',function(m,i){return '['+m+i+']'})+':'+'abc'.replace('zz','y')"#,
+            r#"a+b-c:a[b1]c:abc"#,
+        ),
+        (
+            r#"'ab'.repeat(3)+':'+'5'.padStart(3,'0')+':'+'5'.padEnd(3,'xy')+':'+'a'.concat('b',1)"#,
+            r#"ababab:005:5xy:ab1"#,
+        ),
+        (
+            r#"String(12)+String(null)+String(undefined)+String(true)+String([1,2])+':'+String.fromCharCode(72,105)"#,
+            r#"12nullundefinedtrue1,2:Hi"#,
+        ),
+        (
+            r#"Number('12')+Number('')+Number(' 5 ')+':'+Number('x')+':'+Number(true)+':'+Number()"#,
+            r#"17:NaN:1:0"#,
+        ),
+        (
+            r#"Boolean(0)+':'+Boolean('a')+':'+Boolean('')+':'+Boolean({})"#,
+            r#"false:true:false:true"#,
+        ),
+        (
+            r#"parseInt('42px')+':'+parseInt('0x1f')+':'+parseInt('101',2)+':'+parseInt('abc')+':'+parseInt('-7.9')+':'+parseInt('  12')"#,
+            r#"42:31:5:NaN:-7:12"#,
+        ),
+        (
+            r#"parseFloat('3.14abc')+':'+parseFloat('.5')+':'+parseFloat('-1e3x')+':'+parseFloat('x')+':'+parseFloat('1e')"#,
+            r#"3.14:0.5:-1000:NaN:1"#,
+        ),
+        (
+            r#"isNaN('x')+':'+isNaN('5')+':'+isFinite('5')+':'+isFinite(1/0)+':'+Number.isInteger(5)+':'+Number.isInteger(5.5)+':'+Number.isNaN('x')"#,
+            r#"true:false:true:false:true:false:false"#,
+        ),
+        (
+            r#"(255).toString(16)+':'+(255).toString(2)+':'+(0.5).toString(2)+':'+(-10).toString(36)+':'+(3).toString()"#,
+            r#"ff:11111111:0.1:-a:3"#,
+        ),
+        (
+            r#"(3.14159).toFixed(2)+':'+(2).toFixed(3)+':'+(1.005).toFixed(2)+':'+(0).toFixed(0)"#,
+            r#"3.14:2.000:1.00:0"#,
+        ),
+        (
+            r#"true.toString()+':'+(5).toString()+':'+Number.MAX_SAFE_INTEGER+':'+Number.EPSILON"#,
+            r#"true:5:9007199254740991:2.220446049250313e-16"#,
+        ),
+        (
+            r#"Math.ceil(1.2)+':'+Math.round(2.5)+':'+Math.round(-2.5)+':'+Math.round(1.4)+':'+Math.round(-0.4)+':'+Math.trunc(-1.7)+':'+Math.sign(-3)+':'+Math.pow(2,10)+':'+Math.pow(2,0.5)"#,
+            r#"2:3:-2:1:0:-1:-1:1024:1.4142135623730951"#,
+        ),
+        (
+            r#"Math.log(1)+':'+Math.exp(0)+':'+Math.sin(0)+':'+Math.cos(0)+':'+Math.atan2(1,1)+':'+Math.PI+':'+(Math.random()<1)"#,
+            r#"0:1:0:1:0.7853981633974483:3.141592653589793:true"#,
+        ),
+        (
+            r#"JSON.stringify({a:1,b:[1,2,{c:null}],d:'x"y\n',e:undefined,f:function(){}})"#,
+            r#"{"a":1,"b":[1,2,{"c":null}],"d":"x\"y\n"}"#,
+        ),
+        (
+            r#"JSON.stringify([undefined,function(){},NaN,Infinity,-0])+JSON.stringify('s')+JSON.stringify(null)+JSON.stringify(undefined)"#,
+            r#"[null,null,null,null,0]"s"nullundefined"#,
+        ),
+        (
+            r#"JSON.stringify({a:[1,2],b:{}},null,2)"#,
+            r#"{
+  "a": [
+    1,
+    2
+  ],
+  "b": {}
+}"#,
+        ),
+        (
+            r#"JSON.stringify({a:[],b:{c:1}},null,'--')"#,
+            r#"{
+--"a": [],
+--"b": {
+----"c": 1
+--}
+}"#,
+        ),
+        (
+            r#"JSON.stringify({toJSON:function(){return {z:1}}})"#,
+            r#"{"z":1}"#,
+        ),
+        (
+            r#"var o=JSON.parse('{"a":[1,2.5,{"b":null}],"c":"x\\ty\\u0041","d":true,"e":-1e2}');o.a.length+':'+o.a[1]+':'+o.a[2].b+':'+o.c+':'+o.d+':'+o.e"#,
+            r#"3:2.5:null:x	yA:true:-100"#,
+        ),
+        (
+            r#"var t='';try{JSON.parse('{a:1}')}catch(e){t=e.name}t"#,
+            r#"SyntaxError"#,
+        ),
+        (
+            r#"var t='';try{JSON.parse('[1,]')}catch(e){t=e.name}t"#,
+            r#"SyntaxError"#,
+        ),
+        (
+            r#"var t='';try{JSON.parse('')}catch(e){t=e.name}t"#,
+            r#"SyntaxError"#,
+        ),
+        (
+            r#"JSON.stringify(JSON.parse('{"x":{"y":[1,[2,[3]]]}}'))"#,
+            r#"{"x":{"y":[1,[2,[3]]]}}"#,
+        ),
+        (
+            r#"var m=new Map();m.set('a',1).set(1,'n').set('1','s');m.size+':'+m.get('a')+':'+m.get(1)+':'+m.get('1')+':'+m.has('b')"#,
+            r#"3:1:n:s:false"#,
+        ),
+        (
+            r#"var m=new Map();m.set(NaN,'nan');m.set(0,'z');m.get(NaN)+':'+m.get(-0)+':'+m.has(undefined)+':'+m.set(undefined,1).has(undefined)"#,
+            r#"nan:z:false:true"#,
+        ),
+        (
+            r#"var m=new Map();var k1={},k2={};m.set(k1,1);m.set(k2,2);m.get(k1)+':'+m.get(k2)+':'+m.get({})+':'+m.size"#,
+            r#"1:2:undefined:2"#,
+        ),
+        (
+            r#"var m=new Map([['a',1],['b',2],['c',3]]);m.delete('b');m.set('b',9);Array.from(m.keys()).join()+':'+Array.from(m.values()).join()+':'+m.size+':'+m.delete('zz')"#,
+            r#"a,c,b:1,3,9:3:false"#,
+        ),
+        (
+            r#"var m=new Map([['a',1]]);var r=[];m.forEach(function(v,k,mm){r.push(k+v+(mm===m))});r.join()"#,
+            r#"a1true"#,
+        ),
+        (
+            r#"var m=new Map();for(var i=0;i<200;i++){m.set('k'+i,i)}for(var i=0;i<190;i++){m['delete']('k'+i)}m.size+':'+m.get('k195')+':'+Array.from(m.keys()).join()"#,
+            r#"10:195:k190,k191,k192,k193,k194,k195,k196,k197,k198,k199"#,
+        ),
+        (
+            r#"var m=new Map();m.set('a',1);m.clear();m.size+':'+m.has('a')"#,
+            r#"0:false"#,
+        ),
+        (
+            r#"var s=new Set([1,2,2,3,'3']);s.size+':'+s.has(2)+':'+s.has('3')+':'+s.has(4)+':'+s.add(4).size+':'+s['delete'](1)+':'+s.size"#,
+            r#"4:true:true:false:5:true:4"#,
+        ),
+        (
+            r#"var s=new Set();var o={};s.add(o).add(o).add({});s.size+':'+s.has(o)"#,
+            r#"2:true"#,
+        ),
+        (
+            r#"var s=new Set('hello');s.size+':'+Array.from(s).join('')"#,
+            r#"4:helo"#,
+        ),
+        (
+            r#"var s=new Set([3,1]);var r=[];s.forEach(function(v){r.push(v)});r.join()"#,
+            r#"3,1"#,
+        ),
+        (
+            r#"var w=new WeakMap();var k={};w.set(k,5);w.get(k)+':'+w.has(k)+':'+w.has({})+':'+w['delete'](k)+':'+w.has(k)"#,
+            r#"5:true:false:true:false"#,
+        ),
+        (
+            r#"var t='';try{new WeakMap().set(1,2)}catch(e){t=e.name}t"#,
+            r#"TypeError"#,
+        ),
+        (
+            r#"var ws=new WeakSet();var k={};ws.add(k);ws.has(k)+':'+ws.has({})"#,
+            r#"true:false"#,
+        ),
+        (
+            r#"var a=Symbol('x'),b=Symbol('x');var o={};o[a]=1;o[b]=2;(a===b)+':'+o[a]+':'+o[b]+':'+(Symbol.for('q')===Symbol.for('q'))+':'+Symbol.keyFor(Symbol.for('q'))"#,
+            r#"false:1:2:true:q"#,
+        ),
+        (
+            r#"Reflect.ownKeys({a:1,b:2}).join()+':'+Reflect.has({a:1},'a')+':'+Reflect.has({a:1},'b')+':'+Reflect.get({a:7},'a')"#,
+            r#"a,b:true:false:7"#,
+        ),
+        (
+            r#"var o={};Reflect.set(o,'k',3);Reflect.defineProperty(o,'h',{value:1});o.k+':'+o.h+':'+Reflect.deleteProperty(o,'k')+':'+('k' in o)"#,
+            r#"3:1:true:false"#,
+        ),
+        (
+            r#"function F(a){this.a=a} var o=Reflect.construct(F,[4]);o.a+':'+(o instanceof F)+':'+Reflect.apply(Math.max,null,[1,9,3])"#,
+            r#"4:true:9"#,
+        ),
+        (r#"Reflect.getPrototypeOf([])===Array.prototype"#, r#"true"#),
+        (
+            r#"Object.assign({a:1},{b:2},{a:3}).a+':'+Object.keys(Object.assign({},{x:1,y:2})).join()"#,
+            r#"3:x,y"#,
+        ),
+        (
+            r#"Object.values({a:1,b:2}).join()+':'+Object.entries({a:1,b:2}).join(';')+':'+Object.is(NaN,NaN)+':'+Object.is(0,-0)+':'+Object.is('a','a')"#,
+            r#"1,2:a,1;b,2:true:false:true"#,
+        ),
+        (
+            r#"var o=Object.freeze({a:1});o.a=2;o.a+':'+Object.isFrozen(o)"#,
+            r#"1:true"#,
+        ),
+        (
+            r#"var o=Object.fromEntries([['a',1],['b',2]]);o.a+o.b+Object.keys(o).join()"#,
+            r#"3a,b"#,
+        ),
+        (
+            r#"globalThis.Array===Array&&typeof globalThis==='object'"#,
+            r#"true"#,
+        ),
+        (
+            r#"var a=[1,2];var k=[];for(var i in a){k.push(i)}k.join()"#,
+            r#"0,1"#,
+        ),
+        (
+            r#"var o={};var k=[];for(var i in o){k.push(i)}k.length"#,
+            r#"0"#,
+        ),
+        (
+            r#"function P(){} P.prototype.m=function(){return 1}; var k=[];for(var i in new P()){k.push(i)}k.join()"#,
+            r#"m"#,
+        ),
+        (r#"(function(){}).constructor===Function"#, r#"true"#),
+        (
+            r#"({}).constructor===Object&&[].constructor===Array&&'a'.constructor===String"#,
+            r#"true"#,
+        ),
+        (
+            r#"Object.prototype.isPrototypeOf.call(Array.prototype,[])+':'+Array.prototype.isPrototypeOf([])"#,
+            r#"true:true"#,
+        ),
+        (
+            r#"Array.prototype.slice.call([1,2,3],1).join()+':'+[].concat.apply([],[[1],[2,3]]).join()"#,
+            r#"2,3:1,2,3"#,
+        ),
+        (
+            r#"var f=function(){return this.v}.bind({v:5});f()+':'+f.call({v:9})"#,
+            r#"5:5"#,
+        ),
+        (
+            r#"Math.max.apply(null,[1,5,2])+':'+Math.min.call(null,4,2)"#,
+            r#"5:2"#,
+        ),
+        (
+            r#"Function.prototype.call.call(function(a){return a+1},null,1)"#,
+            r#"2"#,
+        ),
+        (
+            r#"var a=[5,1,4];a.sort(function(x,y){return y-x});a.join()"#,
+            r#"5,4,1"#,
+        ),
+        (
+            r#"var t='';try{[2,1].sort(function(){throw new RangeError('boom')})}catch(e){t=e.name+e.message}t"#,
+            r#"RangeErrorboom"#,
+        ),
+        (
+            r#"var big=[];for(var i=0;i<3000;i++){big.push((i*7919)%3001)}big.sort(function(a,b){return a-b});big[0]+':'+big[2999]+':'+big[1500]"#,
+            r#"0:3000:1501"#,
+        ),
+        (
+            r#"var r=[];for(var i=0;i<20000;i++){r.push({id:i})}var m=r.map(function(o){return o.id*2}).filter(function(x){return x%3==0});m.length+':'+m.reduce(function(a,b){return a+b},0)"#,
+            r#"6667:133326666"#,
+        ),
+    ];
+    let mut bad = vec![];
+    for (src, want) in cases {
+        let got = run(src);
+        if got != *want {
+            bad.push(format!("{} => got {:?} want {:?}", src, got, want));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} of {} builtins differ:\n{}",
+        bad.len(),
+        cases.len(),
+        bad.join("\n")
+    );
+}
+#[test]
+fn builtins_survive_gc_pressure() {
+    let mut vm = Vm::new();
+    let v = vm.eval("var m=new Map();for(var i=0;i<3000;i++){m.set('k'+i,{v:[i]})}\
+        var t=0;for(var j=0;j<400000;j++){var tmp=[{a:j}].map(function(x){return {b:x.a}});t+=tmp[0].b&1}\
+        var s=JSON.stringify(JSON.parse(JSON.stringify({a:m.get('k2999').v,t:t})));\
+        var acc=[1,2,3].reduce(function(a,b){var z=[];for(var q=0;q<50000;q++){z.push({q:q})}return a+b+z.length*0},0); s+acc").unwrap();
+    assert_eq!(vm.to_string(v), "{\"a\":[2999],\"t\":200000}6");
+    assert!(vm.gc_runs > 3, "collector ran {}", vm.gc_runs);
+}
