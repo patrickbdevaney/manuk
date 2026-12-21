@@ -4147,6 +4147,13 @@ impl App {
         }
         let width = self.viewport.width;
         let eff = self.eff_zoom_for(zoom);
+        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            let h = self.viewport.height.max(1.0) as u32;
+            let u = tab.relayout(width as u32, h, eff);
+            self.apply_iso_update(u);
+            self.rerender();
+            return;
+        }
         if let Some(page) = &mut self.page {
             page.relayout_zoomed(&self.fonts, width, eff);
             self.viewport.content_height = page.content_height;
@@ -4209,6 +4216,8 @@ impl App {
         self.sel_end = None;
         self.find_session = FindSession::default();
         self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
+        self.zoom = self.remembered_zoom();
+        let zoom = self.eff_zoom();
         let proxy = self.proxy.clone();
         let tab = self.iso.entry(self.tab_id).or_insert_with(|| {
             crate::iso_surface::IsoPane::new(move || {
@@ -4216,7 +4225,7 @@ impl App {
             })
         });
         // The load runs on the tab's worker; its result arrives as `IsoReady` and `apply_iso_update` shows it.
-        let u = tab.load(&url, w, h.saturating_sub(top).max(1), post);
+        let u = tab.load(&url, w, h.saturating_sub(top).max(1), post, zoom);
         self.apply_iso_update(u);
         self.rerender();
     }
@@ -4224,6 +4233,13 @@ impl App {
     /// W7.H6.5.b: what an isolated tab's worker reported. Only the ACTIVE tab's load result touches the window
     /// title / toast / navigation; a background tab's reply just refreshes its own pane.
     fn apply_iso_update(&mut self, u: crate::iso_surface::PaneUpdate) {
+        if let Some(final_url) = u.loaded_url {
+            // The page came from its final URL (after redirects): the address bar and the tab strip follow it.
+            self.url = final_url.clone();
+            let title = u.loaded_title.clone().unwrap_or_default();
+            self.browser
+                .set_loaded(self.tab_id, final_url, title, 0.0);
+        }
         if let Some(title) = u.loaded_title {
             if let Some(win) = &self.window {
                 win.set_title(&format!("{title} — manuk"));
@@ -5926,6 +5942,20 @@ impl App {
                 }
                 let eff = self.eff_zoom();
                 let chrome_top = self.chrome_top();
+                if self.iso.contains_key(&self.tab_id) {
+                    self.viewport.width = w as f32;
+                    self.viewport.height = (h as f32 - chrome_top).max(1.0);
+                    let vh = self.viewport.height as u32;
+                    if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+                        // Mutation hook for the gate: never ask the renderer to lay out again.
+                        let u = if std::env::var("MANUK_ISO_NO_RELAYOUT").is_ok_and(|v| v == "1") {
+                            Default::default()
+                        } else {
+                            tab.relayout(w, vh, eff)
+                        };
+                        self.apply_iso_update(u);
+                    }
+                }
                 if let Some(page) = &mut self.page {
                     page.relayout_zoomed(&self.fonts, w as f32, eff);
                     self.viewport.width = w as f32;

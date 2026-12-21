@@ -136,6 +136,13 @@ pub enum TabReq {
     },
     /// The laid-out text runs (document coordinates), for find-in-page and selection/copy in the shell.
     Runs,
+    /// The window resized or the page zoom changed: lay the page out again at `w` x `zoom`. `h` is the viewport
+    /// height. The reply is [`TabReply::Scrolled`] (the scroll offset, clamped to the new content height).
+    Relayout {
+        w: u32,
+        h: u32,
+        zoom: f32,
+    },
     /// Run the page's event loop (due timers, page fetch/XHR round trips and their promise reactions) with no input.
     /// The reply is [`TabReply::Pumped`].
     Pump,

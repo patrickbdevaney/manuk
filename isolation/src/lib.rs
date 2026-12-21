@@ -1523,6 +1523,14 @@ impl IsoTab {
         })
     }
 
+    /// Lay the page out again at a new viewport width / zoom (window resize, Ctrl+plus).
+    pub fn relayout(&mut self, w: u32, h: u32, zoom: f32) -> Result<(), RendererError> {
+        match self.ask(proto::TabReq::Relayout { w, h, zoom })? {
+            proto::TabReply::Scrolled { .. } => Ok(()),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
     /// Let the page's event loop run with no input (timers, fetch/XHR). `(changed, navigation the script asked for)`.
     pub fn pump(&mut self) -> Result<(bool, Option<String>), RendererError> {
         match self.ask(proto::TabReq::Pump)? {

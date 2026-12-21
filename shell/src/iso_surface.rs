@@ -99,6 +99,14 @@ enum Cmd {
         w: u32,
         h: u32,
         post: Option<PostForm>,
+        /// Layout zoom to apply once the page is loaded (1.0 = none).
+        zoom: f32,
+    },
+    /// Window resize / page zoom: lay the page out again.
+    Relayout {
+        w: u32,
+        h: u32,
+        zoom: f32,
     },
     Frame {
         w: u32,
@@ -164,6 +172,8 @@ pub struct PaneUpdate {
     pub runs_changed: bool,
     /// A load finished: the new title.
     pub loaded_title: Option<String>,
+    /// A load finished: the URL the page finally came from (after redirects).
+    pub loaded_url: Option<String>,
     /// A load was an attachment: where the broker saved it.
     pub downloaded: Option<String>,
     pub load_failed: Option<String>,
@@ -210,12 +220,25 @@ impl IsoPane {
                     };
                     active_until = std::time::Instant::now() + std::time::Duration::from_secs(10);
                     let ev = match c {
-                        Cmd::Load { url, w, h, post } => {
+                        Cmd::Relayout { w, h, zoom } => {
+                            let _ = t.relayout(w, h, zoom);
+                            Ev::Scrolled(snap(&t))
+                        }
+                        Cmd::Load {
+                            url,
+                            w,
+                            h,
+                            post,
+                            zoom,
+                        } => {
                             let r = match post {
                                 Some(p) => t.load_post(p, w, h),
                                 None => t.load(&url, w, h),
                             }
                             .map_err(|e| format!("{e:?}"));
+                            if r.is_ok() && (zoom - 1.0).abs() > f32::EPSILON {
+                                let _ = t.relayout(w, h, zoom);
+                            }
                             Ev::Loaded(r, t.downloaded.take(), snap(&t))
                         }
                         Cmd::Frame { w, h } => Ev::Frame(t.frame(w, h).ok(), snap(&t)),
@@ -300,7 +323,10 @@ impl IsoPane {
             Ev::Loaded(r, downloaded, s) => {
                 match r {
                     Ok(()) if downloaded.is_some() => u.downloaded = downloaded,
-                    Ok(()) => u.loaded_title = Some(s.title.clone()),
+                    Ok(()) => {
+                        u.loaded_title = Some(s.title.clone());
+                        u.loaded_url = Some(s.url.clone());
+                    }
                     Err(e) => u.load_failed = Some(e),
                 }
                 self.request_runs();
@@ -366,7 +392,20 @@ impl IsoPane {
         u
     }
 
-    pub fn load(&mut self, url: &str, w: u32, h: u32, post: Option<PostForm>) -> PaneUpdate {
+    /// The window or the page zoom changed.
+    pub fn relayout(&mut self, w: u32, h: u32, zoom: f32) -> PaneUpdate {
+        self.dirty = true;
+        self.send(Cmd::Relayout { w, h, zoom })
+    }
+
+    pub fn load(
+        &mut self,
+        url: &str,
+        w: u32,
+        h: u32,
+        post: Option<PostForm>,
+        zoom: f32,
+    ) -> PaneUpdate {
         self.url = url.to_string();
         self.dirty = true;
         self.runs.clear();
@@ -376,6 +415,7 @@ impl IsoPane {
             w,
             h,
             post,
+            zoom,
         })
     }
     pub fn key(&mut self, key: &str, down: bool, shift: bool, meta: bool) -> PaneUpdate {

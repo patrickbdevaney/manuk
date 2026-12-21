@@ -420,6 +420,8 @@ struct GuiTab {
     focused: Option<NodeId>,
     /// The focused field's value when it got focus, so blur fires `change` only if it moved.
     focus_value: String,
+    /// Layout zoom the page is laid out at (user zoom x device pixel ratio).
+    zoom: f32,
 }
 
 impl Default for GuiTab {
@@ -430,6 +432,7 @@ impl Default for GuiTab {
             vh: 600.0,
             focused: None,
             focus_value: String::new(),
+            zoom: 1.0,
         }
     }
 }
@@ -445,6 +448,13 @@ fn value_of(p: &Page, node: NodeId) -> String {
 }
 
 impl GuiTab {
+    /// Input dispatch and the event loop lay out at base zoom; put the user's zoom back.
+    fn restore_zoom(&self, p: &mut Page, fonts: &FontContext) {
+        if (self.zoom - 1.0).abs() > f32::EPSILON {
+            p.relayout_zoomed(fonts, self.vw, self.zoom);
+        }
+    }
+
     fn max_scroll(&self, p: &Page) -> f32 {
         (p.content_height - 1.0).max(0.0)
     }
@@ -766,7 +776,9 @@ fn serve_tab(
             None => err("no page"),
             Some(p) => {
                 let y = y + tab.scroll;
-                clicked(tab.click(p, fonts, x, y))
+                let r = tab.click(p, fonts, x, y);
+                tab.restore_zoom(p, fonts);
+                clicked(r)
             }
         },
         TabReq::Key {
@@ -783,14 +795,31 @@ fn serve_tab(
                     alt: false,
                     meta,
                 };
-                clicked(tab.key(p, fonts, &key, down, mods))
+                let r = tab.key(p, fonts, &key, down, mods);
+                tab.restore_zoom(p, fonts);
+                clicked(r)
             }
         },
         TabReq::Text { text } => match page.as_mut() {
             None => err("no page"),
             Some(p) => {
                 tab.insert(p, fonts, &text, false);
-                clicked((tab.script_requests(p), None))
+                let r = (tab.script_requests(p), None);
+                tab.restore_zoom(p, fonts);
+                clicked(r)
+            }
+        },
+        TabReq::Relayout { w, h, zoom } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                tab.vw = w as f32;
+                tab.vh = h as f32;
+                tab.zoom = zoom;
+                p.relayout_zoomed(fonts, tab.vw, zoom);
+                tab.scroll = tab.scroll.clamp(0.0, tab.max_scroll(p));
+                TabReply::Scrolled {
+                    scroll_y: tab.scroll,
+                }
             }
         },
         TabReq::Pump => match page.as_mut() {
@@ -804,8 +833,12 @@ fn serve_tab(
                 ));
                 let _ = p.take_history_ops();
                 let navigate = tab.script_requests(p);
+                let moved = p.dom().mutation_seq() != seq;
+                if moved {
+                    tab.restore_zoom(p, fonts);
+                }
                 TabReply::Pumped {
-                    changed: p.dom().mutation_seq() != seq,
+                    changed: moved,
                     navigate,
                 }
             }
