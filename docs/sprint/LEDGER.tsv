@@ -1054,3 +1054,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-21 05:18:14	USABLE.1.b.a.a.a.b.b.a.b	sonnet	1	1	pack													145.0.7632.116
 2026-12-21 05:18:51	USABLE.1.b.a.a.a.b.b.a.b	opus	2	1	full													145.0.7632.116
 2026-12-21 05:19:29	USABLE.1.b.a.a.a.b.b.a.b	opus	2	1	pack													145.0.7632.116
+2026-12-21 05:20:10	USABLE.1.b.b	sonnet	1	1	full													145.0.7632.116
