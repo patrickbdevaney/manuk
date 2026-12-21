@@ -1200,3 +1200,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-21 10:01:35	W7.H4.b.a.a.a	sonnet	1	0	pack	62	42491	1266848	1309401	14438	31	0.4411528	2992314	2a885b73-8184-4856-8f04-47124b908825	False	22728	13947	145.0.7632.116
 2026-12-21 10:22:42	W7.H4.b.a.a.b	sonnet	1	137	full											22740	11901	145.0.7632.116
 2026-12-21 11:34:12	W7.H4.b.a.a.b	sonnet	1	137	pack											22759	13947	145.0.7632.116
+2026-12-21 11:58:05	W7.H4.b.a.a.b	sonnet	1	137	full											22708	13947	145.0.7632.116
