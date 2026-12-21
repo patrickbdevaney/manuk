@@ -4237,8 +4237,7 @@ impl App {
             // The page came from its final URL (after redirects): the address bar and the tab strip follow it.
             self.url = final_url.clone();
             let title = u.loaded_title.clone().unwrap_or_default();
-            self.browser
-                .set_loaded(self.tab_id, final_url, title, 0.0);
+            self.browser.set_loaded(self.tab_id, final_url, title, 0.0);
         }
         if let Some(title) = u.loaded_title {
             if let Some(win) = &self.window {

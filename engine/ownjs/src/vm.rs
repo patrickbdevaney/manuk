@@ -1,6 +1,6 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
 use crate::compiler::{compile_script, Func, Op};
-use crate::gc::{Cell, Dict, Heap, Kind};
+use crate::gc::{Cell, Dict, Heap, Kind, NIL};
 use crate::number;
 use crate::value::*;
 use std::collections::HashMap;
@@ -31,6 +31,8 @@ struct Frame {
     pc: usize,
     base: usize,
     ret: usize,
+    /// the callee being entered was started by `new`: a non-object return yields its `this`
+    construct: bool,
 }
 pub struct Vm {
     pub heap: Heap,
@@ -45,6 +47,9 @@ pub struct Vm {
     global: Value,
     array_proto: Value,
     string_proto: Value,
+    object_proto: Value,
+    a_prototype: u32,
+    a_dunder: u32,
     natives: Vec<Native>,
     roots: Vec<Value>,
     pub gc_runs: usize,
@@ -74,15 +79,26 @@ impl Vm {
             global: UNDEF,
             array_proto: UNDEF,
             string_proto: UNDEF,
+            object_proto: UNDEF,
+            a_prototype: 0,
+            a_dunder: 0,
             natives: vec![],
             roots: vec![],
             gc_runs: 0,
         };
+        vm.a_prototype = vm.intern("prototype");
+        vm.a_dunder = vm.intern("__proto__");
+        vm.object_proto = vm.new_object();
         vm.global = vm.new_object();
         vm.array_proto = vm.new_object();
         vm.string_proto = vm.new_object();
-        let (g, ap, sp) = (vm.global, vm.array_proto, vm.string_proto);
-        vm.roots.extend([g, ap, sp]);
+        let (g, ap, sp, op) = (vm.global, vm.array_proto, vm.string_proto, vm.object_proto);
+        vm.heap.obj_mut(ap.handle()).proto = op.handle();
+        vm.roots.extend([g, ap, sp, op]);
+        let objf = vm.native(n_object);
+        let pa = vm.a_prototype;
+        vm.set_prop(objf, pa, op);
+        vm.set_global("Object", objf);
         vm.set_global("undefined", UNDEF);
         vm.set_global("NaN", Value::dbl(f64::NAN));
         vm.set_global("Infinity", Value::dbl(f64::INFINITY));
@@ -151,7 +167,109 @@ impl Vm {
         v
     }
     fn new_object(&mut self) -> Value {
-        Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain))
+        let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain);
+        if self.object_proto.is_obj() {
+            self.heap.obj_mut(h).proto = self.object_proto.handle();
+        }
+        Value::obj(h)
+    }
+    /// prototype of an object as the language sees it (arrays default to Array.prototype)
+    fn proto_of(&self, h: u32) -> u32 {
+        let o = self.heap.obj(h);
+        if o.proto == NIL && matches!(o.kind, Kind::Array(_)) && h != self.array_proto.handle() {
+            return self.array_proto.handle();
+        }
+        o.proto
+    }
+    /// own property names in `for-in` order (integer keys ascending, then insertion order)
+    fn own_keys(&self, h: u32) -> Vec<String> {
+        let o = self.heap.obj(h);
+        let mut out: Vec<String> = vec![];
+        if let Kind::Array(a) = &o.kind {
+            out.extend((0..a.len()).map(|i| i.to_string()));
+        }
+        let atoms: &[u32] = if o.shape == DICT {
+            &o.dict.as_ref().unwrap().keys
+        } else {
+            &self.shapes[o.shape as usize].keys
+        };
+        let (mut ints, mut rest): (Vec<(u64, String)>, Vec<String>) = (vec![], vec![]);
+        for a in atoms {
+            let s = &self.atoms[*a as usize];
+            match canon_index(s) {
+                Some(i) => ints.push((i as u64, s.clone())),
+                None => rest.push(s.clone()),
+            }
+        }
+        ints.sort();
+        out.extend(ints.into_iter().map(|x| x.1));
+        out.extend(rest);
+        out
+    }
+    fn for_in_keys(&mut self, v: Value) -> Value {
+        let mut names: Vec<String> = vec![];
+        if v.is_str() {
+            let n = self.heap.str_len(v.handle());
+            names.extend((0..n).map(|i| i.to_string()));
+        } else if v.is_obj() {
+            let mut seen = std::collections::HashSet::new();
+            let mut cur = v.handle();
+            let mut depth = 0;
+            while cur != NIL && depth < 10_000 {
+                for k in self.own_keys(cur) {
+                    if seen.insert(k.clone()) {
+                        names.push(k);
+                    }
+                }
+                cur = self.heap.obj(cur).proto;
+                depth += 1;
+            }
+        }
+        let vals: Vec<Value> = names.into_iter().map(|s| self.new_string(s)).collect();
+        self.new_array(vals)
+    }
+    fn has_property(&self, h: u32, atom: u32) -> bool {
+        let mut cur = h;
+        let mut depth = 0;
+        while cur != NIL && depth < 10_000 {
+            if self.lookup(cur, atom).is_some() {
+                return true;
+            }
+            if let Kind::Array(a) = &self.heap.obj(cur).kind {
+                let s = &self.atoms[atom as usize];
+                if s == "length" || canon_index(s).map_or(false, |i| (i as usize) < a.len()) {
+                    return true;
+                }
+            }
+            cur = self.proto_of(cur);
+            depth += 1;
+        }
+        false
+    }
+    fn delete_prop(&mut self, h: u32, atom: u32) {
+        let o = self.heap.obj_mut(h);
+        if o.shape != DICT {
+            let keys = self.shapes[o.shape as usize].keys.clone();
+            if !keys.contains(&atom) {
+                return;
+            }
+            let o = self.heap.obj_mut(h);
+            let vals = std::mem::take(&mut o.slots);
+            let mut d = Dict::default();
+            d.keys = keys;
+            d.vals = vals;
+            o.dict = Some(Box::new(d));
+            o.shape = DICT;
+        }
+        let d = self.heap.obj_mut(h).dict.as_mut().unwrap();
+        if let Some(i) = d.keys.iter().position(|k| *k == atom) {
+            d.keys.remove(i);
+            d.vals.remove(i);
+            d.idx.clear();
+            for (j, k) in d.keys.iter().enumerate() {
+                d.idx.insert(*k, j);
+            }
+        }
     }
     fn new_array(&mut self, v: Vec<Value>) -> Value {
         Value::obj(self.heap.alloc_obj(ARRAY_ROOT, Kind::Array(v)))
@@ -242,6 +360,10 @@ impl Vm {
     fn get_prop_slow(&mut self, v: Value, atom: u32, ic: Option<usize>) -> R<Value> {
         if v.is_obj() {
             let h = v.handle();
+            if atom == self.a_dunder {
+                let p = self.proto_of(h);
+                return Ok(if p == NIL { NULL } else { Value::obj(p) });
+            }
             let o = self.heap.obj(h);
             let shape = o.shape;
             if shape != DICT {
@@ -276,6 +398,26 @@ impl Vm {
                     return Ok(self.heap.obj(ap).slots[s]);
                 }
             }
+            if atom == self.a_prototype
+                && matches!(
+                    self.heap.obj(h).kind,
+                    Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+                )
+            {
+                // a function's `prototype` object exists from the start; here it is made on first read
+                let p = self.new_object();
+                self.set_prop(v, atom, p);
+                return Ok(p);
+            }
+            let mut cur = self.heap.obj(h).proto;
+            let mut depth = 0;
+            while cur != NIL && depth < 10_000 {
+                if let Some(x) = self.lookup(cur, atom) {
+                    return Ok(x);
+                }
+                cur = self.heap.obj(cur).proto;
+                depth += 1;
+            }
             return Ok(UNDEF);
         }
         if v.is_str() {
@@ -303,6 +445,20 @@ impl Vm {
             return Ok(());
         }
         let h = v.handle();
+        if atom == self.a_dunder {
+            if val.is_obj() || val.is_null() {
+                let np = if val.is_null() { NIL } else { val.handle() };
+                let mut c = np;
+                while c != NIL {
+                    if c == h {
+                        return Err("TypeError: Cyclic __proto__ value".into());
+                    }
+                    c = self.proto_of(c);
+                }
+                self.heap.obj_mut(h).proto = np;
+            }
+            return Ok(());
+        }
         let before = self.heap.obj(h).shape;
         match self.set_prop(v, atom, val) {
             Some((os, slot, ns)) => {
@@ -995,6 +1151,124 @@ impl Vm {
                         x.push(v);
                     }
                 }
+                Op::New { d, a, argc } => {
+                    maybe_gc!();
+                    let callee = r!(a);
+                    if !callee.is_obj()
+                        || !matches!(
+                            self.heap.obj(callee.handle()).kind,
+                            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+                        )
+                    {
+                        return Err(format!(
+                            "TypeError: {} is not a constructor",
+                            self.display(callee)
+                        ));
+                    }
+                    let pa = self.a_prototype;
+                    let pv = self.get_prop_slow(callee, pa, None)?;
+                    let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain);
+                    self.heap.obj_mut(h).proto = if pv.is_obj() {
+                        pv.handle()
+                    } else {
+                        self.object_proto.handle()
+                    };
+                    r!(a + 1) = Value::obj(h);
+                    match self.heap.obj(callee.handle()).kind {
+                        Kind::Native(n) => {
+                            let f = self.natives[n as usize];
+                            let this = r!(a + 1);
+                            let v = f(self, this, base + a as usize + 2, argc as usize)?;
+                            r!(d) = if v.is_obj() { v } else { this };
+                        }
+                        Kind::Func(fid) | Kind::Closure(fid, _) => {
+                            if self.frames.len() >= MAX_DEPTH {
+                                return Err("RangeError: Maximum call stack size exceeded".into());
+                            }
+                            let callee_fn = Rc::clone(&self.funcs[fid as usize]);
+                            let nb = base + a as usize + 1;
+                            self.ensure(nb + callee_fn.nregs as usize);
+                            for i in argc as usize..callee_fn.nparams as usize {
+                                self.regs[nb + 1 + i] = UNDEF;
+                            }
+                            let caller = std::mem::replace(&mut cur, callee_fn);
+                            self.frames.push(Frame {
+                                func: caller,
+                                pc,
+                                base,
+                                ret: base + d as usize,
+                                construct: true,
+                            });
+                            base = nb;
+                            pc = 0;
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+                Op::InstOf { d, a, b } => {
+                    let (x, f) = (r!(a), r!(b));
+                    if !f.is_obj()
+                        || !matches!(
+                            self.heap.obj(f.handle()).kind,
+                            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+                        )
+                    {
+                        return Err(
+                            "TypeError: Right-hand side of 'instanceof' is not callable".into()
+                        );
+                    }
+                    let pa = self.a_prototype;
+                    let pv = self.get_prop_slow(f, pa, None)?;
+                    let mut res = false;
+                    if x.is_obj() && pv.is_obj() {
+                        let mut c = self.proto_of(x.handle());
+                        let mut depth = 0;
+                        while c != NIL && depth < 10_000 {
+                            if c == pv.handle() {
+                                res = true;
+                                break;
+                            }
+                            c = self.proto_of(c);
+                            depth += 1;
+                        }
+                    }
+                    r!(d) = Value::bool(res);
+                }
+                Op::In { d, a, b } => {
+                    let (k, o) = (r!(a), r!(b));
+                    if !o.is_obj() {
+                        return Err("TypeError: Cannot use 'in' operator to search for a key in a non-object".into());
+                    }
+                    let atom = self.key_atom(k);
+                    r!(d) = Value::bool(self.has_property(o.handle(), atom));
+                }
+                Op::Delete { d, o, k } => {
+                    let (ov, key) = (r!(o), r!(k));
+                    if ov.is_undef() || ov.is_null() {
+                        return Err("TypeError: Cannot convert undefined or null to object".into());
+                    }
+                    if ov.is_obj() {
+                        let h = ov.handle();
+                        let ks = self.to_string(key);
+                        match (&mut self.heap.obj_mut(h).kind, canon_index(&ks)) {
+                            (Kind::Array(a), Some(i)) => {
+                                if (i as usize) < a.len() {
+                                    a[i as usize] = UNDEF;
+                                }
+                            }
+                            _ => {
+                                let atom = self.intern(&ks);
+                                self.delete_prop(h, atom);
+                            }
+                        }
+                    }
+                    r!(d) = TRUE;
+                }
+                Op::ForInKeys { d, o } => {
+                    maybe_gc!();
+                    let ov = r!(o);
+                    r!(d) = self.for_in_keys(ov);
+                }
                 Op::Call { d, a, argc } => {
                     let callee = r!(a);
                     if !callee.is_obj() {
@@ -1020,6 +1294,7 @@ impl Vm {
                                 pc,
                                 base,
                                 ret: base + d as usize,
+                                construct: false,
                             });
                             base = nb;
                             pc = 0;
@@ -1065,9 +1340,12 @@ impl Vm {
                     r!(d) = self.mk_closure(f, env);
                 }
                 Op::Ret { r: rr } => {
-                    let v = r!(rr);
+                    let mut v = r!(rr);
                     match self.frames.pop() {
                         Some(f) => {
+                            if f.construct && !v.is_obj() {
+                                v = self.regs[base];
+                            }
                             self.regs[f.ret] = v;
                             cur = f.func;
                             pc = f.pc;
@@ -1078,7 +1356,7 @@ impl Vm {
                 }
                 Op::RetUndef => match self.frames.pop() {
                     Some(f) => {
-                        self.regs[f.ret] = UNDEF;
+                        self.regs[f.ret] = if f.construct { self.regs[base] } else { UNDEF };
                         cur = f.func;
                         pc = f.pc;
                         base = f.base;
@@ -1158,12 +1436,34 @@ impl Vm {
                 },
             );
         }
+        if v.is_obj() && key.is_str() {
+            if matches!(self.heap.obj(v.handle()).kind, Kind::Array(_)) {
+                let idx = canon_index(self.heap.flatten(key.handle()));
+                if let (Some(i), Kind::Array(a)) = (idx, &self.heap.obj(v.handle()).kind) {
+                    return Ok(a.get(i as usize).copied().unwrap_or(UNDEF));
+                }
+            }
+        }
         let atom = self.key_atom(key);
         self.get_prop_slow(v, atom, None)
     }
 }
 
 // ---------- natives ----------
+fn canon_index(s: &str) -> Option<u32> {
+    let b = s.as_bytes();
+    if b.is_empty()
+        || b.len() > 9
+        || !b.iter().all(|c| c.is_ascii_digit())
+        || (b[0] == b'0' && b.len() > 1)
+    {
+        return None;
+    }
+    s.parse().ok()
+}
+fn n_object(vm: &mut Vm, _this: Value, _b: usize, _c: usize) -> R<Value> {
+    Ok(vm.new_object())
+}
 fn arg(vm: &Vm, base: usize, argc: usize, i: usize) -> Value {
     if i < argc {
         vm.regs[base + i]

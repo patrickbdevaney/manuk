@@ -14,6 +14,8 @@ pub enum Expr {
     Index(Box<Expr>, Box<Expr>),
     Call(Box<Expr>, Vec<Expr>),
     Unary(&'static str, Box<Expr>),
+    New(Box<Expr>, Vec<Expr>),
+    Delete(Box<Expr>),
     Bin(&'static str, Box<Expr>, Box<Expr>),
     Logic(bool, Box<Expr>, Box<Expr>), // true = &&
     Cond(Box<Expr>, Box<Expr>, Box<Expr>),
@@ -38,6 +40,9 @@ pub enum Stmt {
     Block(Vec<Stmt>),
     FuncDecl(Rc<FuncDef>),
     Throw(Expr),
+    /// for (var? target in obj) body; the Option is the `var` name to hoist
+    ForIn(Option<String>, Expr, Expr, Box<Stmt>),
+    Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
     Empty,
 }
 #[derive(Debug)]

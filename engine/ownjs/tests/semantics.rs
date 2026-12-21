@@ -118,3 +118,69 @@ fn closures_survive_gc() {
     assert_eq!(vm.to_string(v), "40400:750000");
     assert!(vm.gc_runs > 3);
 }
+#[test]
+fn object_model_matches_node() {
+    // expected column produced by running the same sources through node
+    let cases: &[(&str, &str)] = &[
+        ("function F(){this.a=1} var o=new F(); o.__proto__===F.prototype", "true"),
+        ("function F(){} new F().__proto__===F.prototype", "true"),
+        ("function F(){} new F() instanceof F", "true"),
+        ("function F(){} function G(){} new F() instanceof G", "false"),
+        ("function F(){} ({}) instanceof F", "false"),
+        ("({}) instanceof Object", "true"),
+        ("function F(){} new F() instanceof Object", "true"),
+        ("[] instanceof Object", "true"),
+        ("function F(x){this.x=x} F.prototype.get=function(){return this.x}; new F(7).get()", "7"),
+        ("function A(){this.a=1} function B(){A.call?0:0; this.b=2} B.prototype=new A(); var b=new B(); b.a+':'+b.b+':'+(b instanceof A)", "1:2:true"),
+        ("function F(){return {z:9}} new F().z", "9"),
+        ("function F(){this.k=1;return 5} new F().k", "1"),
+        ("function F(){} F.prototype.m=1; var o=new F(); o.m=2; o.m+':'+F.prototype.m", "2:1"),
+        ("var a={x:1}; var b={}; b.__proto__=a; b.x", "1"),
+        ("var a={x:1}; var b={__proto__:a,y:2}; b.x+b.y", "3"),
+        ("var o={a:1,b:2}; var s=''; for(var k in o) s+=k; s", "ab"),
+        ("var o={b:1,a:2,2:0,1:0}; var s=''; for(var k in o) s+=k; s", "12ba"),
+        ("function F(){this.own=1} F.prototype.inh=2; var s=''; for(var k in new F()) s+=k; s", "owninh"),
+        ("var p={x:1}; var o={__proto__:p,x:2,y:3}; var s=''; for(var k in o) s+=k; s", "xy"),
+        ("var a=[10,20,30]; var s=0; for(var i in a) s+=a[i]; s", "60"),
+        ("var s=''; for(var i in 'ab') s+=i; s", "01"),
+        ("var s=''; var o={a:1,b:2,c:3}; for(var k in o){ if(k=='b') continue; if(k=='c') break; s+=k } s", "a"),
+        ("var k; var s=''; for(k in {p:1,q:2}) s+=k; s+k", "pqq"),
+        ("'a' in {a:1}", "true"),
+        ("'b' in {a:1}", "false"),
+        ("function F(){} F.prototype.m=1; 'm' in new F()", "true"),
+        ("0 in [5]", "true"),
+        ("1 in [5]", "false"),
+        ("'length' in []", "true"),
+        ("var o={a:1,b:2}; delete o.a; ('a' in o)+':'+o.b", "false:2"),
+        ("var o={a:1,b:2}; var r=delete o.a; var s=''; for(var k in o) s+=k; r+s", "trueb"),
+        ("var o={a:1}; delete o['a']; o.a", "undefined"),
+        ("var o={a:1,b:2,c:3}; delete o.b; o.d=4; var s=''; for(var k in o) s+=k; s", "acd"),
+        ("var o={a:1}; delete o.zz", "true"),
+        ("function f(x){switch(x){case 1:return 'one';case 2:return 'two';default:return 'many'}} f(1)+f(2)+f(9)", "onetwomany"),
+        ("function f(x){var s='';switch(x){case 1:s+='a';case 2:s+='b';break;case 3:s+='c'}return s} f(1)+'|'+f(2)+'|'+f(3)+'|'+f(4)", "ab|b|c|"),
+        ("function f(x){var s='';switch(x){default:s+='d';case 1:s+='a';break;case 2:s+='b'}return s} f(1)+'|'+f(2)+'|'+f(7)", "a|b|da"),
+        ("var s='';for(var i=0;i<4;i++){switch(i){case 1:continue;case 3:break;default:s+=i}s+='-'}s", "0-2--"),
+        ("function f(x){switch(x){case '1':return 's';case 1:return 'n'}return 'none'} f(1)+f('1')+f(true)", "nsnone"),
+        ("var o={m(a){return a+1}, n(){return this.k}, k:5}; o.m(1)+o.n()", "7"),
+        ("var o={if(){return 1}, default(){return 2}}; o.if()+o.default()", "3"),
+        ("function F(a,b){this.s=a+b} var o=new F(1,2); o.s", "3"),
+        ("function F(){} var G=F; new G() instanceof F", "true"),
+        ("var ns={F:function(){this.v=3}}; new ns.F().v", "3"),
+        ("function F(){this.v=4} new F().v", "4"),
+    ];
+    let mut bad = vec![];
+    for (src, want) in cases {
+        let got = run(src);
+        if got != *want {
+            bad.push(format!("{} => got {:?} want {:?}", src, got, want));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+#[test]
+fn object_model_errors() {
+    assert!(run("var x=1; new x()").starts_with("ERR TypeError"));
+    assert!(run("({}) instanceof 3").starts_with("ERR TypeError"));
+    assert!(run("'a' in 3").starts_with("ERR TypeError"));
+    assert!(run("var a={}; a.__proto__=a").starts_with("ERR TypeError"));
+}

@@ -22,6 +22,8 @@ pub struct Obj {
     pub slots: Vec<Value>,
     pub kind: Kind,
     pub dict: Option<Box<Dict>>, // used only when shape == DICT_SHAPE
+    /// prototype object handle, NIL = none
+    pub proto: u32,
 }
 #[derive(Default)]
 pub struct Dict {
@@ -82,6 +84,7 @@ impl Heap {
             slots: Vec::new(),
             kind,
             dict: None,
+            proto: NIL,
         })))
     }
     pub fn should_collect(&self) -> bool {
@@ -152,6 +155,9 @@ impl Heap {
                     work.push(*r);
                 }
                 Cell::Obj(o) => {
+                    if o.proto != NIL {
+                        work.push(o.proto);
+                    }
                     for v in &o.slots {
                         if v.is_heap() {
                             work.push(v.handle());
