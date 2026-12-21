@@ -1,0 +1,4 @@
+{"task": "t001", "kind": "search", "url": "https://duckduckgo.com/", "shots": [], "loc": {"search": true, "form": false, "menu": true, "video": false}, "nlinks": 3, "title_before": "", "diff_after_first_click": 0.0015, "title_after_first_click": "", "click_xy": [418, 59], "ok": true, "detail": "url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&we_feature_name=search-from", "secs": 18}
+{"task": "t006", "kind": "follow3", "url": "https://news.ycombinator.com/", "shots": [], "loc": {"search": false, "form": false, "menu": false, "video": false}, "nlinks": 3, "title_before": "", "diff_after_first_click": 0.0109, "title_after_first_click": "", "click_xy": [152, 20], "ok": true, "detail": "3 navigations", "secs": 23}
+{"task": "t007", "error": "TimeoutError:"}
+{"task": "t014", "error": "KeyError:'data'"}
