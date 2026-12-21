@@ -1,0 +1,4 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+chrome	t085	search	1	1	19	S=0 url=https://www.costco.com/s?keyword=manuk%20browser;consent=none	145.0.7632.116
+chrome	t085	search	2	1	11	S=0 url=https://www.costco.com/s?keyword=manuk%20browser;consent=none	145.0.7632.116
+chrome	t085	search	3	1	11	S=0 url=https://www.costco.com/s?keyword=manuk%20browser;consent=none	145.0.7632.116

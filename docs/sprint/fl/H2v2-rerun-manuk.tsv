@@ -1,0 +1,103 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t001	search	1	0	33	class=ACTION_TIMEOUT;url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk;consent=none	145.0.7632.116
+manuk	t001	search	2	0	31	class=ACTION_TIMEOUT;url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk;consent=none	145.0.7632.116
+manuk	t001	search	3	0	31	class=ACTION_TIMEOUT;url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk;consent=none	145.0.7632.116
+manuk	t004	search	1	0	34	class=ACTION_TIMEOUT;url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo;consent=none	145.0.7632.116
+manuk	t004	search	2	0	31	class=ACTION_TIMEOUT;url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo;consent=none	145.0.7632.116
+manuk	t004	search	3	0	31	class=ACTION_TIMEOUT;url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo;consent=none	145.0.7632.116
+manuk	t007	follow3	1	0	47	class=ACTION_TIMEOUT;link 3 did not navigate;consent=none	145.0.7632.116
+manuk	t007	follow3	2	0	35	class=ACTION_TIMEOUT;link 3 did not navigate;consent=none	145.0.7632.116
+manuk	t007	follow3	3	0	35	class=ACTION_TIMEOUT;link 3 did not navigate;consent=none	145.0.7632.116
+manuk	t010	follow3	1	0	67	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t010	follow3	2	0	18	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t010	follow3	3	0	18	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t013	video	1	1	34	media_diff=0.668 colours=64 S=0;consent=none	145.0.7632.116
+manuk	t013	video	2	0	21	class=ACTION_FAIL;media_diff=0.000 colours=64 S=0;consent=none	145.0.7632.116
+manuk	t013	video	3	1	23	media_diff=0.668 colours=64 S=0;consent=none	145.0.7632.116
+manuk	t016	form	1	1	15	field_diff=0.079 S=0;consent=none	145.0.7632.116
+manuk	t016	form	2	1	11	field_diff=0.073 S=0;consent=none	145.0.7632.116
+manuk	t016	form	3	1	11	field_diff=0.073 S=0;consent=none	145.0.7632.116
+manuk	t019	form	1	0	30	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t019	form	2	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t019	form	3	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t022	search	1	0	16	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t022	search	2	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t022	search	3	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t025	read_scroll	1	1	17	scroll_diff=0.196;consent=none	145.0.7632.116
+manuk	t025	read_scroll	2	1	10	scroll_diff=0.199;consent=none	145.0.7632.116
+manuk	t025	read_scroll	3	1	10	scroll_diff=0.199;consent=none	145.0.7632.116
+manuk	t028	read_scroll	1	0	11	class=ACTION_FAIL;scroll_diff=0.000;consent=none	145.0.7632.116
+manuk	t028	read_scroll	2	0	10	class=ACTION_FAIL;scroll_diff=0.000;consent=none	145.0.7632.116
+manuk	t028	read_scroll	3	0	10	class=ACTION_FAIL;scroll_diff=0.000;consent=none	145.0.7632.116
+manuk	t031	menu	1	0	23	class=ACTION_FAIL;menu_diff=0.001 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t031	menu	2	0	12	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t031	menu	3	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t034	menu	1	1	24	menu_diff=0.028 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t034	menu	2	1	12	menu_diff=0.028 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t034	menu	3	1	12	menu_diff=0.028 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t037	follow3	1	0	129	class=ACTION_TIMEOUT;link 1 did not navigate;consent=none	145.0.7632.116
+manuk	t037	follow3	2	0	52	class=ACTION_TIMEOUT;link 2 did not navigate;consent=none	145.0.7632.116
+manuk	t037	follow3	3	0	51	class=ACTION_TIMEOUT;link 2 did not navigate;consent=none	145.0.7632.116
+manuk	t040	form	1	0	22	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t040	form	2	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t040	form	3	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t043	form	1	0	10	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t043	form	2	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t043	form	3	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t046	read_scroll	1	0	22	class=ACTION_FAIL;first frame blank;consent=none	145.0.7632.116
+manuk	t046	read_scroll	2	0	8	class=ACTION_FAIL;first frame blank;consent=none	145.0.7632.116
+manuk	t046	read_scroll	3	0	8	class=ACTION_FAIL;first frame blank;consent=none	145.0.7632.116
+manuk	t049	read_scroll	1	1	13	scroll_diff=0.316;consent=none	145.0.7632.116
+manuk	t049	read_scroll	2	1	10	scroll_diff=0.316;consent=none	145.0.7632.116
+manuk	t049	read_scroll	3	1	10	scroll_diff=0.316;consent=none	145.0.7632.116
+manuk	t052	search	1	0	53	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t052	search	2	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t052	search	3	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t055	menu	1	0	25	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t055	menu	2	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t055	menu	3	0	12	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t058	video	1	0	21	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t058	video	2	0	8	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t058	video	3	0	8	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t061	video	1	0	25	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t061	video	2	0	8	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t061	video	3	0	8	class=EMPTY_LOCATE;no video candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t064	form	1	1	13	field_diff=0.079 S=0;consent=none	145.0.7632.116
+manuk	t064	form	2	1	11	field_diff=0.073 S=0;consent=none	145.0.7632.116
+manuk	t064	form	3	1	12	field_diff=0.073 S=0;consent=none	145.0.7632.116
+manuk	t067	form	1	0	17	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t067	form	2	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t067	form	3	0	8	class=EMPTY_LOCATE;no form candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t070	read_scroll	1	0	11	class=ACTION_FAIL;scroll_diff=0.027;consent=none	145.0.7632.116
+manuk	t070	read_scroll	2	0	10	class=ACTION_FAIL;scroll_diff=0.027;consent=none	145.0.7632.116
+manuk	t070	read_scroll	3	0	10	class=ACTION_FAIL;scroll_diff=0.027;consent=none	145.0.7632.116
+manuk	t073	read_scroll	1	1	27	scroll_diff=0.962;consent=none	145.0.7632.116
+manuk	t073	read_scroll	2	1	10	scroll_diff=0.970;consent=none	145.0.7632.116
+manuk	t073	read_scroll	3	1	13	scroll_diff=0.962;consent=none	145.0.7632.116
+manuk	t076	search	1	0	16	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t076	search	2	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t076	search	3	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t079	search	1	0	39	class=ACTION_TIMEOUT;url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -;consent=none	145.0.7632.116
+manuk	t079	search	2	0	31	class=ACTION_TIMEOUT;url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -;consent=none	145.0.7632.116
+manuk	t079	search	3	0	31	class=ACTION_TIMEOUT;url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -;consent=none	145.0.7632.116
+manuk	t082	search	1	0	12	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t082	search	2	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t082	search	3	0	8	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=none	145.0.7632.116
+manuk	t085	search	1	0	52	class=ACTION_TIMEOUT;url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk;consent=none	145.0.7632.116
+manuk	t085	search	2	0	31	class=ACTION_TIMEOUT;url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk;consent=none	145.0.7632.116
+manuk	t085	search	3	0	31	class=ACTION_TIMEOUT;url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk;consent=none	145.0.7632.116
+manuk	t088	follow3	1	0	10	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t088	follow3	2	0	8	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t088	follow3	3	0	8	class=EMPTY_LOCATE;only 0 links located (first viewport + band);consent=none	145.0.7632.116
+manuk	t091	search	1	0	16	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=still_present	145.0.7632.116
+manuk	t091	search	2	0	11	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=still_present	145.0.7632.116
+manuk	t091	search	3	0	10	class=EMPTY_LOCATE;no search candidate in first viewport or scroll band;consent=still_present	145.0.7632.116
+manuk	t094	search	1	1	23	S=0 url=https://search.yahoo.com/search;_ylt=A2RRa1pQrylr8gIAWphDDWVH?fr=sfp&fr2=p%3As%2Cv%3Asfp%2;consent=none	145.0.7632.116
+manuk	t094	search	2	0	41	class=ACTION_TIMEOUT;url_after=|manuk;consent=none	145.0.7632.116
+manuk	t094	search	3	0	41	class=ACTION_TIMEOUT;url_after=|manuk;consent=none	145.0.7632.116
+manuk	t097	follow3	1	0	27	class=ACTION_TIMEOUT;link 1 did not navigate;consent=none	145.0.7632.116
+manuk	t097	follow3	2	0	29	class=ACTION_TIMEOUT;link 2 did not navigate;consent=none	145.0.7632.116
+manuk	t097	follow3	3	0	25	class=ACTION_TIMEOUT;link 1 did not navigate;consent=none	145.0.7632.116
+manuk	t100	read_scroll	1	1	18	scroll_diff=0.371;consent=none	145.0.7632.116
+manuk	t100	read_scroll	2	1	10	scroll_diff=0.371;consent=none	145.0.7632.116
+manuk	t100	read_scroll	3	1	13	scroll_diff=0.371;consent=none	145.0.7632.116
