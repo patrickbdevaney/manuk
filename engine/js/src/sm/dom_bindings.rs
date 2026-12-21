@@ -21704,6 +21704,71 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         // and SNAP to scroll-snap points, so scrollTo and a same-line read agree with Chrome. The
         // `behavior: 'smooth'` option is accepted and ignored — we jump to the target, a conforming
         // fallback for an engine with no compositor timeline (the position is correct, just not animated).
+        // ---- W7.H4.b.a.a.b: SVG element geometry joins — `ownerSVGElement`, `createSVGPoint`,
+        // `getScreenCTM`/`getCTM`. d3/react-stockcharts do `pt = svg.createSVGPoint(); pt.x = e.clientX;
+        // pt.matrixTransform(el.getScreenCTM().inverse())` to turn a pointer into user space; absent, the
+        // call threw and the chart fell back to a wrong rect. The matrix is the SAME viewport mapping
+        // `getBoundingClientRect` already applies to an SVG child (viewBox, xMidYMid meet, svg origin).
+        // Honest bound: per-element `transform=` attributes and non-default preserveAspectRatio are not applied.
+        if (__elProto && typeof __elProto.getScreenCTM !== 'function') { try {
+            var SVGNS = 'http://www.w3.org/2000/svg';
+            var isSvgEl = function (n) { return !!n && n.nodeType === 1 && n.namespaceURI === SVGNS; };
+            var ownerSvg = function (n) {
+                var a = n.parentNode;
+                while (a && !(isSvgEl(a) && a.localName === 'svg')) a = a.parentNode;
+                return a || null;
+            };
+            var Mat = function (a, b, c, d, e, f) {
+                this.a = a; this.b = b; this.c = c; this.d = d; this.e = e; this.f = f;
+            };
+            Mat.prototype.inverse = function () {
+                var det = this.a * this.d - this.b * this.c;
+                if (!det) throw new Error('InvalidStateError: matrix is not invertible');
+                var a = this.d / det, b = -this.b / det, c = -this.c / det, d = this.a / det;
+                return new Mat(a, b, c, d, -(a * this.e + c * this.f), -(b * this.e + d * this.f));
+            };
+            Mat.prototype.multiply = function (o) {
+                return new Mat(this.a * o.a + this.c * o.b, this.b * o.a + this.d * o.b,
+                    this.a * o.c + this.c * o.d, this.b * o.c + this.d * o.d,
+                    this.a * o.e + this.c * o.f + this.e, this.b * o.e + this.d * o.f + this.f);
+            };
+            Mat.prototype.translate = function (x, y) { return this.multiply(new Mat(1, 0, 0, 1, x, y)); };
+            Mat.prototype.scale = function (s) { return this.multiply(new Mat(s, 0, 0, s, 0, 0)); };
+            var Pt = function (x, y) { this.x = x; this.y = y; };
+            Pt.prototype.matrixTransform = function (m) {
+                return new Pt(m.a * this.x + m.c * this.y + m.e, m.b * this.x + m.d * this.y + m.f);
+            };
+            var screenCTM = function (el) {
+                var svg = isSvgEl(el) && el.localName === 'svg' ? el : ownerSvg(el);
+                if (!svg) return null;
+                var r = svg.getBoundingClientRect(), s = 1, tx = r.left, ty = r.top;
+                var vb = svg.getAttribute('viewBox');
+                if (vb) {
+                    var n = vb.trim().split(/[\s,]+/).map(parseFloat);
+                    if (n.length === 4 && n[2] > 0 && n[3] > 0) {
+                        s = Math.min(r.width / n[2], r.height / n[3]);
+                        tx += (r.width - n[2] * s) / 2 - n[0] * s;
+                        ty += (r.height - n[3] * s) / 2 - n[1] * s;
+                    }
+                }
+                return new Mat(s, 0, 0, s, tx, ty);
+            };
+            Object.defineProperty(__elProto, 'ownerSVGElement', {
+                configurable: true, enumerable: true,
+                get: function () { return isSvgEl(this) ? ownerSvg(this) : undefined; }
+            });
+            // Exposed ONLY on SVG elements (createSVGPoint/Matrix only on <svg>): d3.pointer does
+            // `svg = node.ownerSVGElement || node; if (svg.createSVGPoint) ... node.getScreenCTM().inverse()`,
+            // so a createSVGPoint visible on an HTML <div> would send it down the SVG path and throw.
+            var svgOnly = function (name, fn, svgRoot) {
+                Object.defineProperty(__elProto, name, { configurable: true, enumerable: true,
+                    get: function () { return isSvgEl(this) && (!svgRoot || this.localName === 'svg') ? fn : undefined; } });
+            };
+            svgOnly('getScreenCTM', function () { return screenCTM(this); }, false);
+            svgOnly('getCTM', function () { return screenCTM(this); }, false);
+            svgOnly('createSVGPoint', function () { return new Pt(0, 0); }, true);
+            svgOnly('createSVGMatrix', function () { return new Mat(1, 0, 0, 1, 0, 0); }, true);
+        } catch (e) { g.__svgCtmErr = String(e); } }
         if (__elProto && typeof __elProto.scrollTo !== 'function') {
             var __scrollArgs = function (a, b) {
                 // (x, y) number pair OR a { left, top } options object. Missing axis → undefined (the

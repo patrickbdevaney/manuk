@@ -3966,3 +3966,13 @@ SpiderMonkey records a SavedFrame allocation stack on every `Promise` creation w
 ## W7.H5.1.a — runtime-inserted module scripts: compile as modules, and SHARE one module registry
 
 `fetch_and_run_dynamic_scripts` routes a runtime-inserted `<script type=module src>` to `PageContext::eval_module` (module compile, base = the script's own url, `import.meta.url` = that url; `MANUK_NO_DYN_MODULES=1` restores the old classic-only path). The registry of compiled modules is NOT cleared per script: apps like X load several runtime-inserted module scripts that import one React chunk, and a per-script clear re-instantiated it (two Reacts, `t.H is null` in the second one's hooks, X's hydration fell into its "Something went wrong" boundary). The registry now lives until the next navigation's `set_module_graph_sources` seed. Diagnosis aids kept: module records are named by their url in stack traces, and `console.*` logs an Error argument's `.stack`. Gates: `w7h51_dynamic_module_script` (red with `MANUK_NO_DYN_MODULES=1`) and `w7h51a_shared_module_instance` (red = `evals=2 same=false` if the per-script clear is restored).
+
+## SVG element geometry joins (W7.H4.b.a.a.b)
+
+`ownerSVGElement` (nearest `<svg>` ancestor; `null` for the outermost `<svg>`, `undefined` on non-SVG nodes),
+`createSVGPoint`/`createSVGMatrix`, `getScreenCTM`/`getCTM` and `matrixTransform(m.inverse())` are defined in the window
+prelude (`dom_bindings.rs`) as getters that yield `undefined` off SVG elements (`createSVGPoint`/`createSVGMatrix` only
+on `<svg>`): d3.pointer tests `(node.ownerSVGElement || node).createSVGPoint`, so a leak onto HTML nodes would throw. The CTM is the same viewport mapping `getBoundingClientRect` already applies to an SVG child
+(svg origin + viewBox, xMidYMid meet). Bound: per-element `transform=` and non-default `preserveAspectRatio` are not applied.
+Before this, `pt.matrixTransform(el.getScreenCTM().inverse())` threw and d3 / react-stockcharts fell back to a wrong rect.
+Gate: `scripts/svg-geom-gate.py` diffs the fixture's lines against `manuk-mcp --backend chrome` (pin 145.0.7632.116).

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0"><div style="height:40px"></div>
+<svg id="s" width="200" height="100" viewBox="0 0 100 50" style="display:block;margin-left:30px">
+  <g id="g"><rect id="r" x="10" y="10" width="20" height="10"/><path id="p" d="M40 5 L60 5 L60 25 L40 25 Z"/></g>
+</svg><script>
+// W7.H4.b.a.a.b: SVG element geometry. An offset <rect> in a scaled <svg>; every line is compared with Chrome.
+var r = [], R = document.getElementById('r'), S = document.getElementById('s'), G = document.getElementById('g'), P = document.getElementById('p');
+function bb(e) { var b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].join(','); }
+r.push('rect:' + bb(R)); r.push('path:' + bb(P)); r.push('g:' + bb(G));
+r.push('owner:' + R.ownerSVGElement.id + '/' + G.ownerSVGElement.id + '/' + S.ownerSVGElement + '/' + document.body.ownerSVGElement);
+var m = R.getScreenCTM(); r.push('ctm:' + [m.a, m.b, m.c, m.d, m.e, m.f].join(','));
+var pt = S.createSVGPoint(); pt.x = 50; pt.y = 60;
+var u = pt.matrixTransform(R.getScreenCTM().inverse()); r.push('user:' + u.x + ',' + u.y);
+r.forEach(function (line) { var p = document.createElement('p'); p.textContent = 'r ' + line; document.body.appendChild(p); });
+</script></body>
