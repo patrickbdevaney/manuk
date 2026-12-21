@@ -7331,6 +7331,39 @@ mod incr_tests {
         }
     }
 
+    /// W7.H6.1.a.a.a.a.a.a — rules the MinimalCascade matcher cannot see (CSS nesting, `:any-link`) that
+    /// name the `<html>` class must not leave descendants stale after the flip.
+    #[test]
+    fn html_class_flip_rules_the_matcher_cannot_see_are_not_stale() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let body =
+            "<div class=m>a</div><a href=/x>l</a><p>c</p><p>d</p><p>e</p><p>f</p><p>g</p><p>h</p>";
+        for css in [
+            ".js { .m { display: none } }",
+            ".js a:any-link { display: none }",
+            ".js { & a { display: none } }",
+            "html.js { .m { display: none } }",
+        ] {
+            let mut dom = manuk_html::parse(&format!(
+                "<html class=nojs><head><style>{css}</style></head><body>{body}</body></html>"
+            ));
+            let sheets = MinimalCascade::collect_style_elements(&dom);
+            let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+            let html = dom
+                .children(dom.root())
+                .find(|&c| dom.is_element(c))
+                .unwrap();
+            dom.set_attr(html, "class", "js");
+            let inc = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+            let full = full_fresh(&dom, &sheets);
+            for (n, cs) in &full {
+                assert!(inc.get(n) == Some(cs), "{css}: node {n:?} is stale");
+            }
+        }
+    }
+
     /// W7.H6.1.a.a.a.a.a — an `<html>` class flip that leaves `<html>`'s MinimalCascade style alone but
     /// moves what Stylo hands down from it must not reuse the descendants' styles.
     #[test]
