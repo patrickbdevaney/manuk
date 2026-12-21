@@ -6238,7 +6238,7 @@ impl Page {
             // tick; performing all of them is work the user did not ask for and will not see. The
             // document's own data requests come first (they are issued first), so a prefix is the right
             // truncation — and it is LOGGED, because a silent cap reads as "we did everything".
-            const MAX_PER_ROUND: usize = 40;
+            const MAX_PER_ROUND: usize = 160;
             if reqs.len() > MAX_PER_ROUND {
                 tracing::warn!(
                     queued = reqs.len(),
@@ -15593,9 +15593,9 @@ async fn prefetch_module_graph(
         if sources.contains_key(&key) {
             continue;
         }
-        if fetched_count >= 512 {
+        if fetched_count >= 2048 {
             tracing::warn!(
-                "module graph pre-fetch hit the 512-module cap — linking with what arrived"
+                "module graph pre-fetch hit the 2048-module cap — linking with what arrived"
             );
             break;
         }

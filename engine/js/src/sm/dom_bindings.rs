@@ -17927,7 +17927,7 @@ thread_local! {
 }
 
 /// A page that `import()`s more than this many modules it did not name up front is not converging.
-const MAX_ON_DEMAND_MODULES: usize = 256;
+const MAX_ON_DEMAND_MODULES: usize = 1024;
 
 /// **Fetch an `import()` target the document pre-fetch did not carry, plus its static import closure.**
 ///

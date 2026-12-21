@@ -2022,6 +2022,10 @@
   - L39 · The history this closes
   - L51 · Gate
 
+## Engine budget caps raised (FL.H3.5)
+`docs/wiki/engine-budget-caps-raised.md`
+
+
 ## Every font context in a process shares one system-font table
 `docs/wiki/every-font-context-in-a-process-shares-one-system-font-table.md`
 
@@ -4097,4 +4101,4 @@
 
 
 ---
-3212 sections across 220 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3212 sections across 221 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

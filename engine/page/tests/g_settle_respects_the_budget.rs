@@ -1,7 +1,7 @@
 //! **G_SETTLE_RESPECTS_THE_BUDGET — settling a round of fetch results must stop when the load budget
 //! is gone, not only between rounds.**
 //!
-//! `pump_page_fetches` performs up to `MAX_PER_ROUND` (40) of the page's own `fetch`/XHR requests per
+//! `pump_page_fetches` performs up to `MAX_PER_ROUND` (160) of the page's own `fetch`/XHR requests per
 //! round and then settles them in a loop. **Settling one runs the page's promise continuation, which
 //! drains the event loop** — so a page that is not converging pays a full drain ceiling *per settled
 //! request*, and that loop had no clock in it at all. The outer per-round check cannot see any of it.
