@@ -883,3 +883,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-21 03:30:42	FL.H2.b	opus	2	1	full													145.0.7632.116
 2026-12-21 03:31:16	FL.H2.b	opus	2	1	pack													145.0.7632.116
 2026-12-21 03:31:52	FL.H2.c	sonnet	1	1	full													145.0.7632.116
+2026-12-21 03:32:27	FL.H2.c	opus	2	1	pack													145.0.7632.116
