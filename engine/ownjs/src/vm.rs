@@ -5,6 +5,8 @@ use crate::number;
 use crate::value::*;
 use std::collections::HashMap;
 use std::rc::Rc;
+#[path = "builtins.rs"]
+mod builtins;
 
 pub struct Ic {
     pub atom: u32,
@@ -69,6 +71,10 @@ pub struct Vm {
     array_proto: Value,
     string_proto: Value,
     object_proto: Value,
+    function_proto: Value,
+    number_proto: Value,
+    boolean_proto: Value,
+    rng: u64,
     a_prototype: u32,
     a_dunder: u32,
     natives: Vec<Native>,
@@ -108,6 +114,10 @@ impl Vm {
             array_proto: UNDEF,
             string_proto: UNDEF,
             object_proto: UNDEF,
+            function_proto: UNDEF,
+            number_proto: UNDEF,
+            boolean_proto: UNDEF,
+            rng: 0x2545F4914F6CDD1D,
             a_prototype: 0,
             a_dunder: 0,
             natives: vec![],
@@ -167,6 +177,7 @@ impl Vm {
             let a = vm.intern(n);
             vm.set_prop(o, a, nf);
         }
+        vm.init_builtins();
         vm
     }
     fn native(&mut self, f: Native) -> Value {
@@ -223,6 +234,13 @@ impl Vm {
         let o = self.heap.obj(h);
         if o.proto == NIL && matches!(o.kind, Kind::Array(_)) && h != self.array_proto.handle() {
             return self.array_proto.handle();
+        }
+        if o.proto == NIL
+            && matches!(o.kind, Kind::Func(_) | Kind::Closure(..) | Kind::Native(_))
+            && self.function_proto.is_obj()
+            && h != self.function_proto.handle()
+        {
+            return self.function_proto.handle();
         }
         o.proto
     }
@@ -398,12 +416,14 @@ impl Vm {
         };
         let res = match kind {
             Err(n) => {
-                self.ensure(top + args.len() + 2);
+                self.ensure(top + args.len() + 3);
+                self.regs[top] = f;
+                self.regs[top + 1] = this;
                 for (i, a) in args.iter().enumerate() {
-                    self.regs[top + i] = *a;
+                    self.regs[top + 2 + i] = *a;
                 }
                 let nf = self.natives[n as usize];
-                nf(self, this, top, args.len())
+                nf(self, this, top + 2, args.len())
             }
             Ok(fid) => {
                 if self.frames.len() >= MAX_DEPTH {
@@ -609,6 +629,18 @@ impl Vm {
             let sp = self.string_proto.handle();
             return match self.lookup(sp, atom) {
                 Some(x) => self.acc_get(sp, atom, x, v),
+                None => Ok(UNDEF),
+            };
+        }
+        if v.is_num() || v == TRUE || v == FALSE {
+            let p = if v.is_num() {
+                self.number_proto
+            } else {
+                self.boolean_proto
+            }
+            .handle();
+            return match self.lookup(p, atom) {
+                Some(x) => self.acc_get(p, atom, x, v),
                 None => Ok(UNDEF),
             };
         }
