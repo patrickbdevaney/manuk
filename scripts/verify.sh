@@ -209,6 +209,7 @@ _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_s
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
 _launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
+_launch glsd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_event_stops_at_document
 _launch gfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_form
 _launch gdf cargo test -q -p manuk-page --features stylo,spidermonkey --test g_defer
 _launch gf cargo test -q -p manuk-page --features stylo,spidermonkey --test g_first_paint
@@ -621,6 +622,10 @@ if [ -n "$GIF" ]; then ok "iframes: $GIF"; else bad "G_IFRAME failed — an embe
 head_ "G_CROSS_ORIGIN_FRAME_MESSAGE · an embedded player/payment frame must be able to say it is ready"
 GXFM=$(_out gxfm | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
 if [ -n "$GXFM" ]; then ok "cross-origin frame messages: $GXFM"; else bad "G_CROSS_ORIGIN_FRAME_MESSAGE failed — a cross-origin frame's parent.postMessage never reaches its embedder (dailymotion.com renders blank)"; fi
+
+head_ "G_LOAD_EVENT_STOPS_AT_DOCUMENT · an <img>/<script> load never reaches window listeners (W7.H1.a.a.a)"
+GLSD=$(_out glsd | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+if [ -n "$GLSD" ]; then ok "element load stops at the document: $GLSD"; else bad "G_LOAD_EVENT_STOPS_AT_DOCUMENT failed — an element's load reaches window capture listeners (web-vitals timers pile up; npr.org cold render +6 s)"; fi
 
 head_ "G_FORM · the browser must be WRITABLE — submit is cancellable, and forms serialize correctly"
 # Forms are 50% of the corpus. The load-bearing assertion is that `preventDefault()` on `submit` is

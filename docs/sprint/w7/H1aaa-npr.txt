@@ -13,3 +13,26 @@ Where the time went (MANUK_CASCADE_PROFILE / MANUK_RESTYLE_TRACE, same box)
 MANUK_INCR_VERIFY=1, INCR MISMATCH count: npr 0, wikipedia Rust 0, bbc.com/news 0, github servo/servo 0, MDN @container 0
 
 release binary: 71.8 MB -> 73.9 MB (opt-level 3 on css/layout/dom/page/stylo/selectors/cssparser/taffy/png/fdeflate/flate2)
+
+== W7.H1.a.a.a second pass (2026-12-21, HEAD c47ae6aa2 + fix, chrome_ver=145.0.7632.116) ==
+Where the 22 s went (MANUK_RENDER_PHASES=1 + scripts/render-phases.py, before the fix, 2 runs 21.7/21.8 s):
+  settle_async 8.5 s (fixed 8 s budget, not tuned), images_fetch_decode_apply 6.9 s (7.2 s cpu),
+  blocking_scripts_and_first_cascade 3.0 s, prefetch_document 1.4-1.8 s
+  images phase split: fetch+decode 0.74 s cpu, inline svgs 0.07 s, relayout 0.15 s, deliver_image_loads 6.2 s
+  deliver_image_loads = event-loop drain PREEMPTED at its 5 s budget (count=191 tasks); 3126 tasks queued after
+  load, 3117 of them web-vitals TTFB setTimeout callbacks (MANUK_TASK_TRACE + MANUK_RENDER_EVAL probe)
+Cause: __dispatchEvent hopped element `load` events to window capture listeners; web-vitals whenReady
+  re-registers a new capture closure on each, so the set doubled per subresource load (capped at 4096).
+  DOM: a Document's parent is null for `load`. Chrome 145.0.7632.116 on the reduced page: win:0 doc:12 reg:0 winClick:2
+Fix: no window hop for `load` (engine/js/src/sm/dom_bindings.rs). Gate engine/page/tests/g_load_event_stops_at_document.rs
+  green: win:0 doc:12 reg:0 winClick:2; red with the hop restored: win:12 doc:12 reg:12280 winClick:2
+After (same box, standalone `manuk render https://www.npr.org/ --gui-path`): 18.4 / 18.27 / 19.10 / 18.83 / 18.61 s
+  images_fetch_decode_apply 6.9 s -> 1.5 s; load_event 0.5 -> 2.5 s (the page's own load work now runs; before, the
+  drain stopped early on the queued timers); no PREEMPTED drain
+scripts/human-scorecard.py h50, 3 runs (noref: Chrome's npr capture times out at 45 s every time):
+  pass A 21.48 / 18.34 / 18.33 s   rss 904-932 MB
+  pass B 24.69 / 19.36 / 17.95 s   rss 906-934 MB
+  gate h50 cold <= 20 s: runs 2-3 met in both passes, run 1 NOT met
+Run 1 is measured right after the scorecard's own Chrome capture of npr. Controlled: Chrome capture then render
+  immediately: prefetch_document 10.7 s / 9.0 s / 8.3 s (cpu 0.18-0.48 s; www.npr.org DNS 1.6 s, connect 4.4 s,
+  TLS 1.9 s), total 29.1 / 24.9 s; Chrome capture, 15 s gap, then render: prefetch 1.4 s, total 18.6 s.

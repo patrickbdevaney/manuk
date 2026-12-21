@@ -19238,9 +19238,14 @@ const LISTENER_PRELUDE: &str = r#"
         };
         // The window is the root of the event path for any node attached to a document. Events the
         // host already fires at BOTH document and window by hand (below) must not hop twice.
+        // ⚠ W7.H1.a.a.a: a `load` event NEVER reaches the window from inside the document (DOM "get the
+        // parent" of a Document returns null when the event's type is `load`), so an <img>/<script>/<iframe>
+        // `load` stops at the document even in the capture phase. Hopping it ran web-vitals'
+        // `addEventListener('load', () => whenReady(cb), true)` once per subresource; each run registers a
+        // fresh closure, and npr.org reached ~3100 queued TTFB timers that ate a full 5 s drain.
         var __hop = path.length > 0 && path[path.length - 1].nodeType === 9 &&
-            typeof globalThis.__winHop === 'function' &&
-            !(path.length === 1 && (type === 'DOMContentLoaded' || type === 'load' || type === 'visibilitychange'));
+            typeof globalThis.__winHop === 'function' && type !== 'load' &&
+            !(path.length === 1 && (type === 'DOMContentLoaded' || type === 'visibilitychange'));
         // Capture: window → root → target's parent.
         ev.eventPhase = 1;
         if (__hop) { ev.target = targets[path.length - 1]; globalThis.__winHop(type, ev, 'c'); }

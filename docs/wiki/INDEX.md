@@ -293,6 +293,10 @@
   - L28 · Three details that keep it scoped
   - L43 · What it cost to find, which is the reusable part
 
+## An element's `load` stops at the document; it never reaches the window
+`docs/wiki/an-element-load-never-reaches-the-window.md`
+
+
 ## An executed `<script src>` element keeps no child nodes
 `docs/wiki/an-executed-script-src-element-keeps-no-children.md`
 
@@ -4101,4 +4105,4 @@
 
 
 ---
-3212 sections across 221 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3212 sections across 222 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
