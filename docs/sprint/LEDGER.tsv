@@ -1107,3 +1107,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-21 05:55:11	W7.H1.a.a.a.a	opus	2	1	full													145.0.7632.116
 2026-12-21 05:56:01	W7.H1.a.a.a	sonnet	1	1	pack													145.0.7632.116
 2026-12-21 05:56:47	W7.H1.a.a.a	opus	2	1	full													145.0.7632.116
+2026-12-21 07:18:26	W7.H1.a.a.a	opus	2	0	pack	210	151567	10794037	10945814	50886	109	4.389903400000001	4853228	fc46b952-1268-4a2f-8d48-001aa7643492	False	22668	11785	145.0.7632.116
