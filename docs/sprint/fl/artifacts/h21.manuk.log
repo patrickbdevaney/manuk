@@ -1,0 +1,53 @@
+[2m2026-12-21T05:57:28.554915Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a page <script> threw [3merror[0m[2m=[0mTypeError: can't access property "slice", f is null at https://www.ebay.com/ inline#2727:1:270333
+C@https://www.ebay.com/ inline#2727:1:270333
+e@https://www.ebay.com/ inline#2727:1:272673
+@https://www.ebay.com/ inline#2728:1:132
+[2m2026-12-21T05:57:29.314918Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.ebay.com/ inline#2796:1:498628: unreachable code after return statement
+
+[2m2026-12-21T05:57:29.317186Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. [3merror[0m[2m=[0mcan't access property "slice", g is null
+ae@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_CsBK6kfh.js:2:28870
+de@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_CsBK6kfh.js:2:30445
+j</de/<@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_CsBK6kfh.js:2:30282
+de@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_CsBK6kfh.js:2:30260
+b/b<@module.js:1:570
+o/<@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_DUjHZjTj.js:1:215
+b@module.js:1:588
+x/x<@module.js:1:621
+o/<@https://ir.ebaystatic.com/rs/c/discoveryplatformweb/_DUjHZjTj.js:1:215
+x@module.js:1:628
+@module.js:1:631
+
+[2m2026-12-21T05:57:30.096334Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://sherlock-events-sampler.ebay.com/eventsPerServiceStrategy?service=discoveryplatformweb [3murl[0m[2m=[0mhttps://sherlock-events-sampler.ebay.com/eventsPerServiceStrategy?service=discoveryplatformweb
+[2m2026-12-21T05:57:30.255975Z[0m [31mERROR[0m [2mpage.console[0m[2m:[0m Fetch error: TypeError: Failed to fetch globalThis.__deliverFetch@event_loop_prelude.js:822:39
+globalThis.__deliver@event_loop_prelude.js:1058:41
+@event_loop_deliver.js:1:10
+
+[2m2026-12-21T05:57:30.256013Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Failed to fetch sampling config (Failed to fetch), using fallback value. TypeError: Failed to fetch globalThis.__deliverFetch@event_loop_prelude.js:822:39
+globalThis.__deliver@event_loop_prelude.js:1058:41
+@event_loop_deliver.js:1:10
+
+[2m2026-12-21T05:57:30.681180Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-background, #3665F3)'. Fallback to black.
+[2m2026-12-21T05:57:30.681204Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-foreground, #E5E5E5)'. Fallback to black.
+[2m2026-12-21T05:57:30.681230Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-background, #3665F3)'. Fallback to black.
+[2m2026-12-21T05:57:30.681238Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-foreground, #E5E5E5)'. Fallback to black.
+[2m2026-12-21T05:57:30.681990Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-background, #3665F3)'. Fallback to black.
+[2m2026-12-21T05:57:30.682001Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-foreground, #E5E5E5)'. Fallback to black.
+[2m2026-12-21T05:57:30.682024Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-background, #3665F3)'. Fallback to black.
+[2m2026-12-21T05:57:30.682030Z[0m [33m WARN[0m [2musvg::parser::style[0m[2m:[0m Failed to parse fill value: 'var(--color-spinner-icon-foreground, #E5E5E5)'. Fallback to black.
+[2m2026-12-21T05:57:32.758140Z[0m [33m WARN[0m [2mtiny_skia::painter[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+  styles: 2 external stylesheet(s) applied
+[2m2026-12-21T05:57:34.307508Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.309031Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.312928Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.313925Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.315023Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.336694Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.337017Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.337820Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-21T05:57:34.337849Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+Rendered: Electronics, Cars, Fashion, Collectibles & More | eBay
+  url:    https://www.ebay.com/
+  size:   1280x720px  (content height 2248px)
+  frame:  55.1 ms (CPU raster; GPU present needs a display)
+  rss:    641.0 MB (process resident)
+  wrote:  docs/sprint/fl/artifacts/h21.manuk.png

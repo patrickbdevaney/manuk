@@ -1,0 +1,5 @@
+[2026049:2026079:1221/005657.835525:ERROR:net/socket/ssl_client_socket_impl.cc:918] handshake failed; returned -1, SSL error code 1, net_error -101
+Fontconfig error: Cannot load default config file: File not found
+[2026049:2026079:1221/005709.495075:ERROR:net/socket/ssl_client_socket_impl.cc:918] handshake failed; returned -1, SSL error code 1, net_error -101
+[2026049:2026079:1221/005713.815040:ERROR:net/socket/ssl_client_socket_impl.cc:918] handshake failed; returned -1, SSL error code 1, net_error -101
+388523 bytes written to file docs/sprint/fl/artifacts/h07.chrome.png

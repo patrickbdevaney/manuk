@@ -1,0 +1,70 @@
+[2m2026-12-21T05:56:26.247397Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a dynamically loaded <script> threw [3merror[0m[2m=[0mTypeError: can't access property "type", a[0] is undefined at dynamic.js:8:203
+pa/<@dynamic.js:8:203
+p@dynamic.js:13:69
+pa@dynamic.js:8:141
+qc@dynamic.js:53:123
+n.D@dynamic.js:46:73
+n.D@dynamic.js:59:22
+r/<@dynamic.js:8:431
+Tb@dynamic.js:38:456
+pc/<@dynamic.js:45:1756
+Db@dynamic.js:32:322
+pc@dynamic.js:45:1742
+T@dynamic.js:45:1700
+V@dynamic.js:58:599
+@dynamic.js:63:532
+@dynamic.js:83:236
+[2m2026-12-21T05:56:27.150366Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. [3merror[0m[2m=[0mself.setTimeout is not a function
+c@event_loop_prelude.js line 2495 > Function:4:92142
+anonymous/i/r<@event_loop_prelude.js line 2495 > Function:4:508507
+i@event_loop_prelude.js line 2495 > Function:4:508461
+next@event_loop_prelude.js line 2495 > Function:4:508605
+Pe@event_loop_prelude.js line 2495 > Function:4:499753
+anonymous/<@event_loop_prelude.js line 2495 > Function:4:508661
+
+[2m2026-12-21T05:56:27.340599Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m [GPT] Slot.getTargeting is deprecated, use Slot.getConfig('targeting') instead.
+https://goo.gle/gpt-message#201
+[2m2026-12-21T05:56:27.371225Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m [GPT] PubAdsService.getTargetingKeys is deprecated, use googletag.getConfig('targeting') instead.
+https://goo.gle/gpt-message#200
+[2m2026-12-21T05:56:27.556912Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a dynamically loaded <script> threw [3merror[0m[2m=[0mTypeError: n.pop().toJSON is not a function at dynamic.js:1:786
+L@dynamic.js:1:786
+X@dynamic.js:1:2191
+n@dynamic.js:1:3225
+ft@dynamic.js:1:16222
+it<@dynamic.js:1:16365
+@dynamic.js:1:30092
+@dynamic.js:1:30112
+[2m2026-12-21T05:56:28.007848Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a dynamically loaded <script> threw [3merror[0m[2m=[0mSyntaxError: illegal character U+0001 at dynamic.js:1:7
+[2m2026-12-21T05:56:28.038045Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js [3murl[0m[2m=[0mhttps://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js
+[2m2026-12-21T05:56:28.038583Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js [3murl[0m[2m=[0mhttps://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js
+[2m2026-12-21T05:56:28.038629Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.bbc.com [3murl[0m[2m=[0mhttps://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.bbc.com
+[2m2026-12-21T05:56:28.039440Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&ids=1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D [3murl[0m[2m=[0mhttps://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&ids=1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D
+[2m2026-12-21T05:56:28.039488Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com%2Fnews&bsc=1&abs=1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D [3murl[0m[2m=[0mhttps://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com%2Fnews&bsc=1&abs=1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D
+[2m2026-12-21T05:56:28.039569Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Finterstitial%40interstitial=1x1&slot-1-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Ftop%40top=728x90%2C970x90%2C970x250%2C990x1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D [3murl[0m[2m=[0mhttps://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Finterstitial%40interstitial=1x1&slot-1-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Ftop%40top=728x90%2C970x90%2C970x250%2C990x1&token=6Gp5j6yx4qm9P3i4p%2BMVpGrFB%2FMGdISVD9FK%2FaWWGJT2kESC%2BlL3TH2StemMa1cBC%2B2ZePSxoCO23%2BDWEQpSz26WAL3GzAS2Ffew%2BuLtirYCwr0%2F%2B5xg83ZH7BWnsptq%2Ffl7ccdquY8yNakkMf0f3cvRWKSXMr8%3D
+[2m2026-12-21T05:56:28.040576Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://analytics.id5-tech.io/v1/config/id5-api-js/2010 [3murl[0m[2m=[0mhttps://analytics.id5-tech.io/v1/config/id5-api-js/2010
+[2m2026-12-21T05:56:28.040614Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://aax.amazon-adsystem.com/e/dtb/bid/16173.80/0/prebid?adunitid=nkvjjf_300x250_6727490 [3murl[0m[2m=[0mhttps://aax.amazon-adsystem.com/e/dtb/bid/16173.80/0/prebid?adunitid=nkvjjf_300x250_6727490
+[2m2026-12-21T05:56:28.622859Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m You should have a workspaceToken on your config object for security purposes.
+[2m2026-12-21T05:56:29.531155Z[0m [31mERROR[0m [2mpage.console[0m[2m:[0m Error sending identity request to servers - JSON.parse: unexpected character at line 1 column 1 of the JSON data
+[2m2026-12-21T05:56:29.531226Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m There is no callback provided
+[2m2026-12-21T05:56:30.738059Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://aax.amazon-adsystem.com/e/dtb/bid/797983.3/0/prebid?adunitid=qstmcm_300x250_133204 [3murl[0m[2m=[0mhttps://aax.amazon-adsystem.com/e/dtb/bid/797983.3/0/prebid?adunitid=qstmcm_300x250_133204
+[2m2026-12-21T05:56:30.738154Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://id5-sync.com/bounce [3murl[0m[2m=[0mhttps://id5-sync.com/bounce
+[2m2026-12-21T05:56:30.738192Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://lbs.eu-1-id5-sync.com/lbs/v1 [3murl[0m[2m=[0mhttps://lbs.eu-1-id5-sync.com/lbs/v1
+[2m2026-12-21T05:56:30.738222Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: content blocker: https://lb.eu-1-id5-sync.com/lb/v1 [3murl[0m[2m=[0mhttps://lb.eu-1-id5-sync.com/lb/v1
+[2m2026-12-21T05:56:30.883555Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+[2m2026-12-21T05:56:31.488072Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+[2m2026-12-21T05:56:31.736782Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m load budget exhausted mid-round — the remaining fetch results are not settled. Each settle runs the page's own JS, and this page is not converging. [3mround[0m[2m=[0m0
+[2m2026-12-21T05:56:38.985978Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at event_loop_tick.js:1:43: Script terminated by timeout at:
+@event_loop_tick.js:1:43
+@event_loop_tick.js:1:733
+
+
+[2m2026-12-21T05:56:38.986009Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. [3mcount[0m[2m=[0m361 [3melapsed_ms[0m[2m=[0m5005 [3mbudget_ms[0m[2m=[0m5000
+  images: 73 decoded
+Rendered: BBC News - Breaking news, video and the latest top stories from the U.S. and around the world
+  url:    https://www.bbc.com/news
+  size:   1280x720px  (content height 5174px)
+  frame:  42.9 ms (CPU raster; GPU present needs a display)
+  rss:    379.7 MB (process resident)
+  wrote:  docs/sprint/fl/artifacts/h07.manuk.png
