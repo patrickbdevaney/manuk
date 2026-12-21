@@ -793,6 +793,23 @@ fn serve_tab(
                 clicked((tab.script_requests(p), None))
             }
         },
+        TabReq::Pump => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                let seq = p.dom().mutation_seq();
+                manuk_net::runtime().block_on(p.settle_async(
+                    fonts,
+                    tab.vw,
+                    std::time::Duration::from_millis(250),
+                ));
+                let _ = p.take_history_ops();
+                let navigate = tab.script_requests(p);
+                TabReply::Pumped {
+                    changed: p.dom().mutation_seq() != seq,
+                    navigate,
+                }
+            }
+        },
         TabReq::Runs => match page.as_ref() {
             None => err("no page"),
             Some(p) => TabReply::Runs {

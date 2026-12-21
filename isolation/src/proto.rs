@@ -136,6 +136,9 @@ pub enum TabReq {
     },
     /// The laid-out text runs (document coordinates), for find-in-page and selection/copy in the shell.
     Runs,
+    /// Run the page's event loop (due timers, page fetch/XHR round trips and their promise reactions) with no input.
+    /// The reply is [`TabReply::Pumped`].
+    Pump,
     /// Test hook: the renderer's page code faults (what a SpiderMonkey bug would do).
     Crash,
 }
@@ -170,6 +173,11 @@ pub enum TabReply {
     Runs {
         runs: Vec<TextRun>,
         content_height: f32,
+    },
+    /// After a [`TabReq::Pump`]: whether the page's DOM moved, and a navigation its script asked for.
+    Pumped {
+        changed: bool,
+        navigate: Option<String>,
     },
     Scrolled {
         scroll_y: f32,

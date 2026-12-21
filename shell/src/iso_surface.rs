@@ -138,6 +138,8 @@ enum Ev {
     Input(InputOutcome, Snap),
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
     Scrolled(Snap),
+    /// The page's own event loop moved (timers, fetch/XHR) with no input; not an answer to a command.
+    Pumped(Option<String>, Snap),
     Dead(bool, Snap),
 }
 
@@ -176,7 +178,37 @@ impl IsoPane {
             .name("iso-tab".into())
             .spawn(move || {
                 let mut t = new_tab();
-                while let Ok(c) = crx.recv() {
+                let no_pump = std::env::var("MANUK_ISO_NO_PUMP").is_ok_and(|v| v == "1");
+                let mut active_until = std::time::Instant::now();
+                let mut last_pump = std::time::Instant::now();
+                loop {
+                    // Idle between inputs: let the page's event loop run (timers, fetch/XHR), for a while after
+                    // the last input or change. Checked on every pass, since the shell's periodic `PollDead`
+                    // would otherwise keep the receive from ever timing out.
+                    let now = std::time::Instant::now();
+                    if !no_pump
+                        && matches!(t.state, TabState::Live)
+                        && now <= active_until
+                        && now.duration_since(last_pump) >= std::time::Duration::from_millis(100)
+                    {
+                        let pr = t.pump();
+                        last_pump = std::time::Instant::now();
+                        if let Ok((changed, navigate)) = pr {
+                            if changed || navigate.is_some() {
+                                active_until = last_pump + std::time::Duration::from_secs(10);
+                                if etx.send(Ev::Pumped(navigate, snap(&t))).is_err() {
+                                    break;
+                                }
+                                wake();
+                            }
+                        }
+                    }
+                    let c = match crx.recv_timeout(std::time::Duration::from_millis(100)) {
+                        Ok(c) => c,
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                        Err(_) => break,
+                    };
+                    active_until = std::time::Instant::now() + std::time::Duration::from_secs(10);
                     let ev = match c {
                         Cmd::Load { url, w, h, post } => {
                             let r = match post {
@@ -252,9 +284,19 @@ impl IsoPane {
     }
 
     fn apply(&mut self, ev: Ev, u: &mut PaneUpdate) {
-        self.pending = self.pending.saturating_sub(1);
+        if !matches!(ev, Ev::Pumped(..)) {
+            self.pending = self.pending.saturating_sub(1);
+        }
         u.changed = true;
         let s = match ev {
+            Ev::Pumped(navigate, s) => {
+                if navigate.is_some() {
+                    u.navigate = navigate;
+                }
+                self.dirty = true;
+                self.request_runs();
+                s
+            }
             Ev::Loaded(r, downloaded, s) => {
                 match r {
                     Ok(()) if downloaded.is_some() => u.downloaded = downloaded,

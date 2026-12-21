@@ -1523,6 +1523,14 @@ impl IsoTab {
         })
     }
 
+    /// Let the page's event loop run with no input (timers, fetch/XHR). `(changed, navigation the script asked for)`.
+    pub fn pump(&mut self) -> Result<(bool, Option<String>), RendererError> {
+        match self.ask(proto::TabReq::Pump)? {
+            proto::TabReply::Pumped { changed, navigate } => Ok((changed, navigate)),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
     /// IME commit / paste into the focused field.
     pub fn text(&mut self, text: &str) -> Result<InputOutcome, RendererError> {
         self.input(proto::TabReq::Text { text: text.into() })
