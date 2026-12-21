@@ -204,6 +204,32 @@ pub enum Op {
     NewObj {
         d: u16,
     },
+    /// d = new object whose prototype is callee(r[a]).prototype, stored in r[a+1] (`this`); then called like Call.
+    New {
+        d: u16,
+        a: u16,
+        argc: u16,
+    },
+    InstOf {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    In {
+        d: u16,
+        a: u16,
+        b: u16,
+    },
+    Delete {
+        d: u16,
+        o: u16,
+        k: u16,
+    },
+    /// d = array of the for-in key strings of r[o]
+    ForInKeys {
+        d: u16,
+        o: u16,
+    },
     NewArr {
         d: u16,
     },
@@ -265,6 +291,7 @@ type R<T> = Result<T, String>;
 struct Loop {
     breaks: Vec<usize>,
     conts: Vec<usize>,
+    sw: bool,
 }
 struct Fs {
     code: Vec<Op>,
@@ -302,7 +329,8 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(a, refs, kids);
             walk_expr(b, refs, kids);
         }
-        Expr::Call(c, args) => {
+        Expr::Delete(a) => walk_expr(a, refs, kids),
+        Expr::Call(c, args) | Expr::New(c, args) => {
             walk_expr(c, refs, kids);
             args.iter().for_each(|x| walk_expr(x, refs, kids));
         }
@@ -356,6 +384,20 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         }
         Stmt::Block(b) => b.iter().for_each(|x| walk_stmt(x, refs, kids)),
         Stmt::FuncDecl(f) => kids.push(f.clone()),
+        Stmt::ForIn(_, t, o, b) => {
+            walk_expr(t, refs, kids);
+            walk_expr(o, refs, kids);
+            walk_stmt(b, refs, kids);
+        }
+        Stmt::Switch(d, cases) => {
+            walk_expr(d, refs, kids);
+            for (t, b) in cases {
+                if let Some(t) = t {
+                    walk_expr(t, refs, kids);
+                }
+                b.iter().for_each(|x| walk_stmt(x, refs, kids));
+            }
+        }
         Stmt::Break | Stmt::Continue | Stmt::Empty => {}
     }
 }
@@ -457,6 +499,19 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
             }
             Stmt::While(_, b) | Stmt::DoWhile(b, _) => hoist(std::slice::from_ref(b), vars, funcs),
             Stmt::Block(b) => hoist(b, vars, funcs),
+            Stmt::ForIn(v, _, _, b) => {
+                if let Some(n) = v {
+                    if !vars.contains(n) {
+                        vars.push(n.clone());
+                    }
+                }
+                hoist(std::slice::from_ref(b), vars, funcs);
+            }
+            Stmt::Switch(_, cases) => {
+                for (_, b) in cases {
+                    hoist(b, vars, funcs);
+                }
+            }
             _ => {}
         }
     }
@@ -784,6 +839,7 @@ impl<'a> Cx<'a> {
                 self.f().loops.push(Loop {
                     breaks: vec![],
                     conts: vec![],
+                    sw: false,
                 });
                 self.stmt(body)?;
                 self.reset_temps();
@@ -804,6 +860,7 @@ impl<'a> Cx<'a> {
                 self.f().loops.push(Loop {
                     breaks: vec![],
                     conts: vec![],
+                    sw: false,
                 });
                 self.stmt(body)?;
                 self.reset_temps();
@@ -832,6 +889,7 @@ impl<'a> Cx<'a> {
                 self.f().loops.push(Loop {
                     breaks: vec![],
                     conts: vec![],
+                    sw: false,
                 });
                 self.stmt(body)?;
                 self.reset_temps();
@@ -857,6 +915,106 @@ impl<'a> Cx<'a> {
                 }
                 self.patch_here(l.breaks)?;
             }
+            Stmt::ForIn(_, target, obj, body) => {
+                let saved_base = self.f().base;
+                let (keys, idx, len) = (self.temp()?, self.temp()?, self.temp()?);
+                let o = self.expr(obj, None)?;
+                self.emit(Op::ForInKeys { d: keys, o });
+                self.emit(Op::LoadInt { d: idx, i: 0 });
+                let hidden_top = len + 1;
+                self.f().next = hidden_top;
+                self.f().base = hidden_top;
+                let j0 = self.emit(Op::Jmp { t: 0 });
+                let top = self.here();
+                self.f().loops.push(Loop {
+                    breaks: vec![],
+                    conts: vec![],
+                    sw: false,
+                });
+                let kr = self.temp()?;
+                self.emit(Op::GetElem {
+                    d: kr,
+                    o: keys,
+                    k: idx,
+                });
+                self.assign_from(target, kr)?;
+                self.reset_temps();
+                self.stmt(body)?;
+                self.reset_temps();
+                let cont = self.here();
+                self.emit(Op::AddI {
+                    d: idx,
+                    a: idx,
+                    i: 1,
+                });
+                let here = self.here();
+                self.patch(j0, here)?;
+                let ic = self.vm.new_ic("length");
+                self.emit(Op::GetLen {
+                    d: len,
+                    o: keys,
+                    ic,
+                });
+                let jl = self.emit(Op::JLt {
+                    a: idx,
+                    b: len,
+                    t: 0,
+                });
+                self.patch(jl, top)?;
+                let l = self.f().loops.pop().unwrap();
+                for j in l.conts {
+                    self.patch(j, cont)?;
+                }
+                self.patch_here(l.breaks)?;
+                self.f().base = saved_base;
+                self.f().next = saved_base;
+            }
+            Stmt::Switch(disc, cases) => {
+                let saved_base = self.f().base;
+                let d = self.temp()?;
+                self.expr_into(disc, d)?;
+                let cmp = self.temp()?;
+                self.f().next = cmp + 1;
+                self.f().base = cmp + 1;
+                let mut to_body: Vec<Option<usize>> = vec![];
+                for (test, _) in cases {
+                    match test {
+                        Some(t) => {
+                            let r = self.expr(t, None)?;
+                            self.emit(Op::SEq { d: cmp, a: d, b: r });
+                            to_body.push(Some(self.emit(Op::JmpT { c: cmp, t: 0 })));
+                            self.reset_temps();
+                        }
+                        None => to_body.push(None),
+                    }
+                }
+                let jdefault = self.emit(Op::Jmp { t: 0 });
+                self.f().loops.push(Loop {
+                    breaks: vec![],
+                    conts: vec![],
+                    sw: true,
+                });
+                let mut default_at = None;
+                for (i, (_, body)) in cases.iter().enumerate() {
+                    let here = self.here();
+                    match to_body[i] {
+                        Some(j) => self.patch(j, here)?,
+                        None => default_at = Some(here),
+                    }
+                    for s in body {
+                        self.stmt(s)?;
+                        self.reset_temps();
+                    }
+                }
+                let l = self.f().loops.pop().unwrap();
+                let end = self.here();
+                self.patch(jdefault, default_at.unwrap_or(end))?;
+                for j in l.breaks {
+                    self.patch(j, end)?;
+                }
+                self.f().base = saved_base;
+                self.f().next = saved_base;
+            }
             Stmt::Break => {
                 let j = self.emit(Op::Jmp { t: 0 });
                 self.f()
@@ -870,7 +1028,9 @@ impl<'a> Cx<'a> {
                 let j = self.emit(Op::Jmp { t: 0 });
                 self.f()
                     .loops
-                    .last_mut()
+                    .iter_mut()
+                    .rev()
+                    .find(|l| !l.sw)
                     .ok_or("continue outside loop")?
                     .conts
                     .push(j);
@@ -1124,6 +1284,52 @@ impl<'a> Cx<'a> {
                 self.f().next = save;
                 Ok(d)
             }
+            Expr::New(callee, args) => {
+                let d = d!();
+                let save = self.f().next;
+                if args.len() > 200 {
+                    return Err("too many arguments".into());
+                }
+                let a = self.temps(2 + args.len() as u16)?;
+                self.expr_into(callee, a)?;
+                self.emit(Op::LoadUndef { d: a + 1 });
+                for (i, arg) in args.iter().enumerate() {
+                    self.expr_into(arg, a + 2 + i as u16)?;
+                    self.f().next = a + 2 + args.len() as u16;
+                }
+                self.emit(Op::New {
+                    d,
+                    a,
+                    argc: args.len() as u16,
+                });
+                self.f().next = save;
+                Ok(d)
+            }
+            Expr::Delete(x) => {
+                let d = d!();
+                let save = self.f().next;
+                match &**x {
+                    Expr::Member(o, name) => {
+                        let obj = self.expr_keep(o)?;
+                        let v = self.vm.new_string(name.clone());
+                        let k = self.konst(v)?;
+                        let kr = self.temp()?;
+                        self.emit(Op::LoadK { d: kr, k });
+                        self.emit(Op::Delete { d, o: obj, k: kr });
+                    }
+                    Expr::Index(o, k) => {
+                        let obj = self.expr_keep(o)?;
+                        let kr = self.expr_keep(k)?;
+                        self.emit(Op::Delete { d, o: obj, k: kr });
+                    }
+                    other => {
+                        self.expr(other, None)?;
+                        self.emit(Op::LoadBool { d, b: true });
+                    }
+                }
+                self.f().next = save;
+                Ok(d)
+            }
             Expr::Unary(op, x) => {
                 let d = d!();
                 let save = self.f().next;
@@ -1155,6 +1361,17 @@ impl<'a> Cx<'a> {
                         Op::SubI { d, a, i }
                     });
                     // `x + 1` with a string x must still concatenate: AddI falls back to the generic path in the VM.
+                    self.f().next = save;
+                    return Ok(d);
+                }
+                if matches!(*op, "instanceof" | "in") {
+                    let a = self.operand(l, r)?;
+                    let b = self.expr(r, None)?;
+                    self.emit(if *op == "in" {
+                        Op::In { d, a, b }
+                    } else {
+                        Op::InstOf { d, a, b }
+                    });
                     self.f().next = save;
                     return Ok(d);
                 }
@@ -1354,6 +1571,40 @@ impl<'a> Cx<'a> {
             }
             _ => Err("invalid assignment target".into()),
         }
+    }
+    /// store register `v` into an assignment target (for-in variable)
+    fn assign_from(&mut self, target: &Expr, v: u16) -> R<()> {
+        match target {
+            Expr::Ident(n) => match self.place(n)? {
+                Place::Local(r) => {
+                    self.emit(Op::Move { d: r, s: v });
+                }
+                Place::Global(g) => {
+                    let ic = self.vm.new_ic(&g);
+                    self.emit(Op::SetGlobal { s: v, ic });
+                }
+                Place::Env { hops, idx } => {
+                    let e = self.env_at(hops)?;
+                    self.emit(Op::SetEnv { e, i: idx, s: v });
+                }
+            },
+            Expr::Member(o, name) => {
+                let obj = self.expr_keep(o)?;
+                let ic = self.vm.new_ic(name);
+                self.emit(Op::SetProp { o: obj, s: v, ic });
+            }
+            Expr::Index(o, k) => {
+                let obj = self.expr_keep(o)?;
+                let key = self.expr_keep(k)?;
+                self.emit(Op::SetElem {
+                    o: obj,
+                    k: key,
+                    s: v,
+                });
+            }
+            _ => return Err("invalid for-in target".into()),
+        }
+        Ok(())
     }
     fn finish_value(&mut self, dst: Option<u16>, v: u16) -> R<u16> {
         if let Some(d) = dst {

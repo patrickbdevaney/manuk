@@ -32,6 +32,12 @@ const KW: &[&str] = &[
     "typeof",
     "throw",
     "new",
+    "instanceof",
+    "in",
+    "delete",
+    "switch",
+    "case",
+    "default",
     "undefined_",
 ];
 // longest first

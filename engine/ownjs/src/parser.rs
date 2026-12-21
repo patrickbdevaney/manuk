@@ -4,10 +4,15 @@ use std::rc::Rc;
 pub struct Parser {
     t: Vec<Token>,
     p: usize,
+    no_in: bool,
 }
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
-    let mut p = Parser { t: lex(src)?, p: 0 };
+    let mut p = Parser {
+        t: lex(src)?,
+        p: 0,
+        no_in: false,
+    };
     let mut v = vec![];
     while p.peek() != &Tok::Eof {
         v.push(p.stmt()?);
@@ -96,7 +101,10 @@ impl Parser {
             }
         }
         self.expect(")")?;
-        let body = self.block()?;
+        let saved = std::mem::replace(&mut self.no_in, false);
+        let body = self.block();
+        self.no_in = saved;
+        let body = body?;
         Ok(Rc::new(FuncDef { name, params, body }))
     }
     fn var_decl(&mut self) -> R<Stmt> {
@@ -194,14 +202,47 @@ impl Parser {
             Tok::Kw("for") => {
                 self.p += 1;
                 self.expect("(")?;
+                // for (var k in o)
+                if (self.is_kw("var") || self.is_kw("let") || self.is_kw("const"))
+                    && matches!(self.t[self.p + 1].t, Tok::Ident(_))
+                    && self.t[self.p + 2].t == Tok::Kw("in")
+                {
+                    self.p += 1;
+                    let n = self.ident()?;
+                    self.p += 1;
+                    let o = self.expr()?;
+                    self.expect(")")?;
+                    let b = Box::new(self.stmt()?);
+                    return Ok(Stmt::ForIn(Some(n.clone()), Expr::Ident(n), o, b));
+                }
+                let saved = std::mem::replace(&mut self.no_in, true);
                 let init = if self.is_p(";") {
-                    None
+                    Ok(None)
                 } else if self.is_kw("var") || self.is_kw("let") || self.is_kw("const") {
                     self.p += 1;
-                    Some(Box::new(self.var_decl()?))
+                    self.var_decl().map(|d| Some(Box::new(d)))
                 } else {
-                    Some(Box::new(Stmt::Expr(self.expr()?)))
+                    self.expr().map(|e| Some(Box::new(Stmt::Expr(e))))
                 };
+                self.no_in = saved;
+                let init = init?;
+                if self.is_kw("in") {
+                    if let Some(Stmt::Expr(t)) = init.as_deref() {
+                        if matches!(t, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                            self.p += 1;
+                            let o = self.expr()?;
+                            self.expect(")")?;
+                            let b = Box::new(self.stmt()?);
+                            if let Some(bx) = init {
+                                if let Stmt::Expr(t) = *bx {
+                                    return Ok(Stmt::ForIn(None, t, o, b));
+                                }
+                            }
+                            unreachable!()
+                        }
+                    }
+                    return Err("invalid for-in target".into());
+                }
                 self.expect(";")?;
                 let cond = if self.is_p(";") {
                     None
@@ -216,6 +257,34 @@ impl Parser {
                 };
                 self.expect(")")?;
                 Ok(Stmt::For(init, cond, upd, Box::new(self.stmt()?)))
+            }
+            Tok::Kw("switch") => {
+                self.p += 1;
+                self.expect("(")?;
+                let d = self.expr()?;
+                self.expect(")")?;
+                self.expect("{")?;
+                let mut cases = vec![];
+                while !self.is_p("}") {
+                    let test = if self.eat_kw("case") {
+                        Some(self.expr()?)
+                    } else if self.eat_kw("default") {
+                        None
+                    } else {
+                        return Err(format!("expected case, found {:?}", self.peek()));
+                    };
+                    self.expect(":")?;
+                    let mut body = vec![];
+                    while !self.is_p("}") && !self.is_kw("case") && !self.is_kw("default") {
+                        if self.peek() == &Tok::Eof {
+                            return Err("unterminated switch".into());
+                        }
+                        body.push(self.stmt()?);
+                    }
+                    cases.push((test, body));
+                }
+                self.p += 1;
+                Ok(Stmt::Switch(d, cases))
             }
             _ => {
                 let e = self.expr()?;
@@ -272,7 +341,7 @@ impl Parser {
             "^" => 4,
             "&" => 5,
             "==" | "!=" | "===" | "!==" => 6,
-            "<" | ">" | "<=" | ">=" => 7,
+            "<" | ">" | "<=" | ">=" | "instanceof" | "in" => 7,
             "<<" | ">>" | ">>>" => 8,
             "+" | "-" => 9,
             "*" | "/" | "%" => 10,
@@ -284,6 +353,8 @@ impl Parser {
         loop {
             let op = match self.peek() {
                 Tok::P(o) => *o,
+                Tok::Kw("instanceof") => "instanceof",
+                Tok::Kw("in") if !self.no_in => "in",
                 _ => break,
             };
             let pr = match Self::prec(op) {
@@ -305,6 +376,10 @@ impl Parser {
             Tok::P(op @ ("!" | "-" | "+" | "~")) => {
                 self.p += 1;
                 Ok(Expr::Unary(op, Box::new(self.unary()?)))
+            }
+            Tok::Kw("delete") => {
+                self.p += 1;
+                Ok(Expr::Delete(Box::new(self.unary()?)))
             }
             Tok::Kw("typeof") => {
                 self.p += 1;
@@ -372,7 +447,46 @@ impl Parser {
         }
         Ok(e)
     }
+    /// `new Callee(args)`: the callee is a member expression without calls
+    fn new_expr(&mut self) -> R<Expr> {
+        let mut c = if self.eat_kw("new") {
+            self.new_expr()?
+        } else {
+            self.primary()?
+        };
+        loop {
+            if self.eat_p(".") {
+                let n = match self.next() {
+                    Tok::Ident(s) => s,
+                    Tok::Kw(k) => k.to_string(),
+                    t => return Err(format!("bad property {:?}", t)),
+                };
+                c = Expr::Member(Box::new(c), n);
+            } else if self.eat_p("[") {
+                let i = self.expr()?;
+                self.expect("]")?;
+                c = Expr::Index(Box::new(c), Box::new(i));
+            } else {
+                break;
+            }
+        }
+        let mut a = vec![];
+        if self.eat_p("(") {
+            while !self.is_p(")") {
+                a.push(self.assign()?);
+                if !self.eat_p(",") {
+                    break;
+                }
+            }
+            self.expect(")")?;
+        }
+        Ok(Expr::New(Box::new(c), a))
+    }
     fn primary(&mut self) -> R<Expr> {
+        if self.is_kw("new") {
+            self.p += 1;
+            return self.new_expr();
+        }
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
             Tok::Str(s) => Ok(Expr::Str(s)),
@@ -383,7 +497,10 @@ impl Parser {
             Tok::Kw("function") => Ok(Expr::Func(self.func(false)?)),
             Tok::Ident(s) => Ok(Expr::Ident(s)),
             Tok::P("(") => {
-                let e = self.expr()?;
+                let saved = std::mem::replace(&mut self.no_in, false);
+                let e = self.expr();
+                self.no_in = saved;
+                let e = e?;
                 self.expect(")")?;
                 Ok(e)
             }
@@ -408,8 +525,12 @@ impl Parser {
                         Tok::Kw(k) => k.to_string(),
                         t => return Err(format!("bad key {:?}", t)),
                     };
-                    self.expect(":")?;
-                    v.push((k, self.assign()?));
+                    if self.is_p("(") {
+                        v.push((k, Expr::Func(self.func(false)?)));
+                    } else {
+                        self.expect(":")?;
+                        v.push((k, self.assign()?));
+                    }
                     if !self.eat_p(",") {
                         break;
                     }
