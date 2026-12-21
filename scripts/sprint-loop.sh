@@ -249,7 +249,7 @@ EOF
   touch "$WORKING"
   head0=$(git rev-parse HEAD 2>/dev/null)
   stash0=$(stash_count)
-  systemd-run --user --scope --quiet --slice=backseat.slice \
+  systemd-run --user --scope --quiet --slice=backseat-manuk.slice \
       -p MemoryMax=28G -p MemoryHigh=24G -p MemorySwapMax=4G -p OOMPolicy=kill \
       -p CPUWeight=20 -p IOWeight=20 \
       --setenv=CARGO_BUILD_JOBS="$jobs" --setenv=WPT_DIR="$HOME/wpt" --setenv=MANUK_SPRINT_NODE="$node" \
