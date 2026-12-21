@@ -211,6 +211,48 @@ fn memo_count(sh: &Stylesheet, kind: u8, name: &str, f: impl FnOnce() -> usize) 
     v
 }
 
+/// Does `src` open a `{` block inside a style rule's block (CSS nesting)? The MinimalCascade parser drops
+/// those inner rules, so a class named by the outer selector reaches elements it cannot enumerate.
+fn has_nested_rules(src: &str) -> bool {
+    let b = src.as_bytes();
+    // one entry per open block: true = style rule (prelude not starting with '@')
+    let mut stack: Vec<bool> = Vec::new();
+    let mut prelude_start = 0usize;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i = src[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 1);
+            }
+            q @ (b'"' | b'\'') => {
+                i += 1;
+                while i < b.len() && b[i] != q {
+                    if b[i] == b'\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+            }
+            b'{' => {
+                if stack.last() == Some(&true) {
+                    return true;
+                }
+                let pre = src[prelude_start..i].trim_start();
+                stack.push(!pre.starts_with('@'));
+                prelude_start = i + 1;
+            }
+            b'}' => {
+                stack.pop();
+                prelude_start = i + 1;
+            }
+            b';' => prelude_start = i + 1,
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Textual count of `.token` (class selector, whole identifier) in the sheets' source.
 fn class_text_count(sheets: &[Stylesheet], tokens: &[String]) -> usize {
     let mut n = 0;
@@ -466,6 +508,9 @@ pub(crate) fn incr_prepare(
     }
     let parsed = crate::MinimalCascade::class_mentions(sheets, &tokens, &[]);
     if parsed < class_text_count(sheets, &tokens) {
+        return prep;
+    }
+    if sheets.iter().any(|sh| has_nested_rules(sh.source())) {
         return prep;
     }
     let hits = crate::matches_before_and_after(html_node(dom), old_class.as_deref(), || {
