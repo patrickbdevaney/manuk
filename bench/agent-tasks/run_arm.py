@@ -92,7 +92,7 @@ def arm_config(arm, tmp):
             return None, None
         cfg = {"mcpServers": {"browser": {"command": exe, "args": ["--backend", "engine"], "env": {"MANUK_NO_RETRY": "1"}}}}
         allowed = "mcp__browser"
-    elif arm in ("manuk", "manuk+jshelpers1", "manuk+preload", "manuk+rollback","manuk+rollback.v2", "manuk-prealwaysload", "manuk-lean", "manuk-noquery", "manuk-legacy-observe", "manuk-diffview-off", "manuk-navcut", "manuk-textoff"):  # W4.B1 before-arm: MANUK_MCP_BIN
+    elif arm in ("manuk", "manuk+jshelpers1", "manuk+preload", "manuk+rollback","manuk+rollback.v2", "manuk-prealwaysload", "manuk-lean", "manuk-noquery", "manuk-legacy-observe", "manuk-diffview-off", "manuk-navcut", "manuk-textoff", "manuk-isolated"):  # W4.B1 before-arm: MANUK_MCP_BIN
         exe = mcp_bin()
         if not os.path.exists(exe):
             return None, None
@@ -107,6 +107,8 @@ def arm_config(arm, tmp):
             cfg["mcpServers"]["browser"]["env"] = {"MANUK_DIFFVIEW_MUTATE": "off"}
         if arm == "manuk-textoff":  # W4.A4.b.a before-arm: same binary, paragraph/text runs left out of observe (backend.rs MANUK_TEXT_MUTATE)
             cfg["mcpServers"]["browser"]["env"] = {"MANUK_TEXT_MUTATE": "off"}
+        if arm == "manuk-isolated":  # FL.S1.b.c: same binary, page in a sandboxed manuk-renderer (FL.S1.b.a MANUK_ISOLATE=1, server env)
+            cfg["mcpServers"]["browser"]["env"] = {"MANUK_ISOLATE": "1"}
         if arm == "manuk-navcut":  # W5.T2.a.a.a: same binary, navigated act results cut to the URL change (MANUK_NAV_CUT)
             cfg["mcpServers"]["browser"]["env"] = {"MANUK_NAV_CUT": "1"}
         allowed = "mcp__browser"
