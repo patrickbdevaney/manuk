@@ -987,3 +987,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-21 04:34:21	FL.A7.b.a	opus	2	1	full													145.0.7632.116
 2026-12-21 04:35:01	FL.A7.b.a	opus	2	1	pack													145.0.7632.116
 2026-12-21 04:35:45	FL.A7.c.a	haiku	0	1	full													145.0.7632.116
+2026-12-21 04:36:26	FL.A7.c.a	sonnet	1	1	pack													145.0.7632.116
