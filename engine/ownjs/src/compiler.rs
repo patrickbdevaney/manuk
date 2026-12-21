@@ -186,6 +186,13 @@ pub enum Op {
         s: u16,
         ic: u16,
     },
+    /// object-literal accessor: kind 1 = getter, 2 = setter, function in register `f`
+    DefAcc {
+        o: u16,
+        f: u16,
+        ic: u16,
+        kind: u8,
+    },
     GetLen {
         d: u16,
         o: u16,
@@ -335,7 +342,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             refs.insert(n.clone());
         }
         Expr::Arr(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
-        Expr::Obj(v) => v.iter().for_each(|(_, x)| walk_expr(x, refs, kids)),
+        Expr::Obj(v) => v.iter().for_each(|(_, x, _)| walk_expr(x, refs, kids)),
         Expr::Func(f) => kids.push(f.clone()),
         Expr::Member(a, _) | Expr::Unary(_, a) => walk_expr(a, refs, kids),
         Expr::Index(a, b) | Expr::Bin(_, a, b) | Expr::Logic(_, a, b) | Expr::Assign(_, a, b) => {
@@ -1395,11 +1402,20 @@ impl<'a> Cx<'a> {
             Expr::Obj(props) => {
                 let d = self.fresh_for_literal(dst)?;
                 self.emit(Op::NewObj { d });
-                for (k, v) in props {
+                for (k, v, kind) in props {
                     let save = self.f().next;
                     let r = self.expr(v, None)?;
                     let ic = self.vm.new_ic(k);
-                    self.emit(Op::SetProp { o: d, s: r, ic });
+                    if *kind != 0 {
+                        self.emit(Op::DefAcc {
+                            o: d,
+                            f: r,
+                            ic,
+                            kind: *kind,
+                        });
+                    } else {
+                        self.emit(Op::SetProp { o: d, s: r, ic });
+                    }
                     self.f().next = save;
                 }
                 self.finish_literal(dst, d)

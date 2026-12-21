@@ -244,3 +244,79 @@ fn uncaught_throws_still_report() {
     // an error thrown inside the catch body escapes when there is no outer handler
     assert!(run("try{throw 1}catch(e){null.x}").starts_with("ERR TypeError"));
 }
+#[test]
+fn accessors_and_define_property_match_node() {
+    // expected column produced by running the same sources through node (vm.runInNewContext)
+    let cases: &[(&str, &str)] = &[
+        ("var o={get x(){return 5}}; o.x", "5"),
+        ("var o={v:1,get x(){return this.v+1},set x(n){this.v=n}}; o.x=10; o.x", "11"),
+        ("var o={get x(){return 1}}; o.x=9; o.x", "1"),
+        ("var o={set x(n){this.s=n}}; o.x=3; o.s+':'+o.x", "3:undefined"),
+        ("var o={get x(){return 1}}; Object.keys(o).join()", "x"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1}); o.a=2; o.a", "1"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,writable:true}); o.a=2; o.a", "2"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1}); var s=''; for(var k in o)s+=k; s+'|'+Object.keys(o).length", "|0"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,enumerable:true}); var s=''; for(var k in o)s+=k; s+'|'+Object.keys(o).length", "a|1"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,enumerable:true}); delete o.a; o.a", "1"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,enumerable:true,configurable:true}); delete o.a; typeof o.a", "undefined"),
+        ("var R; var o={}; Object.defineProperty(o,'a',{value:1}); try{Object.defineProperty(o,'a',{value:2});R='no'}catch(e){R=e.name} R", "TypeError"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1}); Object.defineProperty(o,'a',{value:1}); o.a", "1"),
+        ("var o={}; var n=0; Object.defineProperty(o,'a',{get:function(){return ++n},enumerable:true}); o.a+o.a+o.a", "6"),
+        ("var o={}; var st; Object.defineProperty(o,'a',{get:function(){return st},set:function(v){st=v*2}}); o.a=4; o.a", "8"),
+        ("var d=Object.getOwnPropertyDescriptor({a:1},'a'); d.value+':'+d.writable+':'+d.enumerable+':'+d.configurable", "1:true:true:true"),
+        ("var o={}; Object.defineProperty(o,'a',{value:3}); var d=Object.getOwnPropertyDescriptor(o,'a'); d.value+':'+d.writable+':'+d.enumerable+':'+d.configurable", "3:false:false:false"),
+        ("var d=Object.getOwnPropertyDescriptor({get a(){return 1}},'a'); typeof d.get+':'+(d.set===undefined)+':'+d.enumerable+':'+d.configurable+':'+('value' in d)", "function:true:true:true:false"),
+        ("Object.getOwnPropertyDescriptor({},'zz')===undefined", "true"),
+        ("var p={x:1}; var c=Object.create(p); c.y=2; c.x+c.y+':'+Object.keys(c).join()", "3:y"),
+        ("var c=Object.create(null); Object.getPrototypeOf(c)===null", "true"),
+        ("var p={f:function(){return 7}}; Object.create(p).f()", "7"),
+        ("var c=Object.create({}, {a:{value:1,enumerable:true},b:{value:2}}); Object.keys(c).join()+':'+c.a+c.b", "a:12"),
+        ("var p={}; Object.defineProperty(p,'ro',{value:1}); var c=Object.create(p); c.ro=5; c.ro", "1"),
+        ("var p={}; Object.defineProperty(p,'acc',{set:function(v){this._v=v+1}}); var c=Object.create(p); c.acc=5; c._v+':'+Object.keys(c).join()", "6:_v"),
+        ("var p={}; Object.defineProperty(p,'g',{get:function(){return this.n*2}}); var c=Object.create(p); c.n=21; c.g", "42"),
+        ("function K(){} Object.defineProperty(K.prototype,'sz',{get:function(){return 4}}); new K().sz", "4"),
+        ("function K(){this.a=1} var k=new K(); Object.defineProperty(K.prototype,'a',{set:function(v){}, get:function(){return 'p'}}); k.a", "1"),
+        ("function T(o){o.q=1;return o.q} var r=[T({}),T({})]; Object.defineProperty(Object.prototype,'q',{set:function(v){},get:function(){return 'late'}}); r.push(T({})); r.join()", "1,1,late"),
+        ("var o={a:1,b:2}; Object.defineProperty(o,'c',{value:3}); Object.getOwnPropertyNames(o).join()", "a,b,c"),
+        ("var a=[1,2]; Object.defineProperty(a,'x',{value:9}); a.x+':'+a.length+':'+Object.keys(a).join()", "9:2:0,1"),
+        ("Object.keys('ab').join()", "0,1"),
+        ("var o={}; Object.defineProperty(o,'x',{get:function(){throw 'boom'}}); var r; try{o.x}catch(e){r=e} r", "boom"),
+        ("var R; var o={}; try{Object.defineProperty(o,'x',{get:1})}catch(e){R=e.name} R", "TypeError"),
+        ("var R; var o={}; try{Object.defineProperty(o,'x',{get:function(){},value:1})}catch(e){R=e.name} R", "TypeError"),
+        ("var R; var o={}; try{Object.defineProperty(1,'x',{})}catch(e){R=e.name} R", "TypeError"),
+        ("var o={'get':1,set:2}; o.get+o.set", "3"),
+        ("var o={get:function(){return 3}}; o.get()", "3"),
+        ("var o={get(){return 4}}; o.get()", "4"),
+        ("var o={get a(){return 1},set a(v){}}; var d=Object.getOwnPropertyDescriptor(o,'a'); typeof d.get+typeof d.set", "functionfunction"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,writable:true,configurable:true}); Object.defineProperty(o,'a',{writable:false}); o.a=7; o.a", "1"),
+        ("var o={}; Object.defineProperty(o,'a',{get:function(){return 1},configurable:true}); Object.defineProperty(o,'a',{value:5}); var d=Object.getOwnPropertyDescriptor(o,'a'); d.value+':'+d.writable+':'+('get' in d)", "5:false:false"),
+        ("var o={}; Object.defineProperty(o,'a',{value:1,configurable:true}); Object.defineProperty(o,'a',{get:function(){return 2}}); o.a", "2"),
+        ("var o={x:1}; Object.defineProperties(o,{y:{value:2,enumerable:true},z:{get:function(){return 3}}}); o.x+o.y+o.z+':'+Object.keys(o).join()", "6:x,y"),
+        ("function mk(){var priv=0; return {get n(){return priv}, set n(v){priv=v}}} var m=mk(); m.n=5; m.n+m.n", "10"),
+        ("var o={}; Object.defineProperty(o,'x',{get:function(){return this===o}}); o.x", "true"),
+        ("var o={a:1}; var d={}; d.__proto__=Object.getPrototypeOf(o); Object.setPrototypeOf(d,null); Object.getPrototypeOf(d)", "null"),
+        ("var o={}; Object.defineProperty(o,'x',{value:1,writable:false}); var s=0; for(var i=0;i<5;i++){o.x=i} o.x", "1"),
+    ];
+    let mut bad = vec![];
+    for (src, want) in cases {
+        let got = run(src);
+        if got != *want {
+            bad.push(format!("{} => got {:?} want {:?}", src, got, want));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+#[test]
+fn getters_survive_gc_and_deep_calls() {
+    // a getter that allocates enough to trigger collections while the caller's temporaries are live
+    let mut vm = Vm::new();
+    let v = vm
+        .eval(
+            "var o={}; var made=0; Object.defineProperty(o,'g',{get:function(){var t=0;for(var i=0;i<3000;i++){var x={a:i,b:[i]};t+=x.b[0]&1}made++;return 'k'+t}});\
+        var keep=[]; for(var j=0;j<150;j++){keep.push({id:j,s:o.g+j})}\
+        var ok=0; for(var k=0;k<150;k++){if(keep[k].id===k&&keep[k].s==='k1500'+k)ok++} ok+':'+made",
+        )
+        .unwrap();
+    assert_eq!(vm.to_string(v), "150:150");
+    assert!(vm.gc_runs > 0, "collector must have run inside getters");
+}

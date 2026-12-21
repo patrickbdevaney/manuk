@@ -61,7 +61,8 @@ def main():
         src=extract(path,const)
         if not src or len(src)<20: print("FAIL extract",name); bad+=1; continue
         if drop==name: src=""
-        (tmp/name).write_text(src)
+        # reflect_table is a JSON data blob (the engine hands it to JSON.parse), not a script: check it as an object literal
+        (tmp/name).write_text("var __REFLECT_TABLE = "+src+";" if name=="reflect_table.js" else src)
         r=subprocess.run([str(exe),str(tmp/name)],capture_output=True,text=True,timeout=60)
         msg=[l for l in (r.stdout+r.stderr).splitlines() if l.startswith(("ERROR","RESULT"))]
         res=msg[0].split("\t",1)[1] if msg and msg[0].startswith("ERROR") else ("ok" if msg else f"rc{r.returncode}")
