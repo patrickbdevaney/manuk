@@ -430,3 +430,8 @@ pub fn enter() -> Outcome {
         "renderer sandbox is Linux-only (Windows/macOS profiles are Part IV items)".into(),
     )
 }
+
+#[cfg(not(target_os = "linux"))]
+pub fn enter_partial(_landlock_on: bool, _seccomp_on: bool) -> Outcome {
+    enter()
+}

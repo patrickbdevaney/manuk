@@ -923,7 +923,7 @@ fn main() {
             }
             Down::Abort => std::process::abort(),
             Down::ProbeSyscall { nr } => {
-                unsafe { libc::syscall(nr, 0usize, 0usize, 0usize) };
+                unsafe { libc::syscall(nr as _, 0usize, 0usize, 0usize) };
                 let _ = send(&Up::Pong);
             }
             Down::FetchProbe { url } => {
