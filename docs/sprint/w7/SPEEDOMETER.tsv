@@ -30,3 +30,16 @@ manuk	run1	steps_reached=174/174	score=4.76	wall_s=68	chrome_ver=145.0.7632.116	
 manuk	run1	steps_reached=174/174	score=4.19	wall_s=71	chrome_ver=145.0.7632.116	jit=baseline
 manuk	run1	steps_reached=174/174	score=2.17	wall_s=96	chrome_ver=145.0.7632.116	jit=none
 manuk	run1	steps_reached=1/174	score=none	wall_s=60	chrome_ver=145.0.7632.116	jit=full	note=BROKEN-IFRAME MUTANT (child .js/.css under /todomvc/ answered 404): score none = 0, the gate can go red
+chrome	run1	iters=3	score=19.4	wall_s=10	chrome_ver=145.0.7632.116
+chrome	run2	iters=3	score=20.1	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run3	iters=3	score=20.6	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run1	iters=3	score=20.8	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run2	iters=3	score=20.9	wall_s=9	chrome_ver=145.0.7632.116
+chrome	run3	iters=3	score=20.9	wall_s=9	chrome_ver=145.0.7632.116
+manuk	run1	steps_reached=148/174	score=none	wall_s=196	chrome_ver=145.0.7632.116	jit=default	note=INCOMPLETE: --secs 150 cut the run short, not a band row
+manuk	run2	steps_reached=174/174	score=3.08	wall_s=150	chrome_ver=145.0.7632.116	jit=default
+manuk	run3	steps_reached=132/174	score=none	wall_s=165	chrome_ver=145.0.7632.116	jit=default	note=INCOMPLETE: --secs 150 cut the run short, not a band row
+manuk	run1	steps_reached=174/174	score=3.05	wall_s=151	chrome_ver=145.0.7632.116	jit=default
+manuk	run2	steps_reached=174/174	score=3.02	wall_s=152	chrome_ver=145.0.7632.116	jit=default
+manuk	run3	steps_reached=174/174	score=3.07	wall_s=151	chrome_ver=145.0.7632.116	jit=default
+note	W7.H4.b.a.a.a	BAND (2026-12-21 09:3x, back to back, one box, chrome_ver=145.0.7632.116): chrome 20.8/20.9/20.9 (iters=3) then manuk engine 3.05/3.02/3.07 (174/174, ~151 s each, manuk-mcp 2026-12-19 23:23 build, jit=default); load before 0.86/3.96/7.11, after 3.63/4.20/5.92, memory PSI some avg60 ~2 (an external kimi_run job had caused 33% PSI earlier, those runs discarded); ratio manuk/chrome = 0.146 (chrome ~6.9x faster)	chrome_ver=145.0.7632.116

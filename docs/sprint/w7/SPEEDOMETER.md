@@ -47,3 +47,25 @@ returns the score and exit 0 (checked), so the parser can see a score when one e
   `handle`), so every "wait" is an error and the loop is a tight observe loop. Fixed by follow-up W7.H4.b.b.
 - Follow-ups: W7.H4.b.a (name the stall and fix it), W7.H4.b.b (harness refuses a Chrome-backed run), W7.H4.b.c (re-verify
   the W7.H4.a and W7.H4.a.a claims on a clean build).
+
+## W7.H4.b.a.a.a: same-session band and profile (2026-12-21, chrome_ver=145.0.7632.116)
+Back to back on one box: Chrome pin 20.8 / 20.9 / 20.9 (iterationCount=3), then manuk engine (`manuk-mcp --backend engine`, build of
+2026-12-19 23:23, jit default) 3.05 / 3.02 / 3.07, 174/174 steps, ~151 s each. Load: before 0.86 3.96 7.11, after 3.63 4.20 5.92,
+memory PSI some avg60 ~2%. Two earlier engine runs cut by `--secs 150` (148/174, 132/174) are annotated INCOMPLETE; a first pass
+under an external job's 33% memory PSI was discarded (render timings are invalid under memory pressure).
+**Ratio manuk/Chrome = 3.05 / 20.9 = 0.146 (Chrome about 6.9x faster).** (W7.H4.b.a.a's 4.2 was taken at lower box load/other build; do not diff.)
+
+Profile (gdb sampling of an unstripped `manuk-mcp`, 191 stops at ~0.4 s, run slowed by gdb so shares are relative; raw stacks in
+`SPEEDOMETER-samples-H4baaa.txt.gz`; the idle stdin-reader thread and parked threads removed, 139 busy thread-samples):
+| inclusive bucket | samples | share |
+|---|---|---|
+| style cascade (`manuk_page::cascade_styles` -> `cascade_via_stylo_sized`) | 97 (82 under `cascade_styles`) | **69.8%** |
+| SpiderMonkey / JS glue | 22 | 15.8% |
+| layout (manuk_layout / taffy) | 12 | 8.6% |
+| html parse | 4 | 2.9% |
+| other (svg convert, charset sniff) | 4 | 2.9% |
+Of the cascade samples 64 sit under `Page::fetch_and_load_iframes -> render_iframe_inner -> load_dom_with_modules -> from_dom`: the
+per-workload iframe's full-document cascade. Hot leaves: `style::custom_properties_map::Iter`, SipHash (`RandomState`) HashMap
+lookups in a thread-local RefCell, `Vec` growth. **Top cause: stylo cascade of each workload iframe (custom-property map walks,
+SipHash maps), not JS execution.** Earlier jit rows (none 2.17 / baseline 4.2 / full 4.78) show JS tier matters too but the
+sampled wall is 15.8% JS. Follow-up: W7.H4.b.a.a.a.a.
