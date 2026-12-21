@@ -1,0 +1,28 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t006	follow3	1	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t006	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t006	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t007	follow3	1	0	46	link 3 did not navigate	145.0.7632.116
+manuk	t007	follow3	2	0	33	link 3 did not navigate	145.0.7632.116
+manuk	t007	follow3	3	0	33	link 3 did not navigate	145.0.7632.116
+manuk	t035	follow3	1	0	61	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	2	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	3	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t037	follow3	1	0	102	only 2 links located	145.0.7632.116
+manuk	t037	follow3	2	0	18	only 2 links located	145.0.7632.116
+manuk	t037	follow3	3	0	18	only 2 links located	145.0.7632.116
+manuk	t039	follow3	1	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t039	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t039	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t050	follow3	1	0	44	link 1 did not navigate	145.0.7632.116
+manuk	t050	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t050	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t097	follow3	1	0	28	link 1 did not navigate	145.0.7632.116
+manuk	t097	follow3	2	0	34	link 3 did not navigate	145.0.7632.116
+manuk	t097	follow3	3	0	33	link 3 did not navigate	145.0.7632.116
+manuk	t098	follow3	1	0	60	link 1 did not navigate	145.0.7632.116
+manuk	t098	follow3	2	0	30	link 1 did not navigate	145.0.7632.116
+manuk	t098	follow3	3	0	31	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	1	0	44	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	2	0	27	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	3	0	25	link 1 did not navigate	145.0.7632.116

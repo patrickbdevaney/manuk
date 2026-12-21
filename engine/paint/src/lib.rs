@@ -2253,7 +2253,9 @@ fn shadow_tile(
     let mut t = tiny_skia::Pixmap::new(tw, th)?;
     let sd = small.data();
     let dd = t.data_mut();
-    let xs: Vec<usize> = (0..tw as i32).map(|c| map(c, tw as i32, dx) as usize).collect();
+    let xs: Vec<usize> = (0..tw as i32)
+        .map(|c| map(c, tw as i32, dx) as usize)
+        .collect();
     for r in 0..th as i32 {
         let sr = map(r, th as i32, dy) as usize;
         let srow = &sd[sr * sw as usize * 4..(sr + 1) * sw as usize * 4];
@@ -3034,7 +3036,12 @@ mod tests {
             (15.0, 15.0, 50.0, 50.0, 25.0, 40.0),
         ];
         for (x, y, w, h, r, blur) in cases {
-            let rect = Rect { x, y, width: w, height: h };
+            let rect = Rect {
+                x,
+                y,
+                width: w,
+                height: h,
+            };
             let c = Rgba::new(10, 20, 30, 90);
             let mut a = tiny_skia::Pixmap::new(300, 200).unwrap();
             a.fill(tiny_skia::Color::WHITE);
@@ -3048,15 +3055,27 @@ mod tests {
             for (p, q) in a2.data().iter().zip(b.data()) {
                 worst = worst.max((*p as i32 - *q as i32).abs());
             }
-            assert!(worst <= TOL, "case {x},{y},{w},{h},{r},{blur}: worst diff {worst} > {TOL}");
+            assert!(
+                worst <= TOL,
+                "case {x},{y},{w},{h},{r},{blur}: worst diff {worst} > {TOL}"
+            );
             assert_eq!(a.data(), a2.data(), "cache hit must equal cache miss");
             // clip honoured
             let mut cl = tiny_skia::Pixmap::new(300, 200).unwrap();
             cl.fill(tiny_skia::Color::WHITE);
-            let clip = Rect { x: 0.0, y: 0.0, width: 40.0, height: 200.0 };
+            let clip = Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 40.0,
+                height: 200.0,
+            };
             fill_shadow(&mut cl, rect, c, r, blur, Some(clip));
             let px = cl.pixel(100, 60).unwrap();
-            assert_eq!((px.red(), px.green(), px.blue()), (255, 255, 255), "outside clip untouched");
+            assert_eq!(
+                (px.red(), px.green(), px.blue()),
+                (255, 255, 255),
+                "outside clip untouched"
+            );
         }
     }
 

@@ -1193,6 +1193,10 @@
   - L42 · What this means for the peer case
   - L53 · The instrument is the reusable part
 
+## Click hit-test: a descendant paints over its ancestor
+`docs/wiki/click-hit-descendant-over-ancestor.md`
+
+
 ## CONFORMANCE AND ORACLES — how we MEASURE, and what each instrument cannot see
 `docs/wiki/conformance-and-oracles.md`
 
@@ -4108,4 +4112,4 @@
 
 
 ---
-3215 sections across 222 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3215 sections across 223 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -5708,6 +5708,48 @@ unsafe fn doc_manuk_sheet_text(cx: *mut RawJSContext, argc: u32, vp: *mut Value)
     }
 }
 
+/// The one rule for "which of these hit boxes is on top", shared by `elementFromPoint` (takes the first pick)
+/// and `elementsFromPoint` (takes picks repeatedly) so `elementsFromPoint(x,y)[0] === elementFromPoint(x,y)`.
+/// HIGHER LAYER first. Within a layer a DESCENDANT paints over its ancestor, whatever the areas: an
+/// `inline-block`/padded inline `<a>` inside a `display:inline` `<li>` has a border box LARGER than the
+/// `<li>`'s, and "smallest area wins" handed the click to the `<li>` (pypi.org's nav, FL.H2.a). Unrelated
+/// boxes fall back to smaller area, then the later element in document order.
+unsafe fn pick_topmost(dom: &Dom, hits: &[(NodeId, f32)]) -> Option<usize> {
+    let is_desc = |d: NodeId, anc: NodeId| -> bool {
+        let mut cur = dom.parent(d);
+        while let Some(p) = cur {
+            if p == anc {
+                return true;
+            }
+            cur = dom.parent(p);
+        }
+        false
+    };
+    let mut best: Option<(usize, i32)> = None;
+    for (i, &(node, area)) in hits.iter().enumerate() {
+        let layer = stacking_layer_of(dom, node);
+        let better = match best {
+            None => true,
+            Some((bi, bl)) => {
+                let (bn, ba) = hits[bi];
+                if layer != bl {
+                    layer > bl
+                } else if is_desc(node, bn) {
+                    true
+                } else if is_desc(bn, node) {
+                    false
+                } else {
+                    area < ba || (area == ba && node.0 > bn.0)
+                }
+            }
+        };
+        if better {
+            best = Some((i, layer));
+        }
+    }
+    best.map(|(i, _)| i)
+}
+
 /// `document.elementFromPoint(x, y)` → the topmost ELEMENT whose border box contains the client point,
 /// or `null`. Bridges to the layout-rect snapshot: among laid-out element boxes containing the point, the
 /// deepest wins (smallest area, later document order on a tie) — children paint over their parents.
@@ -5770,7 +5812,7 @@ unsafe fn doc_element_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Valu
                     cs.pointer_events != manuk_css::PointerEvents::None
                 })
             };
-            let mut best: Option<(NodeId, i32, f32)> = None; // (node, layer, area)
+            let mut hits: Vec<(NodeId, f32)> = Vec::new();
             for (&node, r) in rects.iter() {
                 let (rx, ry, rw, rh) = (r[0], r[1], r[2], r[3]);
                 if x >= rx
@@ -5780,23 +5822,11 @@ unsafe fn doc_element_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Valu
                     && (*dom).is_element(node)
                     && hittable(node)
                 {
-                    let area = rw * rh;
-                    // ⭐ LAYER FIRST, then depth. A positioned overlay paints above in-flow content
-                    //   whatever its size, so area is only the right question WITHIN one layer.
-                    let layer = stacking_layer_of(&*dom, node);
-                    let better = match best {
-                        None => true,
-                        Some((bn, bl, ba)) => {
-                            layer > bl
-                                || (layer == bl && (area < ba || (area == ba && node.0 > bn.0)))
-                        }
-                    };
-                    if better {
-                        best = Some((node, layer, area));
-                    }
+                    hits.push((node, rw * rh));
                 }
             }
-            best.map(|(n, _, _)| n)
+            hits.sort_by_key(|h| h.0 .0);
+            pick_topmost(&*dom, &hits).map(|i| hits[i].0)
         })
     } else {
         None
@@ -5923,12 +5953,12 @@ unsafe fn doc_elements_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Val
     // Topmost first: HIGHER LAYER first, then smaller area, then the later element in document
     // order. The layer term is what keeps `elementsFromPoint(x,y)[0] == elementFromPoint(x,y)` —
     // the contract this function's own doc comment states — now that the singular consults it.
-    hits.sort_by(|a, b| {
-        let (la, lb) = unsafe { (stacking_layer_of(&*dom, a.0), stacking_layer_of(&*dom, b.0)) };
-        lb.cmp(&la)
-            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-            .then(b.0 .0.cmp(&a.0 .0))
-    });
+    hits.sort_by_key(|h| h.0 .0);
+    let mut ordered: Vec<(NodeId, f32)> = Vec::with_capacity(hits.len());
+    while let Some(i) = pick_topmost(&*dom, &hits) {
+        ordered.push(hits.remove(i));
+    }
+    let hits = ordered;
     let mut idx: u32 = 0;
     for (node, _) in hits {
         let refl = new_reflector(cx, dom, node);
