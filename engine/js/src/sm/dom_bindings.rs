@@ -18706,14 +18706,18 @@ const CSSOM_PRELUDE: &str = r#"
     g.__DOMTokenList = function () {};
     g.DOMTokenList = g.__DOMTokenList;
 
-    g.__mkClassList = function (el) {
+    g.__mkClassList = function (el, attr, supported) {
         if (!el) return null;
-        if (el.__clsView) return el.__clsView;
+        // `attr`/`supported` generalise the list over another attribute (`rel` → `relList`); the cache
+        // key is per-attribute so `link.relList` and `link.classList` don't collide.
+        attr = attr || 'class';
+        var viewKey = attr === 'class' ? '__clsView' : '__tokView_' + attr;
+        if (el[viewKey]) return el[viewKey];
 
         // **The RAW attribute string** — what `value`/`toString` (the stringifier) must return
         // UNTOUCHED. A no-op token operation (`toggle('x', false)` when `x` is absent) must leave
         // `"a  b"` exactly `"a  b"`; only an operation that actually mutates re-serializes.
-        var raw = function () { return el.getAttribute('class') || ''; };
+        var raw = function () { return el.getAttribute(attr) || ''; };
         // **The token SET** — the ordered-set parse of the attribute, which is DEDUPLICATED. `length`,
         // indexed access, `contains`, iteration and every mutation operate on this, not on the raw
         // string. `Object.create(null)` so a token named `__proto__`/`hasOwnProperty` can't corrupt the
@@ -18727,7 +18731,7 @@ const CSSOM_PRELUDE: &str = r#"
         };
         // The "update steps": serialize the (unique) token set and write it back. Only ever called by an
         // operation that MODIFIED the set — never on a no-op — so non-mutating calls preserve the raw text.
-        var write = function (a) { el.setAttribute('class', a.join(' ')); };
+        var write = function (a) { el.setAttribute(attr, a.join(' ')); };
 
         // Validate BEFORE mutating anything: the spec requires the whole call to throw without partial
         // effect, so a `add('ok', '')` must not leave `ok` behind.
@@ -18791,8 +18795,9 @@ const CSSOM_PRELUDE: &str = r#"
             forEach: function (fn, thisArg) { read().forEach(fn, thisArg); },
             // `supports()` is only meaningful for token lists with a defined vocabulary (`rel`, `sandbox`).
             // `classList` has none, so the spec says it THROWS TypeError — it does not return false.
-            supports: function () {
-                throw new TypeError('classList has no supported tokens');
+            supports: function (tok) {
+                if (!supported) throw new TypeError(attr + ' list has no supported tokens');
+                return supported.indexOf(String(tok).toLowerCase()) >= 0;
             },
             toString: function () { return raw(); },
             entries: function () { return read().map(function (v, i) { return [i, v]; })[Symbol.iterator](); },
@@ -18817,7 +18822,7 @@ const CSSOM_PRELUDE: &str = r#"
                 return t[k];
             },
             set: function (t, k, v) {
-                if (k === 'value') { el.setAttribute('class', String(v)); return true; }
+                if (k === 'value') { el.setAttribute(attr, String(v)); return true; }
                 t[k] = v;
                 return true;
             },
@@ -18842,7 +18847,7 @@ const CSSOM_PRELUDE: &str = r#"
                 return Object.getOwnPropertyDescriptor(t, k);
             },
         });
-        el.__clsView = api;
+        el[viewKey] = api;
         return api;
     };
 
@@ -20052,7 +20057,12 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
             };
             tx.objectStore = function (name) {
                 if (tx.__done) { throw idbErr('InvalidStateError', 'transaction is finished'); }
-                if (names.indexOf(String(name)) === -1) {
+                // A versionchange transaction's scope is EVERY store of the database, including ones
+                // created after it started (`tx.objectStore('x').createIndex(..)` inside `upgrade`).
+                var inScope = (tx.mode === 'versionchange')
+                    ? Object.prototype.hasOwnProperty.call(db.__meta, String(name))
+                    : names.indexOf(String(name)) !== -1;
+                if (!inScope) {
                     throw idbErr('NotFoundError', 'store ' + name + ' is not in this transaction');
                 }
                 return db.__store(String(name), tx);
@@ -20528,13 +20538,27 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                         var outsideUpgrade = function () {
                             throw idbErr('InvalidStateError', 'createObjectStore is only valid during a versionchange transaction');
                         };
-                        micro(function () {
+                        var finishOpen = function () {
                             db.createObjectStore = outsideUpgrade;
                             db.deleteObjectStore = outsideUpgrade;
                             req.readyState = 'done';
                             req.result = db;
                             req.__fire('success');
-                        });
+                        };
+                        if (want > oldVersion) {
+                            // The upgrade transaction stays ACTIVE across the handler's own promise
+                            // microtasks (`idb`'s `upgrade(db){ await ...; db.createObjectStore(..) }`,
+                            // `Promise.resolve().then(() => db.createObjectStore(..))`). `queueMicrotask`
+                            // runs ahead of native promise jobs here, so closing the window on it made
+                            // such a late create throw InvalidStateError and the store never existed
+                            // ("no object store named …" at the first `db.transaction`). Close it a few
+                            // native promise hops later instead.
+                            var hop = Promise.resolve();
+                            hop.then(function () { return hop; }).then(function () { return hop; })
+                               .then(function () { return hop; }).then(finishOpen);
+                        } else {
+                            micro(finishOpen);
+                        }
                     });
                     return req;
                 },
@@ -22115,6 +22139,28 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                             try { raw = this.getAttribute('data-manuk-files'); } catch (e) {}
                             return g.__makeFileList(raw);
                         }
+                    });
+                } catch (e) {}
+            })();
+            // `relList` on <a>/<area>/<link>: a live DOMTokenList over `rel`. Pages feature-detect
+            // `link.relList.supports('preload')` (irs.gov's loader reads it off a fresh <link>); an
+            // undefined relList threw and took the whole bundle down.
+            (function () {
+                try {
+                    var proto = Object.getPrototypeOf(document.createElement('input'));
+                    if (!proto) return;
+                    var LINK_REL = ['alternate', 'dns-prefetch', 'icon', 'manifest', 'modulepreload', 'preconnect', 'prefetch', 'preload', 'stylesheet'];
+                    var A_REL = ['noopener', 'noreferrer', 'opener'];
+                    Object.defineProperty(proto, 'relList', {
+                        configurable: true,
+                        get: function () {
+                            var t = '';
+                            try { t = String(this.tagName || '').toLowerCase(); } catch (e) { return undefined; }
+                            if (t === 'link') return g.__mkClassList(this, 'rel', LINK_REL);
+                            if (t === 'a' || t === 'area') return g.__mkClassList(this, 'rel', A_REL);
+                            return undefined;
+                        },
+                        set: function (v) { try { this.setAttribute('rel', String(v)); } catch (e) {} }
                     });
                 } catch (e) {}
             })();

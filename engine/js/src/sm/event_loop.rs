@@ -395,8 +395,27 @@ const PRELUDE: &str = r#"
             },
             forEach: function(cb, thisArg){
                 for (var i = 0; i < norm.length; i++) { cb.call(thisArg, norm[i][1], norm[i][0], this); }
-            }
+            },
+            // Mutators (Fetch §Headers): `new Response(..).headers.set(..)` is how slim service-worker
+            // style caches (proton) stamp a cached response; without them it threw "set is not a
+            // function" and the page's unhandled rejections took the app down.
+            append: function(name, value){ norm.push([String(name), String(value)]); },
+            set: function(name, value){
+                var ln = String(name).toLowerCase(), done = false, out = [];
+                for (var i = 0; i < norm.length; i++) {
+                    if (norm[i][0].toLowerCase() === ln) { if (!done) { out.push([String(name), String(value)]); done = true; } }
+                    else out.push(norm[i]);
+                }
+                if (!done) out.push([String(name), String(value)]);
+                norm = out;
+            },
+            'delete': function(name){
+                var ln = String(name).toLowerCase();
+                norm = norm.filter(function(p){ return p[0].toLowerCase() !== ln; });
+            },
+            __pairs: function(){ return norm.map(function(p){ return [p[0], p[1]]; }); }
         };
+        Object.defineProperty(hobj, '__pairs', { enumerable: false });
         // Iteration, as on a real Headers: `for (const [k, v] of request.headers)` is how SvelteKit's
         // patched fetch (crates.io) copies a Request's headers; without an iterator it threw
         // "headers is not iterable". Names lowercased, same-name values joined, sorted by name.
@@ -708,7 +727,7 @@ const PRELUDE: &str = r#"
             arrayBuffer: function(){ used = true; return Promise.resolve(globalThis.__bodyBytes(text, raw).buffer); },
             bytes: function(){ used = true; return Promise.resolve(globalThis.__bodyBytes(text, raw)); },
             blob: function(){ used = true; return Promise.resolve(new globalThis.Blob([text])); },
-            clone: function(){ return globalThis.__makeResponse(status, text, headers, raw); }
+            clone: function(){ return globalThis.__makeResponse(status, text, res.headers.__pairs(), raw); }
         };
         Object.defineProperty(res, 'bodyUsed', {
             get: function(){ return used; }, enumerable: true, configurable: true

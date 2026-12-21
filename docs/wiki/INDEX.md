@@ -2303,6 +2303,10 @@
   - L55 · Named residue
   - L62 · Gate
 
+## Three Web API gaps the corpus pages hit: mutable Headers, `relList`, late `createObjectStore`
+`docs/wiki/headers-reflist-idb-upgrade-three-corpus-api-gaps.md`
+
+
 ## Human-mode content blocking: one fetch chokepoint, one cascade chokepoint, off everywhere else
 `docs/wiki/human-mode-content-blocking-is-one-cascade-chokepoint-and-one-fetch-chokepoint.md`
 
@@ -4093,4 +4097,4 @@
 
 
 ---
-3212 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3212 sections across 220 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
