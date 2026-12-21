@@ -1,0 +1,89 @@
+fidelity: www.w3.org
+  BOOT: clean
+  WEBFONTS: 2 of 2 @font-face families delivered a usable face
+  load: manuk 2401ms · chromium 3773ms
+  side-by-side: /tmp/h32.xUQsJg/www.w3.org.SIDE.png
+  structural: 100.0% (oracle 4466 paths, ours 4466 paths, 0 missing, 4397 misplaced)
+  SHAPE MISSES: 69 of 4466 scored (worst first, parent-relative, d = chrome - manuk)
+    y +48      c[40 450 1000x26]  m[40 402 1000x26]  body:nth-of-type(1)/h2:nth-of-type(1)
+    y +48      c[40 1025 1000x26]  m[40 977 1000x26]  body:nth-of-type(1)/h2:nth-of-type(2)
+    y +48      c[40 498 1000x481]  m[40 450 1000x482]  body:nth-of-type(1)/ol:nth-of-type(1)
+    y +48      c[40 1079 1000x34754]  m[40 1031 1000x34779]  body:nth-of-type(1)/ol:nth-of-type(2)
+    width -32  c[0 3 332x17]  m[0 3 364x17]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(6)/a:nth-of-type(1)
+    x -31      c[244 -1 19x19]  m[275 -1 19x19]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(6)/a:nth-of-type(1)/code:nth-of-type(6)
+    x -27      c[184 -1 19x19]  m[211 -1 19x19]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(6)/a:nth-of-type(1)/code:nth-of-type(5)
+    y -26      c[40 33975 960x282]  m[40 34001 960x282]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(17)  DISPLAY c=list-item/m=block
+    y -26      c[40 34612 960x23]  m[40 34638 960x23]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(19)  DISPLAY c=list-item/m=block
+    y -26      c[40 34671 960x23]  m[40 34697 960x23]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(20)  DISPLAY c=list-item/m=block
+    y -26      c[40 34730 960x23]  m[40 34756 960x23]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(21)  DISPLAY c=list-item/m=block
+    y -25      c[40 32089 960x151]  m[40 32114 960x151]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(14)  DISPLAY c=list-item/m=block
+    y -25      c[40 32276 960x1397]  m[40 32301 960x1398]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(15)  DISPLAY c=list-item/m=block
+    y -25      c[40 33709 960x230]  m[40 33734 960x230]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(16)  DISPLAY c=list-item/m=block
+    y -25      c[40 34294 960x282]  m[40 34319 960x282]  body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(18)  DISPLAY c=list-item/m=block
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 69 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 22 of 69 misses disagree about display · list-item->block×22
+  SHAPE: 98.5% within 8px vs shared ancestor (4466 scored)  |  [diag] absolute PLACEMENT 1.5% (median dx=0 dy=35 dw=0 dh=0)
+
+  === G1 ROOT CAUSES (§3b) — 14 distinct cause(s) across 69 divergence(s); ranked by sites explained ===
+     1 site(s) ·   19 hit(s)   geometry/displaced: x (horizontal) ~8px   (<code>)   [median 11px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(5)/ol:nth-of-type(1)/li:nth-of-type(19)/a:nth-of-type(1)/code:nth-of-type(2): [305 7372 29×19]  {monospace/16/193} vs [316 7329 29×19]  {monospace/16/193}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(6)/ol:nth-of-type(1)/li:nth-of-type(2)/a:nth-of-type(1)/code:nth-of-type(2): [366 7756 39×19]  {monospace/16/193} vs [377 7714 39×19]  {monospace/16/193}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(6)/ol:nth-of-type(1)/li:nth-of-type(9)/ol:nth-of-type(1)/li:nth-of-type(2)/a:nth-of-type(1)/code:nth-of-type(2): [415 18516 173×19]  {monospace/16/193} vs [425 18482 173×19]  {monospace/16/193}
+     1 site(s) ·   15 hit(s)   geometry/mis-sized: width ~8px   (<a>)   [median 11px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(9)/ol:nth-of-type(1)/li:nth-of-type(11)/a:nth-of-type(1): [160 11491 346×17]  {Helvetica Neue/16/161} vs [160 11451 357×17]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(5)/ol:nth-of-type(1)/li:nth-of-type(19)/a:nth-of-type(1): [160 7373 243×17]  {Helvetica Neue/16/161} vs [160 7330 254×17]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(10)/ol:nth-of-type(1)/li:nth-of-type(5)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(1)/a:nth-of-type(1): [240 12575 387×17]  {Helvetica Neue/16/161} vs [240 12536 397×17]  {Helvetica Neue/16/161}
+     1 site(s) ·   13 hit(s)   geometry/displaced: y (vertical drift) ~16px   (<li>)   [median 25px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(14): [80 33168 960×151]  {Helvetica Neue/16/161} vs [80 33145 960×151]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(16): [80 34788 960×230]  {Helvetica Neue/16/161} vs [80 34765 960×230]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(19): [80 35691 960×23]  {Helvetica Neue/16/161} vs [80 35669 960×23]  {Helvetica Neue/16/161}
+     1 site(s) ·    6 hit(s)   geometry/displaced: y (vertical drift) ~8px   (<li>)   [median 9px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(13): [120 15600 920×621]  {Helvetica Neue/16/161} vs [120 15564 920×622]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(15): [120 16379 920×23]  {Helvetica Neue/16/161} vs [120 16343 920×23]  {Helvetica Neue/16/161}
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(16): [120 16412 920×109]  {Helvetica Neue/16/161} vs [120 16376 920×109]  {Helvetica Neue/16/161}
+     1 site(s) ·    5 hit(s)   geometry/displaced: x (horizontal) ~16px   (<code>)   [median 21px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(6)/a:nth-of-type(1)/code:nth-of-type(6): [404 5998 19×19]  {monospace/16/193} vs [435 5954 19×19]  {monospace/16/193}
+     1 site(s) ·    2 hit(s)   geometry/displaced: y (vertical drift) ~32px   (<h2>)   [median 48px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/h2:nth-of-type(1): [40 450 1000×26]  {Helvetica Neue/22/240} vs [40 402 1000×26]  {Helvetica Neue/22/240}
+     1 site(s) ·    2 hit(s)   geometry/mis-sized: width ~16px   (<a>)   [median 16px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(7)/ol:nth-of-type(1)/li:nth-of-type(2)/ol:nth-of-type(1)/li:nth-of-type(1)/a:nth-of-type(1): [160 19629 568×17]  {Helvetica Neue/16/161} vs [160 19595 584×17]  {Helvetica Neue/16/161}
+     1 site(s) ·    1 hit(s)   geometry/displaced: y (vertical drift) ~32px   (<ol>)   [median 48px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(1): [40 498 1000×481]  {Helvetica Neue/16/161} vs [40 450 1000×482]  {Helvetica Neue/16/161}
+     1 site(s) ·    1 hit(s)   geometry/mis-sized: height ~16px   (<body>)   [median 22px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1): [0 0 1200×35900]  {Helvetica Neue/16/161} vs [0 0 1200×35878]  {Helvetica Neue/16/161}
+     1 site(s) ·    1 hit(s)   geometry/mis-sized: height ~8px   (<li>)   [median 9px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4): [80 5235 960×11285]  {Helvetica Neue/16/161} vs [80 5191 960×11294]  {Helvetica Neue/16/161}
+     1 site(s) ·    1 hit(s)   geometry/mis-sized: width ~32px   (<a>)   [median 32px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(4)/ol:nth-of-type(1)/li:nth-of-type(3)/ol:nth-of-type(1)/li:nth-of-type(6)/a:nth-of-type(1): [160 5999 332×17]  {Helvetica Neue/16/161} vs [160 5955 364×17]  {Helvetica Neue/16/161}
+     1 site(s) ·    1 hit(s)   geometry/mis-sized: y (vertical drift) ~16px   (<li>)   [median 21px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.w3.org#body:nth-of-type(1)/ol:nth-of-type(2)/li:nth-of-type(13): [80 29022 960×4110]  {Helvetica Neue/16/161} vs [80 28995 960×4113]  {Helvetica Neue/16/161}
+
+=== G1 · REAL-SITE PARITY vs Chromium ===
+
+page                       visual   COVERAGE  missing misplaced verdict
+www.w3.org                  91.0%   100.0%        0      4397      ok
+
+MEAN VISUAL:    91.0%
+MEAN COVERAGE:  100.0%   <-- THE HONEST NUMBER: of the elements Chrome renders, the
+			fraction Manuk renders AT ALL (floor 0%). A missing region
+			cannot hide in this the way it hides in a pixel score.
+MEAN SHAPE:     98.5%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+			fraction placed right vs their nearest SHARED ancestor. Unlike
+			the old absolute placement, a constant page offset cancels here —
+			one root cause counts once (FIDELITY-SCORING-REDESIGN.md Layer 1).
+
+Side-by-side composites written — LOOK at them. The visual score is a poor proxy: an
+entirely absent sidebar moved it <1 point. THE SCORE GATES; THE EYEBALL DIAGNOSES.
+
+
+=== PHASE-0 EXIT CERTIFICATE (FIDELITY-SCORING-REDESIGN §3) ===
+
+  sites 1 · scored 1 · shape ≥0.75 on 1 (100.0%)
+  h-overflow     clean on    1 sites (100.0%)
+  overlap        clean on    1 sites (100.0%)
+  reading-order  clean on    1 sites (100.0%)
+  dead-target    clean on    1 sites (100.0%)
+
+  CERTIFICATE HOLDS on this sweep. (Bar 0 and interactivity are scored elsewhere.)
+rc=0

@@ -1,0 +1,36 @@
+fidelity: crates.io
+[2m2026-12-21T04:13:09.889973Z[0m [33m WARN[0m [2mxml5ever::tree_builder[0m[2m:[0m stop_parsing for XML5 not implemented, full speed ahead!
+  BOOT: clean
+  WEBFONTS: 8 of 8 @font-face families delivered a usable face
+  UNMEASURABLE [http-404]: the origin answered 404 — we rendered its error page correctly (t607), but that page is not the site, so it is not evidence about the site
+
+=== G1 · REAL-SITE PARITY vs Chromium ===
+
+page                       visual   COVERAGE  missing misplaced verdict
+  ⚠ crates.io UNMEASURABLE [http-404]: the origin answered 404 — we rendered its error page correctly (t607), but that page is not the site, so it is not evidence about the site
+crates.io                    NaN%        —        0         0  UNMEAS
+
+MEAN VISUAL:    NaN%
+
+Side-by-side composites written — LOOK at them. The visual score is a poor proxy: an
+entirely absent sidebar moved it <1 point. THE SCORE GATES; THE EYEBALL DIAGNOSES.
+
+
+=== PHASE-0 EXIT CERTIFICATE (FIDELITY-SCORING-REDESIGN §3) ===
+
+  sites 1 · scored 0 · shape ≥0.75 on 0 (0.0%)
+  h-overflow     clean on    0 sites (0.0%)
+  overlap        clean on    0 sites (0.0%)
+  reading-order  clean on    0 sites (0.0%)
+  dead-target    clean on    0 sites (0.0%)
+
+  CERTIFICATE NOT MET — shortfalls, in the order to work them:
+      · 1 of 1 sites UNSCORED (cannot be claimed, counted against the bar) — 1 of them refused BY THE ORIGIN (bot wall / dead host / HTTP / empty), out of scope per DAILY-DRIVER-CERTIFICATION.md §3 and not convertible by any tick, so only 0 of this cohort is work — 1×http-404  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1
+      · shape ≥0.75 on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · h-overflow clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · overlap clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · reading-order clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · dead-target clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+
+  ⚠ Before quoting any number above: docs/loop/READING-A-MEASUREMENT.md — what the obvious reading of a sweep delta, a coverage %, a font cluster or a red perf floor gets wrong, and where each was paid for.
+rc=0

@@ -1,0 +1,99 @@
+fidelity: www.usa.gov
+[2m2026-12-21T04:13:13.418935Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+  BOOT: clean
+  WEBFONTS: 22 of 22 @font-face families delivered a usable face
+  load: manuk 2972ms · chromium 5906ms
+  side-by-side: /tmp/h32.PFF3kc/www.usa.gov.SIDE.png
+  MISSING by tag: div×1
+  MISSING sample: body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)
+  structural: 99.7% (oracle 303 paths, ours 313 paths, 1 missing, 279 misplaced)
+  FIRST DIVERGENCE: after #body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(6)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/p:nth-of-type(1), element #body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7) is off by dy=81
+  SHAPE MISSES: 37 of 302 scored (worst first, parent-relative, d = chrome - manuk)
+    x +12787   c[0 12 114x19]  m[-12787 12 114x19]  body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/button:nth-of-type(1)/span:nth-of-type(1)
+    x +12787   c[113 14 16x16]  m[-12674 14 16x16]  body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/button:nth-of-type(1)/svg:nth-of-type(1)
+    y +99      c[0 696 1200x116]  m[0 597 1200x140]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)
+    y +99      c[0 696 1200x0]  m[0 597 1200x63]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(8)
+    height -76 c[0 36 229x0]  m[0 22 224x76]  body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1)
+    height -76 c[0 0 229x0]  m[0 0 224x76]  body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    height +75 c[0 236 1200x2760]  m[0 254 1200x2685]  body:nth-of-type(1)/main:nth-of-type(1)
+    height +75 c[0 1 1200x812]  m[0 1 1200x737]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)
+    height +75 c[0 0 1200x812]  m[0 0 1200x737]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    y +75      c[0 813 1200x1947]  m[0 738 1200x1948]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2)
+    y +75      c[0 2760 1200x0]  m[0 2685 1200x0]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(3)
+    height -70 c[0 2964 1200x637]  m[0 2907 1200x707]  body:nth-of-type(1)/footer:nth-of-type(1)
+    height -70 c[0 341 1200x99]  m[0 341 1200x169]  body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)
+    height -70 c[6 20 1188x59]  m[6 20 1188x129]  body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)
+    height -70 c[44 0 1100x27]  m[44 0 1100x97]  body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 6 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 6 of 37 misses disagree about font · advance×6
+  SHAPE MISS DISPLAY: 0 of 37 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  SHAPE: 87.7% within 8px vs shared ancestor (302 scored)  |  [diag] absolute PLACEMENT 7.6% (median dx=0 dy=56 dw=0 dh=0)
+  OVERLAP: 3 sibling pair(s) collide that Chrome keeps apart  e.g. body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(6) × body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7); body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(6) × body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(8)
+  READING-ORDER: 1 sibling pair(s) read out of sequence vs Chrome  e.g. body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1) ⇄ body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)
+  DEAD-TARGET: 1 interactive control(s) collapsed below hit size (Chrome gives them area)  e.g. body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(3)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/a:nth-of-type(1) (0×48)
+
+  === G1 ROOT CAUSES (§3b) — 23 distinct cause(s) across 38 divergence(s); ranked by sites explained ===
+     1 site(s) ·   10 hit(s)   geometry/mis-sized: height ~64px   (<div>)   [median 70px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1): [0 237 1200×812]  {Source Sans Pro Web/16/151} vs [0 255 1200×737]  {Source Sans Pro Web/16/151}
+        e.g. www.usa.gov#body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1): [6 3325 1188×59]  {Source Sans Pro Web/18/170} vs [6 3268 1188×129]  {Source Sans Pro Web/18/170}
+        e.g. www.usa.gov#body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1): [50 3325 1100×27]  {Source Sans Pro Web/18/170} vs [50 3268 1100×97]  {Source Sans Pro Web/18/170}
+     1 site(s) ·    3 hit(s)   geometry/displaced: y (vertical drift) ~64px   (<div>)   [median 75px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(3): [0 3404 1200×198]  {Source Sans Pro Web/17/159} vs [0 3417 1200×198]  {Source Sans Pro Web/17/160}
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2): [0 1049 1200×1947]  {Source Sans Pro Web/16/151} vs [0 992 1200×1948]  {Source Sans Pro Web/16/151}
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(3): [0 2996 1200×0]  {Source Sans Pro Web/16/151} vs [0 2939 1200×0]  {Source Sans Pro Web/16/151}
+     1 site(s) ·    2 hit(s)   geometry/mis-sized: height ~16px   (<div>)   [median 18px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1): [38 18 24×16]  {Source Sans Pro Web/13/120} vs [38 26 24×0]  {Source Sans Pro Web/13/120}
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2): [6 95 1188×96]  {Source Sans Pro Web/18/170} vs [6 95 1188×114]  {Source Sans Pro Web/18/170}
+     1 site(s) ·    2 hit(s)   geometry/mis-sized: height ~32px   (<div>)   [median 46px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(2)/div:nth-of-type(1): [642 117 520×52]  {Source Sans Pro Web/15/140} vs [619 103 543×98]  {Source Sans Pro Web/15/140}
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(6): [38 777 1124×156]  {Source Sans Pro Web/16/151} vs [38 795 1124×120]  {Source Sans Pro Web/16/151}
+     1 site(s) ·    2 hit(s)   geometry/mis-sized: width ~32px   (<p>)   [median 48px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/footer:nth-of-type(1)/div:nth-of-type(3)/section:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/p:nth-of-type(1): [130 3420 1004×25]  {Source Sans Pro Web/17/159} vs [82 3433 1052×25]  {Source Sans Pro Web/17/160}
+     1 site(s) ·    2 hit(s)   geometry/mis-sized: y (vertical drift) ~64px   (<div>)   [median 99px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(8): [0 933 1200×0]  {Source Sans Pro Web/16/151} vs [0 852 1200×63]  {Source Sans Pro Web/16/151}
+     1 site(s) ·    1 hit(s)   geometry/displaced: x (horizontal) ~16px   (<button>)   [median 28px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(2)/div:nth-of-type(1)/form:nth-of-type(1)/button:nth-of-type(1): [1118 125 44×44]  {Source Sans Pro Web/18/181} vs [1118 111 44×44]  {Source Sans Pro Web/18/181}
+     1 site(s) ·    1 hit(s)   geometry/displaced: x (horizontal) ~8192px   (<span>)   [median 12787px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/button:nth-of-type(1)/span:nth-of-type(1): [342 16 114×19]  {Source Sans Pro Web/13/120} vs [-12445 16 114×19]  {Source Sans Pro Web/13/120}
+     1 site(s) ·    1 hit(s)   geometry/displaced: x (horizontal) ~8192px   (<svg>)   [median 12787px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/button:nth-of-type(1)/svg:nth-of-type(1): [455 18 16×16]  {Source Sans Pro Web/13/120} vs [-12332 18 16×16]  {Source Sans Pro Web/13/120}
+     1 site(s) ·    1 hit(s)   geometry/displaced: y (vertical drift) ~16px   (<a>)   [median 18px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/main:nth-of-type(1)/a:nth-of-type(1): [1210 670 90×50]  {Source Sans Pro Web/16/151} vs [1210 670 90×50]  {Source Sans Pro Web/16/151}
+     1 site(s) ·    1 hit(s)   geometry/displaced: y (vertical drift) ~16px   (<nav>)   [median 18px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1)/nav:nth-of-type(1): [0 191 1200×45]  {Source Sans Pro Web/18/170} vs [0 209 1200×45]  {Source Sans Pro Web/18/170}
+     1 site(s) ·    1 hit(s)   geometry/mis-sized: height ~16px   (<header>)   [median 18px — the ~Npx above is a power-of-2 BAND]
+        e.g. www.usa.gov#body:nth-of-type(1)/header:nth-of-type(1): [0 0 1200×236]  {Source Sans Pro Web/18/170} vs [0 0 1200×254]  {Source Sans Pro Web/18/170}
+
+=== G1 · REAL-SITE PARITY vs Chromium ===
+
+page                       visual   COVERAGE  missing misplaced verdict
+www.usa.gov                 38.1%    99.7%        1       279      ok
+
+MEAN VISUAL:    38.1%
+MEAN COVERAGE:  99.7%   <-- THE HONEST NUMBER: of the elements Chrome renders, the
+			fraction Manuk renders AT ALL (floor 0%). A missing region
+			cannot hide in this the way it hides in a pixel score.
+MEAN SHAPE:     87.7%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+			fraction placed right vs their nearest SHARED ancestor. Unlike
+			the old absolute placement, a constant page offset cancels here —
+			one root cause counts once (FIDELITY-SCORING-REDESIGN.md Layer 1).
+
+Side-by-side composites written — LOOK at them. The visual score is a poor proxy: an
+entirely absent sidebar moved it <1 point. THE SCORE GATES; THE EYEBALL DIAGNOSES.
+
+
+=== PHASE-0 EXIT CERTIFICATE (FIDELITY-SCORING-REDESIGN §3) ===
+
+  sites 1 · scored 1 · shape ≥0.75 on 1 (100.0%)
+  h-overflow     clean on    1 sites (100.0%)
+  overlap        clean on    0 sites (0.0%)
+  reading-order  clean on    0 sites (0.0%)
+  dead-target    clean on    0 sites (0.0%)
+
+  CERTIFICATE NOT MET — shortfalls, in the order to work them:
+      · overlap clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)
+      · reading-order clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)
+      · dead-target clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)
+
+  ⚠ Before quoting any number above: docs/loop/READING-A-MEASUREMENT.md — what the obvious reading of a sweep delta, a coverage %, a font cluster or a red perf floor gets wrong, and where each was paid for.
+rc=0

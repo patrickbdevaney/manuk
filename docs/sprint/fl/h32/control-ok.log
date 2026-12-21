@@ -1,0 +1,51 @@
+fidelity: 127.0.0.1:8765
+  BOOT: clean
+  load: manuk 16ms · chromium 1011ms
+  side-by-side: /tmp/h32.jyZw2k/127.0.0.1:8765.SIDE.png
+    PROXIED CONSOLE: silent — the page logged nothing, so it did not throw its way to this shell
+  PROXY REFERENCE REFUSED: one-origin render carries 7 open tags against the live page's 6 — a half-built reference is strictly WORSE than an honest shell, so the row keeps `oracle-module-shell`
+    only LIVE has: —
+    only PROXY has: pre×2 a×1 lim×1 script×1 str×1 toks×1
+  THIN OVERLAP: the oracle built 4 paths and we share 4 of them —                                  retrying the reference through ONE ORIGIN
+    PROXIED CONSOLE: silent — the page logged nothing, so it did not throw its way to this shell
+  PROXY REFERENCE REFUSED: one-origin render carries 7 open tags against the live page's 6 — a half-built reference is strictly WORSE than an honest shell, so the row keeps `oracle-module-shell`
+    only LIVE has: —
+    only PROXY has: pre×2 a×1 lim×1 script×1 str×1 toks×1
+  structural: 100.0% (oracle 4 paths, ours 4 paths, 0 missing, 0 misplaced)
+  SHAPE MISSES: 0 of 4 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 0 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 0 of 0 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  UNMEASURABLE [shell-only-4]: the ORACLE rendered only 4 element(s) — a shell, not the page. Scoring this measures the shell, not the site. The parse-time-probe cause was FIXED at t674 (the probe now re-reads at DOMContentLoaded/load/T+3s), so a site still landing here is one whose scripts do not run for the ORACLE at all — check whether the snapshot fetch was bot-walled before treating it as evidence about the site
+  SHAPE: 100.0% within 8px vs shared ancestor (4 scored)  |  [diag] absolute PLACEMENT 100.0% (median dx=0 dy=0 dw=0 dh=0)
+
+=== G1 · REAL-SITE PARITY vs Chromium ===
+
+page                       visual   COVERAGE  missing misplaced verdict
+  ⚠ 127.0.0.1:8765 UNMEASURABLE [shell-only-4]: the ORACLE rendered only 4 element(s) — a shell, not the page. Scoring this measures the shell, not the site. The parse-time-probe cause was FIXED at t674 (the probe now re-reads at DOMContentLoaded/load/T+3s), so a site still landing here is one whose scripts do not run for the ORACLE at all — check whether the snapshot fetch was bot-walled before treating it as evidence about the site
+127.0.0.1:8765             100.0%   100.0%        0         0  UNMEAS
+
+MEAN VISUAL:    NaN%
+
+Side-by-side composites written — LOOK at them. The visual score is a poor proxy: an
+entirely absent sidebar moved it <1 point. THE SCORE GATES; THE EYEBALL DIAGNOSES.
+
+
+=== PHASE-0 EXIT CERTIFICATE (FIDELITY-SCORING-REDESIGN §3) ===
+
+  sites 1 · scored 0 · shape ≥0.75 on 0 (0.0%)
+  h-overflow     clean on    0 sites (0.0%)
+  overlap        clean on    0 sites (0.0%)
+  reading-order  clean on    0 sites (0.0%)
+  dead-target    clean on    0 sites (0.0%)
+
+  CERTIFICATE NOT MET — shortfalls, in the order to work them:
+      · 1 of 1 sites UNSCORED (cannot be claimed, counted against the bar) — 1×shell-only-4
+      · shape ≥0.75 on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · h-overflow clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · overlap clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · reading-order clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+      · dead-target clean on 0.0% of sites (bar 95%) — the hole is 1 site(s)  <== CANNOT CLOSE THE GAP: solved COMPLETELY this term is worth at most 0 site(s) against a hole of 1; 1 of the remainder are sites that are UNSCORED and must be SCORED before this term can reach them
+
+  ⚠ Before quoting any number above: docs/loop/READING-A-MEASUREMENT.md — what the obvious reading of a sweep delta, a coverage %, a font cluster or a red perf floor gets wrong, and where each was paid for.
+rc=0
