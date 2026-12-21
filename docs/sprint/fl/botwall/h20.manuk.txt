@@ -1,0 +1,7 @@
+  first-paint: 38px at the head-complete checkpoint (before full load)
+Rendered: https://www.amazon.com/
+  url:    https://www.amazon.com/
+  size:   1280x720px  (content height 24px)
+  frame:  2.0 ms (CPU raster; GPU present needs a display)
+  rss:    45.7 MB (process resident)
+  wrote:  /tmp/h31/run2/h20.png

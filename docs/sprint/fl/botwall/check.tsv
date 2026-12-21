@@ -1,0 +1,8 @@
+id	url	vendor_markers	visible_words	chrome_walled	verdict	chrome_ver
+h10	https://apnews.com/	cf-chl,challenge-platform,just a moment	47	yes	noref	145.0.7632.116
+h20	https://www.amazon.com/	awswafcookiedomainlist,gokuprops	0	yes	noref	145.0.7632.116
+h22	https://www.etsy.com/	captcha-delivery,datadome	1	yes	noref	145.0.7632.116
+h36	https://stackoverflow.com/	challenge-platform,just a moment	3	yes	noref	145.0.7632.116
+h43	https://www.paypal.com/signin	datadome	1	yes	noref	145.0.7632.116
+h14	https://www.twitch.tv/	x-kpsdk	284	no	engine-fix	145.0.7632.116
+mismatches=0

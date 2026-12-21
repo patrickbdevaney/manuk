@@ -1,0 +1,6 @@
+h10	https://apnews.com/	manuk_title=Associated Press News: Breaking News, Latest Headlines and Videos | AP News	manuk_height=16166	chrome_title=Just a moment...	chrome_html_bytes=45172	chrome_markers= 1 cf-chl; 2 challenge-platform; 1 Just a moment;	headers=cf-mitigated: challenge server: cloudflare cf-ray: a6d404dd68a529f1-MIA 
+h20	https://www.amazon.com/	manuk_title=https://www.amazon.com/	manuk_height=24	chrome_title=	chrome_html_bytes=2007	chrome_markers=none	headers=server: Server 
+h22	https://www.etsy.com/	manuk_title=etsy.com	manuk_height=46	chrome_title=etsy.com	chrome_html_bytes=1471	chrome_markers= 3 captcha-delivery; 1 DataDome;	headers=server: DataDome x-datadome: protected 
+h36	https://stackoverflow.com/	manuk_title=Just a moment...	manuk_height=720	chrome_title=Just a moment...	chrome_html_bytes=6233	chrome_markers= 2 challenge-platform; 1 Just a moment;	headers=cf-ray: a6d405124a88aa94-MIA server: cloudflare 
+h43	https://www.paypal.com/signin	manuk_title=paypal.com	manuk_height=50	chrome_title=paypal.com	chrome_html_bytes=6485	chrome_markers= 1 datadome; 1 DataDome;	headers=x-datadome: protected 
+h14	https://www.twitch.tv/	manuk_title=Twitch	manuk_height=720	chrome_title=Twitch	chrome_html_bytes=315762	chrome_markers= 1 x-kpsdk;	headers=none

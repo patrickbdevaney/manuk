@@ -1,0 +1,7 @@
+  first-paint: 720px at the head-complete checkpoint (before full load)
+Rendered: Just a moment...
+  url:    https://stackoverflow.com/
+  size:   1280x720px  (content height 720px)
+  frame:  1.9 ms (CPU raster; GPU present needs a display)
+  rss:    46.6 MB (process resident)
+  wrote:  /tmp/h31/run2/h36.png

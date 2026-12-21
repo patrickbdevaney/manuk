@@ -1,0 +1,7 @@
+  first-paint: 50px at the head-complete checkpoint (before full load)
+Rendered: paypal.com
+  url:    https://www.paypal.com/signin
+  size:   1280x720px  (content height 50px)
+  frame:  3.3 ms (CPU raster; GPU present needs a display)
+  rss:    46.7 MB (process resident)
+  wrote:  /tmp/h31/run2/h43.png
