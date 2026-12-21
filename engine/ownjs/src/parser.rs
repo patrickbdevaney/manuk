@@ -157,6 +157,31 @@ impl Parser {
                 self.semi()?;
                 Ok(Stmt::Throw(e))
             }
+            Tok::Kw("try") => {
+                self.p += 1;
+                let block = self.block()?;
+                let catch = if self.eat_kw("catch") {
+                    let param = if self.eat_p("(") {
+                        let n = self.ident()?;
+                        self.expect(")")?;
+                        Some(n)
+                    } else {
+                        None
+                    };
+                    Some((param, self.block()?))
+                } else {
+                    None
+                };
+                let fin = if self.eat_kw("finally") {
+                    Some(self.block()?)
+                } else {
+                    None
+                };
+                if catch.is_none() && fin.is_none() {
+                    return Err("Missing catch or finally after try".into());
+                }
+                Ok(Stmt::Try(block, catch, fin))
+            }
             Tok::Kw("break") => {
                 self.p += 1;
                 self.semi()?;

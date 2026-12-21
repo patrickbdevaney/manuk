@@ -3222,6 +3222,7 @@
   - L6 · The mechanism
   - L17 · Limits that matter to the next person
   - L21 · ES5 object model (FL.D1.1.a.a)
+  - L30 · try/catch/finally and Error (FL.D1.1.a.b)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4091,4 +4092,4 @@
 
 
 ---
-3210 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3211 sections across 219 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

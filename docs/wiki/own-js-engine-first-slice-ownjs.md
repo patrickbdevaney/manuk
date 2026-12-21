@@ -26,3 +26,13 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - `for (k in o)` compiles to `ForInKeys` (own keys, integer keys ascending then insertion order, then the chain, shadowed names once) plus a hidden keys/index/length register triple
   (the compiler raises `base` over them so `reset_temps` keeps them). `switch` is a compare chain followed by fall-through bodies; `continue` skips switch entries on the loop stack.
 - Known gaps: no non-enumerable flag yet, so `F.prototype.constructor` is not created (needs the property-attribute work of FL.D1.1.a.c); keys deleted mid-iteration are still visited.
+
+## try/catch/finally and Error (FL.D1.1.a.b)
+- `Stmt::Try` compiles to `TryEnter{r,t}` / `TryLeave`: `TryEnter` pushes a `Handler` (frame-stack depth, function, base, resume pc, exception register) on `Vm::handlers`. Any `Err` out of `exec`
+  (a `throw`, or an engine error such as `TypeError: ...`) is caught in `run`: pop the newest handler, truncate `frames` to its depth, store the exception in its register, resume `exec` at its pc.
+  `Ret` pops handlers whose frame returned. `throw` parks the JS value in `Vm::thrown`; engine error strings become Error objects (`exception_value`) with the matching prototype.
+- `finally` is compiled by duplication: inline after the normal path, after the catch body, in an exceptional path that re-`Throw`s, and before every `return`/`break`/`continue` that leaves the
+  try (`unwind_tries`; a returned value is copied to a temp first so `finally{x=..}` cannot change it). A `return` in `finally` overrides, as in JS.
+- Error, TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError are natives (callable with or without `new`), prototypes carry `name`/`message`, and `Error.prototype.toString` / string
+  conversion give `Name: message`. No `stack`.
+- Known gap: the catch parameter is function-scoped (hoisted like `var`), so it overwrites an outer `var` of the same name instead of shadowing it.

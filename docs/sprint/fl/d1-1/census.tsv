@@ -1,5 +1,5 @@
 prelude	lines	bytes	verdict	first_error
-doc_proto.js	26	1191	ownjs_rejects	expected ';' found P("{")
+doc_proto.js	26	1191	ownjs_rejects	ReferenceError: globalThis is not defined
 clock_skew.js	14	688	ownjs_rejects	unexpected token P(".")
 event_loop_prelude.js	8230	499987	ownjs_rejects	unexpected character '#'
 range.js	392	16093	ownjs_rejects	ReferenceError: document is not defined
@@ -8,13 +8,13 @@ collections.js	1253	61344	ownjs_rejects	unexpected character '\\'
 attrs.js	257	12224	ownjs_rejects	unexpected character '\\'
 reflect_table.js	1	19170	ownjs_rejects	expected ';' found P(":")
 reflect.js	342	17729	ownjs_rejects	unexpected character '\\'
-animatable.js	34	1572	ownjs_rejects	expected ';' found P("{")
-mutation.js	208	8478	ownjs_rejects	expected ';' found P("{")
+animatable.js	34	1572	ownjs_rejects	ReferenceError: Element is not defined
+mutation.js	208	8478	ownjs_rejects	ReferenceError: document is not defined
 iframe.js	276	15426	ownjs_rejects	expected ':' but found Ident("document")
-document_url.js	47	1701	ownjs_rejects	expected ';' found P("{")
+document_url.js	47	1701	ownjs_rejects	ReferenceError: globalThis is not defined
 mse.js	682	35559	ownjs_rejects	unexpected character '\\'
 xpath.js	394	16298	ownjs_rejects	unexpected character '\\'
-inline_handlers.js	94	4984	ownjs_rejects	expected ';' found P("{")
+inline_handlers.js	94	4984	ownjs_rejects	ReferenceError: globalThis is not defined
 window_prelude.js	5156	331979	ownjs_rejects	unexpected character '\\'
-listener_prelude.js	369	24063	ownjs_rejects	expected ';' found P("{")
+listener_prelude.js	369	24063	ownjs_rejects	unexpected token P("/")
 cssom_prelude.js	467	27403	ownjs_rejects	unexpected character '\\'

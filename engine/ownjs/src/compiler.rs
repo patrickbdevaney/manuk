@@ -278,6 +278,12 @@ pub enum Op {
     Throw {
         r: u16,
     },
+    /// install an exception handler: on a throw, unwind to this frame, put the exception in r, jump to t
+    TryEnter {
+        r: u16,
+        t: u32,
+    },
+    TryLeave,
 }
 pub struct Func {
     pub code: Rc<[Op]>,
@@ -293,6 +299,12 @@ struct Loop {
     conts: Vec<usize>,
     sw: bool,
 }
+/// A try statement being compiled: what a return/break/continue leaving it must run first.
+struct TryCtx {
+    fin: Option<Rc<Vec<Stmt>>>,
+    /// number of enclosing loops when the try began
+    loops: usize,
+}
 struct Fs {
     code: Vec<Op>,
     consts: Vec<Value>,
@@ -305,6 +317,7 @@ struct Fs {
     base: u16,
     is_main: bool,
     loops: Vec<Loop>,
+    tries: Vec<TryCtx>,
 }
 enum Place {
     Local(u16),
@@ -396,6 +409,18 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
                     walk_expr(t, refs, kids);
                 }
                 b.iter().for_each(|x| walk_stmt(x, refs, kids));
+            }
+        }
+        Stmt::Try(b, c, f) => {
+            b.iter().for_each(|x| walk_stmt(x, refs, kids));
+            if let Some((p, cb)) = c {
+                if let Some(p) = p {
+                    refs.insert(p.clone());
+                }
+                cb.iter().for_each(|x| walk_stmt(x, refs, kids));
+            }
+            if let Some(f) = f {
+                f.iter().for_each(|x| walk_stmt(x, refs, kids));
             }
         }
         Stmt::Break | Stmt::Continue | Stmt::Empty => {}
@@ -512,6 +537,21 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
                     hoist(b, vars, funcs);
                 }
             }
+            Stmt::Try(b, c, f) => {
+                hoist(b, vars, funcs);
+                if let Some((p, cb)) = c {
+                    // the catch parameter is function-scoped here (a deviation from block scoping)
+                    if let Some(p) = p {
+                        if !vars.contains(p) {
+                            vars.push(p.clone());
+                        }
+                    }
+                    hoist(cb, vars, funcs);
+                }
+                if let Some(f) = f {
+                    hoist(f, vars, funcs);
+                }
+            }
             _ => {}
         }
     }
@@ -577,7 +617,9 @@ impl<'a> Cx<'a> {
         let t16 =
             u16::try_from(target).map_err(|_| "function too large for fused jump".to_string())?;
         match &mut self.f().code[idx] {
-            Op::Jmp { t } | Op::JmpT { t, .. } | Op::JmpF { t, .. } => *t = t32,
+            Op::Jmp { t } | Op::JmpT { t, .. } | Op::JmpF { t, .. } | Op::TryEnter { t, .. } => {
+                *t = t32
+            }
             Op::JLt { t, .. } | Op::JLe { t, .. } | Op::JNLt { t, .. } | Op::JNLe { t, .. } => {
                 *t = t16
             }
@@ -611,6 +653,7 @@ impl<'a> Cx<'a> {
             base: 0,
             is_main,
             loops: vec![],
+            tries: vec![],
         };
         let mut copies = vec![];
         let cap_idx = |fs: &mut Fs, n: &str| -> Option<u16> {
@@ -809,13 +852,22 @@ impl<'a> Cx<'a> {
             }
             Stmt::Return(e) => match e {
                 Some(e) => {
-                    let r = self.expr(e, None)?;
+                    let mut r = self.expr(e, None)?;
+                    if !self.f().tries.is_empty() {
+                        // a finally block may reassign the variable being returned: return the value as computed
+                        let t = self.temp()?;
+                        self.emit(Op::Move { d: t, s: r });
+                        r = t;
+                        self.unwind_tries(0)?;
+                    }
                     self.emit(Op::Ret { r });
                 }
                 None => {
+                    self.unwind_tries(0)?;
                     self.emit(Op::RetUndef);
                 }
             },
+            Stmt::Try(block, catch, fin) => self.try_stmt(block, catch, fin)?,
             Stmt::Throw(e) => {
                 let r = self.expr(e, None)?;
                 self.emit(Op::Throw { r });
@@ -1016,6 +1068,13 @@ impl<'a> Cx<'a> {
                 self.f().next = saved_base;
             }
             Stmt::Break => {
+                let idx = self
+                    .f()
+                    .loops
+                    .len()
+                    .checked_sub(1)
+                    .ok_or("break outside loop")?;
+                self.unwind_to_loop(idx)?;
                 let j = self.emit(Op::Jmp { t: 0 });
                 self.f()
                     .loops
@@ -1025,6 +1084,13 @@ impl<'a> Cx<'a> {
                     .push(j);
             }
             Stmt::Continue => {
+                let idx = self
+                    .f()
+                    .loops
+                    .iter()
+                    .rposition(|l| !l.sw)
+                    .ok_or("continue outside loop")?;
+                self.unwind_to_loop(idx)?;
                 let j = self.emit(Op::Jmp { t: 0 });
                 self.f()
                     .loops
@@ -1036,6 +1102,122 @@ impl<'a> Cx<'a> {
                     .push(j);
             }
         }
+        Ok(())
+    }
+    /// Leave (and run the finally blocks of) every try entered inside loop `idx`.
+    fn unwind_to_loop(&mut self, idx: usize) -> R<()> {
+        let keep = self.f().tries.iter().take_while(|c| c.loops <= idx).count();
+        self.unwind_tries(keep)
+    }
+    /// Emit the exits for a jump/return leaving every try beyond the first `keep`: pop its handler and inline its
+    /// finally block (compiled with the outer tries only, so a nested exit inside it unwinds correctly).
+    fn unwind_tries(&mut self, keep: usize) -> R<()> {
+        let mut out = vec![];
+        while self.f().tries.len() > keep {
+            let ctx = self.f().tries.pop().unwrap();
+            self.emit(Op::TryLeave);
+            if let Some(fin) = ctx.fin.clone() {
+                self.inline_block(&fin)?;
+            }
+            out.push(ctx);
+        }
+        while let Some(c) = out.pop() {
+            self.f().tries.push(c);
+        }
+        Ok(())
+    }
+    /// Compile a finally block in place without disturbing live temporaries.
+    fn inline_block(&mut self, b: &[Stmt]) -> R<()> {
+        let (sb, sn) = (self.f().base, self.f().next);
+        self.f().base = sn;
+        for s in b {
+            self.stmt(s)?;
+            self.reset_temps();
+        }
+        self.f().base = sb;
+        self.f().next = sn;
+        Ok(())
+    }
+    fn try_stmt(
+        &mut self,
+        block: &[Stmt],
+        catch: &Option<(Option<String>, Vec<Stmt>)>,
+        fin: &Option<Vec<Stmt>>,
+    ) -> R<()> {
+        let saved_base = self.f().base;
+        let rexc = self.temp()?;
+        let nl = self.f().next;
+        self.f().base = nl;
+        let finp: Option<Rc<Vec<Stmt>>> = fin.as_ref().map(|f| Rc::new(f.clone()));
+        let loops = self.f().loops.len();
+        let mut to_end = vec![];
+        // protected block
+        let enter = self.emit(Op::TryEnter { r: rexc, t: 0 });
+        self.f().tries.push(TryCtx {
+            fin: finp.clone(),
+            loops,
+        });
+        for s in block {
+            self.stmt(s)?;
+            self.reset_temps();
+        }
+        self.f().tries.pop();
+        self.emit(Op::TryLeave);
+        if let Some(f) = finp.clone() {
+            self.inline_block(&f)?;
+        }
+        to_end.push(self.emit(Op::Jmp { t: 0 }));
+        let mut fin_enter = None;
+        if let Some((param, cbody)) = catch {
+            let here = self.here();
+            self.patch(enter, here)?;
+            if finp.is_some() {
+                fin_enter = Some(self.emit(Op::TryEnter { r: rexc, t: 0 }));
+                self.f().tries.push(TryCtx {
+                    fin: finp.clone(),
+                    loops,
+                });
+            }
+            if let Some(p) = param {
+                match self.place(p)? {
+                    Place::Local(r) => {
+                        self.emit(Op::Move { d: r, s: rexc });
+                    }
+                    Place::Global(g) => {
+                        let ic = self.vm.new_ic(&g);
+                        self.emit(Op::SetGlobal { s: rexc, ic });
+                    }
+                    Place::Env { hops, idx } => {
+                        let e = self.env_at(hops)?;
+                        self.emit(Op::SetEnv { e, i: idx, s: rexc });
+                    }
+                }
+                self.reset_temps();
+            }
+            for s in cbody {
+                self.stmt(s)?;
+                self.reset_temps();
+            }
+            if let Some(f) = finp.clone() {
+                self.f().tries.pop();
+                self.emit(Op::TryLeave);
+                self.inline_block(&f)?;
+            }
+            to_end.push(self.emit(Op::Jmp { t: 0 }));
+        }
+        if let Some(f) = finp.clone() {
+            // exceptional path: run the finally, then rethrow
+            let here = self.here();
+            match fin_enter {
+                Some(j) => self.patch(j, here)?,
+                None => self.patch(enter, here)?,
+            }
+            self.inline_block(&f)?;
+            self.emit(Op::Throw { r: rexc });
+        }
+        self.patch_here(to_end)?;
+        self.f().base = saved_base;
+        self.f().next = saved_base;
         Ok(())
     }
     fn reset_temps(&mut self) {

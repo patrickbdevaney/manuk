@@ -1,5 +1,5 @@
 use std::rc::Rc;
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Expr {
     Num(f64),
     Str(String),
@@ -26,7 +26,7 @@ pub enum Expr {
         target: Box<Expr>,
     },
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Stmt {
     Var(Vec<(String, Option<Expr>)>),
     Expr(Expr),
@@ -40,6 +40,12 @@ pub enum Stmt {
     Block(Vec<Stmt>),
     FuncDecl(Rc<FuncDef>),
     Throw(Expr),
+    /// try { block } catch (param?) { handler } finally { cleanup }
+    Try(
+        Vec<Stmt>,
+        Option<(Option<String>, Vec<Stmt>)>,
+        Option<Vec<Stmt>>,
+    ),
     /// for (var? target in obj) body; the Option is the `var` name to hoist
     ForIn(Option<String>, Expr, Expr, Box<Stmt>),
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),

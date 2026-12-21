@@ -34,8 +34,21 @@ struct Frame {
     /// the callee being entered was started by `new`: a non-object return yields its `this`
     construct: bool,
 }
+struct Handler {
+    /// frames.len() when installed: the unwinder truncates the frame stack back to this
+    frames_len: usize,
+    func: Rc<Func>,
+    base: usize,
+    /// register (relative to base) that receives the exception, and where the handler resumes
+    reg: usize,
+    pc: usize,
+}
 pub struct Vm {
     pub heap: Heap,
+    handlers: Vec<Handler>,
+    /// the value of the throw statement currently unwinding (internal errors carry only a message)
+    thrown: Option<Value>,
+    error_protos: Vec<Value>,
     atoms: Vec<String>,
     atom_map: HashMap<String, u32>,
     shapes: Vec<Shape>,
@@ -59,6 +72,9 @@ impl Vm {
     pub fn new() -> Vm {
         let mut vm = Vm {
             heap: Heap::new(),
+            handlers: vec![],
+            thrown: None,
+            error_protos: vec![],
             atoms: vec![],
             atom_map: HashMap::new(),
             shapes: vec![
@@ -102,6 +118,7 @@ impl Vm {
         vm.set_global("undefined", UNDEF);
         vm.set_global("NaN", Value::dbl(f64::NAN));
         vm.set_global("Infinity", Value::dbl(f64::INFINITY));
+        vm.init_errors();
         let math = vm.new_object();
         vm.set_global("Math", math);
         for (o, n, f) in [
@@ -557,6 +574,9 @@ impl Vm {
         {
             return "function () { [native code] }".into();
         }
+        if self.is_error(v) {
+            return self.error_text(v);
+        }
         "[object Object]".into()
     }
     fn str_handle(&mut self, v: Value) -> u32 {
@@ -713,6 +733,7 @@ impl Vm {
     fn collect(&mut self, top: usize) {
         let mut roots: Vec<Value> = self.regs[..top.min(self.regs.len())].to_vec();
         roots.extend_from_slice(&self.roots);
+        roots.extend(self.thrown);
         for f in &self.funcs {
             roots.extend_from_slice(&f.consts);
         }
@@ -737,6 +758,8 @@ impl Vm {
         }
         let f = self.func_object(fid);
         self.frames.clear();
+        self.handlers.clear();
+        self.thrown = None;
         self.regs[0] = f;
         self.regs[1] = UNDEF;
         let r = self.run(Rc::clone(&self.funcs[fid as usize]), 1);
@@ -752,12 +775,137 @@ impl Vm {
     }
 
     fn run(&mut self, entry: Rc<Func>, entry_base: usize) -> R<Value> {
+        let floor = self.handlers.len();
+        let mut res = self.exec(entry, entry_base, 0, true);
+        loop {
+            match res {
+                Err(e) if self.handlers.len() > floor => {
+                    let h = self.handlers.pop().unwrap();
+                    self.frames.truncate(h.frames_len);
+                    let v = self.exception_value(e);
+                    self.regs[h.base + h.reg] = v;
+                    res = self.exec(h.func, h.base, h.pc, false);
+                }
+                r => {
+                    self.handlers.truncate(floor);
+                    return r;
+                }
+            }
+        }
+    }
+    /// The JS value a catch clause sees: the thrown value, or an Error object built from an engine error message.
+    fn exception_value(&mut self, msg: String) -> Value {
+        if let Some(v) = self.thrown.take() {
+            return v;
+        }
+        let kinds = [
+            "TypeError",
+            "RangeError",
+            "ReferenceError",
+            "SyntaxError",
+            "Error",
+        ];
+        let (name, text) = match msg.split_once(": ") {
+            Some((n, t)) if kinds.contains(&n) => (n, t.to_string()),
+            _ => ("Error", msg.clone()),
+        };
+        let idx = kinds.iter().position(|k| *k == name).unwrap_or(4);
+        // error_protos: Error, TypeError, RangeError, ReferenceError, SyntaxError, EvalError, URIError
+        let proto = self.error_protos[[1, 2, 3, 4, 0][idx]];
+        let o = self.new_object();
+        self.heap.obj_mut(o.handle()).proto = proto.handle();
+        let (a, sv) = (self.intern("message"), self.heap.alloc_str(text));
+        self.set_prop(o, a, Value::str(sv));
+        o
+    }
+    fn init_errors(&mut self) {
+        let mut base_proto = UNDEF;
+        let ctors: [(&str, Native); 7] = [
+            ("Error", n_err_error),
+            ("TypeError", n_err_type),
+            ("RangeError", n_err_range),
+            ("ReferenceError", n_err_reference),
+            ("SyntaxError", n_err_syntax),
+            ("EvalError", n_err_eval),
+            ("URIError", n_err_uri),
+        ];
+        for (i, (name, f)) in ctors.iter().enumerate() {
+            let c = self.native(*f);
+            let p = self.new_object();
+            if i > 0 {
+                self.heap.obj_mut(p.handle()).proto = base_proto.handle();
+            } else {
+                base_proto = p;
+                let ts = self.native(n_err_to_string);
+                let a = self.intern("toString");
+                self.set_prop(p, a, ts);
+            }
+            let (an, am) = (self.intern("name"), self.intern("message"));
+            let (nv, mv) = (
+                self.heap.alloc_str(name.to_string()),
+                self.heap.alloc_str(String::new()),
+            );
+            self.set_prop(p, an, Value::str(nv));
+            self.set_prop(p, am, Value::str(mv));
+            let ap = self.a_prototype;
+            self.set_prop(c, ap, p);
+            self.set_global(name, c);
+            self.error_protos.push(p);
+            self.roots.push(p);
+        }
+    }
+    fn is_error(&self, v: Value) -> bool {
+        if !v.is_obj() {
+            return false;
+        }
+        let mut h = self.heap.obj(v.handle()).proto;
+        for _ in 0..1000 {
+            if self.error_protos.iter().any(|p| p.handle() == h) {
+                return true;
+            }
+            if h == self.object_proto.handle() || h == NO {
+                return false;
+            }
+            h = self.heap.obj(h).proto;
+        }
+        false
+    }
+    fn error_text(&mut self, v: Value) -> String {
+        let (an, am) = (self.intern("name"), self.intern("message"));
+        let get = |vm: &mut Vm, a: u32| {
+            let mut h = v.handle();
+            for _ in 0..1000 {
+                if let Some(x) = vm.lookup(h, a) {
+                    return if x.is_undef() {
+                        String::new()
+                    } else {
+                        vm.to_string(x)
+                    };
+                }
+                let p = vm.heap.obj(h).proto;
+                if p == NO {
+                    break;
+                }
+                h = p;
+            }
+            String::new()
+        };
+        let (n, m) = (get(self, an), get(self, am));
+        match (n.is_empty(), m.is_empty()) {
+            (_, true) => n,
+            (true, false) => m,
+            _ => format!("{}: {}", n, m),
+        }
+    }
+    fn exec(&mut self, entry: Rc<Func>, entry_base: usize, pc0: usize, init: bool) -> R<Value> {
         let mut cur = entry;
         let mut base = entry_base;
-        let mut pc = 0usize;
-        self.ensure(base + cur.nregs as usize);
-        for i in 1..=cur.nparams as usize {
-            self.regs[base + i] = UNDEF;
+        let mut pc = pc0;
+        if init {
+            self.ensure(base + cur.nregs as usize);
+            for i in 1..=cur.nparams as usize {
+                self.regs[base + i] = UNDEF;
+            }
         }
         macro_rules! r {
             ($i:expr) => {
@@ -1341,6 +1489,14 @@ impl Vm {
                 }
                 Op::Ret { r: rr } => {
                     let mut v = r!(rr);
+                    let fl = self.frames.len();
+                    while self
+                        .handlers
+                        .last()
+                        .map_or(false, |h| h.frames_len >= fl && fl > 0)
+                    {
+                        self.handlers.pop();
+                    }
                     match self.frames.pop() {
                         Some(f) => {
                             if f.construct && !v.is_obj() {
@@ -1354,18 +1510,41 @@ impl Vm {
                         None => return Ok(v),
                     }
                 }
-                Op::RetUndef => match self.frames.pop() {
-                    Some(f) => {
-                        self.regs[f.ret] = if f.construct { self.regs[base] } else { UNDEF };
-                        cur = f.func;
-                        pc = f.pc;
-                        base = f.base;
+                Op::RetUndef => {
+                    let fl = self.frames.len();
+                    while self
+                        .handlers
+                        .last()
+                        .map_or(false, |h| h.frames_len >= fl && fl > 0)
+                    {
+                        self.handlers.pop();
                     }
-                    None => return Ok(UNDEF),
-                },
+                    match self.frames.pop() {
+                        Some(f) => {
+                            self.regs[f.ret] = if f.construct { self.regs[base] } else { UNDEF };
+                            cur = f.func;
+                            pc = f.pc;
+                            base = f.base;
+                        }
+                        None => return Ok(UNDEF),
+                    }
+                }
                 Op::Throw { r: rr } => {
                     let v = r!(rr);
+                    self.thrown = Some(v);
                     return Err(format!("Uncaught {}", self.to_string(v)));
+                }
+                Op::TryEnter { r: rr, t } => {
+                    self.handlers.push(Handler {
+                        frames_len: self.frames.len(),
+                        func: Rc::clone(&cur),
+                        base,
+                        reg: rr as usize,
+                        pc: t as usize,
+                    });
+                }
+                Op::TryLeave => {
+                    self.handlers.pop();
                 }
             }
         }
@@ -1460,6 +1639,52 @@ fn canon_index(s: &str) -> Option<u32> {
         return None;
     }
     s.parse().ok()
+}
+fn err_ctor(vm: &mut Vm, this: Value, b: usize, c: usize, which: usize) -> R<Value> {
+    // called as a function (`Error('x')`) there is no fresh `this`: make the object here
+    let o = if this.is_obj() && vm.is_error(this) {
+        this
+    } else {
+        let o = vm.new_object();
+        let p = vm.error_protos[which];
+        vm.heap.obj_mut(o.handle()).proto = p.handle();
+        o
+    };
+    let m = arg(vm, b, c, 0);
+    if !m.is_undef() {
+        let s = vm.to_string(m);
+        let (a, sv) = (vm.intern("message"), vm.heap.alloc_str(s));
+        vm.set_prop(o, a, Value::str(sv));
+    }
+    Ok(o)
+}
+fn n_err_error(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 0)
+}
+fn n_err_type(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 1)
+}
+fn n_err_range(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 2)
+}
+fn n_err_reference(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 3)
+}
+fn n_err_syntax(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 4)
+}
+fn n_err_eval(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 5)
+}
+fn n_err_uri(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
+    err_ctor(vm, t, b, c, 6)
+}
+fn n_err_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
+    if !this.is_obj() {
+        return Err("TypeError: Error.prototype.toString called on non-object".into());
+    }
+    let s = vm.error_text(this);
+    Ok(Value::str(vm.heap.alloc_str(s)))
 }
 fn n_object(vm: &mut Vm, _this: Value, _b: usize, _c: usize) -> R<Value> {
     Ok(vm.new_object())

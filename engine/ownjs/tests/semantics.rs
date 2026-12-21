@@ -184,3 +184,63 @@ fn object_model_errors() {
     assert!(run("'a' in 3").starts_with("ERR TypeError"));
     assert!(run("var a={}; a.__proto__=a").starts_with("ERR TypeError"));
 }
+#[test]
+fn try_catch_finally_matches_node() {
+    // expected column produced by running the same sources through node (vm.runInNewContext)
+    let cases: &[(&str, &str)] = &[
+        ("var R;try{throw 1}catch(e){R=e+1} R", "2"),
+        ("var R;function f(){throw 'x'} try{f()}catch(e){R=e+'!'} R", "x!"),
+        ("var R;function a(){b()} function b(){c()} function c(){throw 7} try{a()}catch(e){R=e*2} R", "14"),
+        ("var s=''; try{s+='a'}finally{s+='b'} s", "ab"),
+        ("var s=''; try{s+='a';throw 1}catch(e){s+='c'}finally{s+='f'} s", "acf"),
+        ("var s=''; try{try{throw 1}finally{s+='in'}}catch(e){s+='out'+e} s", "inout1"),
+        ("function f(){try{return 'try'}finally{g='fin'}} var g=''; f()+g", "tryfin"),
+        ("function f(){try{return 1}finally{return 2}} f()", "2"),
+        ("function f(){var x=1;try{return x}finally{x=5}} f()", "1"),
+        ("function f(){try{throw 1}catch(e){return 'c'}finally{s='f'}} var s=''; f()+s", "cf"),
+        ("var s='';for(var i=0;i<4;i++){try{if(i==1)continue;if(i==3)break;s+=i}finally{s+='f'}} s", "0ff2ff"),
+        ("var s='';for(var i=0;i<3;i++){try{try{if(i==1)break}finally{s+='a'}}finally{s+='b'}} s", "abab"),
+        ("var s='';function f(){for(var i=0;i<3;i++){try{if(i==1)return s}finally{s+='F'+i}}} f()+s", "F0F0F1"),
+        ("var R;try{null.x}catch(e){R=e instanceof TypeError} R", "true"),
+        ("var R;try{undefinedVar}catch(e){R=e.name+':'+(e instanceof ReferenceError)} R", "ReferenceError:true"),
+        ("var R;try{null.x}catch(e){R=e.name} R", "TypeError"),
+        ("var R;try{throw new Error('boom')}catch(e){R=e.message+'|'+e.name+'|'+(e instanceof Error)} R", "boom|Error|true"),
+        ("var R;try{throw new TypeError('t')}catch(e){R=e.name+':'+e.message+':'+(e instanceof TypeError)+(e instanceof Error)+(e instanceof RangeError)} R", "TypeError:t:truetruefalse"),
+        ("var e=new Error('m'); ''+e", "Error: m"),
+        ("var e=new RangeError('r'); e+''", "RangeError: r"),
+        ("var e=new Error(); e.message+'|'+e", "|Error"),
+        ("var e=Error('plain'); e.message+(e instanceof Error)", "plaintrue"),
+        ("var R;try{throw {code:42,msg:'obj'}}catch(e){R=e.code+e.msg} R", "42obj"),
+        ("var R;try{throw [1,2]}catch(e){R=e.length} R", "2"),
+        ("var s='';try{try{throw 1}catch(e){throw e+1}}catch(e2){s+=e2} s", "2"),
+        ("var s='';try{try{throw 1}catch(e){throw 2}finally{s+='f'}}catch(e){s+=e} s", "f2"),
+        ("var R=0;try{throw 1}catch{ R='noparam'} R", "noparam"),
+        ("function f(){try{throw 1}finally{return 'swallowed'}} f()", "swallowed"),
+        ("var R;function r(n){try{if(n==0)throw 'bottom';return r(n-1)}finally{cnt++}} var cnt=0; try{r(5)}catch(e){R=e+cnt} R", "bottom6"),
+        ("var R;function deep(){return deep()} try{deep()}catch(e){R=e instanceof RangeError} R", "true"),
+        ("var s=''; try{ try{s+='1'}finally{s+='2'} s+='3' }finally{s+='4'} s", "1234"),
+        ("function mk(){var k=0; return function(){try{k++;throw k}catch(e){return e+k}}} var g=mk(); g()+g()", "6"),
+        ("function f(){try{throw 1}catch(e){try{throw 2}catch(e2){return e+e2}}} f()", "3"),
+        ("var o={catch:1,try:2,finally:3}; o.catch+o.try+o.finally", "6"),
+        ("var R;try{try{throw 'a'}finally{}}catch(x){R=x} R", "a"),
+        ("var n=0; function f(){try{n++; return n}finally{n+=10}} f()+':'+n", "1:11"),
+        ("function f(){for(var i=0;i<3;i++){try{continue}finally{if(i==2)return 'r'+i}}} f()", "r2"),
+        ("function f(){switch(1){case 1:try{break}finally{s='sw'}}return s+'!'} var s=''; f()", "sw!"),
+    ];
+    let mut bad = vec![];
+    for (src, want) in cases {
+        let got = run(src);
+        if got != *want {
+            bad.push(format!("{} => got {:?} want {:?}", src, got, want));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+#[test]
+fn uncaught_throws_still_report() {
+    assert!(run("throw new Error('boom')").contains("Error: boom"));
+    assert!(run("try{throw 1}finally{}").contains("Uncaught 1"));
+    assert!(run("try{}").starts_with("ERR"));
+    // an error thrown inside the catch body escapes when there is no outer handler
+    assert!(run("try{throw 1}catch(e){null.x}").starts_with("ERR TypeError"));
+}
