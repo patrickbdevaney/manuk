@@ -12,7 +12,7 @@ Arms (same viewport 1024x692, same locator.js, same success rules):
          input path); address-bar state from the target URL. Chrome is the CEILING arm.
 Success rules (frozen in bench/human-tasks/README.md, written before the first run) are in KINDS below.
 Output: one TSV row per (arm, task, run) -> --out; summary printed (task passes if >=2 of 3 runs pass)."""
-import argparse, asyncio, ctypes, http.server, io, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.request
+import argparse, asyncio, ctypes, http.server, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -21,6 +21,8 @@ BIN = pathlib.Path(os.environ.get("MANUK_BIN", ROOT / "target/release/manuk"))
 CHROME = os.environ.get("CHROME_BIN", "/home/patrickd/.local/chrome-cft/bin/google-chrome")
 W, H, TOP = 1024, 692, 76           # viewport; TOP = manuk's tab strip + toolbar (gui.rs CHROME_TOP)
 LOCATOR = (HERE / "locator.js").read_text()
+LOCATOR2 = (HERE / "locator_v2.js").read_text()   # v2 (README "H2 v2"); v1 keeps LOCATOR
+RULES = "v1"                                       # set by --rules; v2 rules are pre-registered in README.md
 SEARCH_TEXT, FORM_TEXT = "manuk browser", "manuk test"
 PIN = os.environ.get("MANUK_CHROME_PIN") or (ROOT / "docs/sprint/CHROME_PIN").read_text().strip()
 
@@ -86,6 +88,22 @@ class ManukArm(Arm):
                 try: return json.loads(ln.split("HTLOC", 1)[1])
                 except ValueError: return None
         return None
+    def locate2(self, url):
+        """v2: -> (locator dict or None, class in ok|LOCATE_TIMEOUT|LOCATE_ERROR). Separate from v1 locate()."""
+        try:
+            o = subprocess.run([str(BIN), "--allow-private-network", "render", url, "--gui-path", "--width", str(W), "--height", str(H), "-o", os.devnull],
+                               capture_output=True, text=True, timeout=120, env=dict(self.env(), MANUK_RENDER_EVAL="console.warn('HTLOC'+" + LOCATOR2 + ")")).stderr
+        except subprocess.TimeoutExpired: return None, "LOCATE_TIMEOUT"
+        for ln in o.splitlines():
+            if "HTLOC" in ln:
+                try: return json.loads(ln.split("HTLOC", 1)[1]), "ok"
+                except ValueError: break
+        return None, "LOCATE_ERROR"
+    def page_down_measured(self, docH):
+        """v2 scroll step: one PageDown; S = min(0.9*H, docH-H) (gui.rs PageDown = 0.9 x viewport height, clamped)."""
+        self.pagedown()
+        return min(0.9 * H, max(0.0, float(docH) - H))
+    def text(self): return ""   # the window exposes no DOM text to an outside observer
     def goto(self, url):
         self.close_win(); (self.state / "history.json").unlink(missing_ok=True)
         self.p = subprocess.Popen([str(BIN), "--allow-private-network", "browse", url], env=self.env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -190,6 +208,22 @@ class ChromeArm(Arm):
         self.goto(url)
         r = self.c("Runtime.evaluate", expression=LOCATOR, returnByValue=True).get("result", {}).get("value")
         return json.loads(r) if r else None
+    def locate2(self, url):
+        """v2: -> (locator dict or None, class in ok|LOCATE_TIMEOUT|LOCATE_ERROR)."""
+        self.goto(url)
+        try: r = self.c("Runtime.evaluate", expression=LOCATOR2, returnByValue=True).get("result", {}).get("value")
+        except asyncio.TimeoutError: return None, "LOCATE_TIMEOUT"
+        if not r: return None, "LOCATE_ERROR"
+        try: return json.loads(r), "ok"
+        except ValueError: return None, "LOCATE_ERROR"
+    def scroll_y(self):
+        return float(self.c("Runtime.evaluate", expression="window.scrollY", returnByValue=True).get("result", {}).get("value") or 0)
+    def page_down_measured(self, docH):
+        y0 = self.scroll_y(); self.pagedown(); return self.scroll_y() - y0
+    def text(self):
+        try:
+            return self.c("Runtime.evaluate", expression="(document.title||'')+' '+(document.body?document.body.innerText.slice(0,20000):'')", returnByValue=True).get("result", {}).get("value") or ""
+        except Exception: return ""
     def click(self, x, y):
         self.c("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y); time.sleep(0.2)
         if self.mutate != "click":
@@ -284,6 +318,118 @@ def one(arm, task, run, locs):
         if isinstance(arm, ManukArm): arm.close_win()
     return ok, det, time.time() - t0
 
+# ---------- H2 v2 (README "H2 v2"; pre-registered). v1 functions above are unchanged. ----------
+BOT_RE = re.compile(r"captcha|are you a robot|verify you are human|unusual traffic|access denied|just a moment|attention required|request blocked", re.I)
+GEO_RE = re.compile(r"not available in your (country|region|area)|unavailable in your (country|region|location)|region is not supported", re.I)
+CONSENT_MIN = 0.05     # consent dismissed = the consent rectangle changed by >= 5% of its pixels after the click
+def fail(cls, msg): return False, f"class={cls};{msg}"
+def v2_target(a, loc, lcls, key, docH):
+    """-> (box in viewport coords, S) or (None, failure detail). A below-fold box is scrolled by one PageDown (V2-3)."""
+    if loc is None: return None, f"class={lcls};no locator result"
+    b = loc.get(key)
+    if not b: return None, f"class=EMPTY_LOCATE;no {key} candidate in first viewport or scroll band"
+    if not b.get("below"): return dict(b), 0.0
+    S = a.page_down_measured(docH)
+    yy = b["y"] - S
+    if not (0 <= yy < H): return None, f"class=ACTION_FAIL;{key} below fold, off-screen after scroll S={S:.0f}"
+    nb = dict(b); nb["y"] = int(round(yy)); nb["t"] = int(round(b["t"] - S)); return nb, S
+def consent_step(a, loc):
+    c = (loc or {}).get("consent")
+    if not c: return "none"
+    im0 = a.shot(); a.click(c["x"], c["y"]); im1 = a.shot()
+    return "dismissed" if pdiff(im0, im1, rect(c)) >= CONSENT_MIN else "still_present"
+def v2_read_scroll(a, loc, lcls, url, docH):
+    s0 = a.shot()
+    if blank(s0): return fail("ACTION_FAIL", "first frame blank")
+    for _ in range(3): a.pagedown()
+    d = pdiff(s0, a.shot())
+    return (True, f"scroll_diff={d:.3f}") if d >= SCROLL_MIN else fail("ACTION_FAIL", f"scroll_diff={d:.3f}")
+def v2_menu(a, loc, lcls, url, docH):
+    b, S = v2_target(a, loc, lcls, "menu", docH)
+    if b is None: return False, S
+    s0, u0 = a.shot(), a.url(); a.click(b["x"], b["y"]); time.sleep(1.0)
+    d = pdiff(s0, a.shot()); u1 = a.url()
+    det = f"menu_diff={d:.3f} url_changed={u1 != u0} S={S:.0f}"
+    return (True, det) if (d >= MENU_MIN or u1 != u0) else fail("ACTION_FAIL", det)
+def v2_search(a, loc, lcls, url, docH):
+    b, S = v2_target(a, loc, lcls, "search", docH)
+    if b is None: return False, S
+    u0 = a.url(); a.click(b["x"], b["y"]); a.type(SEARCH_TEXT); a.key("Return", wait=0.5)
+    for _ in range(20):
+        time.sleep(1.0); u = a.url()
+        if u != u0 and "manuk" in u.lower(): return True, f"S={S:.0f} url={u[:90]}"
+    return fail("ACTION_TIMEOUT", f"url_after={a.url()[:90]}")
+def v2_form(a, loc, lcls, url, docH):
+    b, S = v2_target(a, loc, lcls, "form", docH)
+    if b is None: return False, S
+    s0 = a.shot(); a.click(b["x"], b["y"]); a.type(FORM_TEXT); time.sleep(0.6)
+    l, t, r, bt = rect(b); d = pdiff(s0, a.shot(), (l + 3, t + 3, max(l + 4, r - 3), max(t + 4, bt - 3)))
+    det = f"field_diff={d:.3f} S={S:.0f}"
+    return (True, det) if d >= FORM_MIN else fail("ACTION_FAIL", det)
+def v2_video(a, loc, lcls, url, docH):
+    b, S = v2_target(a, loc, lcls, "video", docH)
+    if b is None: return False, S
+    r = rect(b); a.click(b["x"], b["y"]); time.sleep(1.0); s1 = a.shot(); time.sleep(10.0); s2 = a.shot()
+    d = pdiff(s1, s2, r); c = colours(s2, r)
+    det = f"media_diff={d:.3f} colours={c} S={S:.0f}"
+    return (True, det) if (d >= VIDEO_MIN and c >= 8) else fail("ACTION_FAIL", det)
+def v2_follow3(a, loc, lcls, url, docH):
+    if loc is None: return fail(lcls, "no locator result")
+    links = loc.get("links") or []
+    if len(links) < FOLLOW_N: return fail("EMPTY_LOCATE", f"only {len(links)} links located (first viewport + band)")
+    for i, b in enumerate(links[:FOLLOW_N]):
+        if b.get("below"):
+            a.goto(url); touch()       # fresh load: scroll 0, then one PageDown inside _v2_link
+        bb, S = _v2_link(a, b, docH)
+        if bb is None: return False, S
+        u0 = a.url(); a.click(bb["x"], bb["y"])
+        for _ in range(15):
+            if a.url() != u0: break
+            time.sleep(1.0)
+        else: return fail("ACTION_TIMEOUT", f"link {i + 1} did not navigate")
+        a.back()
+        if getattr(a, "back_tracked", True) and a.url() != u0:
+            for _ in range(8):
+                time.sleep(1.0)
+                if a.url() == u0: break
+    return True, "3 navigations"
+def _v2_link(a, b, docH):
+    if not b.get("below"): return dict(b), 0.0
+    S = a.page_down_measured(docH)
+    yy = b["y"] - S
+    if not (0 <= yy < H): return None, f"class=ACTION_FAIL;link below fold, off-screen after scroll S={S:.0f}"
+    nb = dict(b); nb["y"] = int(round(yy)); nb["t"] = int(round(b["t"] - S)); return nb, S
+V2KINDS = dict(read_scroll=v2_read_scroll, menu=v2_menu, search=v2_search, form=v2_form, follow3=v2_follow3, video=v2_video)
+
+def label2(arm, det, consent):
+    """V2-4 labels for FAILED Chrome runs; precedence bot > geo > consent > no element > unlabelled."""
+    txt = arm.text()
+    if BOT_RE.search(txt): return "bot wall"
+    if GEO_RE.search(txt): return "geo"
+    if consent == "still_present": return "consent"
+    if "class=EMPTY_LOCATE" in det: return "no element"
+    return "unlabelled"
+
+def one2(arm, task, run, locs):
+    """v2 run: locate (cached per arm/task) -> goto -> consent dismissal -> kind (V2-1..V2-4)."""
+    key = (arm.__class__.__name__, task["id"]); t0 = time.time(); consent = "none"
+    try:
+        if key not in locs: locs[key] = arm.locate2(task["url"])
+        loc, lcls = locs[key]
+        arm.goto(task["url"]); touch()
+        consent = consent_step(arm, loc)
+        docH = (loc or {}).get("docH", 0)
+        ok, det = V2KINDS[task["kind"]](arm, loc, lcls, task["url"], docH)
+    except Exception as e:
+        ok, det = False, f"class=ARM_ERROR;error:{type(e).__name__}:{str(e)[:80]}"
+    finally:
+        if isinstance(arm, ManukArm): arm.close_win()
+    det = f"{det};consent={consent}"
+    if not ok and isinstance(arm, ChromeArm):
+        try: det += f";label={label2(arm, det, consent)}"
+        except Exception as e: det += f";label=unlabelled;label_error={type(e).__name__}"
+    return ok, det, time.time() - t0
+
 def read_tasks(path):
     rows = [l.rstrip("\n").split("\t") for l in open(path)]
     h = rows[0]; return [dict(zip(h, r)) for r in rows[1:]]
@@ -294,7 +440,7 @@ def worker(arm_name, tasks, runs, jobs_idx, mutate, out_rows, lock, base_disp, b
     try:
         for t in tasks:
             for r in range(1, runs + 1):
-                ok, det, secs = one(arm, t, r, locs)
+                ok, det, secs = (one2 if RULES == "v2" else one)(arm, t, r, locs)
                 row = (arm_name, t["id"], t["kind"], r, int(ok), f"{secs:.0f}", det.replace("\t", " "), PIN)
                 with lock: out_rows.append(row); print("\t".join(map(str, row)), flush=True)
                 touch()
@@ -308,8 +454,10 @@ def main():
     ap.add_argument("--jobs", type=int, default=2); ap.add_argument("--mutate", default=None)
     ap.add_argument("--fixtures", action="store_true"); ap.add_argument("--out", default=None)
     ap.add_argument("--report", default=None, help="print the H2 row from an existing results TSV and exit")
+    ap.add_argument("--rules", default="v1", choices=["v1", "v2"], help="v1 = frozen first run; v2 = pre-registered in README.md (H2 v2)")
     a = ap.parse_args()
-    if a.report: return report(a.report)
+    global RULES; RULES = a.rules
+    if a.report: report(a.report); return breakdown(a.report)
     srv = None
     if a.fixtures:
         h = lambda *x, **k: http.server.SimpleHTTPRequestHandler(*x, directory=str(HERE / "fixtures"), **k)
@@ -319,9 +467,12 @@ def main():
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Q); threading.Thread(target=srv.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{srv.server_address[1]}/index.html"
         tasks = [dict(id=f"fx-{k}", kind=k, url=base) for k in KINDS]
-        a.out = a.out or "/tmp/ht-fixtures.tsv"
+        if RULES == "v2":   # consent banner + targets only below the first viewport (README V2-2, V2-3)
+            cb = f"http://127.0.0.1:{srv.server_address[1]}/consent.html"
+            tasks += [dict(id="fx-v2-follow3", kind="follow3", url=cb), dict(id="fx-v2-form", kind="form", url=cb)]
+        a.out = a.out or f"/tmp/ht-fixtures-{RULES}.tsv"
     else:
-        tasks = read_tasks(a.tasks); a.out = a.out or str(HERE / "results.tsv")
+        tasks = read_tasks(a.tasks); a.out = a.out or str(HERE / ("results.tsv" if RULES == "v1" else "results-v2.tsv"))
     if a.only: tasks = [t for t in tasks if t["id"] in a.only.split(",")]
     rows, lock, ths = [], threading.Lock(), []
     for arm_name in a.arms.split(","):
@@ -361,4 +512,23 @@ def report(path):
         for k in kinds:
             tk = {r[1] for r in rows if r[2] == k}
             print(f"  {k:12s} manuk {sum(out['manuk'][1][t] for t in tk)}/{len(tk)}  chrome {sum(out['chrome'][1][t] for t in tk)}/{len(tk)}")
+def breakdown(path):
+    """V2-5: failure classes per arm, consent states, Chrome failure labels, and the Chrome ceiling (mean per-run pass %)."""
+    from collections import Counter
+    rows = [l.rstrip("\n").split("\t") for l in open(path)][1:]
+    for arm in sorted({r[0] for r in rows}):
+        rs = [r for r in rows if r[0] == arm]
+        fails = [r[6] for r in rs if r[4] == "0"]
+        cls = Counter(m.group(1) for d in fails for m in [re.search(r"class=([A-Z_]+)", d)] if m)
+        lab = Counter(m.group(1) for d in fails for m in [re.search(r"label=([a-z ]+)", d)] if m)
+        cons = Counter(m.group(1) for r in rs for m in [re.search(r"consent=([a-z_]+)", r[6])] if m)
+        print(f"V2 {arm}: failed runs {len(fails)}/{len(rs)}; classes {dict(cls.most_common())}")
+        if lab: print(f"   labels {dict(lab.most_common())}")
+        print(f"   consent states {dict(cons.most_common())}")
+    chrome = [r for r in rows if r[0] == "chrome"]
+    if chrome:
+        ks = sorted({int(r[3]) for r in chrome})
+        per = [100.0 * sum(int(r[4]) for r in chrome if int(r[3]) == k) / max(1, len({r[1] for r in chrome if int(r[3]) == k})) for k in ks]
+        print(f"CHROME CEILING: mean per-run pass {sum(per)/len(per):.1f}% (runs {', '.join(f'{x:.1f}' for x in per)}) vs v1 46%")
+
 if __name__ == "__main__": main()
