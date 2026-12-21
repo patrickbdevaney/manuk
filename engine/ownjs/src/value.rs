@@ -27,12 +27,14 @@ impl Value {
     /// double that is integral and fits i32 (and is not -0) is stored as int, so ints keep flowing.
     #[inline(always)]
     pub fn num(d: f64) -> Value {
-        let i = d as i32;
-        if i as f64 == d && (i != 0 || d.to_bits() == 0) {
-            Value::int(i)
-        } else {
-            Value::dbl(d)
+        // range test first: outside i32 (and NaN) skips the saturating f64->i32 cast entirely
+        if d >= -2147483648.0 && d <= 2147483647.0 {
+            let i = d as i32;
+            if i as f64 == d && (i != 0 || d.to_bits() == 0) {
+                return Value::int(i);
+            }
         }
+        Value::dbl(d)
     }
     #[inline(always)]
     pub fn bool(b: bool) -> Value {

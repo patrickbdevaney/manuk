@@ -708,3 +708,48 @@ fn builtins_survive_gc_pressure() {
     assert_eq!(vm.to_string(v), "{\"a\":[2999],\"t\":200000}6");
     assert!(vm.gc_runs > 3, "collector ran {}", vm.gc_runs);
 }
+#[test]
+fn dict_mode_global_ic_stays_correct() {
+    // the global is in dictionary mode (many builtins): a cached slot must survive deletes and redefinition
+    let cases: &[(&str, &str)] = &[
+        ("var a1=1,a2=2;function f(){return a2} var r=[f(),f()];delete a1;r.push(f());r.join()", "2,2,2"),
+        ("var x=5;function f(){return x} var r=[f()];delete globalThis.x;try{f();r.push('no')}catch(e){r.push('ref')}r.join()", "5,ref"),
+        ("var y=1;function f(){return y} var r=[f(),f()];Object.defineProperty(globalThis,'y',{get:function(){return 9},configurable:true});r.push(f());r.join()", "1,1,9"),
+        ("var z=1;function f(){return z} var s=0;for(var i=0;i<5;i++){s+=f();z=z+1}s", "15"),
+    ];
+    for (src, want) in cases {
+        assert_eq!(run(src), *want, "{}", src);
+    }
+}
+#[test]
+fn flat_code_calls_and_fused_imm_compares() {
+    // FL.J1.c.a: compare-with-literal jumps (non-int, NaN, -0, out-of-i16 literals), branchwise `return c?a:b`,
+    // receiver-less calls setting `this`, and try/catch + getter re-entry over the flat code vector
+    let cases: &[(&str, &str)] = &[
+        ("var x=1.5,r=[];if(x<2)r.push('a');if(x<=1)r.push('b');if(!(x<1))r.push('c');r.join()", "a,c"),
+        ("var n=NaN,r=[];if(n<2)r.push('a');if(!(n<2))r.push('b');if(n<=2)r.push('c');if(!(n<=2))r.push('d');r.join()", "b,d"),
+        ("var s='1',r=[];if(s<2)r.push('a');if(s<=1)r.push('b');if('10'<9)r.push('c');r.join()", "a,b"),
+        ("var u,r=[];if(u<0)r.push('a');if(!(u<=0))r.push('b');if(null<1)r.push('c');if(null<=0)r.push('d');r.join()", "b,c,d"),
+        ("var r=[];for(var i=-5;i<=-3;i++)r.push(i);for(var j=0;j<32767;j+=10000)r.push(j);for(var k=0;k<40000;k+=20000)r.push(k);r.join()", "-5,-4,-3,0,10000,20000,30000,0,20000"),
+        ("var r=[];for(var i=0.5;i<3;i++)r.push(i);r.join()", "0.5,1.5,2.5"),
+        ("var a=2147483647,r=[];if(a<32767)r.push('x');if(!(a<=-32768))r.push('y');r.join()", "y"),
+        ("var z=-0,r=[];if(z<0)r.push('a');if(z<=0)r.push('b');r.join()", "b"),
+        ("function f(a){return a>1?'big':a<0?'neg':'small'} f(5)+f(-1)+f(0)", "bignegsmall"),
+        ("function g(){try{return 1?2:3}finally{}} g()", "2"),
+        ("function h(a){try{return a?a+1:0}catch(e){return 'e'}} h(0)+':'+h(4)", "0:5"),
+        ("function t2(){return this===undefined} t2()", "true"),
+        ("var o={m:function(){return this===o}};o.m()", "true"),
+        ("function thr(){throw 1} function c(){try{thr()}catch(e){return 'c'+e}} c()", "c1"),
+        ("function d3(n){if(n<1)throw 'z';return d3(n-1)} function c2(){var r=[];for(var i=0;i<3;i++){try{d3(i)}catch(e){r.push(e+i)}}return r.join()} c2()", "z0,z1,z2"),
+        ("function fib(n){return n<2?n:fib(n-1)+fib(n-2)} var o={get x(){return fib(10)}};o.x+fib(12)", "199"),
+        ("var o={get x(){try{throw 2}catch(e){return e*fib(5)}}};function fib(n){return n<2?n:fib(n-1)+fib(n-2)} o.x", "10"),
+        ("function C(a){this.a=a} function mk(){return new C(fib(6)).a} function fib(n){return n<2?n:fib(n-1)+fib(n-2)} mk()", "8"),
+        ("var s=0;for(var i=0;i<100000;i++){s=s+i*3+0.5}s", "14999900000"),
+        ("var s=0;for(var i=0;i<10;i++)s=s+2147483647;s", "21474836470"),
+        ("var arr=[3,1,2];arr.sort(function(a,b){return a<b?-1:a>b?1:0});arr.join()", "1,2,3"),
+        ("function rec(n){return n<=0?0:1+rec(n-1)} rec(5000)", "5000"),
+    ];
+    for (src, want) in cases {
+        assert_eq!(run(src), *want, "{}", src);
+    }
+}

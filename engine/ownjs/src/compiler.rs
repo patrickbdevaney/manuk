@@ -168,6 +168,27 @@ pub enum Op {
         b: u16,
         t: u16,
     },
+    /// fused compare-with-small-int-literal jumps: `a < i` / `a <= i` (and their negations)
+    JLtI {
+        a: u16,
+        i: i16,
+        t: u16,
+    },
+    JLeI {
+        a: u16,
+        i: i16,
+        t: u16,
+    },
+    JNLtI {
+        a: u16,
+        i: i16,
+        t: u16,
+    },
+    JNLeI {
+        a: u16,
+        i: i16,
+        t: u16,
+    },
     GetGlobal {
         d: u16,
         ic: u16,
@@ -244,10 +265,12 @@ pub enum Op {
         a: u16,
         s: u16,
     },
+    /// `u`: the call has no receiver, so the VM itself sets `this` (a+1) to undefined (saves a LoadUndef)
     Call {
         d: u16,
         a: u16,
         argc: u16,
+        u: bool,
     },
     /// d = new environment [parent, undefined x n]; parent is the env of the running closure (callee slot, base-1).
     MkEnv {
@@ -292,8 +315,11 @@ pub enum Op {
     },
     TryLeave,
 }
+// the dispatch loop copies one Op per step: keep it one machine word
+const _: () = assert!(std::mem::size_of::<Op>() == 8);
 pub struct Func {
-    pub code: Rc<[Op]>,
+    /// offset of this function's bytecode in `Vm::code` (set by `Vm::add_func`)
+    pub start: u32,
     pub consts: Vec<Value>,
     pub nregs: u16,
     pub nparams: u16,
@@ -627,9 +653,14 @@ impl<'a> Cx<'a> {
             Op::Jmp { t } | Op::JmpT { t, .. } | Op::JmpF { t, .. } | Op::TryEnter { t, .. } => {
                 *t = t32
             }
-            Op::JLt { t, .. } | Op::JLe { t, .. } | Op::JNLt { t, .. } | Op::JNLe { t, .. } => {
-                *t = t16
-            }
+            Op::JLt { t, .. }
+            | Op::JLe { t, .. }
+            | Op::JNLt { t, .. }
+            | Op::JNLe { t, .. }
+            | Op::JLtI { t, .. }
+            | Op::JLeI { t, .. }
+            | Op::JNLtI { t, .. }
+            | Op::JNLeI { t, .. } => *t = t16,
             o => return Err(format!("patch non-jump {:?}", o)),
         }
         Ok(())
@@ -766,13 +797,16 @@ impl<'a> Cx<'a> {
         if fs.code.len() > 4_000_000 {
             return Err("function too large".into());
         }
-        Ok(self.vm.add_func(Func {
-            code: fs.code.into(),
-            consts: fs.consts,
-            nregs: fs.max + 1,
-            nparams: def.params.len() as u16,
-            name: def.name.clone().unwrap_or_default(),
-        }))
+        Ok(self.vm.add_func(
+            Func {
+                start: 0,
+                consts: fs.consts,
+                nregs: fs.max + 1,
+                nparams: def.params.len() as u16,
+                name: def.name.clone().unwrap_or_default(),
+            },
+            fs.code,
+        ))
     }
     fn nested(&mut self, def: &FuncDef) -> R<u32> {
         self.func(def, &def.body, false)
@@ -858,6 +892,9 @@ impl<'a> Cx<'a> {
                 }
             }
             Stmt::Return(e) => match e {
+                Some(Expr::Cond(..)) if self.f().tries.is_empty() => {
+                    self.ret_branches(e.as_ref().unwrap())?;
+                }
                 Some(e) => {
                     let mut r = self.expr(e, None)?;
                     if !self.f().tries.is_empty() {
@@ -1227,12 +1264,45 @@ impl<'a> Cx<'a> {
         self.f().next = saved_base;
         Ok(())
     }
+    /// `return c ? a : b` (outside try): each arm returns directly, no Move/Jmp to a join point
+    fn ret_branches(&mut self, e: &Expr) -> R<()> {
+        let save = self.f().next;
+        if let Expr::Cond(c, a, b) = e {
+            let jf = self.cond_jump(c, false)?;
+            self.f().next = save;
+            self.ret_branches(a)?;
+            self.patch_here(jf)?;
+            self.ret_branches(b)
+        } else {
+            let r = self.expr(e, None)?;
+            self.f().next = save;
+            self.emit(Op::Ret { r });
+            Ok(())
+        }
+    }
     fn reset_temps(&mut self) {
         let f = self.f();
         f.next = f.base;
     }
     /// Emit a jump taken when `e` is truthy (`when`=true) or falsy. Returns the jumps to patch.
     fn cond_jump(&mut self, e: &Expr, when: bool) -> R<Vec<usize>> {
+        if let Expr::Bin(op @ ("<" | "<="), l, r) = e {
+            if let Expr::Num(n) = **r {
+                if n == (n as i16) as f64 && (n != 0.0 || n.to_bits() == 0) {
+                    let save = self.f().next;
+                    let a = self.expr(l, None)?;
+                    let (i, le) = (n as i16, *op == "<=");
+                    let o = match (when, le) {
+                        (true, false) => Op::JLtI { a, i, t: 0 },
+                        (true, true) => Op::JLeI { a, i, t: 0 },
+                        (false, false) => Op::JNLtI { a, i, t: 0 },
+                        (false, true) => Op::JNLeI { a, i, t: 0 },
+                    };
+                    self.f().next = save;
+                    return Ok(vec![self.emit(o)]);
+                }
+            }
+        }
         if let Expr::Bin(op @ ("<" | "<=" | ">" | ">="), l, r) = e {
             let save = self.f().next;
             let a = self.operand(l, r)?;
@@ -1449,6 +1519,7 @@ impl<'a> Cx<'a> {
                     return Err("too many arguments".into());
                 }
                 let a = self.temps(2 + args.len() as u16)?;
+                let mut bare = false;
                 match &**callee {
                     Expr::Member(o, name) => {
                         self.expr_into(o, a + 1)?;
@@ -1467,7 +1538,7 @@ impl<'a> Cx<'a> {
                     }
                     c => {
                         self.expr_into(c, a)?;
-                        self.emit(Op::LoadUndef { d: a + 1 });
+                        bare = true;
                     }
                 }
                 for (i, arg) in args.iter().enumerate() {
@@ -1478,6 +1549,7 @@ impl<'a> Cx<'a> {
                     d,
                     a,
                     argc: args.len() as u16,
+                    u: bare,
                 });
                 self.f().next = save;
                 Ok(d)

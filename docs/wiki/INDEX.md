@@ -3238,6 +3238,7 @@
   - L21 · ES5 object model (FL.D1.1.a.a)
   - L30 · try/catch/finally and Error (FL.D1.1.a.b)
   - L40 · Accessors and property attributes (FL.D1.1.a.c)
+  - L49 · Dispatch and call path (FL.J1.c.a)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4107,4 +4108,4 @@
 
 
 ---
-3214 sections across 222 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3215 sections across 222 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

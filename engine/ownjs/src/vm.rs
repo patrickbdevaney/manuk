@@ -35,7 +35,8 @@ type R<T> = Result<T, String>;
 pub type Native = fn(&mut Vm, Value, usize, usize) -> R<Value>;
 
 struct Frame {
-    func: Rc<Func>,
+    /// caller's function id; `pc` is absolute in `Vm::code`
+    fid: u32,
     pc: usize,
     base: usize,
     ret: usize,
@@ -47,7 +48,7 @@ struct Frame {
 struct Handler {
     /// frames.len() when installed: the unwinder truncates the frame stack back to this
     frames_len: usize,
-    func: Rc<Func>,
+    fid: u32,
     base: usize,
     /// register (relative to base) that receives the exception, and where the handler resumes
     reg: usize,
@@ -64,6 +65,9 @@ pub struct Vm {
     shapes: Vec<Shape>,
     ics: Vec<Ic>,
     funcs: Vec<Rc<Func>>,
+    /// every compiled function's bytecode, back to back (Func::start); append-only, so a pc stays valid
+    /// across nested compiles and a call/return moves no refcounts
+    code: Vec<Op>,
     func_objs: HashMap<u32, Value>,
     regs: Vec<Value>,
     frames: Vec<Frame>,
@@ -107,6 +111,7 @@ impl Vm {
             ],
             ics: vec![],
             funcs: vec![],
+            code: vec![],
             func_objs: HashMap::new(),
             regs: vec![UNDEF; 4096],
             frames: vec![],
@@ -209,7 +214,9 @@ impl Vm {
     pub fn new_string(&mut self, s: String) -> Value {
         Value::str(self.heap.alloc_str(s))
     }
-    pub fn add_func(&mut self, f: Func) -> u32 {
+    pub fn add_func(&mut self, mut f: Func, code: Vec<Op>) -> u32 {
+        f.start = self.code.len() as u32;
+        self.code.extend(code);
         self.funcs.push(Rc::new(f));
         (self.funcs.len() - 1) as u32
     }
@@ -438,14 +445,14 @@ impl Vm {
                     self.regs[nb + 1 + i] = args.get(i).copied().unwrap_or(UNDEF);
                 }
                 self.frames.push(Frame {
-                    func: Rc::clone(&fnc),
+                    fid,
                     pc: 0,
                     base: top,
                     ret: top,
                     construct: false,
                     stop: true,
                 });
-                self.run_from(fnc, nb, false)
+                self.run_from(fid, nb, false)
             }
         };
         self.cur_top = top;
@@ -988,7 +995,7 @@ impl Vm {
         self.thrown = None;
         self.regs[0] = f;
         self.regs[1] = UNDEF;
-        let r = self.run(Rc::clone(&self.funcs[fid as usize]), 1);
+        let r = self.run(fid, 1);
         self.frames.clear();
         r
     }
@@ -1000,11 +1007,11 @@ impl Vm {
         }
     }
 
-    fn run(&mut self, entry: Rc<Func>, entry_base: usize) -> R<Value> {
+    fn run(&mut self, entry: u32, entry_base: usize) -> R<Value> {
         self.run_from(entry, entry_base, true)
     }
     /// `init` = false: the frame's parameter registers are already filled (nested calls)
-    fn run_from(&mut self, entry: Rc<Func>, entry_base: usize, init: bool) -> R<Value> {
+    fn run_from(&mut self, entry: u32, entry_base: usize, init: bool) -> R<Value> {
         let floor = self.handlers.len();
         let mut res = self.exec(entry, entry_base, 0, init);
         loop {
@@ -1014,7 +1021,7 @@ impl Vm {
                     self.frames.truncate(h.frames_len);
                     let v = self.exception_value(e);
                     self.regs[h.base + h.reg] = v;
-                    res = self.exec(h.func, h.base, h.pc, false);
+                    res = self.exec(h.fid, h.base, h.pc, false);
                 }
                 r => {
                     self.handlers.truncate(floor);
@@ -1127,14 +1134,19 @@ impl Vm {
             _ => format!("{}: {}", n, m),
         }
     }
-    fn exec(&mut self, entry: Rc<Func>, entry_base: usize, pc0: usize, init: bool) -> R<Value> {
-        let mut cur = entry;
+    /// `pc0` is relative to the function's start
+    fn exec(&mut self, entry: u32, entry_base: usize, pc0: usize, init: bool) -> R<Value> {
+        let mut fid = entry;
+        let (mut nregs, nparams, mut cb) = {
+            let f = &self.funcs[fid as usize];
+            (f.nregs as usize, f.nparams as usize, f.start as usize)
+        };
         let mut base = entry_base;
-        let mut pc = pc0;
-        self.cur_top = base + cur.nregs as usize;
+        let mut pc = cb + pc0;
+        self.cur_top = base + nregs;
         if init {
-            self.ensure(base + cur.nregs as usize);
-            for i in 1..=cur.nparams as usize {
+            self.ensure(base + nregs);
+            for i in 1..=nparams {
                 self.regs[base + i] = UNDEF;
             }
         }
@@ -1146,20 +1158,20 @@ impl Vm {
         macro_rules! maybe_gc {
             () => {
                 if self.heap.should_collect() {
-                    let top = base + cur.nregs as usize;
+                    let top = base + nregs;
                     self.collect(top);
                 }
             };
         }
         loop {
-            let op = cur.code[pc];
+            let op = self.code[pc];
             pc += 1;
             match op {
                 Op::Move { d, s } => {
                     r!(d) = r!(s);
                 }
                 Op::LoadK { d, k } => {
-                    r!(d) = cur.consts[k as usize];
+                    r!(d) = self.funcs[fid as usize].consts[k as usize];
                 }
                 Op::LoadInt { d, i } => {
                     r!(d) = Value::int(i);
@@ -1335,16 +1347,16 @@ impl Vm {
                     r!(d) = self.new_string(t.to_string());
                 }
                 Op::Jmp { t } => {
-                    pc = t as usize;
+                    pc = cb + t as usize;
                 }
                 Op::JmpT { c, t } => {
                     if self.truthy(r!(c)) {
-                        pc = t as usize;
+                        pc = cb + t as usize;
                     }
                 }
                 Op::JmpF { c, t } => {
                     if !self.truthy(r!(c)) {
-                        pc = t as usize;
+                        pc = cb + t as usize;
                     }
                 }
                 Op::JLt { a, b, t } => {
@@ -1354,7 +1366,7 @@ impl Vm {
                     } else {
                         self.less(x, y, false)
                     } {
-                        pc = t as usize;
+                        pc = cb + t as usize;
                     }
                 }
                 Op::JLe { a, b, t } => {
@@ -1364,7 +1376,7 @@ impl Vm {
                     } else {
                         self.less(x, y, true)
                     } {
-                        pc = t as usize;
+                        pc = cb + t as usize;
                     }
                 }
                 Op::JNLt { a, b, t } => {
@@ -1374,7 +1386,47 @@ impl Vm {
                     } else {
                         self.less(x, y, false)
                     }) {
-                        pc = t as usize;
+                        pc = cb + t as usize;
+                    }
+                }
+                Op::JLtI { a, i, t } => {
+                    let x = r!(a);
+                    if if x.is_int() {
+                        x.as_int() < i as i32
+                    } else {
+                        self.less(x, Value::int(i as i32), false)
+                    } {
+                        pc = cb + t as usize;
+                    }
+                }
+                Op::JLeI { a, i, t } => {
+                    let x = r!(a);
+                    if if x.is_int() {
+                        x.as_int() <= i as i32
+                    } else {
+                        self.less(x, Value::int(i as i32), true)
+                    } {
+                        pc = cb + t as usize;
+                    }
+                }
+                Op::JNLtI { a, i, t } => {
+                    let x = r!(a);
+                    if !(if x.is_int() {
+                        x.as_int() < i as i32
+                    } else {
+                        self.less(x, Value::int(i as i32), false)
+                    }) {
+                        pc = cb + t as usize;
+                    }
+                }
+                Op::JNLeI { a, i, t } => {
+                    let x = r!(a);
+                    if !(if x.is_int() {
+                        x.as_int() <= i as i32
+                    } else {
+                        self.less(x, Value::int(i as i32), true)
+                    }) {
+                        pc = cb + t as usize;
                     }
                 }
                 Op::JNLe { a, b, t } => {
@@ -1384,17 +1436,36 @@ impl Vm {
                     } else {
                         self.less(x, y, true)
                     }) {
-                        pc = t as usize;
+                        pc = cb + t as usize;
                     }
                 }
                 Op::GetGlobal { d, ic } => {
                     let e = &self.ics[ic as usize];
                     let g = self.global.handle();
                     let o = self.heap.obj(g);
-                    if o.shape == e.shape {
+                    if o.shape == e.shape && e.shape != DICT {
                         r!(d) = o.slots[e.slot as usize];
+                    } else if o.shape == DICT
+                        && e.shape == DICT
+                        && o.dict
+                            .as_ref()
+                            .map_or(false, |dd| dd.keys.get(e.slot as usize) == Some(&e.atom))
+                    {
+                        // dictionary-mode global (>128 builtins): cached index, key re-checked so delete cannot alias
+                        r!(d) = o.dict.as_ref().unwrap().vals[e.slot as usize];
                     } else {
                         let atom = e.atom;
+                        if o.shape == DICT && self.flag(g, atom) == 0 {
+                            let dd = o.dict.as_ref().unwrap();
+                            if let Some(i) = dd.idx.get(&atom).copied() {
+                                let v = dd.vals[i];
+                                let e = &mut self.ics[ic as usize];
+                                e.shape = DICT;
+                                e.slot = i as u32;
+                                r!(d) = v;
+                                continue;
+                            }
+                        }
                         match self.get_prop_slow(self.global, atom, Some(ic as usize))? {
                             v if v.is_undef() && self.lookup(g, atom).is_none() => {
                                 return Err(format!(
@@ -1570,28 +1641,33 @@ impl Vm {
                             let v = f(self, this, base + a as usize + 2, argc as usize)?;
                             r!(d) = if v.is_obj() { v } else { this };
                         }
-                        Kind::Func(fid) | Kind::Closure(fid, _) => {
+                        Kind::Func(cfid) | Kind::Closure(cfid, _) => {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
-                            let callee_fn = Rc::clone(&self.funcs[fid as usize]);
+                            let (cn, cp, cs) = {
+                                let f = &self.funcs[cfid as usize];
+                                (f.nregs as usize, f.nparams as usize, f.start as usize)
+                            };
                             let nb = base + a as usize + 1;
-                            self.ensure(nb + callee_fn.nregs as usize);
-                            for i in argc as usize..callee_fn.nparams as usize {
+                            self.ensure(nb + cn);
+                            for i in argc as usize..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
-                            let caller = std::mem::replace(&mut cur, callee_fn);
                             self.frames.push(Frame {
-                                func: caller,
+                                fid,
                                 pc,
                                 base,
                                 ret: base + d as usize,
                                 construct: true,
                                 stop: false,
                             });
+                            fid = cfid;
+                            nregs = cn;
+                            cb = cs;
                             base = nb;
-                            pc = 0;
-                            self.cur_top = base + cur.nregs as usize;
+                            pc = cb;
+                            self.cur_top = base + nregs;
                         }
                         _ => unreachable!(),
                     }
@@ -1660,7 +1736,10 @@ impl Vm {
                     let ov = r!(o);
                     r!(d) = self.for_in_keys(ov);
                 }
-                Op::Call { d, a, argc } => {
+                Op::Call { d, a, argc, u } => {
+                    if u {
+                        r!(a + 1) = UNDEF;
+                    }
                     let callee = r!(a);
                     if !callee.is_obj() {
                         return Err(format!(
@@ -1669,28 +1748,33 @@ impl Vm {
                         ));
                     }
                     match self.heap.obj(callee.handle()).kind {
-                        Kind::Func(fid) | Kind::Closure(fid, _) => {
+                        Kind::Func(cfid) | Kind::Closure(cfid, _) => {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
-                            let callee_fn = Rc::clone(&self.funcs[fid as usize]);
+                            let (cn, cp, cs) = {
+                                let f = &self.funcs[cfid as usize];
+                                (f.nregs as usize, f.nparams as usize, f.start as usize)
+                            };
                             let nb = base + a as usize + 1;
-                            self.ensure(nb + callee_fn.nregs as usize);
-                            for i in argc as usize..callee_fn.nparams as usize {
+                            self.ensure(nb + cn);
+                            for i in argc as usize..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
-                            let caller = std::mem::replace(&mut cur, callee_fn);
                             self.frames.push(Frame {
-                                func: caller,
+                                fid,
                                 pc,
                                 base,
                                 ret: base + d as usize,
                                 construct: false,
                                 stop: false,
                             });
+                            fid = cfid;
+                            nregs = cn;
+                            cb = cs;
                             base = nb;
-                            pc = 0;
-                            self.cur_top = base + cur.nregs as usize;
+                            pc = cb;
+                            self.cur_top = base + nregs;
                         }
                         Kind::Native(n) => {
                             maybe_gc!();
@@ -1704,7 +1788,7 @@ impl Vm {
                 }
                 Op::MkEnv { d, n } => {
                     if self.heap.should_collect() {
-                        let top = base + cur.nregs as usize;
+                        let top = base + nregs;
                         self.collect(top);
                     }
                     r!(d) = self.mk_env(base, n);
@@ -1726,19 +1810,20 @@ impl Vm {
                 }
                 Op::MkClosure { d, k, e } => {
                     if self.heap.should_collect() {
-                        let top = base + cur.nregs as usize;
+                        let top = base + nregs;
                         self.collect(top);
                     }
-                    let (f, env) = (cur.consts[k as usize], r!(e));
+                    let (f, env) = (self.funcs[fid as usize].consts[k as usize], r!(e));
                     r!(d) = self.mk_closure(f, env);
                 }
                 Op::Ret { r: rr } => {
                     let mut v = r!(rr);
                     let fl = self.frames.len();
-                    while self
-                        .handlers
-                        .last()
-                        .map_or(false, |h| h.frames_len >= fl && fl > 0)
+                    while !self.handlers.is_empty()
+                        && self
+                            .handlers
+                            .last()
+                            .map_or(false, |h| h.frames_len >= fl && fl > 0)
                     {
                         self.handlers.pop();
                     }
@@ -1751,20 +1836,24 @@ impl Vm {
                                 v = self.regs[base];
                             }
                             self.regs[f.ret] = v;
-                            cur = f.func;
+                            fid = f.fid;
                             pc = f.pc;
                             base = f.base;
-                            self.cur_top = base + cur.nregs as usize;
+                            let cf = &self.funcs[fid as usize];
+                            nregs = cf.nregs as usize;
+                            cb = cf.start as usize;
+                            self.cur_top = base + nregs;
                         }
                         None => return Ok(v),
                     }
                 }
                 Op::RetUndef => {
                     let fl = self.frames.len();
-                    while self
-                        .handlers
-                        .last()
-                        .map_or(false, |h| h.frames_len >= fl && fl > 0)
+                    while !self.handlers.is_empty()
+                        && self
+                            .handlers
+                            .last()
+                            .map_or(false, |h| h.frames_len >= fl && fl > 0)
                     {
                         self.handlers.pop();
                     }
@@ -1774,10 +1863,13 @@ impl Vm {
                                 return Ok(UNDEF);
                             }
                             self.regs[f.ret] = if f.construct { self.regs[base] } else { UNDEF };
-                            cur = f.func;
+                            fid = f.fid;
                             pc = f.pc;
                             base = f.base;
-                            self.cur_top = base + cur.nregs as usize;
+                            let cf = &self.funcs[fid as usize];
+                            nregs = cf.nregs as usize;
+                            cb = cf.start as usize;
+                            self.cur_top = base + nregs;
                         }
                         None => return Ok(UNDEF),
                     }
@@ -1790,7 +1882,7 @@ impl Vm {
                 Op::TryEnter { r: rr, t } => {
                     self.handlers.push(Handler {
                         frames_len: self.frames.len(),
-                        func: Rc::clone(&cur),
+                        fid,
                         base,
                         reg: rr as usize,
                         pc: t as usize,
@@ -1841,11 +1933,17 @@ impl Vm {
         }
         UNDEF
     }
+    #[inline(always)]
     fn ensure(&mut self, n: usize) {
         if self.regs.len() < n {
-            let l = (n * 2).max(4096);
-            self.regs.resize(l, UNDEF);
+            self.grow_regs(n);
         }
+    }
+    #[cold]
+    #[inline(never)]
+    fn grow_regs(&mut self, n: usize) {
+        let l = (n * 2).max(4096);
+        self.regs.resize(l, UNDEF);
     }
     fn add_slow(&mut self, x: Value, y: Value) -> R<Value> {
         if x.is_str() || y.is_str() || x.is_obj() || y.is_obj() {
