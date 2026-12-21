@@ -22,6 +22,12 @@ const DICT: u32 = u32::MAX - 1;
 const PLAIN_ROOT: u32 = 0;
 const ARRAY_ROOT: u32 = 1;
 const MAX_INLINE: usize = 128;
+/// property attribute bits (an absent entry = writable, enumerable, configurable data property)
+const F_RO: u8 = 1;
+const F_NOENUM: u8 = 2;
+const F_NOCFG: u8 = 4;
+/// the slot holds an accessor cell: an Array-kind object [getter, setter]
+const F_ACC: u8 = 8;
 const MAX_DEPTH: usize = 6000;
 type R<T> = Result<T, String>;
 pub type Native = fn(&mut Vm, Value, usize, usize) -> R<Value>;
@@ -33,6 +39,8 @@ struct Frame {
     ret: usize,
     /// the callee being entered was started by `new`: a non-object return yields its `this`
     construct: bool,
+    /// a native re-entered the interpreter (getter/setter call): returning from this frame ends that nested run
+    stop: bool,
 }
 struct Handler {
     /// frames.len() when installed: the unwinder truncates the frame stack back to this
@@ -66,6 +74,10 @@ pub struct Vm {
     natives: Vec<Native>,
     roots: Vec<Value>,
     pub gc_runs: usize,
+    /// some property has attribute bits or is an accessor: only then do reads/writes pay for the checks
+    special: bool,
+    /// first register above the running frame: where a native-initiated call may place its frame
+    cur_top: usize,
 }
 
 impl Vm {
@@ -101,6 +113,8 @@ impl Vm {
             natives: vec![],
             roots: vec![],
             gc_runs: 0,
+            special: false,
+            cur_top: 0,
         };
         vm.a_prototype = vm.intern("prototype");
         vm.a_dunder = vm.intern("__proto__");
@@ -119,6 +133,20 @@ impl Vm {
         vm.set_global("NaN", Value::dbl(f64::NAN));
         vm.set_global("Infinity", Value::dbl(f64::INFINITY));
         vm.init_errors();
+        for (n, f) in [
+            ("defineProperty", n_define_property as Native),
+            ("defineProperties", n_define_properties),
+            ("getOwnPropertyDescriptor", n_get_own_property_descriptor),
+            ("create", n_create),
+            ("keys", n_keys),
+            ("getOwnPropertyNames", n_get_own_property_names),
+            ("getPrototypeOf", n_get_prototype_of),
+            ("setPrototypeOf", n_set_prototype_of),
+        ] {
+            let nf = vm.native(f);
+            let a = vm.intern(n);
+            vm.set_prop(objf, a, nf);
+        }
         let math = vm.new_object();
         vm.set_global("Math", math);
         for (o, n, f) in [
@@ -199,7 +227,7 @@ impl Vm {
         o.proto
     }
     /// own property names in `for-in` order (integer keys ascending, then insertion order)
-    fn own_keys(&self, h: u32) -> Vec<String> {
+    fn own_keys(&self, h: u32, all: bool) -> Vec<String> {
         let o = self.heap.obj(h);
         let mut out: Vec<String> = vec![];
         if let Kind::Array(a) = &o.kind {
@@ -212,6 +240,9 @@ impl Vm {
         };
         let (mut ints, mut rest): (Vec<(u64, String)>, Vec<String>) = (vec![], vec![]);
         for a in atoms {
+            if !all && self.flag(h, *a) & F_NOENUM != 0 {
+                continue;
+            }
             let s = &self.atoms[*a as usize];
             match canon_index(s) {
                 Some(i) => ints.push((i as u64, s.clone())),
@@ -233,8 +264,9 @@ impl Vm {
             let mut cur = v.handle();
             let mut depth = 0;
             while cur != NIL && depth < 10_000 {
-                for k in self.own_keys(cur) {
-                    if seen.insert(k.clone()) {
+                let enumerable = self.own_keys(cur, false);
+                for k in self.own_keys(cur, true) {
+                    if seen.insert(k.clone()) && enumerable.contains(&k) {
                         names.push(k);
                     }
                 }
@@ -263,22 +295,156 @@ impl Vm {
         }
         false
     }
-    fn delete_prop(&mut self, h: u32, atom: u32) {
+    /// move an object's own properties out of its shape into a private dictionary (idempotent)
+    fn to_dict(&mut self, h: u32) {
         let o = self.heap.obj_mut(h);
         if o.shape != DICT {
             let keys = self.shapes[o.shape as usize].keys.clone();
-            if !keys.contains(&atom) {
-                return;
-            }
             let o = self.heap.obj_mut(h);
             let vals = std::mem::take(&mut o.slots);
             let mut d = Dict::default();
+            for (i, k) in keys.iter().enumerate() {
+                d.idx.insert(*k, i);
+            }
             d.keys = keys;
             d.vals = vals;
             o.dict = Some(Box::new(d));
             o.shape = DICT;
         }
+    }
+    /// attribute bits of own property `atom` (0 for an ordinary one or an absent one)
+    fn flag(&self, h: u32, atom: u32) -> u8 {
+        if !self.special {
+            return 0;
+        }
+        let o = self.heap.obj(h);
+        if o.shape != DICT {
+            return 0;
+        }
+        o.dict
+            .as_ref()
+            .unwrap()
+            .flags
+            .get(&atom)
+            .copied()
+            .unwrap_or(0)
+    }
+    fn invalidate_ics(&mut self, atom: u32, all_proto: bool) {
+        for ic in self.ics.iter_mut() {
+            if ic.atom == atom || (all_proto && ic.proto) {
+                ic.shape = NO;
+            }
+        }
+    }
+    /// define own property `atom` with attribute bits `flags` (F_ACC: `val` is an accessor cell)
+    fn define_own(&mut self, h: u32, atom: u32, val: Value, flags: u8) {
+        let existing = self.flag(h, atom);
+        if flags == 0 && existing == 0 && self.heap.obj(h).shape != DICT {
+            self.set_prop(Value::obj(h), atom, val);
+            return;
+        }
+        self.special = true;
+        self.to_dict(h);
+        self.set_prop(Value::obj(h), atom, val);
         let d = self.heap.obj_mut(h).dict.as_mut().unwrap();
+        if flags == 0 {
+            d.flags.remove(&atom);
+        } else {
+            d.flags.insert(atom, flags);
+        }
+        self.invalidate_ics(atom, h == self.array_proto.handle());
+    }
+    /// install/extend an accessor property; `None` keeps the existing half
+    fn set_accessor(&mut self, h: u32, atom: u32, g: Option<Value>, s: Option<Value>, flags: u8) {
+        let (mut cg, mut cs) = (UNDEF, UNDEF);
+        if self.flag(h, atom) & F_ACC != 0 {
+            (cg, cs) = self.accessor_pair(self.lookup(h, atom).unwrap());
+        }
+        let cell = self.new_array(vec![g.unwrap_or(cg), s.unwrap_or(cs)]);
+        let fl = if self.flag(h, atom) & F_ACC != 0 {
+            self.flag(h, atom)
+        } else {
+            F_ACC | flags
+        };
+        self.define_own(h, atom, cell, fl | F_ACC);
+    }
+    fn accessor_pair(&self, cell: Value) -> (Value, Value) {
+        match &self.heap.obj(cell.handle()).kind {
+            Kind::Array(a) => (a[0], a[1]),
+            _ => (UNDEF, UNDEF),
+        }
+    }
+    /// run a getter if `x` (found as own property `atom` of `owner`) is an accessor
+    fn acc_get(&mut self, owner: u32, atom: u32, x: Value, this: Value) -> R<Value> {
+        if self.special && self.flag(owner, atom) & F_ACC != 0 {
+            let (g, _) = self.accessor_pair(x);
+            if g.is_undef() {
+                return Ok(UNDEF);
+            }
+            return self.call_value(g, this, &[]);
+        }
+        Ok(x)
+    }
+    /// call a function value from native code (getters, setters): a nested interpreter run above the live registers
+    fn call_value(&mut self, f: Value, this: Value, args: &[Value]) -> R<Value> {
+        if !f.is_obj() {
+            return Err(format!("TypeError: {} is not a function", self.display(f)));
+        }
+        let top = self.cur_top;
+        let kind = match self.heap.obj(f.handle()).kind {
+            Kind::Native(n) => Err(n),
+            Kind::Func(fid) | Kind::Closure(fid, _) => Ok(fid),
+            _ => return Err("TypeError: not a function".into()),
+        };
+        let res = match kind {
+            Err(n) => {
+                self.ensure(top + args.len() + 2);
+                for (i, a) in args.iter().enumerate() {
+                    self.regs[top + i] = *a;
+                }
+                let nf = self.natives[n as usize];
+                nf(self, this, top, args.len())
+            }
+            Ok(fid) => {
+                if self.frames.len() >= MAX_DEPTH {
+                    return Err("RangeError: Maximum call stack size exceeded".into());
+                }
+                let fnc = Rc::clone(&self.funcs[fid as usize]);
+                let nb = top + 1;
+                self.ensure(nb + fnc.nregs as usize + 1);
+                self.regs[top] = f;
+                self.regs[nb] = this;
+                for i in 0..fnc.nparams as usize {
+                    self.regs[nb + 1 + i] = args.get(i).copied().unwrap_or(UNDEF);
+                }
+                self.frames.push(Frame {
+                    func: Rc::clone(&fnc),
+                    pc: 0,
+                    base: top,
+                    ret: top,
+                    construct: false,
+                    stop: true,
+                });
+                self.run_from(fnc, nb, false)
+            }
+        };
+        self.cur_top = top;
+        res
+    }
+    fn delete_prop(&mut self, h: u32, atom: u32) {
+        if self.flag(h, atom) & F_NOCFG != 0 {
+            return;
+        }
+        if self.heap.obj(h).shape != DICT
+            && !self.shapes[self.heap.obj(h).shape as usize]
+                .keys
+                .contains(&atom)
+        {
+            return;
+        }
+        self.to_dict(h);
+        let d = self.heap.obj_mut(h).dict.as_mut().unwrap();
+        d.flags.remove(&atom);
         if let Some(i) = d.keys.iter().position(|k| *k == atom) {
             d.keys.remove(i);
             d.vals.remove(i);
@@ -398,9 +564,11 @@ impl Vm {
                     return Ok(val);
                 }
             } else if let Some(x) = self.lookup(h, atom) {
-                return Ok(x);
+                return self.acc_get(h, atom, x, v);
             }
-            if matches!(self.heap.obj(h).kind, Kind::Array(_)) {
+            if matches!(self.heap.obj(h).kind, Kind::Array(_))
+                && self.heap.obj(self.array_proto.handle()).shape != DICT
+            {
                 let ap = self.array_proto.handle();
                 if let Some(s) = self.find_slot(self.heap.obj(ap).shape, atom) {
                     if let (Some(i), true) = (ic, shape != DICT) {
@@ -426,20 +594,23 @@ impl Vm {
                 self.set_prop(v, atom, p);
                 return Ok(p);
             }
-            let mut cur = self.heap.obj(h).proto;
+            let mut cur = self.proto_of(h);
             let mut depth = 0;
             while cur != NIL && depth < 10_000 {
                 if let Some(x) = self.lookup(cur, atom) {
-                    return Ok(x);
+                    return self.acc_get(cur, atom, x, v);
                 }
-                cur = self.heap.obj(cur).proto;
+                cur = self.proto_of(cur);
                 depth += 1;
             }
             return Ok(UNDEF);
         }
         if v.is_str() {
             let sp = self.string_proto.handle();
-            return Ok(self.lookup(sp, atom).unwrap_or(UNDEF));
+            return match self.lookup(sp, atom) {
+                Some(x) => self.acc_get(sp, atom, x, v),
+                None => Ok(UNDEF),
+            };
         }
         if v.is_undef() || v.is_null() {
             return Err(format!(
@@ -475,6 +646,29 @@ impl Vm {
                 self.heap.obj_mut(h).proto = np;
             }
             return Ok(());
+        }
+        if self.special {
+            // own attribute bits, else the nearest prototype's: a setter runs, a read-only property swallows the write
+            let mut cur = h;
+            let mut depth = 0;
+            while cur != NIL && depth < 10_000 {
+                if let Some(x) = self.lookup(cur, atom) {
+                    let f = self.flag(cur, atom);
+                    if f & F_ACC != 0 {
+                        let (_, s) = self.accessor_pair(x);
+                        if !s.is_undef() {
+                            self.call_value(s, v, &[val])?;
+                        }
+                        return Ok(());
+                    }
+                    if f & F_RO != 0 {
+                        return Ok(());
+                    }
+                    break;
+                }
+                cur = self.proto_of(cur);
+                depth += 1;
+            }
         }
         let before = self.heap.obj(h).shape;
         match self.set_prop(v, atom, val) {
@@ -775,8 +969,12 @@ impl Vm {
     }
 
     fn run(&mut self, entry: Rc<Func>, entry_base: usize) -> R<Value> {
+        self.run_from(entry, entry_base, true)
+    }
+    /// `init` = false: the frame's parameter registers are already filled (nested calls)
+    fn run_from(&mut self, entry: Rc<Func>, entry_base: usize, init: bool) -> R<Value> {
         let floor = self.handlers.len();
-        let mut res = self.exec(entry, entry_base, 0, true);
+        let mut res = self.exec(entry, entry_base, 0, init);
         loop {
             match res {
                 Err(e) if self.handlers.len() > floor => {
@@ -901,6 +1099,7 @@ impl Vm {
         let mut cur = entry;
         let mut base = entry_base;
         let mut pc = pc0;
+        self.cur_top = base + cur.nregs as usize;
         if init {
             self.ensure(base + cur.nregs as usize);
             for i in 1..=cur.nparams as usize {
@@ -1244,6 +1443,16 @@ impl Vm {
                     let atom = e.atom;
                     self.set_prop_slow(v, atom, val, Some(ic as usize))?;
                 }
+                Op::DefAcc { o, f, ic, kind } => {
+                    let atom = self.ics[ic as usize].atom;
+                    let fv = r!(f);
+                    let h = r!(o).handle();
+                    if kind == 1 {
+                        self.set_accessor(h, atom, Some(fv), None, 0);
+                    } else {
+                        self.set_accessor(h, atom, None, Some(fv), 0);
+                    }
+                }
                 Op::GetElem { d, o, k } => {
                     let (v, key) = (r!(o), r!(k));
                     if v.is_obj() && key.is_int() {
@@ -1346,9 +1555,11 @@ impl Vm {
                                 base,
                                 ret: base + d as usize,
                                 construct: true,
+                                stop: false,
                             });
                             base = nb;
                             pc = 0;
+                            self.cur_top = base + cur.nregs as usize;
                         }
                         _ => unreachable!(),
                     }
@@ -1443,9 +1654,11 @@ impl Vm {
                                 base,
                                 ret: base + d as usize,
                                 construct: false,
+                                stop: false,
                             });
                             base = nb;
                             pc = 0;
+                            self.cur_top = base + cur.nregs as usize;
                         }
                         Kind::Native(n) => {
                             maybe_gc!();
@@ -1499,6 +1712,9 @@ impl Vm {
                     }
                     match self.frames.pop() {
                         Some(f) => {
+                            if f.stop {
+                                return Ok(v);
+                            }
                             if f.construct && !v.is_obj() {
                                 v = self.regs[base];
                             }
@@ -1506,6 +1722,7 @@ impl Vm {
                             cur = f.func;
                             pc = f.pc;
                             base = f.base;
+                            self.cur_top = base + cur.nregs as usize;
                         }
                         None => return Ok(v),
                     }
@@ -1521,10 +1738,14 @@ impl Vm {
                     }
                     match self.frames.pop() {
                         Some(f) => {
+                            if f.stop {
+                                return Ok(UNDEF);
+                            }
                             self.regs[f.ret] = if f.construct { self.regs[base] } else { UNDEF };
                             cur = f.func;
                             pc = f.pc;
                             base = f.base;
+                            self.cur_top = base + cur.nregs as usize;
                         }
                         None => return Ok(UNDEF),
                     }
@@ -1685,6 +1906,287 @@ fn n_err_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
     }
     let s = vm.error_text(this);
     Ok(Value::str(vm.heap.alloc_str(s)))
+}
+// ---------- Object.* reflection ----------
+impl Vm {
+    fn own_flags_exist(&self, h: u32, atom: u32) -> bool {
+        self.lookup(h, atom).is_some()
+    }
+    fn desc_field(&mut self, d: Value, name: &str) -> R<Option<Value>> {
+        let a = self.intern(name);
+        if self.has_property(d.handle(), a) {
+            Ok(Some(self.get_prop_slow(d, a, None)?))
+        } else {
+            Ok(None)
+        }
+    }
+    /// ToPropertyDescriptor + ValidateAndApplyPropertyDescriptor for ordinary objects (sloppy-mode subset)
+    fn define_from_desc(&mut self, o: Value, key: Value, desc: Value) -> R<()> {
+        if !desc.is_obj() {
+            return Err("TypeError: Property description must be an object".into());
+        }
+        let h = o.handle();
+        let ks = self.to_string(key);
+        let atom = self.intern(&ks);
+        let (value, writable) = (
+            self.desc_field(desc, "value")?,
+            self.desc_field(desc, "writable")?,
+        );
+        let (get, set) = (self.desc_field(desc, "get")?, self.desc_field(desc, "set")?);
+        let (en, cfg) = (
+            self.desc_field(desc, "enumerable")?,
+            self.desc_field(desc, "configurable")?,
+        );
+        let is_acc = get.is_some() || set.is_some();
+        if is_acc && (value.is_some() || writable.is_some()) {
+            return Err("TypeError: Invalid property descriptor. Cannot both specify accessors and a value or writable attribute".into());
+        }
+        for f in [get, set].into_iter().flatten() {
+            let callable = f.is_obj()
+                && matches!(
+                    self.heap.obj(f.handle()).kind,
+                    Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+                );
+            if !f.is_undef() && !callable {
+                return Err(format!(
+                    "TypeError: Getter must be a function: {}",
+                    self.display(f)
+                ));
+            }
+        }
+        let truthy = |vm: &Vm, x: Option<Value>| x.map(|x| vm.truthy(x));
+        let (writable, en, cfg) = (truthy(self, writable), truthy(self, en), truthy(self, cfg));
+        // array elements are plain data cells
+        if let (Kind::Array(_), Some(i)) = (&self.heap.obj(h).kind, canon_index(&ks)) {
+            if is_acc {
+                return Err(
+                    "TypeError: accessor properties on array indices are not supported".into(),
+                );
+            }
+            if let Kind::Array(a) = &mut self.heap.obj_mut(h).kind {
+                let i = i as usize;
+                if i >= a.len() {
+                    a.resize(i + 1, UNDEF);
+                }
+                if let Some(x) = value {
+                    a[i] = x;
+                }
+            }
+            return Ok(());
+        }
+        let exists = self.own_flags_exist(h, atom);
+        let old = if exists {
+            self.flag(h, atom)
+        } else {
+            F_RO | F_NOENUM | F_NOCFG
+        };
+        let old_acc = old & F_ACC != 0;
+        if exists && old & F_NOCFG != 0 {
+            let cur_val = self.lookup(h, atom).unwrap();
+            let bad = cfg == Some(true)
+                || en.map_or(false, |e| e != (old & F_NOENUM == 0))
+                || (old_acc != is_acc && (is_acc || value.is_some() || writable.is_some()))
+                || (!old_acc
+                    && old & F_RO != 0
+                    && (writable == Some(true)
+                        || value.map_or(false, |x| !self.strict_eq(x, cur_val))))
+                || (old_acc && {
+                    let (g0, s0) = self.accessor_pair(cur_val);
+                    get.map_or(false, |g| g != g0) || set.map_or(false, |s| s != s0)
+                });
+            if bad {
+                return Err(format!("TypeError: Cannot redefine property: {}", ks));
+            }
+        }
+        let mut fl = old & (F_NOENUM | F_NOCFG);
+        if let Some(e) = en {
+            fl = (fl & !F_NOENUM) | if e { 0 } else { F_NOENUM };
+        }
+        if let Some(c) = cfg {
+            fl = (fl & !F_NOCFG) | if c { 0 } else { F_NOCFG };
+        }
+        if is_acc {
+            let keep = old_acc;
+            let (mut g0, mut s0) = (UNDEF, UNDEF);
+            if keep {
+                (g0, s0) = self.accessor_pair(self.lookup(h, atom).unwrap());
+            }
+            let cell = self.new_array(vec![get.unwrap_or(g0), set.unwrap_or(s0)]);
+            self.define_own(h, atom, cell, fl | F_ACC);
+        } else {
+            let mut ro = if exists && !old_acc { old & F_RO } else { F_RO };
+            if let Some(w) = writable {
+                ro = if w { 0 } else { F_RO };
+            }
+            let val = match value {
+                Some(x) => x,
+                None if exists && !old_acc => self.lookup(h, atom).unwrap(),
+                None => UNDEF,
+            };
+            self.define_own(h, atom, val, fl | ro);
+        }
+        Ok(())
+    }
+    fn key_names(&mut self, o: Value, all: bool) -> Vec<String> {
+        if o.is_str() {
+            let n = self.heap.str_len(o.handle());
+            let mut v: Vec<String> = (0..n).map(|i| i.to_string()).collect();
+            if all {
+                v.push("length".into());
+            }
+            return v;
+        }
+        let mut v = self.own_keys(o.handle(), all);
+        if all && matches!(self.heap.obj(o.handle()).kind, Kind::Array(_)) {
+            v.push("length".into());
+        }
+        v
+    }
+}
+fn n_define_property(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let (o, k, d) = (
+        arg(vm, b, argc, 0),
+        arg(vm, b, argc, 1),
+        arg(vm, b, argc, 2),
+    );
+    if !o.is_obj() {
+        return Err("TypeError: Object.defineProperty called on non-object".into());
+    }
+    vm.define_from_desc(o, k, d)?;
+    Ok(o)
+}
+fn n_define_properties(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let (o, ps) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
+    if !o.is_obj() || !ps.is_obj() {
+        return Err("TypeError: Object.defineProperties called on non-object".into());
+    }
+    for k in vm.own_keys(ps.handle(), false) {
+        let kv = vm.new_string(k.clone());
+        let a = vm.intern(&k);
+        let d = vm.get_prop_slow(ps, a, None)?;
+        vm.define_from_desc(o, kv, d)?;
+    }
+    Ok(o)
+}
+fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let (o, k) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
+    if !o.is_obj() {
+        return Ok(UNDEF);
+    }
+    let h = o.handle();
+    let ks = vm.to_string(k);
+    let atom = vm.intern(&ks);
+    let mut fields: Vec<(&str, Value)> = vec![];
+    if let (Kind::Array(a), Some(i)) = (&vm.heap.obj(h).kind, canon_index(&ks)) {
+        match a.get(i as usize) {
+            Some(x) => {
+                fields = vec![
+                    ("value", *x),
+                    ("writable", TRUE),
+                    ("enumerable", TRUE),
+                    ("configurable", TRUE),
+                ]
+            }
+            None => return Ok(UNDEF),
+        }
+    } else if let (Kind::Array(a), "length") = (&vm.heap.obj(h).kind, ks.as_str()) {
+        fields = vec![
+            ("value", Value::int(a.len() as i32)),
+            ("writable", TRUE),
+            ("enumerable", FALSE),
+            ("configurable", FALSE),
+        ];
+    } else if let Some(x) = vm.lookup(h, atom) {
+        let f = vm.flag(h, atom);
+        if f & F_ACC != 0 {
+            let (g, s) = vm.accessor_pair(x);
+            fields.push(("get", g));
+            fields.push(("set", s));
+        } else {
+            fields.push(("value", x));
+            fields.push(("writable", Value::bool(f & F_RO == 0)));
+        }
+        fields.push(("enumerable", Value::bool(f & F_NOENUM == 0)));
+        fields.push(("configurable", Value::bool(f & F_NOCFG == 0)));
+    } else {
+        return Ok(UNDEF);
+    }
+    let r = vm.new_object();
+    for (n, x) in fields {
+        let a = vm.intern(n);
+        vm.set_prop(r, a, x);
+    }
+    Ok(r)
+}
+fn n_create(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let (p, ps) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
+    if !(p.is_obj() || p.is_null()) {
+        return Err(format!(
+            "TypeError: Object prototype may only be an Object or null: {}",
+            vm.display(p)
+        ));
+    }
+    let o = vm.new_object();
+    vm.heap.obj_mut(o.handle()).proto = if p.is_null() { NIL } else { p.handle() };
+    if ps.is_obj() {
+        for k in vm.own_keys(ps.handle(), false) {
+            let kv = vm.new_string(k.clone());
+            let a = vm.intern(&k);
+            let d = vm.get_prop_slow(ps, a, None)?;
+            vm.define_from_desc(o, kv, d)?;
+        }
+    }
+    Ok(o)
+}
+fn n_keys(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let o = arg(vm, b, argc, 0);
+    if o.is_undef() || o.is_null() {
+        return Err("TypeError: Cannot convert undefined or null to object".into());
+    }
+    if !o.is_obj() && !o.is_str() {
+        return Ok(vm.new_array(vec![]));
+    }
+    let names = vm.key_names(o, false);
+    let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
+    Ok(vm.new_array(vals))
+}
+fn n_get_own_property_names(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let o = arg(vm, b, argc, 0);
+    if o.is_undef() || o.is_null() {
+        return Err("TypeError: Cannot convert undefined or null to object".into());
+    }
+    if !o.is_obj() && !o.is_str() {
+        return Ok(vm.new_array(vec![]));
+    }
+    let names = vm.key_names(o, true);
+    let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
+    Ok(vm.new_array(vals))
+}
+fn n_get_prototype_of(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let o = arg(vm, b, argc, 0);
+    if o.is_str() {
+        return Ok(vm.string_proto);
+    }
+    if !o.is_obj() {
+        return Err("TypeError: Cannot convert undefined or null to object".into());
+    }
+    let p = vm.proto_of(o.handle());
+    Ok(if p == NIL { NULL } else { Value::obj(p) })
+}
+fn n_set_prototype_of(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
+    let (o, p) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
+    if o.is_obj() && (p.is_obj() || p.is_null()) {
+        let np = if p.is_null() { NIL } else { p.handle() };
+        let mut c = np;
+        while c != NIL {
+            if c == o.handle() {
+                return Err("TypeError: Cyclic __proto__ value".into());
+            }
+            c = vm.proto_of(c);
+        }
+        vm.heap.obj_mut(o.handle()).proto = np;
+    }
+    Ok(o)
 }
 fn n_object(vm: &mut Vm, _this: Value, _b: usize, _c: usize) -> R<Value> {
     Ok(vm.new_object())

@@ -543,18 +543,34 @@ impl Parser {
             Tok::P("{") => {
                 let mut v = vec![];
                 while !self.is_p("}") {
-                    let k = match self.next() {
+                    let first = self.next();
+                    let mut kind = 0u8;
+                    let mut tok = first.clone();
+                    if let Tok::Ident(w) = &first {
+                        if (w == "get" || w == "set")
+                            && !(self.is_p(":")
+                                || self.is_p("(")
+                                || self.is_p(",")
+                                || self.is_p("}"))
+                        {
+                            kind = if w == "get" { 1 } else { 2 };
+                            tok = self.next();
+                        }
+                    }
+                    let k = match tok {
                         Tok::Ident(s) => s,
                         Tok::Str(s) => s,
                         Tok::Num(n) => crate::number::to_string(n),
                         Tok::Kw(k) => k.to_string(),
                         t => return Err(format!("bad key {:?}", t)),
                     };
-                    if self.is_p("(") {
-                        v.push((k, Expr::Func(self.func(false)?)));
+                    if kind != 0 {
+                        v.push((k, Expr::Func(self.func(false)?), kind));
+                    } else if self.is_p("(") {
+                        v.push((k, Expr::Func(self.func(false)?), 0));
                     } else {
                         self.expect(":")?;
-                        v.push((k, self.assign()?));
+                        v.push((k, self.assign()?, 0));
                     }
                     if !self.eat_p(",") {
                         break;

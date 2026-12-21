@@ -30,6 +30,8 @@ pub struct Dict {
     pub keys: Vec<u32>,
     pub vals: Vec<Value>,
     pub idx: HashMap<u32, usize>,
+    /// property attribute bits (F_* in vm.rs) for the keys that differ from the default
+    pub flags: HashMap<u32, u8>,
 }
 pub enum Cell {
     Free(u32),

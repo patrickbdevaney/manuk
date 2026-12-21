@@ -8,7 +8,8 @@ pub enum Expr {
     This,
     Ident(String),
     Arr(Vec<Expr>),
-    Obj(Vec<(String, Expr)>),
+    /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter
+    Obj(Vec<(String, Expr, u8)>),
     Func(Rc<FuncDef>),
     Member(Box<Expr>, String),
     Index(Box<Expr>, Box<Expr>),
