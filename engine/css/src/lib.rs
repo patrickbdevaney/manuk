@@ -4346,6 +4346,8 @@ impl Stylesheet {
         let src = strip_cdata(src);
         let src = strip_comments(&src);
         let src = bound_nesting(&src).into_owned();
+        #[cfg(feature = "stylo")]
+        let src = cq_units::expand_container_shorthand(&src).into_owned();
         let mut rules = Vec::new();
         let mut font_faces = Vec::new();
         parse_rules_into(&src, &[], &mut rules, &mut font_faces, 0);

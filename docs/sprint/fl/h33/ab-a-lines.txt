@@ -1,0 +1,84 @@
+h10 r1 base news           broken   engine:timeout cold=60.5s rss=None p95=None
+h15 r1 base video          degraded D=20.5 ink_ratio=0.15 cold=12.3s rss=333.6 p95=0.34
+h19 r1 base mail-login     degraded D=36.9 ink_ratio=0.33 cold=12.1s rss=316.8 p95=6.64
+h20 r1 base shopping       broken   engine-blank cold=0.9s rss=74.7 p95=0.34
+h30 r1 base social         usable   D=7.7 ink_ratio=0.59 cold=0.2s rss=51.3 p95=0.51
+h34 r1 base social         degraded D=36.5 ink_ratio=0.47 cold=36.0s rss=462.6 p95=0.37
+h40 r1 base banking-login  noref    no usable Chrome reference cold=13.2s rss=633.8 p95=3.26
+h45 r1 base gov            degraded D=30.3 ink_ratio=1.20 cold=13.4s rss=314.6 p95=3.86
+h50 r1 base news           noref    no usable Chrome reference cold=33.2s rss=863.4 p95=24.14
+h60 r1 base video          broken   D=223.4 ink_ratio=0.00 cold=8.2s rss=595.6 p95=6.89
+h70 r1 base docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.3s rss=81.7 p95=5.14
+h80 r1 base maps           degraded D=5.4 ink_ratio=2.44 cold=2.5s rss=74.9 p95=0.69
+h90 r1 base news           broken   engine:timeout cold=60.3s rss=None p95=None
+h100 r1 base gov            broken   D=131.6 ink_ratio=0.01 cold=7.2s rss=264.7 p95=3.04
+h10 r1 new news           broken   engine:timeout cold=60.6s rss=None p95=None
+h15 r1 new video          degraded D=20.5 ink_ratio=0.15 cold=13.8s rss=329.7 p95=0.34
+h19 r1 new mail-login     degraded D=46.3 ink_ratio=1.71 cold=15.4s rss=290.2 p95=6.9
+h20 r1 new shopping       broken   engine-blank cold=1.0s rss=86.7 p95=0.42
+h30 r1 new social         usable   D=7.7 ink_ratio=0.59 cold=0.2s rss=51.9 p95=0.58
+h34 r1 new social         degraded D=36.1 ink_ratio=0.44 cold=39.7s rss=448.0 p95=0.36
+h40 r1 new banking-login  noref    no usable Chrome reference cold=22.8s rss=685.7 p95=3.35
+h45 r1 new gov            degraded D=30.3 ink_ratio=1.20 cold=12.2s rss=314.4 p95=3.84
+h50 r1 new news           noref    no usable Chrome reference cold=30.9s rss=891.2 p95=12.59
+h60 r1 new video          broken   D=223.4 ink_ratio=0.00 cold=5.3s rss=565.3 p95=5.3
+h70 r1 new docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.1s rss=80.5 p95=2.55
+h80 r1 new maps           degraded D=5.4 ink_ratio=2.44 cold=1.0s rss=74.1 p95=0.37
+h90 r1 new news           broken   engine:timeout cold=60.8s rss=None p95=None
+h100 r1 new gov            usable   D=13.5 ink_ratio=0.97 cold=17.2s rss=274.4 p95=3.66
+h10 r2 base news           broken   engine:timeout cold=60.7s rss=None p95=None
+h15 r2 base video          degraded D=20.5 ink_ratio=0.15 cold=15.3s rss=332.3 p95=0.69
+h19 r2 base mail-login     degraded D=36.9 ink_ratio=0.33 cold=14.8s rss=311.3 p95=9.64
+h20 r2 base shopping       broken   engine-blank cold=2.9s rss=74.9 p95=0.65
+h30 r2 base social         usable   D=7.7 ink_ratio=0.59 cold=0.3s rss=52.2 p95=1.0
+h34 r2 base social         degraded D=36.5 ink_ratio=0.47 cold=11.3s rss=455.1 p95=0.71
+h40 r2 base banking-login  noref    no usable Chrome reference cold=18.3s rss=714.1 p95=3.24
+h45 r2 base gov            degraded D=30.3 ink_ratio=1.20 cold=12.8s rss=314.6 p95=4.63
+h50 r2 base news           noref    no usable Chrome reference cold=31.5s rss=875.9 p95=13.18
+h60 r2 base video          broken   D=223.4 ink_ratio=0.00 cold=6.4s rss=557.2 p95=6.32
+h70 r2 base docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.1s rss=80.2 p95=1.43
+h80 r2 base maps           degraded D=5.4 ink_ratio=2.42 cold=3.5s rss=73.5 p95=0.46
+h90 r2 base news           noref    no usable Chrome reference cold=44.5s rss=4705.0 p95=24.91
+h100 r2 base gov            broken   D=131.6 ink_ratio=0.01 cold=6.4s rss=257.7 p95=2.6
+h10 r2 new news           broken   engine:timeout cold=60.4s rss=None p95=None
+h15 r2 new video          degraded D=20.5 ink_ratio=0.15 cold=14.1s rss=334.2 p95=0.42
+h19 r2 new mail-login     degraded D=46.3 ink_ratio=1.71 cold=15.5s rss=290.5 p95=6.78
+h20 r2 new shopping       broken   engine-blank cold=1.0s rss=87.4 p95=0.36
+h30 r2 new social         usable   D=7.7 ink_ratio=0.59 cold=0.3s rss=52.2 p95=0.51
+h34 r2 new social         degraded D=36.1 ink_ratio=0.44 cold=14.6s rss=447.5 p95=0.36
+h40 r2 new banking-login  noref    no usable Chrome reference cold=21.2s rss=685.4 p95=3.41
+h45 r2 new gov            degraded D=30.3 ink_ratio=1.20 cold=12.3s rss=315.9 p95=3.85
+h50 r2 new news           broken   engine:rc=1 cold=30.1s rss=None p95=None
+h60 r2 new video          broken   D=223.4 ink_ratio=0.00 cold=7.0s rss=564.5 p95=4.66
+h70 r2 new docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.4s rss=81.4 p95=1.45
+h80 r2 new maps           degraded D=5.4 ink_ratio=2.43 cold=1.6s rss=73.6 p95=0.43
+h90 r2 new news           noref    no usable Chrome reference cold=52.0s rss=4594.6 p95=27.03
+h100 r2 new gov            usable   D=13.5 ink_ratio=0.97 cold=15.0s rss=258.7 p95=3.2
+h10 r3 base news           broken   engine:timeout cold=60.6s rss=None p95=None
+h15 r3 base video          degraded D=20.5 ink_ratio=0.15 cold=11.9s rss=334.3 p95=0.53
+h19 r3 base mail-login     degraded D=36.9 ink_ratio=0.33 cold=13.4s rss=308.7 p95=6.91
+h20 r3 base shopping       broken   engine-blank cold=1.0s rss=75.3 p95=0.62
+h30 r3 base social         usable   D=7.7 ink_ratio=0.59 cold=0.3s rss=51.1 p95=0.53
+h34 r3 base social         degraded D=41.7 ink_ratio=0.36 cold=29.8s rss=462.7 p95=0.51
+h40 r3 base banking-login  noref    no usable Chrome reference cold=13.7s rss=712.2 p95=3.33
+h45 r3 base gov            degraded D=30.3 ink_ratio=1.20 cold=12.8s rss=312.2 p95=5.1
+h50 r3 base news           noref    no usable Chrome reference cold=29.4s rss=887.0 p95=15.89
+h60 r3 base video          broken   D=223.4 ink_ratio=0.00 cold=9.0s rss=564.5 p95=6.94
+h70 r3 base docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.6s rss=80.7 p95=2.03
+h80 r3 base maps           degraded D=5.4 ink_ratio=2.44 cold=4.1s rss=74.2 p95=0.57
+h90 r3 base news           broken   engine:timeout cold=60.7s rss=None p95=None
+h100 r3 base gov            broken   D=131.6 ink_ratio=0.01 cold=7.2s rss=258.0 p95=3.11
+h10 r3 new news           broken   engine:timeout cold=60.5s rss=None p95=None
+h15 r3 new video          degraded D=20.5 ink_ratio=0.15 cold=14.8s rss=333.5 p95=0.37
+h19 r3 new mail-login     degraded D=46.3 ink_ratio=1.71 cold=14.8s rss=279.4 p95=7.03
+h20 r3 new shopping       broken   engine-blank cold=1.0s rss=87.6 p95=0.59
+h30 r3 new social         usable   D=7.7 ink_ratio=0.59 cold=0.3s rss=51.0 p95=0.79
+h34 r3 new social         degraded D=41.4 ink_ratio=0.34 cold=38.7s rss=437.8 p95=0.57
+h40 r3 new banking-login  noref    no usable Chrome reference cold=21.3s rss=688.0 p95=3.28
+h45 r3 new gov            degraded D=30.3 ink_ratio=1.20 cold=12.7s rss=314.9 p95=4.11
+h50 r3 new news           noref    no usable Chrome reference cold=23.7s rss=903.7 p95=15.43
+h60 r3 new video          broken   D=223.4 ink_ratio=0.00 cold=5.5s rss=557.3 p95=5.74
+h70 r3 new docs-wiki      usable   D=1.3 ink_ratio=0.66 cold=1.1s rss=80.6 p95=1.45
+h80 r3 new maps           degraded D=5.4 ink_ratio=2.42 cold=1.0s rss=74.2 p95=0.36
+h90 r3 new news           noref    no usable Chrome reference cold=48.5s rss=4713.5 p95=33.87
+h100 r3 new gov            usable   D=13.5 ink_ratio=0.97 cold=14.9s rss=263.7 p95=2.1

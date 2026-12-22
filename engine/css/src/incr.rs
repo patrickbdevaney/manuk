@@ -224,6 +224,7 @@ fn has_nested_rules(src: &str) -> bool {
             b'/' if b.get(i + 1) == Some(&b'*') => {
                 i = src[i + 2..].find("*/").map_or(b.len(), |e| i + 2 + e + 1);
             }
+            b'\\' => i += 1, // escaped byte outside a string (`\"` in a selector) is not a quote
             q @ (b'"' | b'\'') => {
                 i += 1;
                 while i < b.len() && b[i] != q {

@@ -3434,6 +3434,10 @@ fn extract_container_blocks(src: &str) -> Vec<CqBlock> {
                 }
                 i = (j + 2).min(b.len());
             }
+            // FL.H3.3.a: an escaped quote OUTSIDE a string is part of an identifier (Tailwind's
+            // `.before\:content-\[\"\"\]:before`), not the start of one. Reading it as a string swallowed
+            // the rest of a minified sheet, so every `@container` rule after it was never extracted.
+            b'\\' => i += 2,
             q @ (b'"' | b'\'') => {
                 let mut j = i + 1;
                 while j < b.len() && b[j] != q {
@@ -4591,6 +4595,7 @@ fn cascade_one_element(
                 None => crate::bound_nesting(inline),
             };
             let inline = crate::cq_units::rewrite(&inline);
+            let inline = crate::cq_units::expand_container_shorthand(&inline);
             parse_style_attribute(&inline, url_data, None, qm_of(el.dom), CssRuleType::Style)
         });
 
