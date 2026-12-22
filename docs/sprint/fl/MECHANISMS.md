@@ -39,7 +39,7 @@ Two sites differ from round 3 today: h10 apnews finished in 5 s (page title "Jus
 | h44 usa.gov | degraded D=29.0 | 2 layout/paint | no error; 3737 px |
 | h48 europa.eu | degraded D=54.0 | 2 layout/paint | only `DUPLICATE NETWORK REQUEST webtools.europa.eu/load.js?theme=eu` x3 (a shared-widget script fetched twice) |
 | h19 proton | degraded D=35.3 ink 0.27 | 3 missing API | `TypeError: e.headers.set is not a function` in `slim-api.*.js` cache path (Response/Request headers not mutable Headers); 8 unhandled rejections; React error #418 |
-| h45 irs | degraded D=30.3 | 3 missing API | `can't access property "supports", i.createElement(...).relList is undefined` (`<link>.relList` missing) |
+| h45 irs | degraded D=30.3 | 2 layout/paint (reclassified by FL.H3.3.b; relList was real but not the cause) | FIXED: negative `margin-top` on a block `::after` (`#header::after{margin-top:-30px;height:50px}`) was dropped, header 220 px vs Chrome 190, page 30 px low; usable D=11.3 x3 (docs/sprint/fl/h33b/AB.md) |
 | h15 dailymotion | degraded D=20.5 ink 0.15 | 3 missing API / fetch semantics | `[Apollo] Could not create client ... JSON.parse: unexpected character at line 1 column 1` x7 (fetch returned a non-JSON body to `json()`); 1450 px |
 | h34 mastodon | degraded D=29.0 ink 0.15 | 3 missing API | unhandled rejection `no object store named bn` (IndexedDB `db.transaction` on an object store the page created in `onupgradeneeded`); 720 px; also fetch queue 110>40 |
 | h07 bbc | broken 3/3 D=66.5 | 4 reference artifact | manuk page is complete, 5472 px (USABLE1.md: Chrome ref carries ad block / banner); manuk blocks ad hosts via content blocker |

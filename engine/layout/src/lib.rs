@@ -8176,7 +8176,10 @@ impl Ctx<'_> {
             let mt = p.margin.top.resolve(cw, 0.0);
             let mb = p.margin.bottom.resolve(cw, 0.0);
             let h = p.height.resolve(pch.unwrap_or(0.0), 0.0);
-            cur_y += prev_margin.max(mt) + h;
+            // Adjoining margins collapse by sign (§8.3.1): `max` alone drops a NEGATIVE top margin, which
+            // is how irs.gov's `#header::after{margin-top:-30px;height:50px}` grew its header by 50px
+            // instead of Chrome's 20 and pushed the whole page 30px low (FL.H3.3.b).
+            cur_y += collapse_margins(prev_margin, mt) + h;
             prev_margin = mb;
         }
 

@@ -1,0 +1,15 @@
+id	category	url
+h10	news	https://apnews.com/
+h15	video	https://www.dailymotion.com/
+h19	mail-login	https://proton.me/mail
+h20	shopping	https://www.amazon.com/
+h30	social	https://www.reddit.com/
+h34	social	https://mastodon.social/
+h40	banking-login	https://www.chase.com/
+h45	gov	https://www.irs.gov/
+h50	news	https://www.npr.org/
+h60	video	https://www.disneyplus.com/
+h70	docs-wiki	https://docs.google.com/
+h80	maps	https://www.yelp.com/
+h90	news	https://www.cnn.com/
+h100	gov	https://www.cdc.gov/
