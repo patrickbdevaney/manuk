@@ -500,6 +500,10 @@ fn cmd_render(args: &[String]) -> Result<()> {
         "  size:   {width}x{height}px  (content height {:.0}px)",
         page.content_height
     );
+    println!(
+        "  visible_words={}",
+        page.visible_text().split_whitespace().count()
+    );
     if let Some(ms) = frame_ms {
         println!("  frame:  {ms:.1} ms (CPU raster; GPU present needs a display)");
     }

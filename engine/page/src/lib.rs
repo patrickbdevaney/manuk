@@ -4685,7 +4685,10 @@ unsafe extern "C" fn frame_create_on_demand(
         doc.to_string()
     } else {
         let src = el.attr("src").unwrap_or("").trim().to_string();
-        if !(src.is_empty() || src.eq_ignore_ascii_case("about:blank")) {
+        if !(src.is_empty()
+            || src.eq_ignore_ascii_case("about:blank")
+            || src.to_ascii_lowercase().starts_with("javascript:"))
+        {
             return false;
         }
         String::new()
@@ -4993,9 +4996,18 @@ fn build_inline_frame_docs(
             continue;
         }
         let src = el.attr("src").unwrap_or("").trim();
-        if src.is_empty() || src.eq_ignore_ascii_case("about:blank") {
+        // `src="javascript:..."` navigates to nothing (the URL's result is not a document), so the frame
+        // keeps its initial `about:blank` document — Kasada's fingerprint frame is `<iframe src="javascript:;">`
+        // and reads `contentWindow.TextEncoder` (FL.H3.1.a: Twitch).
+        if src.is_empty()
+            || src.eq_ignore_ascii_case("about:blank")
+            || src
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("javascript:")
+        {
             work.push((n, String::new(), false));
-        } else if !src.starts_with("javascript:") {
+        } else {
             // ⚠⚠⚠ **AND THE FOURTH KIND, WHICH WAS NOT A KIND: A FRAME THAT HAS NOT NAVIGATED YET.**
             // HTML gives an `<iframe>` a child browsing context at INSERTION, holding `about:blank`,
             // and swaps it when `src` lands. This pass built the three network-free kinds and left a
@@ -6275,7 +6287,7 @@ impl Page {
                 );
                 reqs.truncate(MAX_PER_ROUND);
             }
-            tracing::debug!(round, n = reqs.len(), "performing page fetches");
+            tracing::debug!(round, n = reqs.len(), urls = ?reqs.iter().map(|r| format!("{} {}", r.2, r.1.chars().take(110).collect::<String>())).collect::<Vec<_>>(), "performing page fetches");
 
             // Concurrent — a page's requests are independent of one another, and serialising them is
             // how a five-request page becomes a five-deadline page.
@@ -7378,9 +7390,15 @@ impl Page {
                 continue;
             }
             let src = el.attr("src").unwrap_or("").trim();
-            if src.is_empty() || src.eq_ignore_ascii_case("about:blank") {
+            if src.is_empty()
+                || src.eq_ignore_ascii_case("about:blank")
+                || src
+                    .trim_start()
+                    .to_ascii_lowercase()
+                    .starts_with("javascript:")
+            {
                 work.push((n, String::new()));
-            } else if !src.starts_with("javascript:") {
+            } else {
                 // ── ⚠⚠⚠ **A FRAME THAT HAS NOT NAVIGATED YET STILL HAS A DOCUMENT.** HTML gives an
                 //    `<iframe>` a child browsing context at INSERTION, holding `about:blank`, and
                 //    swaps it when `src` lands. We built nothing until the fetch returned, so
