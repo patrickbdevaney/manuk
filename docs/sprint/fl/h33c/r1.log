@@ -1,0 +1,14 @@
+2026-12-22T20:16:32.940765Z  WARN manuk_net: timed out after 8.0s url=https://static.neon-ssr.dailymotion.com/neon-user-ssr/static/app.7af4a3ded21839a14665.js
+2026-12-22T20:16:32.948588Z  WARN manuk_page: external script fetch failed
+  styles: 1 external stylesheet(s) applied
+Rendered: Dailymotion
+  url:    https://www.dailymotion.com/
+  size:   1024x14px  (content height 13px)
+  visible_words=0
+  frame:  0.1 ms (CPU raster; GPU present needs a display)
+  rss:    161.4 MB (process resident)
+  wrote:  r1.png
+
+real	0m11.942s
+user	0m1.407s
+sys	0m0.323s

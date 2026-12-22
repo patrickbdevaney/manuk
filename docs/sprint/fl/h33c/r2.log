@@ -1,0 +1,50 @@
+2026-12-22T20:16:41.750835Z  WARN page.console: loadable: `loadableReady()` requires state, please use `getScriptTags` or `getScriptElements` server-side
+2026-12-22T20:16:42.555627Z ERROR page.console: ERROR: Ampli is not yet initialized. Have you called ampli.load() on app start?
+2026-12-22T20:16:43.732808Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/ inline#164:2:75493
+
+2026-12-22T20:16:43.733544Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/ inline#164:2:75493
+
+2026-12-22T20:16:43.733843Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/ inline#164:2:75493
+
+2026-12-22T20:16:43.734165Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/ inline#164:2:75493
+
+  redirect: https://www.dailymotion.com/us?retry (hop 1, after load)
+2026-12-22T20:16:48.037557Z  WARN page.console: loadable: `loadableReady()` requires state, please use `getScriptTags` or `getScriptElements` server-side
+2026-12-22T20:16:48.808846Z ERROR page.console: ERROR: Ampli is not yet initialized. Have you called ampli.load() on app start?
+2026-12-22T20:16:49.719600Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/us?retry inline#170:2:75493
+
+2026-12-22T20:16:49.720440Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/us?retry inline#170:2:75493
+
+2026-12-22T20:16:49.720811Z ERROR page.console: [Apollo] Could not create client, retrying... SyntaxError: JSON.parse: unexpected character at line 1 column 1 of the JSON data json@event_loop_prelude.js:451:65
+g/<@https://www.dailymotion.com/us?retry inline#170:2:75493
+
+  styles: 1 external stylesheet(s) applied
+2026-12-22T20:16:50.127371Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127405Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127468Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127493Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127555Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127580Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127648Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127675Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127736Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127767Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127829Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-22T20:16:50.127855Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+Rendered: Dailymotion – Social video
+  url:    https://www.dailymotion.com/us?retry
+  size:   1024x1262px  (content height 1261px)
+  visible_words=45
+  frame:  30.5 ms (CPU raster; GPU present needs a display)
+  rss:    339.0 MB (process resident)
+  wrote:  r2.png
+
+real	0m13.769s
+user	0m8.223s
+sys	0m0.980s
