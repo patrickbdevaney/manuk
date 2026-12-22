@@ -144,6 +144,15 @@ Engine-attributed failure classes (each has a follow-up row FL.A1.a-g):
 
 Controls: `--mutate skip_click` -> 9/60 pass, none of them contains a click step; `--mutate no_restart` turns A02 (session cookie must be dropped on restart) red. Harness notes: both arms were fixed once before measuring (beacons via fetch because the lean profile defers `new Image()`; Playwright frame refs `f1e3`; uploads under the repo root).
 
+**A1 re-measure after FL.A1.a-f and FL.A1.a.a (HEAD aa52a0df6, clean worktree build, chrome_ver=145.0.7632.116)**: `python3 -I bench/agent-tasks/full-browser/run.py --arms manuk,playwright --runs 3`, then `report.py`; rows `docs/sprint/fl/a1g2-results.tsv`, report `docs/sprint/fl/a1g2-report.txt`.
+
+| arm | pass per run (3 runs) | flows passing (>=2 of 3) |
+|---|---|---|
+| Playwright MCP + Chrome | 57, 57, 54 of 60 | 57 |
+| manuk-mcp engine | 60, 60, 60 of 60 | 60 |
+
+Bar (>= Chrome-driven agents, 0 engine-attributed failures): **met**, 0 engine-attributed failures. Chrome's unstable flows (A06, B07, D06) are Chrome-arm noise; manuk passes I01, I02, I04 that headless Chrome cannot. Control from the 59/60 measurement (`a1g-mutant-skip-click.tsv`): `--mutate skip_click` -> 13/60. Caveat: a first HEAD build in this node produced J05 (hover) failures that did not reproduce after a full rebuild (stale shared-target artifact); only the rebuilt binary's numbers are reported.
+
 ## A5 — reliability soak (FL.A5, finish-line row A5), 1,000 model-free flows on one manuk-mcp process tree, chrome_ver=145.0.7632.116
 
 Source: `docs/sprint/fl/A5-SOAK.md`, `docs/sprint/fl/a5-summary.json`, per-flow `docs/sprint/fl/a5-flows.tsv`. Command:

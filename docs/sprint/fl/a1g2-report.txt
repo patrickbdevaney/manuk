@@ -1,0 +1,10 @@
+chrome_ver=145.0.7632.116; flows=60; runs=3
+manuk: passes per run [60, 60, 60] of 60  band [60-60]
+playwright: passes per run [57, 57, 54] of 60  band [54-57]
+flow verdict (>=2 of 3 runs): manuk 60, playwright 57
+unstable flows (mixed across runs): ['A06', 'B07', 'D06']
+ENGINE-ATTRIBUTED (manuk fails, Chrome passes): 0
+both fail (0): []
+manuk passes, Chrome fails (3): ['I01', 'I02', 'I04']
+manuk by family: browser 7/7, files 6/6, forms 7/7, iframes 7/7, login 6/6, pdf 4/4, popups 6/6, profile 6/6, shadow 5/5, spa 6/6
+playwright by family: browser 7/7, files 6/6, forms 7/7, iframes 7/7, login 6/6, pdf 1/4, popups 6/6, profile 6/6, shadow 5/5, spa 6/6
