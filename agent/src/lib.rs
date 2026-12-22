@@ -3034,6 +3034,13 @@ impl AgentBrowser {
                     .and_then(|b| b.join(&url))
                     .map(|u| u.to_string())
                     .unwrap_or(url);
+                // The session history follows the page: pushState adds an entry (so `back` has
+                // somewhere to go), replaceState rewrites the current one.
+                if kind == 0 {
+                    self.history.push(abs.clone());
+                } else {
+                    self.history.replace_current(abs.clone());
+                }
                 self.routed_url = Some(abs);
             }
         }

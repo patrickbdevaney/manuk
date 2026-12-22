@@ -430,13 +430,19 @@ fn run_web_store(op: &str, origin: &str, key: &str, value: &str) -> Option<Strin
     let a = w::Area::Local;
     match op {
         "get" => w::get(a, origin, key),
-        "set" => Some(w::set(a, origin, key, value).to_string()),
+        "set" => {
+            let ok = w::set(a, origin, key, value);
+            w::save();
+            Some(ok.to_string())
+        }
         "remove" => {
             w::remove(a, origin, key);
+            w::save();
             Some(String::new())
         }
         "clear" => {
             w::clear(a, origin);
+            w::save();
             Some(String::new())
         }
         "keys" => Some(serde_json::to_string(&w::keys(a, origin)).unwrap_or_else(|_| "[]".into())),
