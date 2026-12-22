@@ -47,9 +47,9 @@ SOURCES = {
         ("cdp-layer passing >=2/3", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| cdp-layer \| [0-9]+/40 \|", ("cell", 4)),
     ]),
     "A2": dict(note="p50 ms per call, N=1, scripted traces", fields=[
-        ("manuk engine p50 ms", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| engine-proc-full \| 1 \|", ("cell", 4)),
-        ("Lightpanda p50 ms", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| lightpanda-mcp \| 1 \|", ("cell", 4)),
-        ("Chrome p50 ms", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| chrome-mcp \| 1 \|", ("cell", 4)),
+        ("manuk engine p50 ms", "docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md", r"^\| engine-proc-full \| 1 \|", ("cell", 4)),
+        ("Lightpanda p50 ms", "docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md", r"^\| lightpanda-mcp \| 1 \|", ("cell", 4)),
+        ("Chrome p50 ms", "docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md", r"^\| chrome-mcp \| 1 \|", ("cell", 4)),
     ]),
     "A3": dict(note="PSS MB per agent, N=5", fields=[
         ("manuk engine MB/agent", "docs/sprint/w7/AGENT-SCORECARD.md", r"^\| engine-proc-full \| 5 \|", ("cell", 9)),
