@@ -1,0 +1,11 @@
+pair 1: mutant(no note) nav 0.31 | note nav 0.29 | load1 3.4
+pair 2: mutant(no note) nav 0.33 | note nav 0.34 | load1 3.4
+pair 3: mutant(no note) nav 0.31 | note nav 0.3 | load1 3.4
+pair 4: mutant(no note) nav 0.33 | note nav 0.34 | load1 3.4
+pair 5: mutant(no note) nav 0.31 | note nav 0.31 | load1 3.4
+pair 6: mutant(no note) nav 0.31 | note nav 0.31 | load1 3.4
+pair 7: mutant(no note) nav 0.33 | note nav 0.32 | load1 3.4
+pair 8: mutant(no note) nav 0.31 | note nav 0.31 | load1 3.4
+pair 9: mutant(no note) nav 0.31 | note nav 0.3 | load1 3.4
+pair 10: mutant(no note) nav 0.3 | note nav 0.34 | load1 3.4
+median A 0.31 median B 0.31 median delta 0.0 chrome_ver= 145.0.7632.116

@@ -1,0 +1,9 @@
+t1500 {"nav": 0.3, "observe": 0.03, "find": 0.03, "click": 0.2}
+t1500 {"nav": 0.32, "observe": 0.03, "find": 0.02, "click": 0.2}
+t1500 {"nav": 0.32, "observe": 0.03, "find": 0.03, "click": 0.21}
+t3000 {"nav": 0.61, "observe": 0.07, "find": 0.05, "click": 0.47}
+t3000 {"nav": 0.61, "observe": 0.06, "find": 0.06, "click": 0.46}
+t3000 {"nav": 0.61, "observe": 0.08, "find": 0.05, "click": 0.46}
+t6000 {"nav": 1.41, "observe": 0.15, "find": 0.12, "click": 1.14}
+t6000 {"nav": 1.37, "observe": 0.16, "find": 0.11, "click": 1.16}
+t6000 {"nav": 1.33, "observe": 0.15, "find": 0.12, "click": 1.15}
