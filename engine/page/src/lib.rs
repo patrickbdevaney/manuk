@@ -8838,6 +8838,45 @@ impl Page {
     ///
     /// Forms are **50% of the corpus** (`docs/loop/CAPABILITIES.md`), and this is the difference between
     /// a reader and a browser: search boxes, logins, checkouts.
+    /// **Constraint validation, the `required` part (HTML §4.10.21.3.1).** The first control of
+    /// `form` that is `required`, enabled, and empty — i.e. the one a browser would stop on and
+    /// bubble "Please fill out this field" at. `None` when the form may be submitted (or opts out
+    /// with `novalidate`). Without this an empty required field still POSTed.
+    pub fn first_invalid_required(&self, form: manuk_dom::NodeId) -> Option<manuk_dom::NodeId> {
+        let dom = &self.dom;
+        if dom.element(form)?.attr("novalidate").is_some() {
+            return None;
+        }
+        for n in dom.descendants(form) {
+            let Some(el) = dom.element(n) else { continue };
+            if el.attr("required").is_none() || el.attr("disabled").is_some() {
+                continue;
+            }
+            let ty = el.attr("type").unwrap_or("text").to_ascii_lowercase();
+            let empty = match el.name.as_str() {
+                "input" => match ty.as_str() {
+                    "hidden" | "submit" | "button" | "reset" | "image" | "range" | "color" => false,
+                    "checkbox" => el.attr("checked").is_none(),
+                    "radio" => false,
+                    _ => el.attr("readonly").is_none() && el.attr("value").unwrap_or("").is_empty(),
+                },
+                "textarea" => {
+                    el.attr("readonly").is_none()
+                        && el
+                            .attr("value")
+                            .map(str::to_string)
+                            .unwrap_or_else(|| dom.text_content(n))
+                            .is_empty()
+                }
+                _ => false,
+            };
+            if empty {
+                return Some(n);
+            }
+        }
+        None
+    }
+
     #[cfg(feature = "spidermonkey")]
     pub fn dispatch_submit(
         &mut self,
@@ -8845,6 +8884,10 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) -> bool {
+        // Validation runs BEFORE the `submit` event: an invalid form fires no `submit` at all.
+        if self.first_invalid_required(form).is_some() {
+            return false;
+        }
         let Some(ctx) = self.js.as_ref() else {
             return true;
         };
@@ -8889,11 +8932,11 @@ impl Page {
     #[cfg(not(feature = "spidermonkey"))]
     pub fn dispatch_submit(
         &mut self,
-        _form: manuk_dom::NodeId,
+        form: manuk_dom::NodeId,
         _fonts: &FontContext,
         _viewport_width: f32,
     ) -> bool {
-        true
+        self.first_invalid_required(form).is_none()
     }
 
     pub fn dispatch_type(
