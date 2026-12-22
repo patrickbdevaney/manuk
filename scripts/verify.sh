@@ -201,6 +201,7 @@ _launch gvp cargo test -q -p manuk-page --features stylo,spidermonkey --test g_v
 _launch ghd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_hidpi
 _launch gdi cargo test -q -p manuk-page --features stylo,spidermonkey --test g_dom_impl
 _launch fh32b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h32b_animationend_gates_view
+_launch fh31a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h31a_js_url_iframe
 _launch gcn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_contain_native
 _launch gsn cargo test -q -p manuk-dom stale_handle
 _launch gcd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_chardata

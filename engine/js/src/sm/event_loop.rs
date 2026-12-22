@@ -346,11 +346,16 @@ const PRELUDE: &str = r#"
     globalThis.setInterval = function(cb, ms) {
         if (typeof cb !== 'function') { return 0; }
         var id = ++__timerId;
+        var runs = 0;
         var tick = function() {
             if (__cancelled[id]) { return; }
             cb();
             // Reschedule at +ms from NOW, so an interval is a cadence rather than a tight loop.
-            if (!__cancelled[id]) { __enqueue(tick, ms, cb); }
+            // HTML "timer nesting level": once an interval has fired 5 times, its delay is clamped to
+            // >= 4 ms. Without it `setInterval(poll, 0)` re-queues at the SAME virtual instant forever, so
+            // the clock never advances to the page's own timeouts that would end the wait (Kasada on
+            // Twitch: two 0 ms pollers starved its 1500 ms fallbacks until the task ceiling) — FL.H3.1.a.
+            if (!__cancelled[id]) { __enqueue(tick, (++runs > 5 && ms < 4) ? 4 : ms, cb); }
         };
         __enqueue(tick, ms, cb);
         return id;
