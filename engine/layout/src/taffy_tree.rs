@@ -2479,6 +2479,41 @@ pub fn max_content_width<'m>(
         ) -> (Size<f32>, Option<f32>)
         + 'm,
 ) -> f32 {
+    intrinsic_container_width(dom, styles, container, AvailableSpace::MaxContent, measure)
+}
+
+/// The **min-content width** of a flex/grid container, asked of taffy directly (FL.H3.4.a). The
+/// flow-layout probe `min_content_width_inner` uses for everything else lays the children out at
+/// width 0 as if they were blocks, so it never sees a flex item's `min-width` — eBay's "Shop by
+/// category" button (`display:flex`, title `min-width:50px`) measured 51px against Chrome's 66.
+pub fn min_content_width<'m>(
+    dom: &Dom,
+    styles: &StyleMap,
+    container: DomNodeId,
+    measure: impl FnMut(
+            DomNodeId,
+            Option<Pseudo>,
+            Size<Option<f32>>,
+            Size<AvailableSpace>,
+        ) -> (Size<f32>, Option<f32>)
+        + 'm,
+) -> f32 {
+    intrinsic_container_width(dom, styles, container, AvailableSpace::MinContent, measure)
+}
+
+fn intrinsic_container_width<'m>(
+    dom: &Dom,
+    styles: &StyleMap,
+    container: DomNodeId,
+    space: AvailableSpace,
+    measure: impl FnMut(
+            DomNodeId,
+            Option<Pseudo>,
+            Size<Option<f32>>,
+            Size<AvailableSpace>,
+        ) -> (Size<f32>, Option<f32>)
+        + 'm,
+) -> f32 {
     let (mut tree, root) = TaffyDom::build(dom, styles, container, Box::new(measure));
     let r: usize = root.into();
     // Auto-size the root (do not pin it), then solve against MAX-CONTENT available space.
@@ -2490,7 +2525,7 @@ pub fn max_content_width<'m>(
         &mut tree,
         root,
         Size {
-            width: AvailableSpace::MaxContent,
+            width: space,
             height: AvailableSpace::MaxContent,
         },
     );

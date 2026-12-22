@@ -520,8 +520,12 @@ pub(crate) fn apply_clip_shape(px: &mut Pixmap, shape: &manuk_css::ClipShape, re
             even_odd: eo,
             points,
         } => {
+            // CSS Shapes: a polygon with fewer than three vertices has no area, so its clip region is
+            // EMPTY — everything is clipped. eBay's "Skip to main content" link hides itself with
+            // `clip-path: polygon(0 0, 0 0)`; leaving it unclipped painted it over "Hi! Sign in".
             if points.len() < 3 {
-                return; // not a shape — leave the element unclipped
+                px.data_mut().fill(0);
+                return;
             }
             even_odd = *eo;
             for (i, (px_d, py_d)) in points.iter().enumerate() {
