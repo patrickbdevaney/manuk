@@ -3053,8 +3053,17 @@ unsafe fn forced_reflow(ctx: *mut std::ffi::c_void, dom: *mut Dom) {
     manuk_css::transition::enter_document(dom.serial());
     // A running real-time transition makes the cascade a function of time, so "nothing mutated"
     // no longer means "nothing changed". Costs one emptiness check when none is running.
+    // Live CSS animations are the same kind of time-function: one that has just gone live must be
+    // sampled once, and a running one is re-sampled as the clock moves (its `animationend` is what a
+    // framework's view-transition waits for; with no host ticking, this path is the only sampler).
+    let anim_live = manuk_css::animation::is_live();
+    let anim_due = manuk_css::animation::needs_sample()
+        || (anim_live
+            && manuk_css::animation::any_running_live()
+            && manuk_css::transition::realtime_clock_ms().unwrap_or(0.0) - c.laid_out_clock >= 4.0);
     if dom.mutation_seq() == c.laid_out_at
         && scroll_seq == c.scrolled_at
+        && !anim_due
         && !(manuk_css::transition::any_running_realtime()
             && manuk_css::transition::realtime_clock_ms().unwrap_or(0.0) - c.laid_out_clock >= 4.0)
     {
@@ -3109,7 +3118,16 @@ unsafe fn forced_reflow(ctx: *mut std::ffi::c_void, dom: *mut Dom) {
     let t_layout = std::time::Instant::now();
     let mut root_box;
     let frozen = manuk_css::transition::freeze_clock();
+    if anim_live {
+        manuk_css::animation::set_time_ms(
+            manuk_css::transition::realtime_clock_ms().unwrap_or(0.0),
+        );
+        manuk_css::animation::begin_pass();
+    }
     (c.styles, root_box) = restyle_and_layout(dom, &sheets, fonts, c.viewport_width, &c.images);
+    if anim_live {
+        manuk_css::animation::end_pass();
+    }
     drop(frozen);
     // PERF.1.2.a.a.a: tags the cascade+layout pair just written as a FORCED reflow (a script geometry read),
     // as opposed to a restyle after a mutation. Written right after the layout line, so the trace

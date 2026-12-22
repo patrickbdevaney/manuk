@@ -64,6 +64,8 @@ thread_local! {
     static LIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Did any cascade meet an `animation-name` while not live? The host then knows to go live.
     static SAW_ANIMATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Went live and no cascade has sampled the animations since (so `ANIMS` is still empty).
+    static NEEDS_SAMPLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Per (element, list index, animation name): start time and event bookkeeping.
     static ANIMS: std::cell::RefCell<std::collections::HashMap<(manuk_dom::NodeId, usize, String), AnimState>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
@@ -79,12 +81,17 @@ struct AnimState {
     iteration: u64,
     ended: bool,
     seen: bool,
+    /// Running time (ms) until this animation's next `animationstart` / `animationend`, as of the
+    /// last sample; `INFINITY` when paused or it never ends (an infinite count). Lets a host with no
+    /// frame clock jump straight to the next event instead of polling a spinner forever.
+    next_ms: f64,
 }
 
 /// Turn live (per-frame) animation on or off. Off = the static clock-0 behaviour every render
 /// and every existing gate relies on.
 pub fn set_live(on: bool) {
     LIVE.with(|l| l.set(on));
+    NEEDS_SAMPLE.with(|n| n.set(on));
     if !on {
         ANIMS.with(|a| a.borrow_mut().clear());
     }
@@ -100,9 +107,36 @@ pub fn take_saw_animation() -> bool {
 pub fn any_running_live() -> bool {
     ANIMS.with(|a| a.borrow().values().any(|st| !st.ended))
 }
+/// Running milliseconds until the soonest `animationstart` / `animationend` of a live animation, or
+/// `None` when nothing live will ever fire one (none running, all paused, or only infinite ones).
+/// A host with no frame clock (the headless load path) advances its virtual clock by this much so a
+/// page that gates its next view on `animationend` is not left waiting for a frame that never comes.
+pub fn next_event_in_ms() -> Option<f64> {
+    if !is_live() {
+        return None;
+    }
+    let m = ANIMS.with(|a| {
+        a.borrow()
+            .values()
+            .filter(|s| !s.ended)
+            .map(|s| s.next_ms)
+            .fold(f64::INFINITY, f64::min)
+    });
+    m.is_finite().then_some(m)
+}
+/// Live, but no cascade has sampled since going live: the next cascade must run even if no DOM
+/// mutation or running transition would otherwise ask for one.
+pub fn needs_sample() -> bool {
+    is_live() && NEEDS_SAMPLE.with(|n| n.get())
+}
+/// Has a non-live cascade met an `animation-name` that nothing has yet gone live for? (Peek only.)
+pub fn saw_animation_pending() -> bool {
+    SAW_ANIMATION.with(|s| s.get())
+}
 /// Forget animations the last cascade did not mention (their element or `animation-name` went
 /// away), so re-adding one restarts it. Call `begin_pass` before the cascade, `end_pass` after.
 pub fn begin_pass() {
+    NEEDS_SAMPLE.with(|n| n.set(false));
     ANIMS.with(|a| a.borrow_mut().values_mut().for_each(|s| s.seen = false));
 }
 ///
@@ -500,6 +534,7 @@ fn live_now(
             iteration: 0,
             ended: false,
             seen: true,
+            next_ms: f64::INFINITY,
         });
         st.seen = true;
         // Running time moves only while the animation is not paused. Resuming continues from the
@@ -511,7 +546,11 @@ fn live_now(
         let local = st.run_ms;
         let dur = dur_s as f64 * 1000.0;
         let elapsed = local - delay_s as f64 * 1000.0;
+        st.next_ms = f64::INFINITY;
         if !st.ended {
+            if elapsed < 0.0 && !st.started && !paused {
+                st.next_ms = -elapsed;
+            }
             if elapsed >= 0.0 && !st.started {
                 st.started = true;
                 ev.push(("animationstart", (-(delay_s as f64)).max(0.0)));
@@ -528,6 +567,9 @@ fn live_now(
                     st.ended = true;
                     ev.push(("animationend", total / 1000.0));
                 } else if dur > 0.0 {
+                    if total.is_finite() && !paused {
+                        st.next_ms = total - elapsed;
+                    }
                     let it = (elapsed / dur).floor() as u64;
                     if it > st.iteration {
                         st.iteration = it;

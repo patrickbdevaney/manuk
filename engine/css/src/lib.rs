@@ -10732,6 +10732,15 @@ pub mod animation {
     }
     pub fn begin_pass() {}
     pub fn end_pass() {}
+    pub fn needs_sample() -> bool {
+        false
+    }
+    pub fn saw_animation_pending() -> bool {
+        false
+    }
+    pub fn next_event_in_ms() -> Option<f64> {
+        None
+    }
 }
 
 /// See [`animation`]'s stub above.

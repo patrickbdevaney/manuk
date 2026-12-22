@@ -8632,7 +8632,7 @@ const NEXT_TASK: &str = "(function(){ \
      if (t.w > __now) { __now = t.w; } \
      try { var te = document.__manukTransitionTick(__now); \
        if (te) { te = JSON.parse(te); for (var k = 0; k < te.length; k++) { \
-         try { __dispatchEvent(te[k][0], {type: te[k][1], propertyName: te[k][2], elapsedTime: te[k][3], pseudoElement: '', bubbles: true, cancelable: false}); } catch (e2) { __reportError(e2); } } } \
+         try { var o = {type: te[k][1], elapsedTime: te[k][3], pseudoElement: '', bubbles: true, cancelable: false}; if (String(te[k][1]).indexOf('animation') === 0) { o.animationName = te[k][2]; } else { o.propertyName = te[k][2]; } __dispatchEvent(te[k][0], o); } catch (e2) { __reportError(e2); } } } \
      } catch (e1) {} \
      try { t.f(); } catch (e) { __reportError(e); } \
      return __now + 1; })()";
@@ -8647,6 +8647,47 @@ fn task_ran(v: &mozjs::jsval::JSVal) -> bool {
     } else {
         v.is_boolean() && v.to_boolean()
     }
+}
+
+/// **THE ANIMATION CLOCK FOR A HOST THAT HAS NO FRAMES.** A framework's view transition (Microsoft's
+/// sign-in: `slideOut` → `onAnimationEnd` → render the next view) is gated on `animationend`, and
+/// `animationend` is produced only by sampling a live animation as the clock moves. A real host ticks
+/// per frame; the load path runs the event loop to quiescence and then stops — so the page sat on its
+/// loading shell forever (login.live.com: 44.6% of Chrome's elements, the form never built).
+///
+/// At idle, if an animation is waiting to go live or a live one has a finite next boundary, advance the
+/// virtual clock to it and deliver whatever that queued. Infinite animations have no boundary and are
+/// never pumped; the step count is capped so an animation a script restarts cannot spin the drain.
+const MAX_ANIM_PUMPS: u32 = 64;
+
+/// Run one animation pump if one is due. `Some(true)` = it ran (loop again), `None` = preempted.
+fn pump_animation(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    pumps: &mut u32,
+) -> Result<Option<bool>, String> {
+    if *pumps >= MAX_ANIM_PUMPS || std::env::var_os("MANUK_NO_ANIM_PUMP").is_some() {
+        return Ok(Some(false));
+    }
+    let step =
+        if manuk_css::animation::saw_animation_pending() || manuk_css::animation::needs_sample() {
+            0.0
+        } else if let Some(ms) = manuk_css::animation::next_event_in_ms() {
+            ms.max(0.0) + 1.0
+        } else {
+            return Ok(Some(false));
+        };
+    *pumps += 1;
+    let js = format!(
+        "(function(){{ __now += {step}; try {{ var te = document.__manukTransitionTick(__now); \
+           if (te) {{ te = JSON.parse(te); for (var k = 0; k < te.length; k++) {{ \
+             try {{ var o = {{type: te[k][1], elapsedTime: te[k][3], pseudoElement: '', bubbles: true, cancelable: false}}; if (String(te[k][1]).indexOf('animation') === 0) {{ o.animationName = te[k][2]; }} else {{ o.propertyName = te[k][2]; }} __dispatchEvent(te[k][0], o); }} catch (e2) {{ __reportError(e2); }} }} }} \
+         }} catch (e1) {{}} return true; }})()"
+    );
+    let Some(_) = preempt_aware(eval(rt, global, &js, "event_loop_anim_pump.js"))? else {
+        return Ok(None);
+    };
+    Ok(Some(true))
 }
 
 /// **WHO IS SPINNING** — the summary printed when a drain hits its ceiling.
@@ -8951,6 +8992,7 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
     // this same drain cannot shorten it retroactively.
     let ceiling = drain_ceiling(page_stopped_converging());
     let mut preempted = false;
+    let mut anim_pumps = 0u32;
     'drain: loop {
         let Some(()) = preempt_aware(microtask_checkpoint(rt, global))? else {
             preempted = true;
@@ -9032,6 +9074,14 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
                 break;
             }
             continue;
+        }
+        match pump_animation(rt, global, &mut anim_pumps)? {
+            Some(true) => continue,
+            Some(false) => {}
+            None => {
+                preempted = true;
+                break 'drain;
+            }
         }
         break;
     }
@@ -9397,6 +9447,7 @@ where
     // this same drain cannot shorten it retroactively.
     let ceiling = drain_ceiling(page_stopped_converging());
     let mut preempted = false;
+    let mut anim_pumps = 0u32;
     'drain: loop {
         let Some(()) = preempt_aware(microtask_checkpoint(rt, global))? else {
             preempted = true;
@@ -9487,6 +9538,14 @@ where
         }
         if did_io {
             continue; // a delivered result may have scheduled more work
+        }
+        match pump_animation(rt, global, &mut anim_pumps)? {
+            Some(true) => continue,
+            Some(false) => {}
+            None => {
+                preempted = true;
+                break 'drain;
+            }
         }
         break;
     }
