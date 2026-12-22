@@ -1249,3 +1249,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-22 09:46:48	FL.A1.a.a	sonnet	1	137	full											22646	13947	145.0.7632.116
 2026-12-22 09:49:54	FL.A1.a.a	sonnet	1	137	pack											22692	11901	145.0.7632.116
 2026-12-22 10:37:27	FL.A1.a.a	sonnet	1	137	full											22651	13947	145.0.7632.116
+2026-12-22 10:40:59	FL.A1.a.a	opus	2	137	pack													145.0.7632.116
