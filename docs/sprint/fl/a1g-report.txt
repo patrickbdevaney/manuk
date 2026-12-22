@@ -1,0 +1,12 @@
+chrome_ver=145.0.7632.116; flows=60; runs=3
+manuk: passes per run [59, 59, 59] of 60  band [59-59]
+playwright: passes per run [55, 56, 57] of 60  band [55-57]
+flow verdict (>=2 of 3 runs): manuk 59, playwright 57
+unstable flows (mixed across runs): ['A03', 'A06', 'B07']
+ENGINE-ATTRIBUTED (manuk fails, Chrome passes): 1
+  iframes: F06 (the iframe posts a message that updates the parent)
+both fail (0): []
+manuk passes, Chrome fails (3): ['I01', 'I02', 'I04']
+manuk by family: browser 7/7, files 6/6, forms 7/7, iframes 6/7, login 6/6, pdf 4/4, popups 6/6, profile 6/6, shadow 5/5, spa 6/6
+playwright by family: browser 7/7, files 6/6, forms 7/7, iframes 7/7, login 6/6, pdf 1/4, popups 6/6, profile 6/6, shadow 5/5, spa 6/6
+CONTROL skip_click: flows with a click step that still pass = [] (must be empty); passes 13/60 (all without a click step)
