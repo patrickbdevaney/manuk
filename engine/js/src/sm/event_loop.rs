@@ -6167,9 +6167,16 @@ const PRELUDE: &str = r#"
       // than doing nothing**: `confirm()` returning `true` by default would let a page believe the user
       // agreed to something. `false`/`null` is the honest, safe answer, and it is logged.
       if (typeof globalThis.alert === 'undefined') {
-        globalThis.alert = function(m){ try { __hostLog('info', 'alert: ' + m); } catch(e){} };
-        globalThis.confirm = function(m){ try { __hostLog('info', 'confirm (auto-declined): ' + m); } catch(e){} return false; };
-        globalThis.prompt = function(m){ try { __hostLog('info', 'prompt (auto-declined): ' + m); } catch(e){} return null; };
+        // FL.A1.d: the host answers (see `__dialog`): armed by the agent's `dialog` tool, else the safe default.
+        var __dlg = function (k, m) { try { return __dialog(k, String(m === undefined ? '' : m)); } catch (e) { return '0'; } };
+        globalThis.alert = function(m){ __dlg('alert', m); };
+        globalThis.confirm = function(m){ return __dlg('confirm', m) === '1'; };
+        globalThis.prompt = function(m, d){
+          var r = __dlg('prompt', m);
+          if (r === '0') return null;
+          if (r.charAt(0) === '\u0001') return r.slice(1);
+          return d === undefined ? '' : String(d);
+        };
       }
       if (typeof globalThis.postMessage === 'undefined') {
         globalThis.postMessage = function(){};

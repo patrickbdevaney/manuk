@@ -14867,6 +14867,14 @@ pub unsafe fn install_inner(
     JS_DefineFunction(
         &mut wrap_cx(cx),
         global.handle(),
+        c"__dialog".as_ptr(),
+        host_fn!(host_dialog),
+        2,
+        0,
+    );
+    JS_DefineFunction(
+        &mut wrap_cx(cx),
+        global.handle(),
         c"__postToParent".as_ptr(),
         host_fn!(post_to_parent),
         2,
@@ -25113,6 +25121,55 @@ unsafe fn clipboard_write_image(cx: *mut RawJSContext, argc: u32, vp: *mut Value
         }
     }
     *vp = UndefinedValue();
+    true
+}
+
+thread_local! {
+    /// FL.A1.d: how the agent armed the NEXT `alert`/`confirm`/`prompt`: `(accept, prompt text)`.
+    static DIALOG_ARM: std::cell::RefCell<Option<(bool, Option<String>)>> = const { std::cell::RefCell::new(None) };
+    /// What dialogs did since the last drain (the page's own text, so untrusted: bounded when logged).
+    static DIALOG_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Arm the next JS dialog: accepted (a prompt answers `text`, else its empty default) or dismissed.
+pub fn arm_dialog(accept: bool, text: Option<String>) {
+    DIALOG_ARM.with(|a| *a.borrow_mut() = Some((accept, text)));
+}
+
+/// Dialogs the page ran since the last drain, as one line each.
+pub fn take_dialog_log() -> Vec<String> {
+    DIALOG_LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+}
+
+/// `__dialog(kind, message)` — the answer to an `alert`/`confirm`/`prompt`. Returns `"1"`/`"0"` for an
+/// accept/dismiss, or (prompt, accepted with text) `"\u{1}" + text`. Unarmed, alert is accepted and
+/// confirm/prompt are dismissed: answering `true` unasked would let a page believe the user agreed.
+unsafe fn host_dialog(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    let kind = arg_string(cx, vp, argc, 0).unwrap_or_default();
+    let msg = arg_string(cx, vp, argc, 1).unwrap_or_default();
+    let armed = DIALOG_ARM.with(|a| a.borrow_mut().take());
+    let (accept, text) = armed.clone().unwrap_or((kind == "alert", None));
+    let shown: String = msg.chars().take(120).collect();
+    let mut line = format!(
+        "dialog: {kind} {shown:?} {}",
+        if accept { "accepted" } else { "dismissed" }
+    );
+    if kind == "prompt" && accept {
+        if let Some(t) = &text {
+            let t: String = t.chars().take(120).collect();
+            line.push_str(&format!(" with {t:?}"));
+        }
+    }
+    if armed.is_none() && kind != "alert" {
+        line.push_str(" (unarmed: use the `dialog` tool first to answer differently)");
+    }
+    DIALOG_LOG.with(|l| l.borrow_mut().push(line));
+    let out = match (accept, text) {
+        (false, _) => "0".to_string(),
+        (true, Some(t)) if kind == "prompt" => format!("\u{1}{t}"),
+        (true, _) => "1".to_string(),
+    };
+    return_string(cx, vp, &out);
     true
 }
 

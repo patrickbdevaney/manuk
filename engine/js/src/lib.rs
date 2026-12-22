@@ -1111,6 +1111,26 @@ pub fn take_focus_requests() -> Vec<Option<manuk_dom::NodeId>> {
     Vec::new()
 }
 
+/// FL.A1.d: answer the next JS dialog (`alert`/`confirm`/`prompt`) this way.
+#[cfg(feature = "_sm")]
+pub fn arm_dialog(accept: bool, text: Option<String>) {
+    dom_bindings::arm_dialog(accept, text)
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn arm_dialog(_accept: bool, _text: Option<String>) {}
+
+/// FL.A1.d: the dialogs pages ran since the last call, one line each.
+#[cfg(feature = "_sm")]
+pub fn take_dialog_log() -> Vec<String> {
+    dom_bindings::take_dialog_log()
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn take_dialog_log() -> Vec<String> {
+    Vec::new()
+}
+
 #[cfg(feature = "_sm")]
 pub fn take_window_opens() -> Vec<(u64, String)> {
     dom_bindings::take_pending_window_opens()

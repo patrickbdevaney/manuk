@@ -242,6 +242,13 @@ pub(crate) fn describe(a: Activation) -> String {
 
 #[async_trait(?Send)]
 impl Backend for AgentBrowser {
+    fn arm_dialog(&mut self, accept: bool, text: Option<String>) -> Result<()> {
+        AgentBrowser::arm_dialog(self, accept, text);
+        Ok(())
+    }
+    async fn tabs(&mut self, action: &str, index: Option<usize>) -> Result<String> {
+        self.tabs_action(action, index)
+    }
     async fn human_turn(&mut self, reason: &str, timeout_ms: u64) -> Result<String> {
         let req = manuk_agent::HandoffRequest {
             reason: reason.to_string(),
@@ -387,13 +394,17 @@ impl Backend for AgentBrowser {
         self.take_notes()
     }
     fn take_notes(&mut self) -> Vec<String> {
-        AgentBrowser::take_downloads(self)
+        let mut notes: Vec<String> = AgentBrowser::take_downloads(self)
             .into_iter()
-            .map(|(path, name)| match crate::downloads::finalize(&path, &name) {
-                Ok(l) => l,
-                Err(e) => format!("download failed: {e}"),
-            })
-            .collect()
+            .map(
+                |(path, name)| match crate::downloads::finalize(&path, &name) {
+                    Ok(l) => l,
+                    Err(e) => format!("download failed: {e}"),
+                },
+            )
+            .collect();
+        notes.extend(AgentBrowser::take_page_notes(self));
+        notes
     }
     async fn drag(&mut self, from: NodeId, to: NodeId) -> Result<String> {
         let go = self.drag_handles(from, to)?;

@@ -471,7 +471,10 @@ mod tests {
         // FL.A1.b: an explicit confirm=true is the consent.
         let mut ok = serde_json::Map::new();
         ok.insert("confirm".into(), true.into());
-        assert_eq!(check_tool("upload", &ok, &Capabilities::all_actions()), Ok(()));
+        assert_eq!(
+            check_tool("upload", &ok, &Capabilities::all_actions()),
+            Ok(())
+        );
     }
 
     use super::*;

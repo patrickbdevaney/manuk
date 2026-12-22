@@ -212,6 +212,30 @@ pub struct AgentBrowser {
     /// FL.A1.b: the exact bytes of the files chosen per file input (the page's `input.files` only
     /// carries lossy text). Cleared on every load; consumed by a multipart submission.
     chosen_files: std::collections::HashMap<manuk_dom::NodeId, Vec<(String, String, Vec<u8>)>>,
+    /// FL.A1.d: the tab strip. Empty until the first `window.open`; then one slot per tab, in the order the
+    /// agent counts them (1-based). The ACTIVE tab's state lives in the fields above (its slot's `state` is
+    /// `None`); every other tab's is parked in its slot.
+    tabs: Vec<TabSlot>,
+    cur_tab: usize,
+    /// FL.A1.d: `(own window id, opener window id)` the next loaded document is born knowing.
+    pending_identity: Option<(u64, u64)>,
+    /// FL.A1.d: things that happened on their own (a tab opened); drained by `take_page_notes`.
+    notes: Vec<String>,
+}
+
+/// FL.A1.d: one tab. `win` is its JS window id (`postMessage` routing, `window.opener`).
+struct TabSlot {
+    win: u64,
+    state: Option<TabState>,
+}
+
+/// FL.A1.d: the per-document state of a tab that is not the active one.
+struct TabState {
+    page: Option<Page>,
+    scroll_y: f32,
+    history: manuk_page::history::SessionHistory,
+    routed_url: Option<String>,
+    chosen_files: std::collections::HashMap<manuk_dom::NodeId, Vec<(String, String, Vec<u8>)>>,
 }
 
 /// R3.3: why the agent stopped, and how long it will wait.
@@ -734,6 +758,10 @@ impl AgentBrowser {
             routed_url: None,
             human: None,
             chosen_files: Default::default(),
+            tabs: Vec::new(),
+            cur_tab: 0,
+            pending_identity: None,
+            notes: Vec::new(),
         }
     }
 
@@ -947,12 +975,13 @@ impl AgentBrowser {
         let _settle = PrewarmSettle;
         let fetch_started = std::time::Instant::now();
         let force = self.force_download.clone();
-        let (fetched, prewarm_ms) = futures_util::future::join(fetch_html_or_save(url, force), async {
-            let t = std::time::Instant::now();
-            manuk_page::prewarm_js();
-            t.elapsed().as_secs_f64() * 1000.0
-        })
-        .await;
+        let (fetched, prewarm_ms) =
+            futures_util::future::join(fetch_html_or_save(url, force), async {
+                let t = std::time::Instant::now();
+                manuk_page::prewarm_js();
+                t.elapsed().as_secs_f64() * 1000.0
+            })
+            .await;
         phase_log("js_realm_prewarm", prewarm_ms);
         phase_log(
             "fetch_join_total",
@@ -1016,6 +1045,9 @@ impl AgentBrowser {
         }
         let t_load = std::time::Instant::now();
         phase_log("pre_load", t_build_loaded.elapsed().as_secs_f64() * 1000.0);
+        if let Some((win, opener)) = self.pending_identity.take() {
+            manuk_page::set_pending_identity(win, opener);
+        }
         let mut page = Page::load_async(&html, &final_url, &self.fonts, self.width as f32).await;
         phase_log("load_async", t_load.elapsed().as_secs_f64() * 1000.0);
         let t_fin = std::time::Instant::now();
@@ -2331,7 +2363,13 @@ impl AgentBrowser {
                 cur = dom.parent(n);
             }
             let checked = dom.element(operated).map(|e| e.attr("checked").is_some());
-            (href, operated, page.summary_details_target(node), checked, dl_attr)
+            (
+                href,
+                operated,
+                page.summary_details_target(node),
+                checked,
+                dl_attr,
+            )
         };
 
         // A pointer lands on the element UNDER it and the event bubbles up to `node`, so a handler on
@@ -2406,7 +2444,11 @@ impl AgentBrowser {
                 nav?;
                 if self.last_load_was_download {
                     self.last_load_was_download = false;
-                    let name = self.downloads.last().map(|d| d.1.clone()).unwrap_or_default();
+                    let name = self
+                        .downloads
+                        .last()
+                        .map(|d| d.1.clone())
+                        .unwrap_or_default();
                     return Ok(Activation::Downloaded(name));
                 }
                 return Ok(Activation::Navigated(abs));
@@ -2754,17 +2796,22 @@ impl AgentBrowser {
         self.follow_history_ops();
         self.apply_focus_requests();
         self.follow_window_opens().await;
+        self.pump_messages();
     }
 
-    /// W7.S1.a.a: a `window.open(url)` the page ran. The headless engine has no tab strip to show the
-    /// popup in, but a real browser would load it (a request carrying whatever the URL encodes), so
-    /// the load is performed here and discarded. It goes through the same fenced fetch as every other
-    /// request: under a grant, a popup to a non-granted origin is refused like any exfil channel.
+    /// A `window.open(url)` the page ran opens a TAB (FL.A1.d), loaded through the same fenced fetch as every
+    /// other request: under a grant, a popup to a non-granted origin is refused like any exfil channel. The
+    /// opener stays the active tab; the agent switches with the `tabs` tool, and a page in the new tab can
+    /// `postMessage` back through `window.opener`.
     async fn follow_window_opens(&mut self) {
         let Some(base) = self.page.as_ref().map(|p| p.final_url.clone()) else {
             return;
         };
-        for (_win, raw) in manuk_js::take_window_opens() {
+        for (win, raw) in manuk_js::take_window_opens() {
+            // The gate's red case (FL.A1.d): `MANUK_TABS_MUTATE=stub` makes `window.open` a no-op.
+            if std::env::var("MANUK_TABS_MUTATE").as_deref() == Ok("stub") {
+                continue;
+            }
             let Some(abs) = url::Url::parse(&base)
                 .ok()
                 .and_then(|b| b.join(&raw).ok())
@@ -2772,8 +2819,197 @@ impl AgentBrowser {
             else {
                 continue;
             };
-            let _ = manuk_net::fetch_from(abs.as_str(), Some(&base)).await;
+            if self.crosses_site(abs.as_str()) {
+                // A per-site renderer cannot host another site's tab: the request still goes out (as before).
+                let _ = manuk_net::fetch_from(abs.as_str(), Some(&base)).await;
+                continue;
+            }
+            self.open_tab(win, abs.as_str()).await;
         }
+    }
+
+    fn park_active(&mut self) -> TabState {
+        self.shield_cache.take();
+        self.last_a11y = None;
+        self.ws_send.clear();
+        self.ws_gen += 1;
+        TabState {
+            page: self.page.take(),
+            scroll_y: std::mem::replace(&mut self.scroll_y, 0.0),
+            history: std::mem::replace(
+                &mut self.history,
+                manuk_page::history::SessionHistory::new(),
+            ),
+            routed_url: self.routed_url.take(),
+            chosen_files: std::mem::take(&mut self.chosen_files),
+        }
+    }
+
+    fn restore_active(&mut self, st: TabState) {
+        self.page = st.page;
+        self.scroll_y = st.scroll_y;
+        self.history = st.history;
+        self.routed_url = st.routed_url;
+        self.chosen_files = st.chosen_files;
+        *self.frame_handles.borrow_mut() = FrameHandles::default();
+    }
+
+    /// The tab strip exists from the first popup on; the tab the page is in is tab 1 and gets a window id.
+    fn ensure_tabs(&mut self) {
+        if self.tabs.is_empty() {
+            let win = manuk_js::next_window_id();
+            if let Some(p) = &self.page {
+                p.set_identity(win, 0);
+            }
+            self.tabs.push(TabSlot { win, state: None });
+            self.cur_tab = 0;
+        }
+    }
+
+    /// Load `url` into a new tab whose window id is `win`, then go back to the opener.
+    async fn open_tab(&mut self, win: u64, url: &str) {
+        self.ensure_tabs();
+        let opener = self.cur_tab;
+        let opener_win = self.tabs[opener].win;
+        let parked = self.park_active();
+        self.tabs[opener].state = Some(parked);
+        self.tabs.push(TabSlot { win, state: None });
+        self.cur_tab = self.tabs.len() - 1;
+        self.pending_identity = Some((win, opener_win));
+        let loaded = self.load_url(url).await;
+        self.pending_identity = None;
+        let ok = loaded.is_ok() && self.page.is_some() && !self.last_load_was_download;
+        if ok {
+            if let Some(landed) = self.page.as_ref().map(|p| p.final_url.clone()) {
+                self.history.push(landed);
+            }
+        }
+        let popup = self.park_active();
+        if ok {
+            let n = self.cur_tab + 1;
+            self.tabs[self.cur_tab].state = Some(popup);
+            self.notes.push(format!(
+                "opened tab {n}: {url} (still on tab {}; `tabs` action=switch index={n} to use it)",
+                opener + 1
+            ));
+        } else {
+            self.tabs.pop();
+        }
+        self.cur_tab = opener;
+        if let Some(st) = self.tabs[opener].state.take() {
+            self.restore_active(st);
+        }
+    }
+
+    /// Route the cross-window `postMessage`s pages queued (a popup's `opener.postMessage`) to the tab whose
+    /// window they target, active or parked.
+    fn pump_messages(&mut self) {
+        if self.tabs.is_empty() {
+            return;
+        }
+        let Some(msgs) = self.page.as_ref().map(|p| p.take_messages()) else {
+            return;
+        };
+        let (fonts, w) = (&self.fonts, self.width as f32);
+        for (target, json, origin, source) in msgs {
+            let Some(i) = self.tabs.iter().position(|t| t.win == target) else {
+                continue;
+            };
+            let page = if i == self.cur_tab {
+                self.page.as_mut()
+            } else {
+                self.tabs[i].state.as_mut().and_then(|s| s.page.as_mut())
+            };
+            if let Some(p) = page {
+                p.deliver_message(&json, &origin, source, fonts, w);
+            }
+        }
+    }
+
+    /// FL.A1.d: `list` | `switch` | `close` tabs (`index` is 1-based).
+    pub fn tabs_action(&mut self, action: &str, index: Option<usize>) -> Result<String> {
+        let n = self.tabs.len().max(1);
+        let pick = |i: Option<usize>, cur: usize| -> Result<usize> {
+            match i {
+                None => Ok(cur),
+                Some(i) if (1..=n).contains(&i) => Ok(i - 1),
+                Some(i) => anyhow::bail!("no tab {i}: there are {n}"),
+            }
+        };
+        match action {
+            "list" => {}
+            "switch" => {
+                let to = pick(index, self.cur_tab)?;
+                if !self.tabs.is_empty() && to != self.cur_tab {
+                    let parked = self.park_active();
+                    self.tabs[self.cur_tab].state = Some(parked);
+                    self.cur_tab = to;
+                    if let Some(st) = self.tabs[to].state.take() {
+                        self.restore_active(st);
+                    }
+                }
+            }
+            "close" => {
+                let at = pick(index, self.cur_tab)?;
+                if self.tabs.len() < 2 {
+                    anyhow::bail!("this is the only tab; navigate it instead of closing it");
+                }
+                if at == self.cur_tab {
+                    drop(self.park_active());
+                    self.tabs.remove(at);
+                    self.cur_tab = at.min(self.tabs.len() - 1);
+                    if let Some(st) = self.tabs[self.cur_tab].state.take() {
+                        self.restore_active(st);
+                    }
+                } else {
+                    self.tabs.remove(at);
+                    if at < self.cur_tab {
+                        self.cur_tab -= 1;
+                    }
+                }
+            }
+            other => anyhow::bail!("tabs action must be list, switch or close, not {other:?}"),
+        }
+        if self.tabs.is_empty() {
+            return Ok(format!(
+                "* 1: {} <{}>",
+                self.current_title().unwrap_or(""),
+                self.current_url().unwrap_or("")
+            ));
+        }
+        let mut out = Vec::new();
+        for (i, t) in self.tabs.iter().enumerate() {
+            let (title, url) = if i == self.cur_tab {
+                (
+                    self.current_title().unwrap_or("").to_string(),
+                    self.current_url().unwrap_or("").to_string(),
+                )
+            } else {
+                t.state
+                    .as_ref()
+                    .and_then(|s| s.page.as_ref())
+                    .map(|p| (p.title.clone(), p.final_url.clone()))
+                    .unwrap_or_default()
+            };
+            out.push(format!(
+                "{} {}: {title} <{url}>",
+                if i == self.cur_tab { "*" } else { " " },
+                i + 1
+            ));
+        }
+        Ok(out.join("\n"))
+    }
+
+    /// FL.A1.d: answer the next JS dialog this way (see `manuk_js::arm_dialog`).
+    pub fn arm_dialog(&mut self, accept: bool, text: Option<String>) {
+        manuk_js::arm_dialog(accept, text);
+    }
+
+    /// FL.A1.d: what happened on its own since the last call: tabs opened, dialogs answered.
+    pub fn take_page_notes(&mut self) -> Vec<String> {
+        let mut n = std::mem::take(&mut self.notes);
+        n.extend(manuk_js::take_dialog_log());
+        n
     }
 
     /// The host owns focus (see `Page::a11y_tree_with_focus`): an `el.focus()`/`blur()` a script ran

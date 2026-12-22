@@ -1,0 +1,7 @@
+arm	run	flow	family	pass	seconds	chrome_ver	why
+manuk	1	E01	popups	1	0.9	145.0.7632.116	beacons=['b/helpopen']
+manuk	1	E02	popups	0	0.9	145.0.7632.116	beacons=[]
+manuk	1	E03	popups	0	3.9	145.0.7632.116	step click: no element named 'Send hello' | opener=''
+manuk	1	E04	popups	1	0.9	145.0.7632.116	beacons=['b/afteralert']
+manuk	1	E05	popups	1	0.9	145.0.7632.116	beacons=['b/confirmfalse']
+manuk	1	E06	popups	1	0.9	145.0.7632.116	prompted=['manuk-ans']
