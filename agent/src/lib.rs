@@ -165,6 +165,14 @@ pub struct AgentBrowser {
     /// site is not performed but recorded in `deferred`, for the broker that owns every cross-site hop.
     site_lock: Option<String>,
     deferred: Option<DeferredNav>,
+    /// FL.A1.c: files this browser has saved to its scratch directory and not yet handed to the host
+    /// (`take_downloads`): `(path, suggested name)`. The host decides where they finally go.
+    downloads: Vec<(std::path::PathBuf, String)>,
+    /// FL.A1.c: set while an `<a download>` click navigates: the response is saved even when its headers
+    /// say it is a document. The string is the author's file name ("" = take it from the URL).
+    force_download: Option<String>,
+    /// FL.A1.c: the last `load_url` saved a file instead of replacing the page.
+    last_load_was_download: bool,
     /// The accessibility snapshot from the last [`Self::observe_diff`], for race-free
     /// in-process semantic diffing of what an action changed.
     last_a11y: Option<manuk_a11y::A11yNode>,
@@ -357,6 +365,8 @@ pub enum Activation {
     /// Clicked an `<option>`; the string is the `<select>`'s value afterwards (the engine's
     /// native-dropdown actuation, `Page::select_option`).
     Selected(String),
+    /// The link led to a file, which was saved (under this suggested name) instead of navigated to.
+    Downloaded(String),
     /// The element carries no activation behavior (e.g. a heading).
     Inert,
 }
@@ -708,6 +718,9 @@ impl AgentBrowser {
             history: manuk_page::history::SessionHistory::new(),
             site_lock: None,
             deferred: None,
+            downloads: Vec::new(),
+            force_download: None,
+            last_load_was_download: false,
             last_a11y: None,
             landmark: None,
             heading: None,
@@ -933,7 +946,8 @@ impl AgentBrowser {
         // thread-locals exist.
         let _settle = PrewarmSettle;
         let fetch_started = std::time::Instant::now();
-        let (fetched, prewarm_ms) = futures_util::future::join(fetch_html(url), async {
+        let force = self.force_download.clone();
+        let (fetched, prewarm_ms) = futures_util::future::join(fetch_html_or_save(url, force), async {
             let t = std::time::Instant::now();
             manuk_page::prewarm_js();
             t.elapsed().as_secs_f64() * 1000.0
@@ -944,7 +958,16 @@ impl AgentBrowser {
             "fetch_join_total",
             fetch_started.elapsed().as_secs_f64() * 1000.0,
         );
-        let (html, final_url) = fetched?;
+        self.last_load_was_download = false;
+        let (html, final_url) = match fetched? {
+            Fetched::Doc(h, u) => (h, u),
+            Fetched::File(path, name) => {
+                // A download leaves the page where it is: the agent clicked a link, got a file.
+                self.downloads.push((path, name));
+                self.last_load_was_download = true;
+                return Ok(());
+            }
+        };
         tracing::info!(
             ms = fetch_started.elapsed().as_millis() as u64,
             "agent phase done: fetch html + prewarm js"
@@ -1239,9 +1262,17 @@ impl AgentBrowser {
             return Ok(());
         }
         self.load_url(url).await?;
+        if self.last_load_was_download {
+            return Ok(());
+        }
         let landed = self.page.as_ref().expect("just loaded").final_url.clone();
         self.history.push(landed);
         Ok(())
+    }
+
+    /// FL.A1.c: the files saved since the last call, `(path, suggested name)`, oldest first.
+    pub fn take_downloads(&mut self) -> Vec<(std::path::PathBuf, String)> {
+        std::mem::take(&mut self.downloads)
     }
 
     /// FL.S1.a: confine this browser to `site`; navigations elsewhere are deferred (see [`DeferredNav`]).
@@ -2257,29 +2288,50 @@ impl AgentBrowser {
     /// * **Reporting.** [`Activation`] is *observed*, never assumed: the checkedness and the
     ///   `open` flag are read back out of the DOM after the dispatch, so "nothing changed" is
     ///   reported as `Inert` rather than as a success.
+    /// FL.A1.c: save the Blob behind an object URL (`URL.createObjectURL`) to the scratch directory.
+    async fn save_blob_url(&mut self, href: &str, name: &str) -> Result<String> {
+        let url_js = serde_json::to_string(href)?;
+        let js = format!(
+            "(function(){{var b=(typeof __mseLookup==='function')?__mseLookup({url_js}):undefined;\
+             if(!b||typeof b.__blobText!=='string')throw new Error('the object URL is gone');\
+             var s=b.__blobText,o='';for(var i=0;i<s.length;i++){{var c=s.charCodeAt(i)&255;\
+             o+=(c<16?'0':'')+c.toString(16);}}return o;}})()"
+        );
+        let hex = self.eval_value(&js).await?;
+        let bytes: Vec<u8> = (0..hex.len() / 2)
+            .filter_map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+            .collect();
+        let path = scratch_file(name)?;
+        std::fs::write(&path, bytes)?;
+        self.downloads.push((path, name.to_string()));
+        Ok(name.to_string())
+    }
+
     pub async fn activate(&mut self, node: manuk_dom::NodeId) -> Result<Activation> {
         // Everything the outcome is measured against, read BEFORE the click — a handler can move
         // or replace any of it. `operated` is what a click on `node` actually works: a `<label>`
         // forwards to its control, and both queries are the ENGINE's, not copies of them.
-        let (href, operated, details, was_checked) = {
+        let (href, operated, details, was_checked, dl_attr) = {
             let page = self.page.as_ref().context("no page loaded")?;
             let dom = page.dom();
             let operated = page.labeled_control(node).unwrap_or(node);
             // The nearest link ancestor — the activation behaviour belongs to the `<a>`, not to
             // the `<span>` the pointer happened to be over.
             let mut href = None;
+            let mut dl_attr = None;
             let mut cur = Some(node);
             while let Some(n) = cur {
                 if let Some(e) = dom.element(n) {
                     if matches!(e.name.as_str(), "a" | "area") {
                         href = e.attr("href").map(str::to_string);
+                        dl_attr = e.attr("download").map(str::to_string);
                         break;
                     }
                 }
                 cur = dom.parent(n);
             }
             let checked = dom.element(operated).map(|e| e.attr("checked").is_some());
-            (href, operated, page.summary_details_target(node), checked)
+            (href, operated, page.summary_details_target(node), checked, dl_attr)
         };
 
         // A pointer lands on the element UNDER it and the event bubbles up to `node`, so a handler on
@@ -2333,13 +2385,30 @@ impl AgentBrowser {
 
         if proceed {
             if let Some(h) = href {
+                // FL.A1.c: `<a download href="blob:...">` — the bytes live in the page's own object-URL
+                // registry; read them out and save them.
+                if h.starts_with("blob:") {
+                    let name = dl_attr.clone().filter(|n| !n.is_empty());
+                    return self
+                        .save_blob_url(&h, name.as_deref().unwrap_or("download"))
+                        .await
+                        .map(Activation::Downloaded);
+                }
                 let page = self.page.as_ref().expect("checked above");
                 let abs = url::Url::parse(&page.final_url)
                     .ok()
                     .and_then(|b| b.join(&h).ok())
                     .map(|u| u.to_string())
                     .unwrap_or(h);
-                self.navigate(&abs).await?;
+                self.force_download = dl_attr;
+                let nav = self.navigate(&abs).await;
+                self.force_download = None;
+                nav?;
+                if self.last_load_was_download {
+                    self.last_load_was_download = false;
+                    let name = self.downloads.last().map(|d| d.1.clone()).unwrap_or_default();
+                    return Ok(Activation::Downloaded(name));
+                }
                 return Ok(Activation::Navigated(abs));
             }
         }
@@ -5273,5 +5342,69 @@ fn release_freed_heap() {
     // SAFETY: malloc_trim only releases memory the allocator already considers free.
     unsafe {
         libc::malloc_trim(0);
+    }
+}
+
+/// FL.A1.c: what a top-level fetch produced: a document to render, or a file already saved.
+enum Fetched {
+    Doc(String, String),
+    File(std::path::PathBuf, String),
+}
+
+static SCRATCH: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// FL.A1.c: where saved files are staged until the host moves them (an operator-granted location: a
+/// sandboxed host may write nowhere else). Without it the process's temp directory is used.
+pub fn set_download_scratch(dir: std::path::PathBuf) {
+    let _ = SCRATCH.set(dir);
+}
+
+fn scratch_dir() -> std::path::PathBuf {
+    SCRATCH.get().cloned().unwrap_or_else(|| {
+        std::env::temp_dir().join(format!("manuk-agent-dl-{}", std::process::id()))
+    })
+}
+
+/// A fresh path for a saved file inside the scratch directory (created on demand). The host moves the
+/// bytes to wherever the operator allowed (see `manuk_mcp::downloads::finalize`); the suggested name
+/// travels beside the path and is never used as a file name here.
+fn scratch_file(_name: &str) -> Result<std::path::PathBuf> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let dir = scratch_dir();
+    std::fs::create_dir_all(&dir)?;
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Ok(dir.join(format!("{n}.part")))
+}
+
+/// As `fetch_html`, but an `attachment` / binary response (or any response when `force` is set, for
+/// `<a download>`) is saved to the scratch directory instead of being decoded as a page.
+async fn fetch_html_or_save(url: &str, force: Option<String>) -> Result<Fetched> {
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return fetch_html(url).await.map(|(h, u)| Fetched::Doc(h, u));
+    }
+    manuk_net::set_top_level_document(url);
+    let dir = scratch_dir();
+    match manuk_net::fetch_document_or_download(url, &dir)
+        .await
+        .with_context(|| format!("fetching {url}"))?
+    {
+        manuk_net::DocOrDownload::Download { path, filename, .. } => {
+            let name = force.filter(|n| !n.is_empty()).unwrap_or(filename);
+            Ok(Fetched::File(path, name))
+        }
+        manuk_net::DocOrDownload::Document(resp) => {
+            if let Some(n) = force {
+                let name = if n.is_empty() {
+                    manuk_net::downloads::suggested_filename(None, resp.final_url.as_str())
+                } else {
+                    n
+                };
+                let path = scratch_file(&name)?;
+                std::fs::write(&path, &resp.body)?;
+                return Ok(Fetched::File(path, name));
+            }
+            let (text, _enc) = resp.decoded_text_named();
+            Ok(Fetched::Doc(text, resp.final_url.to_string()))
+        }
     }
 }

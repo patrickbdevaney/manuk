@@ -18,6 +18,8 @@ static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// Grant the Download capability, once, for this process.
 pub fn grant(dir: PathBuf) -> Result<()> {
     std::fs::create_dir_all(&dir)?;
+    // The engine backend stages a file here while it transfers (created now: a confined process may not mkdir later).
+    std::fs::create_dir_all(dir.join(".partial"))?;
     let _ = DIR.set(std::fs::canonicalize(&dir)?);
     Ok(())
 }

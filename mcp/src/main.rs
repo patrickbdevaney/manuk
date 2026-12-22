@@ -255,6 +255,8 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
         let mut g = manuk_mcp::confine::Grants::default();
         g.write.push(cache);
         g.write.extend(allow_write);
+        // FL.A1.c: the engine saves a download into the directory the operator granted for it (and only there).
+        g.write.extend(manuk_mcp::downloads::granted().map(|d| d.to_path_buf()));
         g.write.extend(opts.profile.clone());
         // The action log directory is an explicit operator choice (server.rs reads the same var).
         g.write

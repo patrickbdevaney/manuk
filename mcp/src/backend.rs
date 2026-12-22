@@ -235,6 +235,7 @@ pub(crate) fn describe(a: Activation) -> String {
             format!("disclosure {}", if open { "opened" } else { "closed" })
         }
         Activation::Selected(v) => format!("selected option {v:?}"),
+        Activation::Downloaded(n) => format!("downloading {n}"),
         Activation::Inert => "dispatched click (no built-in activation behaviour)".into(),
     }
 }
@@ -380,6 +381,19 @@ impl Backend for AgentBrowser {
         }
         self.upload_handle_bytes(node, &files)?;
         Ok(format!("chose {} file(s)", files.len()))
+    }
+    async fn wait_download(&mut self, _secs: u64) -> Vec<String> {
+        // The engine saves a file during the click itself, so there is nothing to wait for.
+        self.take_notes()
+    }
+    fn take_notes(&mut self) -> Vec<String> {
+        AgentBrowser::take_downloads(self)
+            .into_iter()
+            .map(|(path, name)| match crate::downloads::finalize(&path, &name) {
+                Ok(l) => l,
+                Err(e) => format!("download failed: {e}"),
+            })
+            .collect()
     }
     async fn drag(&mut self, from: NodeId, to: NodeId) -> Result<String> {
         let go = self.drag_handles(from, to)?;

@@ -592,6 +592,9 @@ impl manuk_agent::HumanSurface for ScriptedHuman {
 /// The browser a stdio session drives: bridge + (when configured) the scripted human surface.
 pub fn new_agent_browser(width: u32, height: u32) -> AgentBrowser {
     let mut b = AgentBrowser::new(width, height);
+    if let Some(d) = crate::downloads::granted() {
+        manuk_agent::set_download_scratch(d.join(".partial"));
+    }
     // W7.A1: an aria-hidden labelled icon (a hover-revealed 'More options') is a control to an agent.
     manuk_a11y::set_expose_labelled_hidden_icons(true);
     // W3.20.a: the WebMCP bridge runs before page script, as on the chrome backend.
