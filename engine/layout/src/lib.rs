@@ -6079,6 +6079,22 @@ impl Ctx<'_> {
             }
         }
 
+        // ── **A `<button>`'S `width:auto` IS FIT-CONTENT EVEN WHEN ITS DISPLAY IS BLOCK-LEVEL**
+        // (FL.H3.4.a). Blink sizes a button to its label whatever its `display`, so a `display:flex`
+        // button inside a 2px-wide block parent is still as wide as its content (Chrome 145, measured:
+        // 66px in a 2.16px parent). Treating it like a `<div>` stretched it to 2px, and eBay's
+        // `justify-content:flex-end` "Shop by category" then overflowed leftwards onto the logo. Only
+        // the block formatting context reaches this line: a flex/grid item has its slot from taffy,
+        // where `align-items:stretch` legitimately stretches a button.
+        if self.dom.tag_name(node) == Some("button")
+            && matches!(s.display, Display::Block | Display::Flex | Display::Grid)
+            && s.width == Dim::Auto
+            && s.width_keyword.is_none()
+            && !s.width_stretch
+        {
+            s.width_keyword = Some(IntrinsicSize::FitContent);
+        }
+
         // ── **THE SLOT IS A FINISHED ANSWER, NOT AN INPUT — AND THREE THINGS WERE STILL BEING
         //    RECOMPUTED ON TOP OF IT** (t823).
         //
@@ -9239,6 +9255,31 @@ impl Ctx<'_> {
                 return w;
             }
         }
+        // FL.H3.4.a: a flex ROW container's min-content is taffy's (sum of its items' min-content
+        // contributions, each floored by its own `min-width`); the flow probe below lays the items out
+        // as blocks at width 0 and never sees that floor. Gated to the element check for the same
+        // reason `max_content_width_uncached` has it: a text node under the Stylo cascade carries a
+        // clone of its parent's `display:flex`.
+        if self.dom.is_element(node)
+            && matches!(
+                self.style_of(node).display,
+                Display::Flex | Display::InlineFlex
+            )
+            && matches!(
+                self.style_of(node).flex_direction,
+                manuk_css::FlexDirection::Row | manuk_css::FlexDirection::RowReverse
+            )
+        {
+            let w = taffy_tree::ceil_to_layout_unit(self.taffy_container_width(node, true));
+            if own_definite_width_counts {
+                self.min_content_cache.borrow_mut().insert(node, w);
+            } else {
+                self.min_content_of_content_cache
+                    .borrow_mut()
+                    .insert(node, w);
+            }
+            return w;
+        }
         // Below the cache AND below the definite-width short-circuit: only the path that actually
         // lays a subtree out is charged. See `LayoutPhases`.
         let _phase = PhaseGuard::enter(Phase::MinContent);
@@ -9461,6 +9502,44 @@ impl Ctx<'_> {
         s.aspect_ratio.filter(|r| *r > 0.0)
     }
 
+    /// A flex/grid container's max- or min-content width, asked of taffy (see `taffy_tree::max_content_width`).
+    fn taffy_container_width(&self, node: NodeId, min: bool) -> f32 {
+        let measure = |dn,
+                       dps: Option<taffy_tree::Pseudo>,
+                       known: taffy::Size<Option<f32>>,
+                       av: taffy::Size<taffy::AvailableSpace>| {
+            let aw = known.width.or(match av.width {
+                taffy::AvailableSpace::Definite(w) => Some(w),
+                taffy::AvailableSpace::MinContent => Some(0.0),
+                taffy::AvailableSpace::MaxContent => None,
+            });
+            let (w, h, _) = match dps {
+                Some(ps) => self.measure_pseudo_item(dn, ps, aw),
+                None => match self.ratio_only_svg(dn).filter(|_| aw.is_none()) {
+                    Some(r) => {
+                        let h = known.height.unwrap_or(0.0);
+                        (h * r, h, None)
+                    }
+                    None => self.measure_intrinsic_baselined(dn, aw),
+                },
+            };
+            (
+                taffy::Size {
+                    width: known.width.unwrap_or(w),
+                    height: known.height.unwrap_or(h),
+                },
+                // An intrinsic probe never aligns anything; the baseline is dropped here.
+                None,
+            )
+        };
+        let f = if min {
+            taffy_tree::min_content_width
+        } else {
+            taffy_tree::max_content_width
+        };
+        f(self.dom, self.styles, node, measure).max(0.0)
+    }
+
     fn max_content_width_uncached(&self, node: NodeId, own_definite_width_counts: bool) -> f32 {
         // ⚠⚠⚠ **A BOX WITH A DEFINITE `width` CONTRIBUTES EXACTLY THAT WIDTH — CONTENT GETS NO
         //    VOTE** (CSS Sizing §5.1: the intrinsic contributions of a box with a definite preferred
@@ -9509,41 +9588,7 @@ impl Ctx<'_> {
         {
             // A flex/grid container's preferred width is a question taffy can answer exactly; the
             // lay-out-at-1e6-and-measure trick cannot (see `taffy_tree::max_content_width`).
-            return taffy_tree::max_content_width(
-                self.dom,
-                self.styles,
-                node,
-                |dn,
-                 dps: Option<taffy_tree::Pseudo>,
-                 known: taffy::Size<Option<f32>>,
-                 av: taffy::Size<taffy::AvailableSpace>| {
-                    let aw = known.width.or(match av.width {
-                        taffy::AvailableSpace::Definite(w) => Some(w),
-                        taffy::AvailableSpace::MinContent => Some(0.0),
-                        taffy::AvailableSpace::MaxContent => None,
-                    });
-                    let (w, h, _) = match dps {
-                        Some(ps) => self.measure_pseudo_item(dn, ps, aw),
-                        None => match self.ratio_only_svg(dn).filter(|_| aw.is_none()) {
-                            Some(r) => {
-                                let h = known.height.unwrap_or(0.0);
-                                (h * r, h, None)
-                            }
-                            None => self.measure_intrinsic_baselined(dn, aw),
-                        },
-                    };
-                    (
-                        taffy::Size {
-                            width: known.width.unwrap_or(w),
-                            height: known.height.unwrap_or(h),
-                        },
-                        // A max-content probe never aligns anything; the baseline is dropped here
-                        // rather than plumbed through a path that has no consumer for it.
-                        None,
-                    )
-                },
-            )
-            .max(0.0);
+            return self.taffy_container_width(node, false);
         }
         // Lay the subtree out unconstrained and measure how far its content actually reaches.
         let mut fc = FloatContext::new(0.0, 1.0e6);
