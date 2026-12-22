@@ -213,7 +213,10 @@ pub fn tools() -> Vec<Tool> {
                     json!({"type": "boolean", "description": "full effect diff"}),
                 );
             }
-            if matches!(n, "navigate" | "act" | "type" | "fill_form" | "commit") {
+            if matches!(
+                n,
+                "navigate" | "act" | "type" | "fill_form" | "commit" | "upload"
+            ) {
                 p.insert(
                     "confirm".into(),
                     json!({"type": "boolean", "description": "approved CONFIRM REQUIRED"}),

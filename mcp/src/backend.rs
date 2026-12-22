@@ -372,10 +372,13 @@ impl Backend for AgentBrowser {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let text = String::from_utf8_lossy(&std::fs::read(p)?).into_owned();
-            files.push((name, "application/octet-stream".to_string(), text));
+            files.push((
+                name,
+                "application/octet-stream".to_string(),
+                std::fs::read(p)?,
+            ));
         }
-        self.upload_handle(node, &files)?;
+        self.upload_handle_bytes(node, &files)?;
         Ok(format!("chose {} file(s)", files.len()))
     }
     async fn drag(&mut self, from: NodeId, to: NodeId) -> Result<String> {

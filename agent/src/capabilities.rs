@@ -341,7 +341,9 @@ pub fn check_tool(
             return Err(Denial::HumanOnly(why));
         }
     }
-    if tool == "upload" && !caps.allow_sensitive_actions {
+    // FL.A1.b: `confirm=true` on the call is the consent (the tool schema now offers it).
+    let confirmed = args.get("confirm").and_then(|v| v.as_bool()) == Some(true);
+    if tool == "upload" && !caps.allow_sensitive_actions && !confirmed {
         return Err(Denial::NeedsConfirmation("uploads a local file to a page"));
     }
     Ok(())
@@ -466,6 +468,10 @@ mod tests {
             Err(Denial::NeedsConfirmation(_))
         ));
         assert_eq!(check_tool("upload", &args, &caps), Ok(()));
+        // FL.A1.b: an explicit confirm=true is the consent.
+        let mut ok = serde_json::Map::new();
+        ok.insert("confirm".into(), true.into());
+        assert_eq!(check_tool("upload", &ok, &Capabilities::all_actions()), Ok(()));
     }
 
     use super::*;

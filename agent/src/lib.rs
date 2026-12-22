@@ -201,6 +201,9 @@ pub struct AgentBrowser {
     routed_url: Option<String>,
     /// R3.3: whoever acts when the agent calls `handoff` (the GUI shell's human, or a scripted one).
     human: Option<Box<dyn HumanSurface>>,
+    /// FL.A1.b: the exact bytes of the files chosen per file input (the page's `input.files` only
+    /// carries lossy text). Cleared on every load; consumed by a multipart submission.
+    chosen_files: std::collections::HashMap<manuk_dom::NodeId, Vec<(String, String, Vec<u8>)>>,
 }
 
 /// R3.3: why the agent stopped, and how long it will wait.
@@ -717,6 +720,7 @@ impl AgentBrowser {
             act_err_mark: 0,
             routed_url: None,
             human: None,
+            chosen_files: Default::default(),
         }
     }
 
@@ -1022,6 +1026,7 @@ impl AgentBrowser {
         self.ws_send.clear();
         self.ws_gen += 1;
         self.routed_url = None;
+        self.chosen_files.clear();
         // The shield cache is keyed on DOM mutation count and box geometry, which two different documents
         // can share (REVIEW.2.a.a.a: `extract` answered with the previous page's text). It dies with its page.
         self.shield_cache.take();
@@ -1290,11 +1295,11 @@ impl AgentBrowser {
         &mut self,
         url: &str,
         content_type: &str,
-        body: String,
+        body: impl Into<Vec<u8>>,
         initiator: Option<&str>,
     ) -> Result<String> {
         manuk_net::set_top_level_document(url);
-        let resp = manuk_net::post_document(url, content_type, body.into_bytes().into(), initiator)
+        let resp = manuk_net::post_document(url, content_type, body.into().into(), initiator)
             .await
             .with_context(|| format!("POST {url}"))?;
         let final_url = resp.final_url.to_string();
@@ -2030,6 +2035,28 @@ impl AgentBrowser {
         Ok(())
     }
 
+    /// FL.A1.b — like [`Self::upload_handle`] but keeps the exact bytes, so a submission sends the
+    /// file as it is on disk (the page itself still sees lossy text through `input.files`).
+    pub fn upload_handle_bytes(
+        &mut self,
+        node: manuk_dom::NodeId,
+        files: &[(String, String, Vec<u8>)],
+    ) -> Result<()> {
+        let text: Vec<(String, String, String)> = files
+            .iter()
+            .map(|(n, m, b)| {
+                (
+                    n.clone(),
+                    m.clone(),
+                    String::from_utf8_lossy(b).into_owned(),
+                )
+            })
+            .collect();
+        self.upload_handle(node, &text)?;
+        self.chosen_files.insert(node, files.to_vec());
+        Ok(())
+    }
+
     /// W3.8 — drag `source` onto `target` (dragstart/dragenter/dragover/drop/dragend). `Ok(false)` when
     /// the page cancelled it.
     pub fn drag_handles(
@@ -2108,16 +2135,56 @@ impl AgentBrowser {
             match forms::submission_url(page.dom(), form, &page.final_url) {
                 Ok(url) => (Some(url), None, None),
                 Err(forms::SubmitError::PostUnsupported) => {
-                    // A file input makes this a multipart upload; the agent has no file bytes to
-                    // send, and urlencoding it would silently drop them, so refuse loudly.
+                    // A file input makes this a multipart upload. Only files the agent chose
+                    // (`upload`) are sent; urlencoding would silently drop them.
                     if !forms::file_inputs(page.dom(), form).is_empty() {
-                        return Err(anyhow!(
-                            "form has a file input; file uploads are not supported"
-                        ));
-                    }
-                    let p = forms::urlencoded_submission(page.dom(), form, &page.final_url)
+                        let mut files = Vec::new();
+                        for n in page.dom().descendants(form) {
+                            if let Some(fs) = self.chosen_files.get(&n) {
+                                let name = page
+                                    .dom()
+                                    .element(n)
+                                    .and_then(|e| e.attr("name"))
+                                    .unwrap_or_default()
+                                    .to_string();
+                                for (fname, mime, bytes) in fs {
+                                    files.push((
+                                        name.clone(),
+                                        fname.clone(),
+                                        mime.clone(),
+                                        bytes.clone(),
+                                    ));
+                                }
+                            }
+                        }
+                        if files.is_empty() {
+                            return Err(anyhow!(
+                                "form has a file input; choose a file with `upload` first"
+                            ));
+                        }
+                        let boundary = "----manukFormBoundary7MA4YWxkTrZu0gW";
+                        let m = forms::multipart_submission(
+                            page.dom(),
+                            form,
+                            &page.final_url,
+                            &files,
+                            boundary,
+                        )
                         .map_err(|e| anyhow!("{e}"))?;
-                    (None, Some(p), Some(page.final_url.clone()))
+                        (
+                            None,
+                            Some((m.url, m.content_type, m.body)),
+                            Some(page.final_url.clone()),
+                        )
+                    } else {
+                        let p = forms::urlencoded_submission(page.dom(), form, &page.final_url)
+                            .map_err(|e| anyhow!("{e}"))?;
+                        (
+                            None,
+                            Some((p.url, p.content_type, p.body.into_bytes())),
+                            Some(page.final_url.clone()),
+                        )
+                    }
                 }
                 Err(e) => return Err(anyhow!("{e}")),
             }
@@ -2128,23 +2195,23 @@ impl AgentBrowser {
         }
         // POST: the body travels in the request, never in the URL. The submitting page is the
         // SameSite initiator, so a cross-site POST withholds the target's session cookie.
-        let post = post.expect("post or get");
-        if self.crosses_site(&post.url) {
-            let url = post.url.clone();
+        let (post_url, post_ct, post_body) = post.expect("post or get");
+        if self.crosses_site(&post_url) {
+            if post_ct.starts_with("multipart/") {
+                return Err(anyhow!(
+                    "cross-site file uploads are not supported by the engine backend"
+                ));
+            }
+            let url = post_url.clone();
             self.deferred = Some(DeferredNav::Post {
-                url: post.url,
-                content_type: post.content_type,
-                body: post.body,
+                url: post_url,
+                content_type: post_ct,
+                body: String::from_utf8_lossy(&post_body).into_owned(),
             });
             return Ok(Activation::Submitted(url));
         }
         let final_url = self
-            .post_navigate(
-                &post.url,
-                &post.content_type,
-                post.body,
-                initiator.as_deref(),
-            )
+            .post_navigate(&post_url, &post_ct, post_body, initiator.as_deref())
             .await?;
         Ok(Activation::Submitted(final_url))
     }
