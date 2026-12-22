@@ -2658,19 +2658,35 @@ fn is_labelable(dom: &Dom, node: NodeId) -> bool {
 /// Without `for`, it is the label's **first labelable descendant**.
 fn label_index(dom: &Dom, ids: &HashMap<String, NodeId>) -> LabelIndex {
     let mut out: LabelIndex = HashMap::new();
-    for n in document_order(dom, dom.root()) {
-        let Some(el) = dom.element(n) else { continue };
-        if el.name != "label" {
-            continue;
+    // A `<label>` associates within its own TREE SCOPE: the document, or one shadow root. `children`
+    // does not cross a shadow boundary, so each shadow root is walked as a scope of its own with its
+    // own id map — a label inside a shadow root named its input in no scope before this loop.
+    let mut scopes: Vec<(NodeId, Option<HashMap<String, NodeId>>)> = vec![(dom.root(), None)];
+    for sr in dom.all_shadow_roots() {
+        let mut local = HashMap::new();
+        for n in document_order(dom, sr) {
+            if let Some(id) = dom.element(n).and_then(|e| e.id()) {
+                local.entry(id.to_string()).or_insert(n);
+            }
         }
-        let control = match el.attr("for") {
-            Some(f) => ids.get(f).copied().filter(|&c| is_labelable(dom, c)),
-            None => document_order(dom, n)
-                .into_iter()
-                .find(|&d| d != n && is_labelable(dom, d)),
-        };
-        if let Some(c) = control {
-            out.entry(c).or_default().push(n);
+        scopes.push((sr, Some(local)));
+    }
+    for (root, local) in &scopes {
+        let scope_ids = local.as_ref().unwrap_or(ids);
+        for n in document_order(dom, *root) {
+            let Some(el) = dom.element(n) else { continue };
+            if el.name != "label" {
+                continue;
+            }
+            let control = match el.attr("for") {
+                Some(f) => scope_ids.get(f).copied().filter(|&c| is_labelable(dom, c)),
+                None => document_order(dom, n)
+                    .into_iter()
+                    .find(|&d| d != n && is_labelable(dom, d)),
+            };
+            if let Some(c) = control {
+                out.entry(c).or_default().push(n);
+            }
         }
     }
     out

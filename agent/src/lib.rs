@@ -2170,10 +2170,19 @@ impl AgentBrowser {
     }
 
     async fn submit_form_at(&mut self, anchor: manuk_dom::NodeId) -> Result<Activation> {
-        let form = {
+        let owner = {
             let page = self.page.as_ref().context("no page loaded")?;
             forms::owning_form(page.dom(), anchor)
-                .ok_or_else(|| anyhow!("{}", forms::SubmitError::NoForm))?
+        };
+        let Some(form) = owner else {
+            // FL.A1.f: a field with no `<form>` (a script-driven search box, a shadow-root input)
+            // submits by its own Enter keydown — what `type(submit)` does in Chrome.
+            let page = self.page.as_mut().context("no page loaded")?;
+            let w = self.width as f32;
+            page.press_key(anchor, "Enter", &self.fonts, w);
+            page.relayout(&self.fonts, w);
+            self.settle().await;
+            return Ok(Activation::Inert);
         };
         // W4.D3.a.a.a: `form.submit()`-less activation (agent `submit`, MCP `type(submit)`) is still a
         // *requested* submission: the `submit` event fires first, so an inline
