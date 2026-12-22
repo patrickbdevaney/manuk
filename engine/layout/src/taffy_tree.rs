@@ -447,11 +447,18 @@ pub fn to_taffy_style(cs: &ComputedStyle, calc: &mut Vec<(f32, f32)>) -> Style {
             TaffyBoxSizing::ContentBox
         },
         position: map_position(cs.position),
-        inset: Rect {
-            left: lp_auto(cs.inset.left, calc),
-            right: lp_auto(cs.inset.right, calc),
-            top: lp_auto(cs.inset.top, calc),
-            bottom: lp_auto(cs.inset.bottom, calc),
+        // FL.H3.2.c: `top/left/right/bottom` do not apply to `position:static`; taffy has no static
+        // mode and would treat the box as `relative` and shift it (usa.gov: a static banner span
+        // keeping the mobile `left:-999em` sat at x=-12787 inside an inline-flex button).
+        inset: if cs.position == CssPosition::Static {
+            Rect::auto()
+        } else {
+            Rect {
+                left: lp_auto(cs.inset.left, calc),
+                right: lp_auto(cs.inset.right, calc),
+                top: lp_auto(cs.inset.top, calc),
+                bottom: lp_auto(cs.inset.bottom, calc),
+            }
         },
         // ⚠⚠⚠ **A NATURAL SIZE IS NOT A SPECIFIED SIZE.** `manuk_css::fill_natural_size` writes a
         // decoded bitmap's own pixel size into `width`/`height` and MARKS the axes it filled — the
