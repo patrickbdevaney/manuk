@@ -1077,6 +1077,11 @@ const PRELUDE: &str = r#"
         }
         var id = ++__fetchId;
         var method = (opts && opts.method) || "GET";
+        // Fetch spec "normalize a method": DELETE/GET/HEAD/OPTIONS/POST/PUT are byte-uppercased (PATCH and
+        // custom methods are NOT). dailymotion sends `method:"post"` to its token endpoint, which answers a
+        // literal `post` with a 400 HTML page.
+        method = String(method);
+        if (/^(delete|get|head|options|post|put)$/i.test(method)) { method = method.toUpperCase(); }
         var hdrs = (opts && opts.headers) ? __encHeaders(opts.headers) : "";
         var body;
         if (opts && opts.body && opts.body.__isFormData) {
@@ -1267,7 +1272,7 @@ const PRELUDE: &str = r#"
     };
     // `_sent` is the XHR standard's **send() flag**, and `open()` clears it: a reused XHR must accept
     // `withCredentials` again between requests, which is exactly what a connection-pooling wrapper does.
-    XMLHttpRequest.prototype.open = function(m, u) { this._m = m || "GET"; this._u = u || ""; this._h = []; this._sent = false; this.readyState = 1; };
+    XMLHttpRequest.prototype.open = function(m, u) { this._m = String(m || "GET"); if (/^(delete|get|head|options|post|put)$/i.test(this._m)) { this._m = this._m.toUpperCase(); } this._u = u || ""; this._h = []; this._sent = false; this.readyState = 1; };
     XMLHttpRequest.prototype.setRequestHeader = function(k, v) { if (k != null) this._h.push([k, v == null ? "" : v]); };
     XMLHttpRequest.prototype.getAllResponseHeaders = function() {
         var h = this._respHeaders; if (!h || !h.length) return "";
