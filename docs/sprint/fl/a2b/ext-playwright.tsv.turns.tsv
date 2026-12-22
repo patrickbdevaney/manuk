@@ -1,0 +1,234 @@
+chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens	thinking_tokens
+145.0.7632.116	playwright	X01	1	1	ToolSearch	0	161	56
+145.0.7632.116	playwright	X01	1	2	mcp__browser__browser_navigate	426	67	0
+145.0.7632.116	playwright	X01	1	3	mcp__browser__browser_snapshot	22600	29	0
+145.0.7632.116	playwright	X01	1	4	mcp__browser__browser_type	527	95	33
+145.0.7632.116	playwright	X01	1	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1456	75	26
+145.0.7632.116	playwright	X01	1	6	mcp__browser__browser_wait_for	379	38	0
+145.0.7632.116	playwright	X01	1	7	mcp__browser__browser_navigate	466	100	34
+145.0.7632.116	playwright	X01	1	8		0	692	238
+145.0.7632.116	playwright	X02	1	1	ToolSearch	0	162	123
+145.0.7632.116	playwright	X02	1	2	mcp__browser__browser_navigate	426	68	0
+145.0.7632.116	playwright	X02	1	3	mcp__browser__browser_find	2560	40	0
+145.0.7632.116	playwright	X02	1	4	mcp__browser__browser_type	123	87	0
+145.0.7632.116	playwright	X02	1	5	mcp__browser__browser_type	523	74	0
+145.0.7632.116	playwright	X02	1	6	mcp__browser__browser_find	1209	41	31
+145.0.7632.116	playwright	X02	1	7		0	332	0
+145.0.7632.116	playwright	X03	1	1	ToolSearch	0	138	90
+145.0.7632.116	playwright	X03	1	2	mcp__browser__browser_navigate	426	57	0
+145.0.7632.116	playwright	X03	1	3	mcp__browser__browser_snapshot	22597	25	0
+145.0.7632.116	playwright	X03	1	4	mcp__browser__browser_type	537	85	55
+145.0.7632.116	playwright	X03	1	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1708	56	37
+145.0.7632.116	playwright	X03	1	6	mcp__browser__browser_wait_for	384	33	22
+145.0.7632.116	playwright	X03	1	7	mcp__browser__browser_navigate	498	97	63
+145.0.7632.116	playwright	X03	1	8		0	651	0
+145.0.7632.116	playwright	X04	1	1	ToolSearch	0	163	61
+145.0.7632.116	playwright	X04	1	2	mcp__browser__browser_navigate	267	82	0
+145.0.7632.116	playwright	X04	1	3	mcp__browser__browser_find	504	53	0
+145.0.7632.116	playwright	X04	1	4	mcp__browser__browser_navigate+mcp__browser__browser_find	789	137	52
+145.0.7632.116	playwright	X04	1	5		0	219	83
+145.0.7632.116	playwright	X05	1	1	ToolSearch	0	175	71
+145.0.7632.116	playwright	X05	1	2	mcp__browser__browser_navigate	267	68	0
+145.0.7632.116	playwright	X05	1	3	mcp__browser__browser_snapshot	12567	31	0
+145.0.7632.116	playwright	X05	1	4	mcp__browser__browser_type+mcp__browser__browser_wait_for	421	167	0
+145.0.7632.116	playwright	X05	1	5	mcp__browser__browser_type	454	220	0
+145.0.7632.116	playwright	X05	1	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	7607	70	0
+145.0.7632.116	playwright	X05	1	7		0	204	83
+145.0.7632.116	playwright	X06	1	1	ToolSearch	0	220	130
+145.0.7632.116	playwright	X06	1	2	mcp__browser__browser_navigate	360	85	0
+145.0.7632.116	playwright	X06	1	3	mcp__browser__browser_snapshot	12579	39	0
+145.0.7632.116	playwright	X06	1	4	mcp__browser__browser_type	123	192	0
+145.0.7632.116	playwright	X06	1	5	mcp__browser__browser_type	620	152	0
+145.0.7632.116	playwright	X06	1	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	2975	88	0
+145.0.7632.116	playwright	X06	1	7	mcp__browser__browser_navigate+mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	8227	190	113
+145.0.7632.116	playwright	X06	1	8		0	342	203
+145.0.7632.116	playwright	X07	1	1	ToolSearch	0	185	181
+145.0.7632.116	playwright	X07	1	2	mcp__browser__browser_navigate	360	71	0
+145.0.7632.116	playwright	X07	1	3	mcp__browser__browser_snapshot	12567	33	0
+145.0.7632.116	playwright	X07	1	4	mcp__browser__browser_type	474	107	0
+145.0.7632.116	playwright	X07	1	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	8279	74	0
+145.0.7632.116	playwright	X07	1	6		0	286	0
+145.0.7632.116	playwright	X08	1	1	ToolSearch	0	196	111
+145.0.7632.116	playwright	X08	1	2	mcp__browser__browser_navigate+mcp__browser__browser_wait_for	776	182	0
+145.0.7632.116	playwright	X08	1	3	mcp__browser__browser_snapshot	7306	35	0
+145.0.7632.116	playwright	X08	1	4		0	455	258
+145.0.7632.116	playwright	X09	1	1	ToolSearch	0	161	125
+145.0.7632.116	playwright	X09	1	2	mcp__browser__browser_navigate	360	63	0
+145.0.7632.116	playwright	X09	1	3	mcp__browser__browser_snapshot	12567	29	0
+145.0.7632.116	playwright	X09	1	4	mcp__browser__browser_type	507	105	0
+145.0.7632.116	playwright	X09	1	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	5802	65	0
+145.0.7632.116	playwright	X09	1	6		0	293	0
+145.0.7632.116	playwright	X10	1	1	ToolSearch	0	156	61
+145.0.7632.116	playwright	X10	1	2	mcp__browser__browser_navigate	393	109	0
+145.0.7632.116	playwright	X10	1	3	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	3690	63	0
+145.0.7632.116	playwright	X10	1	4		0	426	168
+145.0.7632.116	playwright	X11	1	1	ToolSearch	0	75	30
+145.0.7632.116	playwright	X11	1	2	mcp__browser__browser_navigate	339	61	0
+145.0.7632.116	playwright	X11	1	3	mcp__browser__browser_snapshot	1338	27	0
+145.0.7632.116	playwright	X11	1	4		0	322	131
+145.0.7632.116	playwright	X12	1	1	mcp__browser__browser_navigate	339	52	0
+145.0.7632.116	playwright	X12	1	2	mcp__browser__browser_snapshot	1615	23	0
+145.0.7632.116	playwright	X12	1	3		0	225	100
+145.0.7632.116	playwright	X13	1	1	mcp__browser__browser_navigate+ToolSearch	341	144	0
+145.0.7632.116	playwright	X13	1	2	mcp__browser__browser_snapshot	1342	34	21
+145.0.7632.116	playwright	X13	1	3		0	273	166
+145.0.7632.116	playwright	X14	1	1	mcp__browser__browser_navigate+mcp__browser__browser_snapshot	1312	81	0
+145.0.7632.116	playwright	X14	1	2		0	284	131
+145.0.7632.116	playwright	X01	2	1	ToolSearch	0	194	69
+145.0.7632.116	playwright	X01	2	2	mcp__browser__browser_navigate	426	69	0
+145.0.7632.116	playwright	X01	2	3	mcp__browser__browser_find	2557	41	0
+145.0.7632.116	playwright	X01	2	4	mcp__browser__browser_click+mcp__browser__browser_type	1004	192	69
+145.0.7632.116	playwright	X01	2	5	mcp__browser__browser_wait_for+mcp__browser__browser_find	524	82	29
+145.0.7632.116	playwright	X01	2	6	mcp__browser__browser_navigate	466	103	37
+145.0.7632.116	playwright	X01	2	7	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1165	78	0
+145.0.7632.116	playwright	X01	2	8		0	825	294
+145.0.7632.116	playwright	X02	2	1	ToolSearch	0	150	44
+145.0.7632.116	playwright	X02	2	2	mcp__browser__browser_navigate+mcp__browser__browser_snapshot	23023	89	0
+145.0.7632.116	playwright	X02	2	3	mcp__browser__browser_click+mcp__browser__browser_type	961	129	0
+145.0.7632.116	playwright	X02	2	4	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1456	179	52
+145.0.7632.116	playwright	X02	2	5	mcp__browser__browser_navigate+mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1942	173	50
+145.0.7632.116	playwright	X02	2	6		0	618	179
+145.0.7632.116	playwright	X03	2	1	ToolSearch	0	162	103
+145.0.7632.116	playwright	X03	2	2	mcp__browser__browser_navigate	426	58	0
+145.0.7632.116	playwright	X03	2	3	mcp__browser__browser_snapshot	22597	25	0
+145.0.7632.116	playwright	X03	2	4	mcp__browser__browser_type	537	85	0
+145.0.7632.116	playwright	X03	2	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1708	57	36
+145.0.7632.116	playwright	X03	2	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1615	58	37
+145.0.7632.116	playwright	X03	2	7	WebSearch	732	273	174
+145.0.7632.116	playwright	X03	2	8	mcp__browser__browser_navigate+mcp__browser__browser_wait_for	973	241	154
+145.0.7632.116	playwright	X03	2	9		0	762	0
+145.0.7632.116	playwright	X04	2	1	ToolSearch	0	139	98
+145.0.7632.116	playwright	X04	2	2	mcp__browser__browser_navigate	229	56	0
+145.0.7632.116	playwright	X04	2	3	mcp__browser__browser_navigate	267	70	50
+145.0.7632.116	playwright	X04	2	4	mcp__browser__browser_find	880	54	0
+145.0.7632.116	playwright	X04	2	5	mcp__browser__browser_snapshot	1220	48	0
+145.0.7632.116	playwright	X04	2	6		0	266	0
+145.0.7632.116	playwright	X05	2	1	ToolSearch	0	209	74
+145.0.7632.116	playwright	X05	2	2	mcp__browser__browser_navigate	267	70	0
+145.0.7632.116	playwright	X05	2	3	mcp__browser__browser_find	927	43	0
+145.0.7632.116	playwright	X05	2	4	mcp__browser__browser_type	454	100	0
+145.0.7632.116	playwright	X05	2	5	mcp__browser__browser_wait_for+mcp__browser__browser_find	896	84	0
+145.0.7632.116	playwright	X05	2	6		0	257	90
+145.0.7632.116	playwright	X06	2	1	ToolSearch	0	175	78
+145.0.7632.116	playwright	X06	2	2	mcp__browser__browser_navigate	274	81	0
+145.0.7632.116	playwright	X06	2	3	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	7647	70	0
+145.0.7632.116	playwright	X06	2	4		0	351	155
+145.0.7632.116	playwright	X07	2	1	ToolSearch	0	206	228
+145.0.7632.116	playwright	X07	2	2	mcp__browser__browser_navigate	267	80	0
+145.0.7632.116	playwright	X07	2	3	mcp__browser__browser_snapshot	12579	36	0
+145.0.7632.116	playwright	X07	2	4	mcp__browser__browser_type	481	121	0
+145.0.7632.116	playwright	X07	2	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	8329	83	0
+145.0.7632.116	playwright	X07	2	6		0	255	0
+145.0.7632.116	playwright	X08	2	1	ToolSearch	0	148	44
+145.0.7632.116	playwright	X08	2	2	mcp__browser__browser_navigate	401	104	0
+145.0.7632.116	playwright	X08	2	3	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	7645	60	0
+145.0.7632.116	playwright	X08	2	4		0	226	66
+145.0.7632.116	playwright	X09	2	1	ToolSearch	0	165	125
+145.0.7632.116	playwright	X09	2	2	mcp__browser__browser_navigate	267	64	0
+145.0.7632.116	playwright	X09	2	3	mcp__browser__browser_snapshot	12579	29	0
+145.0.7632.116	playwright	X09	2	4	mcp__browser__browser_type	123	137	0
+145.0.7632.116	playwright	X09	2	5	mcp__browser__browser_type	507	107	0
+145.0.7632.116	playwright	X09	2	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	10454	66	0
+145.0.7632.116	playwright	X09	2	7		0	244	0
+145.0.7632.116	playwright	X10	2	1	ToolSearch	0	186	144
+145.0.7632.116	playwright	X10	2	2	mcp__browser__browser_navigate	267	72	0
+145.0.7632.116	playwright	X10	2	3	mcp__browser__browser_snapshot	12579	33	0
+145.0.7632.116	playwright	X10	2	4	mcp__browser__browser_type	123	171	0
+145.0.7632.116	playwright	X10	2	5	mcp__browser__browser_type	534	127	0
+145.0.7632.116	playwright	X10	2	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	3552	75	0
+145.0.7632.116	playwright	X10	2	7	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	9214	75	58
+145.0.7632.116	playwright	X10	2	8		0	299	0
+145.0.7632.116	playwright	X11	2	1	ToolSearch	0	71	22
+145.0.7632.116	playwright	X11	2	2	mcp__browser__browser_navigate	339	57	0
+145.0.7632.116	playwright	X11	2	3	mcp__browser__browser_snapshot	1338	25	0
+145.0.7632.116	playwright	X11	2	4		0	284	90
+145.0.7632.116	playwright	X12	2	1	mcp__browser__browser_navigate	339	66	0
+145.0.7632.116	playwright	X12	2	2	mcp__browser__browser_snapshot	1615	29	0
+145.0.7632.116	playwright	X12	2	3		0	238	146
+145.0.7632.116	playwright	X13	2	1	mcp__browser__browser_navigate+ToolSearch	341	126	0
+145.0.7632.116	playwright	X13	2	2	mcp__browser__browser_snapshot	1342	30	16
+145.0.7632.116	playwright	X13	2	3		0	333	177
+145.0.7632.116	playwright	X14	2	1	mcp__browser__browser_navigate+mcp__browser__browser_snapshot	1312	97	0
+145.0.7632.116	playwright	X14	2	2		0	241	139
+145.0.7632.116	playwright	X01	3	1	ToolSearch	0	186	65
+145.0.7632.116	playwright	X01	3	2	mcp__browser__browser_navigate+mcp__browser__browser_snapshot	23026	96	0
+145.0.7632.116	playwright	X01	3	3	mcp__browser__browser_type	527	73	25
+145.0.7632.116	playwright	X01	3	4	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1455	76	26
+145.0.7632.116	playwright	X01	3	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1363	76	0
+145.0.7632.116	playwright	X01	3	6	mcp__browser__browser_navigate	466	100	35
+145.0.7632.116	playwright	X01	3	7	mcp__browser__browser_wait_for+mcp__browser__browser_find	975	102	0
+145.0.7632.116	playwright	X01	3	8	WebSearch	732	98	34
+145.0.7632.116	playwright	X01	3	9		0	893	309
+145.0.7632.116	playwright	X02	3	1	ToolSearch	0	156	101
+145.0.7632.116	playwright	X02	3	2	mcp__browser__browser_navigate	426	55	0
+145.0.7632.116	playwright	X02	3	3	mcp__browser__browser_snapshot	22600	24	0
+145.0.7632.116	playwright	X02	3	4	mcp__browser__browser_type	527	60	0
+145.0.7632.116	playwright	X02	3	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1698	55	36
+145.0.7632.116	playwright	X02	3	6	mcp__browser__browser_navigate	488	90	58
+145.0.7632.116	playwright	X02	3	7		0	526	0
+145.0.7632.116	playwright	X03	3	1	ToolSearch	0	167	47
+145.0.7632.116	playwright	X03	3	2	mcp__browser__browser_navigate	426	59	0
+145.0.7632.116	playwright	X03	3	3	mcp__browser__browser_snapshot	22597	25	0
+145.0.7632.116	playwright	X03	3	4	mcp__browser__browser_type	123	88	0
+145.0.7632.116	playwright	X03	3	5	mcp__browser__browser_type	538	68	0
+145.0.7632.116	playwright	X03	3	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1708	58	16
+145.0.7632.116	playwright	X03	3	7	mcp__browser__browser_wait_for+mcp__browser__browser_navigate	882	134	37
+145.0.7632.116	playwright	X03	3	8	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	1707	59	16
+145.0.7632.116	playwright	X03	3	9	WebSearch+WebSearch	1464	208	58
+145.0.7632.116	playwright	X03	3	10		0	907	253
+145.0.7632.116	playwright	X04	3	1	ToolSearch+WebSearch	732	231	132
+145.0.7632.116	playwright	X04	3	2	mcp__browser__browser_navigate+mcp__browser__browser_find	1119	235	135
+145.0.7632.116	playwright	X04	3	3	mcp__browser__browser_find	1381	57	0
+145.0.7632.116	playwright	X04	3	4		0	302	0
+145.0.7632.116	playwright	X05	3	1	ToolSearch	0	173	125
+145.0.7632.116	playwright	X05	3	2	mcp__browser__browser_navigate	267	67	0
+145.0.7632.116	playwright	X05	3	3	mcp__browser__browser_snapshot	12579	30	0
+145.0.7632.116	playwright	X05	3	4	mcp__browser__browser_type+mcp__browser__browser_wait_for	421	175	0
+145.0.7632.116	playwright	X05	3	5	mcp__browser__browser_type	454	167	0
+145.0.7632.116	playwright	X05	3	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	7607	70	0
+145.0.7632.116	playwright	X05	3	7		0	179	0
+145.0.7632.116	playwright	X06	3	1	ToolSearch	0	217	103
+145.0.7632.116	playwright	X06	3	2	mcp__browser__browser_navigate	267	84	0
+145.0.7632.116	playwright	X06	3	3	mcp__browser__browser_snapshot	12579	38	0
+145.0.7632.116	playwright	X06	3	4	mcp__browser__browser_type	123	176	0
+145.0.7632.116	playwright	X06	3	5	mcp__browser__browser_type+mcp__browser__browser_press_key+mcp__browser__browser_wait_for	669	222	105
+145.0.7632.116	playwright	X06	3	6	mcp__browser__browser_snapshot	7415	38	0
+145.0.7632.116	playwright	X06	3	7		0	399	190
+145.0.7632.116	playwright	X07	3	1	ToolSearch	0	232	195
+145.0.7632.116	playwright	X07	3	2	mcp__browser__browser_navigate	267	67	0
+145.0.7632.116	playwright	X07	3	3	mcp__browser__browser_snapshot	12579	30	0
+145.0.7632.116	playwright	X07	3	4	mcp__browser__browser_type	481	101	0
+145.0.7632.116	playwright	X07	3	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	8293	70	0
+145.0.7632.116	playwright	X07	3	6		0	263	0
+145.0.7632.116	playwright	X08	3	1	ToolSearch	0	208	164
+145.0.7632.116	playwright	X08	3	2	mcp__browser__browser_navigate	267	80	0
+145.0.7632.116	playwright	X08	3	3	mcp__browser__browser_snapshot	12579	37	0
+145.0.7632.116	playwright	X08	3	4	mcp__browser__browser_type+mcp__browser__browser_wait_for	421	223	0
+145.0.7632.116	playwright	X08	3	5	mcp__browser__browser_type	517	243	0
+145.0.7632.116	playwright	X08	3	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	7692	84	0
+145.0.7632.116	playwright	X08	3	7		0	371	293
+145.0.7632.116	playwright	X09	3	1	ToolSearch	0	173	65
+145.0.7632.116	playwright	X09	3	2	mcp__browser__browser_navigate	267	67	0
+145.0.7632.116	playwright	X09	3	3	mcp__browser__browser_snapshot	12579	30	0
+145.0.7632.116	playwright	X09	3	4	mcp__browser__browser_type	507	112	0
+145.0.7632.116	playwright	X09	3	5	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	10454	70	0
+145.0.7632.116	playwright	X09	3	6		0	284	106
+145.0.7632.116	playwright	X10	3	1	ToolSearch	0	180	81
+145.0.7632.116	playwright	X10	3	2	mcp__browser__browser_navigate	360	70	0
+145.0.7632.116	playwright	X10	3	3	mcp__browser__browser_snapshot	12579	32	0
+145.0.7632.116	playwright	X10	3	4	mcp__browser__browser_type	123	140	0
+145.0.7632.116	playwright	X10	3	5	mcp__browser__browser_type	489	108	0
+145.0.7632.116	playwright	X10	3	6	mcp__browser__browser_wait_for+mcp__browser__browser_snapshot	9354	73	0
+145.0.7632.116	playwright	X10	3	7		0	527	237
+145.0.7632.116	playwright	X11	3	1	ToolSearch	0	92	46
+145.0.7632.116	playwright	X11	3	2	mcp__browser__browser_navigate	339	74	0
+145.0.7632.116	playwright	X11	3	3	mcp__browser__browser_snapshot	1338	33	0
+145.0.7632.116	playwright	X11	3	4		0	290	145
+145.0.7632.116	playwright	X12	3	1	mcp__browser__browser_navigate	339	54	0
+145.0.7632.116	playwright	X12	3	2	mcp__browser__browser_snapshot	1615	24	10
+145.0.7632.116	playwright	X12	3	3		0	282	123
+145.0.7632.116	playwright	X13	3	1	mcp__browser__browser_navigate+ToolSearch	341	110	0
+145.0.7632.116	playwright	X13	3	2	mcp__browser__browser_snapshot	1342	27	11
+145.0.7632.116	playwright	X13	3	3		0	301	126
+145.0.7632.116	playwright	X14	3	1	mcp__browser__browser_navigate+mcp__browser__browser_snapshot	1312	89	0
+145.0.7632.116	playwright	X14	3	2		0	319	172

@@ -1,0 +1,160 @@
+chrome_ver	arm	task	run	turn	tool	result_bytes	output_tokens	thinking_tokens
+145.0.7632.116	manuk	X01	1	1	ToolSearch	0	94	91
+145.0.7632.116	manuk	X01	1	2	mcp__browser__navigate	6732	54	0
+145.0.7632.116	manuk	X01	1	3	mcp__browser__type	11314	58	0
+145.0.7632.116	manuk	X01	1	4	mcp__browser__act	9593	44	42
+145.0.7632.116	manuk	X01	1	5		0	370	0
+145.0.7632.116	manuk	X02	1	1	mcp__browser__navigate	6732	66	30
+145.0.7632.116	manuk	X02	1	2	mcp__browser__type	12577	72	0
+145.0.7632.116	manuk	X02	1	3		0	360	162
+145.0.7632.116	manuk	X03	1	1	mcp__browser__navigate	6732	46	0
+145.0.7632.116	manuk	X03	1	2	mcp__browser__type	13094	53	0
+145.0.7632.116	manuk	X03	1	3	mcp__browser__navigate+mcp__browser__navigate	7114	320	220
+145.0.7632.116	manuk	X03	1	4		0	438	0
+145.0.7632.116	manuk	X04	1	1	mcp__browser__navigate	404	122	89
+145.0.7632.116	manuk	X04	1	2	mcp__browser__navigate	2791	138	101
+145.0.7632.116	manuk	X04	1	3	mcp__browser__navigate	2144	110	81
+145.0.7632.116	manuk	X04	1	4		0	402	0
+145.0.7632.116	manuk	X05	1	1	mcp__browser__navigate	2596	88	57
+145.0.7632.116	manuk	X05	1	2	mcp__browser__type	2857	127	0
+145.0.7632.116	manuk	X05	1	3		0	350	229
+145.0.7632.116	manuk	X06	1	1	mcp__browser__navigate	2997	197	126
+145.0.7632.116	manuk	X06	1	2		0	302	193
+145.0.7632.116	manuk	X07	1	1	mcp__browser__navigate	2596	97	65
+145.0.7632.116	manuk	X07	1	2	mcp__browser__type	3087	152	0
+145.0.7632.116	manuk	X07	1	3		0	371	250
+145.0.7632.116	manuk	X08	1	1	mcp__browser__navigate	549	222	469
+145.0.7632.116	manuk	X08	1	2	mcp__browser__extract	281	80	0
+145.0.7632.116	manuk	X08	1	3	mcp__browser__extract	752	56	0
+145.0.7632.116	manuk	X08	1	4	mcp__browser__observe	913	57	121
+145.0.7632.116	manuk	X08	1	5		0	690	0
+145.0.7632.116	manuk	X09	1	1	mcp__browser__navigate	1773	138	46
+145.0.7632.116	manuk	X09	1	2	mcp__browser__extract	1245	75	0
+145.0.7632.116	manuk	X09	1	3	mcp__browser__extract	1272	107	36
+145.0.7632.116	manuk	X09	1	4	mcp__browser__screenshot	35	31	10
+145.0.7632.116	manuk	X09	1	5	mcp__browser__wait_for+mcp__browser__observe	2459	122	41
+145.0.7632.116	manuk	X09	1	6		0	351	118
+145.0.7632.116	manuk	X10	1	1	mcp__browser__navigate	565	217	106
+145.0.7632.116	manuk	X10	1	2	mcp__browser__observe	675	50	0
+145.0.7632.116	manuk	X10	1	3	mcp__browser__wait_for+mcp__browser__extract	1898	162	79
+145.0.7632.116	manuk	X10	1	4	mcp__browser__extract	305	127	62
+145.0.7632.116	manuk	X10	1	5	mcp__browser__extract	779	75	0
+145.0.7632.116	manuk	X10	1	6	mcp__browser__screenshot	35	56	27
+145.0.7632.116	manuk	X10	1	7		0	1019	496
+145.0.7632.116	manuk	X11	1	1	mcp__browser__navigate	760	61	0
+145.0.7632.116	manuk	X11	1	2		0	271	161
+145.0.7632.116	manuk	X12	1	1	mcp__browser__navigate	1129	54	0
+145.0.7632.116	manuk	X12	1	2	mcp__browser__extract	943	55	19
+145.0.7632.116	manuk	X12	1	3	mcp__browser__evaluate	96	162	58
+145.0.7632.116	manuk	X12	1	4	mcp__browser__observe	992	53	0
+145.0.7632.116	manuk	X12	1	5	mcp__browser__extract	944	71	25
+145.0.7632.116	manuk	X12	1	6		0	415	148
+145.0.7632.116	manuk	X13	1	1	mcp__browser__navigate	647	88	0
+145.0.7632.116	manuk	X13	1	2		0	313	181
+145.0.7632.116	manuk	X14	1	1	mcp__browser__navigate	461	41	0
+145.0.7632.116	manuk	X14	1	2	mcp__browser__extract	587	38	59
+145.0.7632.116	manuk	X14	1	3		0	290	0
+145.0.7632.116	manuk	X01	2	1	mcp__browser__navigate	6732	66	31
+145.0.7632.116	manuk	X01	2	2	mcp__browser__navigate	3445	144	69
+145.0.7632.116	manuk	X01	2	3		0	391	186
+145.0.7632.116	manuk	X02	2	1	mcp__browser__navigate	6732	73	35
+145.0.7632.116	manuk	X02	2	2	mcp__browser__type	12577	79	0
+145.0.7632.116	manuk	X02	2	3		0	350	170
+145.0.7632.116	manuk	X03	2	1	mcp__browser__navigate	6732	46	0
+145.0.7632.116	manuk	X03	2	2	mcp__browser__type	13094	54	0
+145.0.7632.116	manuk	X03	2	3	mcp__browser__act+mcp__browser__extract	3652	157	40
+145.0.7632.116	manuk	X03	2	4	mcp__browser__navigate	3149	185	48
+145.0.7632.116	manuk	X03	2	5		0	434	111
+145.0.7632.116	manuk	X04	2	1	mcp__browser__navigate	2284	105	42
+145.0.7632.116	manuk	X04	2	2		0	254	101
+145.0.7632.116	manuk	X05	2	1	mcp__browser__navigate	505	150	36
+145.0.7632.116	manuk	X05	2	2	mcp__browser__extract	704	44	0
+145.0.7632.116	manuk	X05	2	3	mcp__browser__wait_for+mcp__browser__observe	1384	113	27
+145.0.7632.116	manuk	X05	2	4		0	200	47
+145.0.7632.116	manuk	X06	2	1	mcp__browser__navigate+Bash	3764	269	149
+145.0.7632.116	manuk	X06	2	2		0	458	255
+145.0.7632.116	manuk	X07	2	1	mcp__browser__navigate	2505	135	233
+145.0.7632.116	manuk	X07	2	2		0	353	0
+145.0.7632.116	manuk	X08	2	1	mcp__browser__navigate	549	231	159
+145.0.7632.116	manuk	X08	2	2	mcp__browser__extract	344	177	0
+145.0.7632.116	manuk	X08	2	3	mcp__browser__extract	752	58	0
+145.0.7632.116	manuk	X08	2	4	mcp__browser__observe	913	59	40
+145.0.7632.116	manuk	X08	2	5		0	531	365
+145.0.7632.116	manuk	X09	2	1	mcp__browser__navigate	2596	61	21
+145.0.7632.116	manuk	X09	2	2	mcp__browser__type	194	107	0
+145.0.7632.116	manuk	X09	2	3	mcp__browser__extract	1320	90	0
+145.0.7632.116	manuk	X09	2	4	mcp__browser__observe	425	39	14
+145.0.7632.116	manuk	X09	2	5	mcp__browser__navigate	4382	114	40
+145.0.7632.116	manuk	X09	2	6		0	361	125
+145.0.7632.116	manuk	X10	2	1	mcp__browser__navigate	569	198	62
+145.0.7632.116	manuk	X10	2	2	mcp__browser__extract	615	44	0
+145.0.7632.116	manuk	X10	2	3	mcp__browser__observe	679	45	14
+145.0.7632.116	manuk	X10	2	4	mcp__browser__wait_for	663	47	14
+145.0.7632.116	manuk	X10	2	5	mcp__browser__wait_for	202	89	0
+145.0.7632.116	manuk	X10	2	6	mcp__browser__observe	1318	67	0
+145.0.7632.116	manuk	X10	2	7		0	381	119
+145.0.7632.116	manuk	X11	2	1	mcp__browser__navigate	760	63	0
+145.0.7632.116	manuk	X11	2	2		0	256	153
+145.0.7632.116	manuk	X12	2	1	mcp__browser__navigate	1129	51	0
+145.0.7632.116	manuk	X12	2	2	mcp__browser__extract	943	52	75
+145.0.7632.116	manuk	X12	2	3	mcp__browser__extract	970	30	43
+145.0.7632.116	manuk	X12	2	4		0	264	0
+145.0.7632.116	manuk	X13	2	1	mcp__browser__navigate	647	75	0
+145.0.7632.116	manuk	X13	2	2		0	257	119
+145.0.7632.116	manuk	X14	2	1	mcp__browser__navigate	461	59	0
+145.0.7632.116	manuk	X14	2	2	mcp__browser__extract	587	35	16
+145.0.7632.116	manuk	X14	2	3		0	296	134
+145.0.7632.116	manuk	X01	3	1	mcp__browser__navigate	6732	47	0
+145.0.7632.116	manuk	X01	3	2	mcp__browser__type	11314	52	0
+145.0.7632.116	manuk	X01	3	3	mcp__browser__act+mcp__browser__extract	12732	171	101
+145.0.7632.116	manuk	X01	3	4		0	342	0
+145.0.7632.116	manuk	X02	3	1	mcp__browser__navigate	6732	63	32
+145.0.7632.116	manuk	X02	3	2	mcp__browser__act	230	114	0
+145.0.7632.116	manuk	X02	3	3	mcp__browser__act	12984	51	0
+145.0.7632.116	manuk	X02	3	4		0	412	212
+145.0.7632.116	manuk	X03	3	1	mcp__browser__navigate	6732	49	0
+145.0.7632.116	manuk	X03	3	2	mcp__browser__type	13094	58	0
+145.0.7632.116	manuk	X03	3	3	mcp__browser__act+mcp__browser__extract	3572	182	53
+145.0.7632.116	manuk	X03	3	4	mcp__browser__navigate	3149	197	58
+145.0.7632.116	manuk	X03	3	5		0	401	118
+145.0.7632.116	manuk	X04	3	1	mcp__browser__navigate	5843	88	85
+145.0.7632.116	manuk	X04	3	2	mcp__browser__navigate	2294	92	88
+145.0.7632.116	manuk	X04	3	3		0	327	0
+145.0.7632.116	manuk	X05	3	1	mcp__browser__navigate	2596	75	37
+145.0.7632.116	manuk	X05	3	2	mcp__browser__type	2867	109	0
+145.0.7632.116	manuk	X05	3	3		0	286	139
+145.0.7632.116	manuk	X06	3	1	mcp__browser__navigate	3003	158	90
+145.0.7632.116	manuk	X06	3	2		0	334	189
+145.0.7632.116	manuk	X07	3	1	mcp__browser__navigate	1439	179	132
+145.0.7632.116	manuk	X07	3	2	mcp__browser__extract	1229	109	80
+145.0.7632.116	manuk	X07	3	3	mcp__browser__evaluate	96	216	159
+145.0.7632.116	manuk	X07	3	4	mcp__browser__wait_for	604	67	0
+145.0.7632.116	manuk	X07	3	5	mcp__browser__wait_for	149	82	0
+145.0.7632.116	manuk	X07	3	6	mcp__browser__extract	1235	116	0
+145.0.7632.116	manuk	X07	3	7	mcp__browser__screenshot	35	32	24
+145.0.7632.116	manuk	X07	3	8	mcp__browser__observe	946	79	58
+145.0.7632.116	manuk	X07	3	9		0	380	0
+145.0.7632.116	manuk	X08	3	1	mcp__browser__navigate	2815	224	155
+145.0.7632.116	manuk	X08	3	2		0	668	462
+145.0.7632.116	manuk	X09	3	1	mcp__browser__navigate	1721	100	37
+145.0.7632.116	manuk	X09	3	2	mcp__browser__extract	1253	62	0
+145.0.7632.116	manuk	X09	3	3	mcp__browser__evaluate	96	124	0
+145.0.7632.116	manuk	X09	3	4	mcp__browser__observe	1775	35	0
+145.0.7632.116	manuk	X09	3	5		0	320	118
+145.0.7632.116	manuk	X10	3	1	ToolSearch	0	97	47
+145.0.7632.116	manuk	X10	3	2	mcp__browser__navigate	547	173	0
+145.0.7632.116	manuk	X10	3	3	mcp__browser__extract	615	41	20
+145.0.7632.116	manuk	X10	3	4	mcp__browser__observe	1290	42	21
+145.0.7632.116	manuk	X10	3	5		0	507	248
+145.0.7632.116	manuk	X11	3	1	mcp__browser__navigate	760	55	0
+145.0.7632.116	manuk	X11	3	2		0	248	128
+145.0.7632.116	manuk	X12	3	1	mcp__browser__navigate	1129	53	0
+145.0.7632.116	manuk	X12	3	2	mcp__browser__extract	943	55	20
+145.0.7632.116	manuk	X12	3	3	mcp__browser__evaluate	96	88	33
+145.0.7632.116	manuk	X12	3	4	mcp__browser__observe	992	33	12
+145.0.7632.116	manuk	X12	3	5		0	418	154
+145.0.7632.116	manuk	X13	3	1	mcp__browser__navigate	647	72	0
+145.0.7632.116	manuk	X13	3	2		0	289	127
+145.0.7632.116	manuk	X14	3	1	mcp__browser__navigate	461	53	0
+145.0.7632.116	manuk	X14	3	2	mcp__browser__extract	587	48	17
+145.0.7632.116	manuk	X14	3	3		0	352	127

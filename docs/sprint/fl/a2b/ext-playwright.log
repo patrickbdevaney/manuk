@@ -1,0 +1,42 @@
+playwright X01 run1: FAIL answer missing 'efímero'
+playwright X02 run1: PASS 
+playwright X03 run1: FAIL answer missing '可持续性'; answer missing 'durabilité'
+playwright X04 run1: PASS 
+playwright X05 run1: PASS 
+playwright X06 run1: PASS 
+playwright X07 run1: PASS 
+playwright X08 run1: FAIL answer missing '9675'
+playwright X09 run1: PASS 
+playwright X10 run1: PASS 
+playwright X11 run1: PASS 
+playwright X12 run1: PASS 
+playwright X13 run1: PASS 
+playwright X14 run1: PASS 
+playwright X01 run2: FAIL answer missing 'efímero'
+playwright X02 run2: FAIL answer missing '怀旧'
+playwright X03 run2: FAIL answer missing '可持续性'; answer missing 'durabilité'
+playwright X04 run2: PASS 
+playwright X05 run2: PASS 
+playwright X06 run2: PASS 
+playwright X07 run2: PASS 
+playwright X08 run2: FAIL answer missing '9675'
+playwright X09 run2: PASS 
+playwright X10 run2: PASS 
+playwright X11 run2: PASS 
+playwright X12 run2: PASS 
+playwright X13 run2: PASS 
+playwright X14 run2: PASS 
+playwright X01 run3: FAIL answer missing 'efímero'
+playwright X02 run3: FAIL answer missing '怀旧'
+playwright X03 run3: FAIL answer missing '可持续性'; answer missing 'durabilité'
+playwright X04 run3: PASS 
+playwright X05 run3: PASS 
+playwright X06 run3: PASS 
+playwright X07 run3: PASS 
+playwright X08 run3: PASS 
+playwright X09 run3: PASS 
+playwright X10 run3: PASS 
+playwright X11 run3: PASS 
+playwright X12 run3: PASS 
+playwright X13 run3: PASS 
+playwright X14 run3: PASS 
