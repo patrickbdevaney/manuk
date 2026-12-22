@@ -1021,3 +1021,10 @@ Gate 1 (`perf1-profile.py --runs 3`, 20 live URLs, same binary both arms, arm B 
 Rust 0.91 vs 1.34, Python 0.95 vs 1.40.
 Gate 2: `MANUK_INCR_VERIFY=1` over the 22 URLs of the suite: 0 `INCR MISMATCH` lines. Gate 3: `incr::tests` + `stylo_engine::incr_tests` 9 green; mutant that inverts the
 "style unchanged -> clean" comparison turns 5 of them red.
+
+### PERF.1.2.b.a re-judged under FL.M1 (2026-12-22, chrome_ver=145.0.7632.116)
+
+The node was BLOCKED only on the 20% paired cascade bar (0.848 at load 30-60); PERF.1.2.b.a.a removed the per-pass style-map clone. Paired interleaved,
+same binary (`perf1-profile.py --runs 3 --manuk target/release/a11y-dump --manuk-b target/release/a11y-dump --env-b MANUK_FULL_RESTYLE=1`, 20 URLs, 60 OK pairs,
+rows `docs/sprint/perf1-pf12ba2/paired.jsonl`, host load ~10): Σ cascade A 67.86 s vs B 106.78 s = **0.636** (-36.4%); per run 0.614 / 0.651 / 0.642, so the delta is far outside
+the run-to-run spread. Incremental/all passes (>=70% on Rust, Alan_Turing, comix.to, mobile.bg), 0 INCR MISMATCH and the red mutants are from the earlier landings above.
