@@ -18,7 +18,15 @@ Mechanism:
 - The sender's origin and the frame id come from the host, so a frame cannot spoof either.
   `targetOrigin` is honoured (the default `/` never matches a cross-origin parent).
 
-Gate: `engine/page/tests/g_cross_origin_frame_message.rs`.
+Same-origin frames (FL.A1.a.a): a same-origin child's `parent` was still itself, so a button calling
+`parent.postMessage(...)` (full-browser flow F06) posted to its own window and the parent's `message`
+listener never ran. `set_pending_frame(.., same_origin=true)` now gives it a `parent` Proxy that reads
+through to the realm's own global but routes `postMessage` to the embedder queue. An about:blank or
+srcdoc child takes the embedder's URL as its origin, and a `/` target is delivered when the sender's
+origin equals the receiver's. Mutating the route away turns F06 red (parent text stays `quiet`).
+
+Gates: `engine/page/tests/g_cross_origin_frame_message.rs`,
+`engine/page/tests/fl_a1aa_same_origin_frame_post_message.rs`, full-browser `run.py --only F06`.
 
 Still open: the live window calls neither `settle_async` nor `pump_page_fetches`, so this is measured on
 the `render --gui-path` and agent pipelines only; nested frames are not pumped; `event.source` is null.

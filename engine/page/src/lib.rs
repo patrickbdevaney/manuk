@@ -7069,7 +7069,8 @@ impl Page {
         // `name`) before its scripts run. Same-origin and provisional documents are left as they were:
         // their scripts reach the parent's globals directly, which a message-only `parent` would take away.
         #[cfg(feature = "spidermonkey")]
-        if !provisional && !frame_same_origin(&self.final_url, url) {
+        if !provisional {
+            let same_origin = frame_same_origin(&self.final_url, url);
             let id = manuk_js::next_window_id();
             let name = self
                 .dom
@@ -7077,7 +7078,13 @@ impl Page {
                 .and_then(|e| e.attr("name"))
                 .unwrap_or_default()
                 .to_string();
-            manuk_js::set_pending_frame(id, url, &name);
+            // about:blank / srcdoc frames have no origin of their own: they are ours.
+            let origin_url = if same_origin && !url.contains("://") {
+                self.final_url.as_str()
+            } else {
+                url
+            };
+            manuk_js::set_pending_frame(id, origin_url, &name, same_origin);
             self.frame_ids.insert(node, id);
         }
         // A whole page, at the iframe's own viewport width — so its media queries and its layout see the
@@ -7450,6 +7457,7 @@ impl Page {
             // `targetOrigin` is a delivery restriction: the sender names who may read the payload.
             // `/` is "my own origin", which a cross-origin frame's parent never is.
             let allowed = m.target_origin == "*"
+                || (m.target_origin == "/" && own.as_deref() == Some(m.origin.as_str()))
                 || (own.is_some() && manuk_net::webstorage::origin_of(&m.target_origin) == own);
             if allowed {
                 self.deliver_message(&m.json, &m.origin, 0, fonts, viewport_width);

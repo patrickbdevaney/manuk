@@ -15113,7 +15113,7 @@ pub struct ThreadStateGuard {
     scroll: (f32, f32),
     esm: std::collections::HashMap<String, RootedTraceableBox<Heap<*mut JSObject>>>,
     pending_identity: Option<(u64, u64)>,
-    pending_frame: Option<(u64, String, String)>,
+    pending_frame: Option<(u64, String, String, bool)>,
     crypto: u64,
 }
 
@@ -15446,14 +15446,21 @@ impl PageContext {
         }
         // W7.H1.b.a.b: likewise a cross-origin frame's `parent`/`window.name` BEFORE its scripts, which is
         // when an embedded player or payment bridge reads its configuration and announces itself.
-        if let Some((frame_id, url, name)) = PENDING_FRAME.with(|p| p.borrow_mut().take()) {
+        if let Some((frame_id, url, name, same_origin)) =
+            PENDING_FRAME.with(|p| p.borrow_mut().take())
+        {
             let origin =
                 manuk_net::webstorage::origin_of(&url).unwrap_or_else(|| "null".to_string());
             let k = unsafe { held_key(raw_cx) };
             FRAME_REALMS.with(|h| h.borrow_mut().insert(k, (frame_id, origin)));
             let script = format!(
-                "globalThis.name = {};\n{FRAME_PARENT_JS}",
-                js_string_literal(&name)
+                "globalThis.name = {};\n{}",
+                js_string_literal(&name),
+                if same_origin {
+                    FRAME_PARENT_SAME_JS
+                } else {
+                    FRAME_PARENT_JS
+                }
             );
             rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
             let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"frame.js".to_owned(), 1);
@@ -24909,7 +24916,7 @@ unsafe fn forget_held_windows(cx: *mut RawJSContext) {
 thread_local! {
     /// W7.H1.b.a.b: set by the embedder just before it builds a CROSS-ORIGIN child `Page`, consumed by
     /// that document's context: `(frame_id, url, window.name)`.
-    static PENDING_FRAME: std::cell::RefCell<Option<(u64, String, String)>> =
+    static PENDING_FRAME: std::cell::RefCell<Option<(u64, String, String, bool)>> =
         const { std::cell::RefCell::new(None) };
     /// Realms that are cross-origin frames, keyed like [`HELD_WINDOWS`]: `(frame_id, origin)`. Host-owned,
     /// so a frame can claim neither another frame's identity nor another origin.
@@ -24933,8 +24940,11 @@ pub struct FrameMessage {
 }
 
 /// Mark the next document built on this thread as a cross-origin child frame.
-pub fn set_pending_frame(frame_id: u64, url: &str, name: &str) {
-    PENDING_FRAME.with(|p| *p.borrow_mut() = Some((frame_id, url.to_string(), name.to_string())));
+/// A `same_origin` frame keeps its full `parent` (reads pass through) and only gains a routed `postMessage`.
+pub fn set_pending_frame(frame_id: u64, url: &str, name: &str, same_origin: bool) {
+    PENDING_FRAME.with(|p| {
+        *p.borrow_mut() = Some((frame_id, url.to_string(), name.to_string(), same_origin))
+    });
 }
 
 /// Drop an identity no document claimed.
@@ -24993,6 +25003,25 @@ const FRAME_PARENT_JS: &str = r#"(function (g) {
     p.window = p.self = p.parent = p.top = p.frames = p;
     g.parent = p;
     g.top = p;
+})(globalThis)"#;
+
+/// FL.A1.a.a: a same-origin frame's `parent` stays what it was (the realm's own global, read through)
+/// except `postMessage`, which queues for the embedder so its `message` listeners fire.
+const FRAME_PARENT_SAME_JS: &str = r#"(function (g) {
+    var post = g.__postToParent;
+    var route = function (msg, target) {
+        if (target && typeof target === 'object') target = target.targetOrigin;
+        var json;
+        try { json = JSON.stringify(msg === undefined ? null : msg); } catch (e) { return; }
+        post(json, target === undefined ? '/' : String(target));
+    };
+    g.parent = new Proxy(g, {
+        get: function (t, k) {
+            if (k === 'postMessage') return route;
+            var v = t[k];
+            return (typeof v === 'function' && !('prototype' in v)) ? v.bind(t) : v;
+        }
+    });
 })(globalThis)"#;
 
 /// Allocate the next process-unique window id (host side, for ordinary tabs).
