@@ -193,6 +193,8 @@ pub struct AgentBrowser {
     ws_gen: u64,
     /// CPU.4.c: the shield (13 ms on rfc-editor) was recomputed 4x per navigate; cached by the page's state key.
     shield_cache: std::cell::RefCell<Option<((u64, u64), shield::Shield)>>,
+    /// FL.A1.a: handles for nodes INSIDE `<iframe>` documents (see `FrameHandles`).
+    frame_handles: std::cell::RefCell<FrameHandles>,
     /// W3.6: `manuk_js::script_error_count()` when the current act began.
     act_err_mark: usize,
     /// W4.A4: where the page's own `pushState` put the URL; cleared by every load.
@@ -633,6 +635,64 @@ fn fill(
     }
 }
 
+/// FL.A1.a: **per-frame handles.** An `<iframe>` holds its own document (its own arena), so a `NodeId`
+/// from inside it means nothing to the parent page. Observation grafts each frame's tree under its
+/// `<iframe>` node and re-labels every inner node with a synthetic id (generation `u32::MAX`, which an
+/// arena never reaches); this table maps a synthetic id back to `(chain of <iframe> nodes from the top
+/// page, node inside the innermost frame)`. The same inner node always gets the same synthetic id, so a
+/// handle survives a re-observation.
+#[derive(Default)]
+struct FrameHandles {
+    by_ref:
+        std::collections::HashMap<(Vec<manuk_dom::NodeId>, manuk_dom::NodeId), manuk_dom::NodeId>,
+    by_id:
+        std::collections::HashMap<manuk_dom::NodeId, (Vec<manuk_dom::NodeId>, manuk_dom::NodeId)>,
+}
+
+impl FrameHandles {
+    fn synth(&mut self, path: &[manuk_dom::NodeId], node: manuk_dom::NodeId) -> manuk_dom::NodeId {
+        let key = (path.to_vec(), node);
+        if let Some(id) = self.by_ref.get(&key) {
+            return *id;
+        }
+        let id = manuk_dom::NodeId((u32::MAX as u64) << 32 | (self.by_ref.len() as u64 + 1));
+        self.by_ref.insert(key.clone(), id);
+        self.by_id.insert(id, key);
+        id
+    }
+}
+
+/// Move a grafted frame subtree into the parent's coordinate space and clip it to the frame's box.
+fn shift_into_frame(n: &mut manuk_a11y::A11yNode, dx: f32, dy: f32, frame: manuk_a11y::Rect) {
+    if let Some(b) = n.bbox.as_mut() {
+        b.x += dx;
+        b.y += dy;
+    }
+    let mut c = n.clip.map(|c| manuk_a11y::Rect {
+        x: c.x + dx,
+        y: c.y + dy,
+        ..c
+    });
+    c = Some(match c {
+        None => frame,
+        Some(c) => {
+            let (x0, y0) = (c.x.max(frame.x), c.y.max(frame.y));
+            let x1 = (c.x + c.width).min(frame.x + frame.width);
+            let y1 = (c.y + c.height).min(frame.y + frame.height);
+            manuk_a11y::Rect {
+                x: x0,
+                y: y0,
+                width: (x1 - x0).max(0.0),
+                height: (y1 - y0).max(0.0),
+            }
+        }
+    });
+    n.clip = c;
+    for ch in n.children.iter_mut() {
+        shift_into_frame(ch, dx, dy, frame);
+    }
+}
+
 impl AgentBrowser {
     pub fn new(width: u32, height: u32) -> Self {
         AgentBrowser {
@@ -653,6 +713,7 @@ impl AgentBrowser {
             ws_events: tokio::sync::mpsc::unbounded_channel(),
             ws_gen: 0,
             shield_cache: std::cell::RefCell::new(None),
+            frame_handles: std::cell::RefCell::new(FrameHandles::default()),
             act_err_mark: 0,
             routed_url: None,
             human: None,
@@ -1613,7 +1674,170 @@ impl AgentBrowser {
         let page = self.page.as_ref().context("no page loaded")?;
         let mut t = page.a11y_tree();
         fill_text(&mut t, page.dom());
+        if std::env::var("MANUK_IFRAME_WALK_MUTATE").is_ok_and(|v| v == "off") {
+            return Ok(t);
+        }
+        self.graft_frames(&mut t, page, &[]);
         Ok(t)
+    }
+
+    /// FL.A1.a: put the tree of every `<iframe>` document under its `<iframe>` node, in the parent's
+    /// coordinates, with per-frame handles (see [`FrameHandles`]). Nested frames recurse.
+    fn graft_frames(&self, n: &mut manuk_a11y::A11yNode, page: &Page, path: &[manuk_dom::NodeId]) {
+        let real = n.node;
+        for c in n.children.iter_mut() {
+            self.graft_frames(c, page, path);
+        }
+        if let (Some(cp), Some(bb)) = (page.child_page(real), n.bbox) {
+            let mut sub = cp.a11y_tree();
+            fill_text(&mut sub, cp.dom());
+            let mut p2 = path.to_vec();
+            p2.push(real);
+            self.graft_frames(&mut sub, cp, &p2);
+            shift_into_frame(&mut sub, bb.x, bb.y, bb);
+            n.children.push(sub);
+        }
+        if !path.is_empty() {
+            n.node = self.frame_handles.borrow_mut().synth(path, real);
+        }
+    }
+
+    /// Is `node` a synthetic handle for a node inside an `<iframe>` document?
+    pub fn is_frame_handle(&self, node: manuk_dom::NodeId) -> bool {
+        self.frame_ref(node).is_some()
+    }
+
+    /// The frame chain and inner node a synthetic handle stands for.
+    fn frame_ref(
+        &self,
+        node: manuk_dom::NodeId,
+    ) -> Option<(Vec<manuk_dom::NodeId>, manuk_dom::NodeId)> {
+        self.frame_handles.borrow().by_id.get(&node).cloned()
+    }
+
+    fn frame_page(&self, path: &[manuk_dom::NodeId]) -> Option<&Page> {
+        let mut p = self.page.as_ref()?;
+        for f in path {
+            p = p.child_page(*f)?;
+        }
+        Some(p)
+    }
+
+    /// Centre of a grafted handle's box, in top-document coordinates.
+    fn frame_handle_point(&self, node: manuk_dom::NodeId) -> Result<(f32, f32)> {
+        let t = self.a11y_tree_with_text()?;
+        let b = t
+            .iter()
+            .find(|n| n.node == node)
+            .and_then(|n| n.bbox)
+            .ok_or_else(|| anyhow!("frame node {} has no box to act on", node.0))?;
+        Ok((b.x + b.width / 2.0, b.y + b.height / 2.0))
+    }
+
+    /// FL.A1.a: click a node inside an `<iframe>`: a real pointer press at its centre, which the engine
+    /// routes into the frame (and through nested frames); then perform what the frame's form queued.
+    pub async fn click_frame_handle(&mut self, node: manuk_dom::NodeId) -> Result<Activation> {
+        let (cx, cy) = self.frame_handle_point(node)?;
+        if cy < self.scroll_y || cy > self.scroll_y + self.height as f32 {
+            self.scroll_y = 0.0;
+            self.scroll_by(cy - self.height as f32 / 3.0);
+        }
+        let (fonts, w) = (&self.fonts, self.width as f32);
+        self.page
+            .as_mut()
+            .context("no page loaded")?
+            .dispatch_click_at(cx, cy, fonts, w);
+        self.settle().await;
+        self.perform_frame_submits().await;
+        Ok(Activation::Inert)
+    }
+
+    /// A form inside a frame that a click submitted: fire its `submit` event, then send the request.
+    /// The frame's own document is NOT replaced with the response (follow-up FL.A1.a.a).
+    async fn perform_frame_submits(&mut self) {
+        fn collect(
+            p: &Page,
+            cur: &mut Vec<manuk_dom::NodeId>,
+            out: &mut Vec<Vec<manuk_dom::NodeId>>,
+        ) {
+            for f in p.child_frame_nodes() {
+                cur.push(f);
+                out.push(cur.clone());
+                if let Some(c) = p.child_page(f) {
+                    collect(c, cur, out);
+                }
+                cur.pop();
+            }
+        }
+        let mut chains = Vec::new();
+        if let Some(p) = self.page.as_ref() {
+            collect(p, &mut Vec::new(), &mut chains);
+        }
+        for chain in chains {
+            let queued = self
+                .frame_page(&chain)
+                .and_then(|cp| cp.take_form_submits().1.into_iter().next());
+            let Some((form, _)) = queued else { continue };
+            let (fonts, w) = (&self.fonts, self.width as f32);
+            let proceed = self
+                .page
+                .as_mut()
+                .and_then(|p| {
+                    let mut c = p;
+                    for f in &chain {
+                        c = c.child_page_mut(*f)?;
+                    }
+                    Some(c.dispatch_submit(form, fonts, w))
+                })
+                .unwrap_or(false);
+            self.settle().await;
+            if !proceed {
+                continue;
+            }
+            let req = self.frame_page(&chain).map(|cp| {
+                let base = cp.final_url.clone();
+                match forms::submission_url(cp.dom(), form, &base) {
+                    Ok(url) => (Some(url), None, base),
+                    Err(_) => (
+                        None,
+                        forms::urlencoded_submission(cp.dom(), form, &base).ok(),
+                        base,
+                    ),
+                }
+            });
+            match req {
+                Some((Some(url), _, base)) => {
+                    let _ = manuk_net::fetch_from(&url, Some(&base)).await;
+                }
+                Some((None, Some(post), base)) => {
+                    let _ = manuk_net::post_document(
+                        &post.url,
+                        &post.content_type,
+                        post.body.into_bytes().into(),
+                        Some(&base),
+                    )
+                    .await;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// FL.A1.a: type into a field inside an `<iframe>` (the frame's own document takes the focus).
+    pub fn type_into_frame_handle(&mut self, node: manuk_dom::NodeId, text: &str) -> Result<()> {
+        let (path, inner) = self.frame_ref(node).context("unknown frame handle")?;
+        let (fonts, w) = (&self.fonts, self.width as f32);
+        let mut p = self.page.as_mut().context("no page loaded")?;
+        for f in &path {
+            p = p.child_page_mut(*f).context("frame is gone")?;
+        }
+        if !p.type_text(inner, text, 0.0, fonts, w) {
+            return Err(anyhow!(
+                "node {} cannot take focus (inert or disabled)",
+                node.0
+            ));
+        }
+        Ok(())
     }
 
     /// Resolve a `role` + accessible `name` to a DOM node (substring, case-insensitive).
@@ -1745,6 +1969,9 @@ impl AgentBrowser {
     /// E1 — type `text` into a text field addressed by its stable [`NodeId`] handle (from
     /// [`Self::resolve_handle`] or the a11y tree's `node`), skipping name re-resolution.
     pub fn type_into_handle(&mut self, node: manuk_dom::NodeId, text: &str) -> Result<()> {
+        if self.frame_ref(node).is_some() {
+            return self.type_into_frame_handle(node, text);
+        }
         let page = self.page.as_mut().context("no page loaded")?;
         if !page
             .dom()

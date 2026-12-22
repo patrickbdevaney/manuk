@@ -3731,6 +3731,11 @@ pub fn contained<T>(what: &str, f: impl FnOnce() -> T) -> Option<T> {
 /// returns do not.
 pub const MAX_IFRAME_DEPTH: u8 = 2;
 
+thread_local! {
+    /// FL.A1.a: how deep the async frame loader / pump is inside nested frames right now.
+    static FRAME_NEST_DEPTH: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
 pub fn load_budget() -> std::time::Duration {
     static B: std::sync::OnceLock<std::time::Duration> = std::sync::OnceLock::new();
     *B.get_or_init(|| {
@@ -6418,6 +6423,15 @@ impl Page {
         budget: std::time::Duration,
     ) {
         if self.js.is_none() {
+            // FL.A1.a: a script-less parent can still hold scripted frames (a bare `<iframe src>` page), and
+            // a click inside one queues a `fetch` in the CHILD. Without this the child was never pumped and
+            // its beacon sat in the queue forever.
+            if !self.child_pages.is_empty() && std::env::var_os("MANUK_FRAME_PUMP_MUTATE").is_none()
+            {
+                let started = std::time::Instant::now();
+                self.pump_child_frames(fonts, viewport_width, 600, &started, budget)
+                    .await;
+            }
             return;
         }
         let started = std::time::Instant::now();
@@ -6489,6 +6503,14 @@ impl Page {
                 "__timeBudget = Math.max(__timeBudget, __now) + {slice_ms};"
             ));
             child.pump_page_fetches(fonts, w, started, budget).await;
+            // FL.A1.a: a frame inside this frame has its own event loop too (see `pump_child_frames`'s
+            // contract above: it was "direct children only", which stranded a nested frame's beacon).
+            let depth = FRAME_NEST_DEPTH.with(|d| d.get());
+            if depth + 1 < MAX_IFRAME_DEPTH {
+                FRAME_NEST_DEPTH.with(|d| d.set(depth + 1));
+                Box::pin(child.pump_child_frames(fonts, w, slice_ms, started, budget)).await;
+                FRAME_NEST_DEPTH.with(|d| d.set(depth));
+            }
         }
         // A child's script round can leave the thread's frame registry pointing at the child.
         self.publish_iframe_docs(fonts);
@@ -7495,6 +7517,19 @@ impl Page {
                 false,
                 prepared,
             );
+            // FL.A1.a: the child was built by the SYNC loader, which fetches no subframes of its own, so a
+            // frame inside a frame (an ad slot in a widget, a login iframe in an embed) had no document at
+            // all. Load the child's frames now, bounded by `MAX_IFRAME_DEPTH` (the fork-bomb guard).
+            let depth = FRAME_NEST_DEPTH.with(|d| d.get());
+            if depth + 1 < MAX_IFRAME_DEPTH
+                && std::env::var_os("MANUK_NESTED_FRAME_MUTATE").is_none()
+            {
+                if let Some(child) = self.child_pages.get_mut(&node) {
+                    FRAME_NEST_DEPTH.with(|d| d.set(depth + 1));
+                    Box::pin(child.fetch_and_load_iframes(fonts, 0.0)).await;
+                    FRAME_NEST_DEPTH.with(|d| d.set(depth));
+                }
+            }
         }
     }
 
@@ -13099,6 +13134,16 @@ impl Page {
     /// FRAME's own document believes, which is a different question from what the parent shows.
     pub fn child_page(&self, node: manuk_dom::NodeId) -> Option<&Page> {
         self.child_pages.get(&node)
+    }
+
+    /// FL.A1.a: the same, mutable — the agent acts INSIDE a frame through it.
+    pub fn child_page_mut(&mut self, node: manuk_dom::NodeId) -> Option<&mut Page> {
+        self.child_pages.get_mut(&node)
+    }
+
+    /// FL.A1.a: the `<iframe>` nodes this page holds a document for.
+    pub fn child_frame_nodes(&self) -> Vec<manuk_dom::NodeId> {
+        self.child_pages.keys().copied().collect()
     }
 
     /// Click at a **document point**, routing INTO a frame when the point lands inside one.

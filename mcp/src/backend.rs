@@ -323,6 +323,9 @@ impl Backend for AgentBrowser {
         self.pending().line()
     }
     async fn click(&mut self, node: NodeId) -> Result<String> {
+        if self.is_frame_handle(node) {
+            return Ok(describe(self.click_frame_handle(node).await?));
+        }
         Ok(describe(self.activate(node).await?))
     }
     fn type_text(&mut self, node: NodeId, text: &str) -> Result<()> {
