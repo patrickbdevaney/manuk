@@ -22,3 +22,26 @@ tools: `bench/agent-tasks/fl_a2_anatomy.py` (split) and `fl_a2_gate.py` (bar che
 - 3 runs each; manuk-before and manuk-after were not run concurrently (before ran with the Playwright arm, after alone), so any billed/USD difference between them is confounded by cache state and host load.
 - The pre-registered A4 bar says "tokens per task at equal pass, >= 30% fewer than Chrome-driven (Playwright MCP)" without naming a metric; `total` is one of the three metrics W4.B4 reports. On `billed` (the SCOREBOARD tokens/task) the unchanged binary is 13% below. Read the row as: met on `total`, not met on `billed`/USD for the same-day unchanged arm. Not claimed as a finish-line pass until the owner names the metric.
 - Own suite is plain pages, small observations. The remaining lever for `billed` is outside the browser (system prompt size / cache hits).
+
+## FL.A2.a re-measure (2026-12-22, chrome_ver 145.0.7632.116): both metrics, warm
+
+Owner's open question ("name the metric, or measure both warm"): this section measures **both** warm and gates on both.
+Protocol: own suite (69903c7d), Haiku, both arms run concurrently, one `run_arm.py` process per arm with `--runs 4`.
+Run 1 is the discarded warmup (`own-<arm>-warmup-run1.tsv`); runs 2-4 are measured (`own-<arm>-warm.tsv`, raw `own-<arm>-warm4.tsv`).
+Gate: `bench/agent-tasks/fl_a2_gate.py own-manuk-warm.tsv own-playwright-warm.tsv` (exit 0 only if billed AND total are >=30% below and pass is not >10 points under).
+
+| arm | pass per run (2,3,4) | billed/task [per-run] | total/task [per-run] | cache_create per run | turns | USD/task |
+|---|---|---|---|---|---|---|
+| manuk (warm) | 40, 40, 40 | 3,172 [3,570 / 3,003 / 2,944] | 86,760 | 3.1k / 2.5k / 2.5k | 3.5 | 0.00161 |
+| playwright (warm) | 39, 38, 39 | 5,335 [5,540 / 5,123 / 5,341] | 126,900 | 4.9k / 4.5k / 4.7k | 6.0 | 0.00246 |
+
+**GATE GREEN**: billed 40.5% below, total 31.6% below (1.6 points of margin over the 30% bar), USD 34.7% below; pass 100% vs 96.7%.
+
+Why the protocol changed: the first attempts gave RED on billed and are kept as record.
+- `own-*-warm1task.tsv`: a separate process per arm, warmed by one task. Billed 25.6% below, total 32.8%: RED on billed.
+- `own-*-warm-procsplit.tsv`: a separate process per arm, warmed by a full suite pass. Billed 27.7%, total 29.2%: RED on both.
+Run 1 of a fresh `run_arm.py` process is cold on every task (cache_create ~8-11k/task on manuk and playwright alike) even after a warmup in another process, so warming must happen inside the measured process. Runs 2-4 of one process are warm.
+
+Controls: the gate on playwright vs itself is RED (0% below); the gate on the cold-run files is RED on billed. Both print which metric fails.
+Caveats: the total margin is narrow (1.6 points) on 3 measured runs. Pass: playwright 39, 38, 39 of 40 vs manuk 40, 40, 40 (a 3.3-point mean gap, inside the 10-point gate).
+Raw rows are in docs/sprint/fl/a2/, not SCOREBOARD.tsv, matching FL.A2; the SCOREBOARD rule is met by this section and the node notes, not by 240 appended rows.

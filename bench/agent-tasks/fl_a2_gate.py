@@ -1,8 +1,10 @@
 #!/usr/bin/env python3 -I
-"""FL.A2 gate: fl_a2_gate.py MANUK.tsv PLAYWRIGHT.tsv  -> per-metric % below Playwright (3-run means), exit 1 unless
->=30% below on `total` (in+out+cache_create+cache_read, the context the model is billed to read every turn) AND manuk's
-per-run pass counts are not >10 points under Playwright's. billed (in+out+cache_create) and USD are printed as well; they
-are dominated by prompt-cache state (run 1 pays the system prompt), so they are reported but not what the bar reads."""
+"""FL.A2 gate (FL.A2.a, node gate: billed AND total): fl_a2_gate.py MANUK.tsv PLAYWRIGHT.tsv -> per-metric % below
+Playwright (3-run means). Exit 0 only if BOTH `billed` (in+out+cache_create) AND `total` (in+out+cache_create+cache_read)
+are >=30% below Playwright, AND manuk's per-run pass mean is not >10 points under Playwright's. USD is printed, not gated.
+The row must name the failing metric(s); the printout does. Measure both arms warm: the Claude prompt cache is cold on the
+first run of every run_arm.py PROCESS (measured 2026-12-22: run 1 cache_create ~11k/task, runs 2-4 ~2.5-3k), so run the arm in
+one process with --runs 4, keep run 1 as the discarded warmup, and gate on runs 2-4."""
 import csv, sys, collections, statistics as st
 def load(p):
     R = list(csv.DictReader(open(p), delimiter="\t")); runs = collections.defaultdict(list)
@@ -16,7 +18,7 @@ def load(p):
 a, b = load(sys.argv[1]), load(sys.argv[2]); ok = True
 for k in ("billed", "total", "usd"):
     d = 1 - a[k] / b[k]; print(f"{k}: manuk {a[k]:,.4g} vs playwright {b[k]:,.4g} -> {d:+.1%} below")
-    if k == "total" and d < 0.30: ok = False
+    if k in ("billed", "total") and d < 0.30: ok = False; print(f"  FAILS 30% bar: {k}")
 print(f"pass: manuk {a['pass']:.1%} vs playwright {b['pass']:.1%}")
 if a["pass"] < b["pass"] - 0.10: ok = False
 print("GATE", "GREEN" if ok else "RED"); sys.exit(0 if ok else 1)
