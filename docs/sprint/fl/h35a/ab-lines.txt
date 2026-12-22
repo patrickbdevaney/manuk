@@ -1,0 +1,18 @@
+h12 r1 base video          degraded D=6.5 ink_ratio=10.35 cold=6.7s rss=546.2 p95=0.77
+h35 r1 base dev            broken   engine:timeout cold=60.0s rss=None p95=None
+h37 r1 base dev            broken   D=164.4 ink_ratio=0.01 cold=16.1s rss=151.0 p95=13.32
+h12 r2 base video          degraded D=6.5 ink_ratio=10.35 cold=6.5s rss=535.7 p95=1.05
+h35 r2 base dev            degraded D=8.7 ink_ratio=0.26 cold=57.5s rss=2022.4 p95=2.83
+h37 r2 base dev            broken   D=164.4 ink_ratio=0.01 cold=16.8s rss=150.4 p95=13.81
+h12 r3 base video          degraded D=6.5 ink_ratio=10.35 cold=6.4s rss=560.1 p95=0.78
+h35 r3 base dev            degraded D=8.7 ink_ratio=0.26 cold=55.0s rss=2020.0 p95=2.8
+h37 r3 base dev            broken   D=164.4 ink_ratio=0.01 cold=18.6s rss=150.2 p95=13.7
+h12 r1 new video          degraded D=6.5 ink_ratio=10.35 cold=6.7s rss=547.9 p95=0.83
+h35 r1 new dev            degraded D=8.7 ink_ratio=0.26 cold=55.8s rss=2032.8 p95=2.61
+h37 r1 new dev            broken   D=179.6 ink_ratio=0.20 cold=46.4s rss=266.2 p95=14.37
+h12 r2 new video          degraded D=6.5 ink_ratio=10.35 cold=6.3s rss=537.9 p95=0.74
+h35 r2 new dev            degraded D=8.7 ink_ratio=0.26 cold=55.7s rss=2035.9 p95=2.65
+h37 r2 new dev            broken   D=179.6 ink_ratio=0.20 cold=53.3s rss=264.8 p95=13.19
+h12 r3 new video          degraded D=6.5 ink_ratio=10.35 cold=6.5s rss=537.4 p95=0.97
+h35 r3 new dev            degraded D=8.7 ink_ratio=0.26 cold=59.0s rss=2062.0 p95=2.65
+h37 r3 new dev            broken   D=179.6 ink_ratio=0.20 cold=55.5s rss=259.7 p95=13.45
