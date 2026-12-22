@@ -36,6 +36,11 @@ pub struct ScrollAnchor {
 use manuk_js::import_scan::scan_static_import_specifiers;
 use std::collections::HashMap;
 
+thread_local! {
+    /// Set when a canvas bitmap crossed to the painter; `Page::advance_live_clock` reads it back.
+    static CANVAS_DREW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 use anyhow::{Context, Result};
 use manuk_css::{
     diff_style, MinimalCascade, RestyleDamage, Rgba, StyleEngine, StyleMap, Stylesheet,
@@ -7865,6 +7870,7 @@ impl Page {
 
     fn drain_canvases(&mut self) {
         for (id, w, h, rgba) in manuk_js::canvas_bitmaps() {
+            CANVAS_DREW.with(|c| c.set(true));
             self.images.insert(
                 manuk_dom::NodeId(id),
                 std::rc::Rc::new(manuk_paint::DecodedImage {
@@ -12312,6 +12318,56 @@ impl Page {
         self.eval_for_test(&format!("__timeBudget = (__now || 0) + {ms};"));
         #[cfg(not(feature = "spidermonkey"))]
         let _ = ms;
+    }
+
+    /// **Does the page have a timer armed (a `setInterval` animation, a `setTimeout` chain)?** The
+    /// window asks before deciding to keep waking: an idle page costs nothing.
+    pub fn has_live_timers(&self) -> bool {
+        !self.pending_work().0.is_empty()
+    }
+
+    /// **Let a live window's real time reach the page's virtual clock.** The load drains timers on a
+    /// virtual clock that stops at the load horizon, and nothing opened it again once the window was
+    /// idle, so a `setInterval` canvas animation drew its first frame and froze. The window calls this
+    /// every ~50 ms while `has_live_timers`: the clock opens `ms` further, whatever became due runs, a
+    /// dirty DOM is laid out again, and canvases a script drew into are handed to the painter.
+    ///
+    /// Returns whether the screen owes a repaint — a DOM change or a canvas draw. A page whose timer
+    /// changes nothing visible (an analytics poll) returns `false`, so it does not make the window
+    /// repaint at 20 Hz.
+    #[cfg(feature = "spidermonkey")]
+    pub fn advance_live_clock(
+        &mut self,
+        fonts: &FontContext,
+        viewport_width: f32,
+        ms: u32,
+    ) -> bool {
+        if self.js.is_none() {
+            return false;
+        }
+        // `eval_for_test` drains canvases itself, so "a script drew" is read from the flag it sets.
+        CANVAS_DREW.with(|c| c.set(false));
+        self.eval_for_test(&format!(
+            "__timeBudget = Math.max(__timeBudget, __now) + {ms};"
+        ));
+        self.drain_canvases();
+        let drew = CANVAS_DREW.with(|c| c.replace(false));
+        let root = self.dom.root();
+        let dirty = self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root);
+        if dirty {
+            self.relayout(fonts, viewport_width);
+        }
+        dirty || drew
+    }
+
+    #[cfg(not(feature = "spidermonkey"))]
+    pub fn advance_live_clock(
+        &mut self,
+        _fonts: &FontContext,
+        _viewport_width: f32,
+        _ms: u32,
+    ) -> bool {
+        false
     }
 
     /// W5.L3: remember a JSON-looking response the page itself fetched (see `data_log`).

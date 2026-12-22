@@ -1,0 +1,13 @@
+<title>cv</title><body style="margin:0;background:#fff">
+<canvas id="c" width="300" height="150" style="display:block;width:300px;height:150px"></canvas>
+<script>
+var c = document.getElementById('c'), g = c.getContext('2d'), n = 0;
+function draw() {
+  n++;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 300, 150);
+  g.fillStyle = 'rgb(' + ((n * 40) % 256) + ',60,200)'; g.fillRect(10 + (n * 20) % 240, 20, 40, 40);
+  g.fillStyle = '#2a2'; g.fillRect(10, 100, 280, 30);
+}
+draw();
+setInterval(draw, 200);
+</script>
