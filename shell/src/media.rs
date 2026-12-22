@@ -95,6 +95,62 @@ impl MediaSet {
         self.idl_rate.clear();
     }
 
+    /// **Is a picture on screen changing right now?** A video that is playing and not at its end.
+    /// The window asks this to decide whether to keep drawing frames while nothing else happens: with
+    /// no input and no page work the event loop sleeps, and a sleeping loop shows a playing video as
+    /// one frozen frame (or, before the first redraw, as nothing at all).
+    pub fn is_playing(&self) -> bool {
+        self.players.values().flatten().any(|e| {
+            e.player.as_ref().is_some_and(|p| {
+                let t = p.transport();
+                t.is_playing() && !t.ended()
+            })
+        })
+    }
+
+    /// **The play/pause button of `<video controls>`**: a playing element pauses; a paused or finished
+    /// one plays (a finished one from the start, as a browser's does). Returns whether the element is
+    /// tracked, i.e. whether anything changed.
+    pub fn toggle(&mut self, node: NodeId) -> bool {
+        let Some(Some(e)) = self.players.get_mut(&node) else {
+            return false;
+        };
+        let playing = match e.player.as_ref() {
+            Some(p) => p.transport().is_playing() && !p.transport().ended(),
+            None => e
+                .audio
+                .as_ref()
+                .is_some_and(|a| a.lock().is_ok_and(|f| f.is_playing() && !f.exhausted())),
+        };
+        let restart = !playing
+            && match e.player.as_ref() {
+                Some(p) => p.transport().ended(),
+                None => e
+                    .audio
+                    .as_ref()
+                    .is_some_and(|a| a.lock().is_ok_and(|f| f.exhausted())),
+            };
+        if let Some(p) = e.player.as_mut() {
+            if playing {
+                p.pause();
+            } else {
+                if restart {
+                    p.seek(0.0);
+                }
+                p.play();
+            }
+        }
+        if let Some(a) = e.audio.as_ref() {
+            if let Ok(mut f) = a.lock() {
+                if restart {
+                    f.seek_seconds(0.0);
+                }
+                f.set_playing(!playing);
+            }
+        }
+        true
+    }
+
     /// Has this element already been given its bytes — successfully or not?
     ///
     /// The fetch side asks this so a URL is requested once. Answering only for *successful* decodes
@@ -112,13 +168,26 @@ impl MediaSet {
     ///
     /// Returns whether a picture is now available — the caller repaints on `true`.
     pub fn load(&mut self, node: NodeId, bytes: &[u8]) -> bool {
+        self.load_with(node, bytes, true)
+    }
+
+    /// [`load`](Self::load) with the start state chosen by the caller: `autoplay == false` leaves the
+    /// video paused on its first frame (and its audio feed paused with it) until [`toggle`](Self::toggle).
+    pub fn load_with(&mut self, node: NodeId, bytes: &[u8], autoplay: bool) -> bool {
         if let Some(mut p) = Self::decode(bytes) {
-            p.play();
+            if autoplay {
+                p.play();
+            } else {
+                p.pause();
+            }
             if let Some(&r) = self.idl_rate.get(&node) {
                 p.set_rate(r);
             }
-            let audio =
-                Self::decode_audio(bytes).map(|pcm| Arc::new(Mutex::new(AudioFeed::new(pcm))));
+            let audio = Self::decode_audio(bytes).map(|pcm| {
+                let mut f = AudioFeed::new(pcm);
+                f.set_playing(autoplay);
+                Arc::new(Mutex::new(f))
+            });
             self.players.insert(
                 node,
                 Some(Entry {
@@ -521,6 +590,50 @@ mod tests {
     const PAGE_HTML: &str = r#"<!doctype html><html><body>
         <video id="v" width="160" height="120" src="movie.mp4"></video>
       </body></html>"#;
+
+    /// FL.H2.c: a `<video controls>` waits for the person (paused on frame one, however long the
+    /// page sits), and `toggle` is its play button. Red if `load_with` ignores `autoplay` (the clip
+    /// then runs on its own) or if `toggle` does not start it (the picture never moves).
+    #[test]
+    fn g_media_toggle() {
+        let fonts = manuk_text::FontContext::new();
+        let mut page = manuk_page::Page::load(PAGE_HTML, "https://video.test/", &fonts, 800.0);
+        let (node, _) = page.pending_media_urls()[0].clone();
+        let mut set = MediaSet::new();
+        assert!(set.load_with(node, AV, false), "the fixture must decode");
+        assert!(
+            set.advance(0.0, &mut page, None),
+            "frame one is published while paused"
+        );
+        let first = painted(&page);
+        for _ in 0..10 {
+            set.advance(0.2, &mut page, None);
+        }
+        assert_eq!(
+            first,
+            painted(&page),
+            "a paused video must not advance on its own"
+        );
+        assert!(set.toggle(node), "toggle reaches the tracked element");
+        for _ in 0..10 {
+            set.advance(0.2, &mut page, None);
+        }
+        assert_ne!(
+            first,
+            painted(&page),
+            "after the play click the picture moves"
+        );
+        assert!(set.toggle(node));
+        let paused_at = painted(&page);
+        for _ in 0..10 {
+            set.advance(0.2, &mut page, None);
+        }
+        assert_eq!(paused_at, painted(&page), "a second click pauses again");
+        assert!(
+            !set.toggle(NodeId(u64::MAX)),
+            "an untracked node is not a media element"
+        );
+    }
 
     #[test]
     fn g_media_drive() {

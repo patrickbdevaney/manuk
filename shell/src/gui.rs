@@ -371,6 +371,11 @@ struct App {
     /// rather than a fixed guess at the frame interval. A hardcoded 1/60 makes every video play at
     /// exactly the wrong speed on any machine that misses vsync.
     media_last_tick: std::time::Instant,
+    /// When the page's virtual clock was last opened to real time (`pump_live_page`).
+    live_clock_last: std::time::Instant,
+    /// When `pump_live_page` last did work: a redraw it requests re-enters `about_to_wait` at once,
+    /// so without this the pump would spin instead of stepping every `LIVE_PAGE_STEP_MS`.
+    live_pump_last: std::time::Instant,
     /// The one live output stream (tick 350), bound to some playing element's [`AudioFeed`].
     /// `None` + `audio_tried` = the device probe failed (headless box) — degraded, silent, honest.
     ///
@@ -491,11 +496,56 @@ enum PageAction {
     Submit(manuk_dom::NodeId),
     /// Toggle this checkbox/radio.
     Toggle(manuk_dom::NodeId),
+    /// Click on a `<video controls>`/`<audio controls>`: play it, or pause it if it is playing.
+    Media(manuk_dom::NodeId),
     /// Nothing actionable — clear focus.
     Clear,
 }
 
 impl App {
+    /// **Keep a page that moves on its own moving.** Returns whether the window should wake again
+    /// soon. Two sources, both invisible to an event loop that only wakes for input:
+    ///
+    /// * a **playing `<video>`** — ask for a redraw; `RedrawRequested` runs `advance_media`, which
+    ///   marks the paint pending only when the frame actually changed;
+    /// * **armed page timers** (a `setInterval` canvas animation, a clock) — open the page's virtual
+    ///   clock by the real time that passed, run what became due, and repaint if that changed the
+    ///   DOM or drew into a canvas. A timer that changes nothing visible does not repaint.
+    fn pump_live_page(&mut self) -> bool {
+        let now = std::time::Instant::now();
+        if now.duration_since(self.live_pump_last).as_millis() < u128::from(LIVE_PAGE_STEP_MS) - 3 {
+            return true; // woken early (by the redraw we asked for): not a step yet
+        }
+        self.live_pump_last = now;
+        let video = self.media.is_playing();
+        let timers = self.page.as_ref().is_some_and(|p| p.has_live_timers());
+        if timers {
+            let dt = now.duration_since(self.live_clock_last).as_millis() as u32;
+            if dt >= 16 {
+                self.live_clock_last = now;
+                let w = self.viewport.width;
+                let mut drew = false;
+                self.with_scroll_anchor(|app| {
+                    let fonts = &app.fonts;
+                    if let Some(page) = app.page.as_mut() {
+                        drew = page.advance_live_clock(fonts, w, dt.min(250));
+                    }
+                });
+                if drew {
+                    self.rerender();
+                }
+            }
+        } else {
+            self.live_clock_last = now;
+        }
+        if video {
+            if let Some(w) = &self.window {
+                w.request_redraw();
+            }
+        }
+        video || timers
+    }
+
     fn new(
         url: String,
         width: u32,
@@ -622,6 +672,8 @@ impl App {
             nav_gen: 0,
             media: crate::media::MediaSet::new(),
             media_last_tick: std::time::Instant::now(),
+            live_clock_last: std::time::Instant::now(),
+            live_pump_last: std::time::Instant::now(),
             audio_out: None,
             audio_tried: false,
             ws_send: std::collections::HashMap::new(),
@@ -797,6 +849,14 @@ impl App {
         }
 
         match self.classify_page_click(doc_x, doc_y) {
+            PageAction::Media(node) => {
+                self.blur_focused_input();
+                tracing::info!("click: toggle media playback");
+                if self.media.toggle(node) {
+                    self.media_last_tick = std::time::Instant::now();
+                    self.rerender();
+                }
+            }
             PageAction::Link(url) => {
                 self.blur_focused_input();
                 tracing::info!(url = %url, "click: follow link");
@@ -858,6 +918,11 @@ impl App {
                 }
                 Some("textarea") => return PageAction::FocusInput(n),
                 Some("button") => return PageAction::Submit(n),
+                Some("video" | "audio")
+                    if dom.element(n).is_some_and(|e| e.attr("controls").is_some()) =>
+                {
+                    return PageAction::Media(n);
+                }
                 _ => {}
             }
             cur = dom.parent(n);
@@ -1718,7 +1783,14 @@ impl App {
         if gen != self.nav_gen || tab != self.tab_id {
             return;
         }
-        let ok = self.media.load(node, &bytes);
+        // A `<video controls>` without `autoplay` waits for the person to press play (a click on it,
+        // `PageAction::Media`); a bare `<video>` has no way to be started by hand, so it still plays.
+        let autoplay = self.page.as_ref().is_none_or(|p| {
+            p.dom()
+                .element(node)
+                .is_none_or(|e| e.attr("autoplay").is_some() || e.attr("controls").is_none())
+        });
+        let ok = self.media.load_with(node, &bytes, autoplay);
         // Tell the PAGE either way. A failure is the more important report of the two: it is what
         // lets a site show its fallback instead of a dead player, and it is the half a driver that
         // only reports success silently drops.
@@ -1732,6 +1804,9 @@ impl App {
             return; // recorded as a known failure inside `load`; never re-requested
         }
         self.advance_media();
+        // The first frame is owed to the screen now: `advance_media` only marks the paint pending, and
+        // an idle window (no input, nothing animating) never redraws on its own.
+        self.rerender();
     }
 
     /// Push the current frame of every playing video into the page, and repaint only if the
@@ -5691,11 +5766,20 @@ impl ApplicationHandler<NavEvent> for App {
             event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
                 std::time::Instant::now() + std::time::Duration::from_millis(500),
             ));
+        } else if self.pump_live_page() {
+            // Something on the page moves by itself (a playing video, a timer-driven canvas): wake
+            // again in one frame-ish step instead of sleeping until the next input event.
+            event_loop.set_control_flow(winit::event_loop::ControlFlow::WaitUntil(
+                std::time::Instant::now() + std::time::Duration::from_millis(LIVE_PAGE_STEP_MS),
+            ));
         } else {
             event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
         }
     }
 }
+
+/// How often a window with a live page (playing video, armed timers) wakes itself.
+const LIVE_PAGE_STEP_MS: u64 = 33;
 
 impl App {
     /// W7.H2 — publish the page's engine a11y tree to the platform AT. A no-op (not even a tree

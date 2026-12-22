@@ -2061,3 +2061,10 @@ page. Fuzz target: `audio_stream`.
 - **A decoder fuzz harness must bound work per input, not only input size.** Two bytes of Opus are 120 ms of audio, so
   a 4 KiB input still cost seconds. `fuzz/fuzz_targets/media_audio.rs` cuts a track to 16 packets and 60 ms of Opus;
   the engine's PCM bounds are tested by `hostile_audio.rs` instead.
+- **A `<video controls>` without `autoplay` starts paused and its click is the play button (FL.H2.c).** The shell used to
+  autoplay every video at load, so a 14 s clip had finished before a person (or the H2 harness) clicked it, and the click
+  went nowhere: `media_diff=0.000`. `MediaSet::load_with(autoplay)` + `toggle`; bare `<video>` (no controls) still plays,
+  because a script-driven player has no other way to start in the shell. An idle window sleeps, so `App::pump_live_page`
+  wakes it every 33 ms while a video plays or the page has armed timers; `Page::advance_live_clock` opens the virtual
+  clock (it stopped at the 6 s load horizon) so a `setInterval` canvas animation keeps drawing. Gates: `g_media_toggle`,
+  `bench/human-tasks/canvas_repaint.py` (red on `fixtures/canvas_static.html`), `run.py --fixtures --only fx-video`.
