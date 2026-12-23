@@ -8,7 +8,7 @@ Arms: SpiderMonkey (mozjs_sys 153.9) through `a11y-dump` with `MANUK_JIT_MODE=fu
 ## Policy table (the code is `tier_for` in `engine/js/src/sm/hardening.rs`; one function, tested)
 | context | tier | why (numbers below) | measured cost vs the alternative |
 |---|---|---|---|
-| agent on an untrusted page (default) | SpiderMonkey **baseline** | Ion, wasm-JIT and native regexp off removes 65 of 214 JS-engine CVEs since 2020 (Ion 15, wasm 49, regexp 1); up to 47 more are baseline-or-Ion; page settle costs little (see below) | CPU-bound kernels 1.1x-8x slower than full (fib27 9.0 vs 2.6 ms); settle over 200 sites: +5% sum of per-site medians vs full (2097 vs 1998 s) on the 3-run FL.J2.c pass; re-measured on the 26 flagged sites with 5 interleaved runs per tier (FL.J2.c.a, `docs/sprint/fl/JS-POLICY-settle-recheck.tsv`): **0 of 26 disjoint-band slower under baseline** (0 faster, 26 overlap), sum +1.5% (256930 vs 260794 ms): the baseline settle cost is within noise |
+| agent on an untrusted page (default) | SpiderMonkey **baseline** | Ion, wasm-JIT and native regexp off removes 82 of 308 JS-engine CVEs since 2020 (Ion 16, wasm 64, regexp 2); up to 63 more are baseline-or-Ion; page settle costs little (see below) | CPU-bound kernels 1.1x-8x slower than full (fib27 9.0 vs 2.6 ms); settle over 200 sites: +5% sum of per-site medians vs full (2097 vs 1998 s) on the 3-run FL.J2.c pass; re-measured on the 26 flagged sites with 5 interleaved runs per tier (FL.J2.c.a, `docs/sprint/fl/JS-POLICY-settle-recheck.tsv`): **0 of 26 disjoint-band slower under baseline** (0 faster, 26 overlap), sum +1.5% (256930 vs 260794 ms): the baseline settle cost is within noise |
 | agent, operator `--jitless` | SpiderMonkey **none** | no generated machine code at all | 1.9x-9.6x slower than baseline on kernels (fib27 86 vs 9.0 ms); settle over 200 sites: +12.5% vs baseline (2360 vs 2097 s), 44 sites disjoint-slower vs 10 faster |
 | human browsing (address bar, any site) | SpiderMonkey **baseline** | any URL is untrusted; same exposure argument as the agent | same as row 1; a heavy web app that is CPU-bound pays the kernel ratios (Speedometer is unscoreable, see below) |
 | local page (loopback/file/about, operator-controlled) | SpiderMonkey **full** | no untrusted code; fastest tier | none (this is the fastest) |
@@ -45,50 +45,51 @@ Reading: the baseline tier's settle cost is small in aggregate (+5% on the 3-run
 | tier | JIT code pages | SpiderMonkey CVE exposure | unsafe surface |
 |---|---|---|---|
 | full | RWX-transition JIT pages, Ion + baseline + wasm JIT | the 12 CVEs fixed since ESR 140.12 (MFSA 2026-70 .. 2026-99, incl. critical CVE-2026-15718, wasm) were wasm/JIT bugs, 0 in the frontend (SYNTHESIS.md, LEDGER W1B03); **the full table counts 26 JS-engine CVEs in that window, 5 of them GC or other-runtime, so the 12-sample is not the window** | C++ engine + our embedding (616 `unsafe` sites, JS-SCORECARD) |
-| baseline | baseline-compiler pages only; Ion and wasm JIT off | removes the Ion, wasm and regexp classes (65 CVEs); baseline tier keeps 1 confirmed CacheIR CVE, up to 47 with JIT-unspecified | same |
-| none | no generated code | removes the JIT class entirely (112 of 214 JS-engine CVEs since 2020); 102 remain (GC 37, runtime 61, frontend 2, builtins 2) (Microsoft 2021: ~45% of V8 CVEs were JIT, the rest are not removed by jitless) | same |
+| baseline | baseline-compiler pages only; Ion and wasm JIT off | removes the Ion, wasm and regexp classes (82 CVEs); baseline tier keeps 4 confirmed CacheIR CVEs, up to 63 with JIT-unspecified | same |
+| none | no generated code | removes the JIT class entirely (145 of 308 JS-engine CVEs since 2020); 163 remain (GC 55, runtime 98, frontend 5, builtins 5) (Microsoft 2021: ~45% of V8 CVEs were JIT, the rest are not removed by jitless) | same |
 | own engine / Boa | none (interpreters) | n/a; both re-import their own bug classes | 0 (ownjs, forbid) / ~566 mentions (Boa) |
-CVE history **by tier since 2020** is measured in the section "CVE history by tier since 2020" below (MFSA titles plus Bugzilla; 276 CVEs stay unclassified).
+CVE history **by tier since 2020** is measured in the section "CVE history by tier since 2020" below (MFSA titles plus Bugzilla; 97 CVEs stay unclassified).
 
 ## CVE history by tier since 2020 (FL.J2.a, measured 2026-12-19; chrome_ver=145.0.7632.116)
 
 **Method.** 529 Mozilla advisory pages (`mfsa2020-01` .. `mfsa2026-142`, fetched from mozilla.org). 2023-16 was missing on the first pass and was re-fetched; 2021-46 returns 404 upstream, so it is not an advisory. Every `<h4 id="CVE-...">` entry was parsed; a CVE listed in several advisories is counted once (first advisory id shown). Tier comes from the component label in the advisory title (`JavaScript Engine: JIT component`, `JavaScript: WebAssembly component`, `JavaScript: GC component`, `JavaScript Engine component`, `JavaScript: Standard Library component`). Where the title names no component, the Bugzilla component of the linked bug decides (1533 bug ids were visible to anonymous REST; security-restricted bugs are not). Inside `JavaScript Engine: JIT`, the bug summary splits Ion (MIR/LIR node or codegen names such as `MObjectKeysLength`, `CodeGenerator`, `IonAnalysis`) from baseline/CacheIR (`baseline`, `CacheIR`, `IC`); a JIT CVE with neither is `JIT-unspecified`. Inside `JavaScript Engine component` the summary splits `frontend` (parser/bytecode words), `regexp`, `GC`, else `other-runtime`. Scripts: `/tmp/fl-j2a-parse/` (not committed); raw rows: `docs/sprint/fl/JS-POLICY-CVE.tsv` (all 2299 CVEs, one row each, with class and basis).
 
-**Totals.** 2299 distinct CVEs in advisories dated 2020+. **214 are JS-engine CVEs** (table below). 50 mention JavaScript in a title but are web content, XSLT, IMAP, Reader View or devtools (`excluded-not-engine`, in the TSV). 1759 carry a non-JS component. **276 cannot be tiered**: no component label and no visible JS bug (`UNLABELLED-memory-safety`, all listed in the TSV). Nothing is dropped; the 276 are the open bound on every JS number below.
+**Totals.** 2299 distinct CVEs in advisories dated 2020+. **308 are JS-engine CVEs** (table below; 214 tiered from advisory title or bug in FL.J2.a, +94 rollup CVEs tiered in FL.J2.a.a). 50 mention JavaScript in a title but are web content, XSLT, IMAP, Reader View or devtools (`excluded-not-engine`, in the TSV). 1759 carry a non-JS component. **97 cannot be tiered** (`UNLABELLED-memory-safety`, all listed in the TSV, each with the source that failed in its `basis` column). FL.J2.a.a found that the first pass had missed the per-CVE Bugzilla links on the rollup advisories ("Memory safety bugs fixed in Firefox N"): 274 of the 276 then-unlabelled CVEs link 1 to 65 bugs on their MFSA page, 1672 of 1778 distinct bug ids are visible to anonymous REST. Result for the 276: 94 contain at least one JavaScript-component bug (now JS-engine rows, basis `rollup-bug-component`), 85 have every bug visible and none JavaScript (`excluded-other-component`), 95 have security-restricted bugs and no visible JS bug, and 2 link no bug. The remaining 97 are the open bound. A rollup CVE is tiered by its **most persistent** visible JS bug (hardest to remove by turning JIT off: runtime > GC > frontend > builtins > baseline > JIT-unspecified > regexp > Ion > wasm), so no removal count is inflated by a rollup that also has a non-JIT bug. Red Hat's hydra API and the Debian tracker were checked for CVE-2024-9403: they carry only the rollup text, no component, so they cannot resolve restricted bugs. Reproduce: `scripts/js-policy-cve/rollup.py <mfsa-pages-dir> <bugzilla-json>`.
 
-### Counts per tier (214 JS-engine CVEs)
+### Counts per tier (308 JS-engine CVEs)
 
 | tier | CVEs | full | baseline | none |
 |---|---|---|---|---|
-| Ion (MIR/LIR/codegen named) | 15 | yes | no | no |
-| wasm-JIT (`JavaScript: WebAssembly`) | 49 | yes | no | no |
-| regexp (native regexp, 1 CVE) | 1 | yes | no | no |
-| JIT-unspecified (no tier in title or bug) | 46 | yes | **maybe** | no |
-| baseline/CacheIR (named) | 1 | yes | yes | no |
-| GC (`JavaScript: GC`) | 37 | yes | yes | yes |
-| frontend (parser/bytecode) | 2 | yes | yes | yes |
-| other-runtime (`JavaScript Engine component`, no JIT/GC/parser words) | 61 | yes | yes | yes |
-| other-builtins (`JavaScript: Standard Library`) | 2 | yes | yes | yes |
-| **sure reachable** | | **214** | **103** | **102** |
+| Ion (MIR/LIR/codegen named) | 16 | yes | no | no |
+| wasm-JIT (`JavaScript: WebAssembly`) | 64 | yes | no | no |
+| regexp (native regexp, 2 CVEs) | 2 | yes | no | no |
+| JIT-unspecified (no tier in title or bug) | 59 | yes | **maybe** | no |
+| baseline/CacheIR (named) | 4 | yes | yes | no |
+| GC (`JavaScript: GC`) | 55 | yes | yes | yes |
+| frontend (parser/bytecode) | 5 | yes | yes | yes |
+| other-runtime (`JavaScript Engine component`, no JIT/GC/parser words) | 98 | yes | yes | yes |
+| other-builtins (`JavaScript: Standard Library`) | 5 | yes | yes | yes |
+| **sure reachable** | | **308** | **167** | **163** |
 
 Baseline and none assumptions: manuk's `baseline` turns Ion, native regexp and wasm JIT off; `none` turns every JIT tier off (`tier_for` in `engine/js/src/sm/hardening.rs`). Under `none` the wasm and regexp rows are also off.
 
 ### The baseline-vs-none exposure delta, as a number
 
-- **Baseline-tier CVEs that `none` removes: 1 confirmed, up to 47.** The confirmed one is CVE-2026-8389 (JIT miscompilation, CacheIR named). The upper bound adds the 46 JIT-unspecified CVEs, which may be baseline or Ion. Sure reachable: 103 under baseline, 102 under none.
-- **Full-vs-baseline delta: 65 confirmed removed by baseline** (Ion 15, wasm 49, regexp 1), **up to 111** if every JIT-unspecified CVE is Ion.
-- **Full-vs-none delta: 112 of 214 (52%)** removed by none. The 102 left under none are GC (37), other-runtime (61), frontend (2) and builtins (2).
-- Unknown: the 276 unlabelled CVEs. Their tiers would move every figure above by up to 276 in either direction.
+- **Baseline-tier CVEs that `none` removes: 4 confirmed, up to 63.** The confirmed ones are CVE-2023-23606, CVE-2023-4585, CVE-2024-1553 and CVE-2026-8389 (CacheIR named). The upper bound adds the 59 JIT-unspecified CVEs, which may be baseline or Ion. Sure reachable: 167 under baseline, 163 under none.
+- **Full-vs-baseline delta: 82 confirmed removed by baseline** (Ion 16, wasm 64, regexp 2), **up to 141** if every JIT-unspecified CVE is Ion.
+- **Full-vs-none delta: 145 of 308 (47%)** removed by none. The 163 left under none are GC (55), other-runtime (98), frontend (5) and builtins (5).
+- Unknown: the 97 still-unlabelled CVEs (all have security-restricted bugs or no linked bug). Their tiers would move every figure above by up to 97 in either direction. Before FL.J2.a.a the same bound was 276 and the none share was 52% of 214; the share moved because rollup CVEs are mostly non-JIT bugs.
 
 ### Correction to the 12-CVE sample
 
-SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12 (MFSA 2026-70..99) were all wasm/JIT and none frontend. The advisory table does not support the "all wasm/JIT" part. In MFSA 2026-70..2026-99 there are **26 JS-engine CVEs**: wasm-JIT 13, JIT-unspecified 7, Ion 1, **GC 3** (CVE-2026-74937, -74938, -84118), **other-runtime 2** (CVE-2026-74984, -100793). Frontend is 0 in that window, so the "0 frontend" part holds. The sample and the window do not agree, so the sample cannot stand in for the window; the 26 CVEs in the TSV are the reference.
+SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12 (MFSA 2026-70..99) were all wasm/JIT and none frontend. The advisory table does not support the "all wasm/JIT" part. In MFSA 2026-70..2026-99 (a CVE counted if any of its advisories falls in the range) there are **34 JS-engine CVEs** after FL.J2.a.a: wasm-JIT 13, other-runtime 7, JIT-unspecified 7, GC 4, Ion 1, regexp 1, **frontend 1**. The first pass (26 CVEs, frontend 0) predates the rollup tiering; the "0 frontend" claim no longer holds (one rollup CVE has a parser/bytecode bug). The sample and the window do not agree, so the sample cannot stand in for the window; the CVEs in the TSV are the reference.
 
-### Table: every JS-engine CVE since 2020 (214 rows; the other 2085 are in the TSV)
+### Table: every JS-engine CVE since 2020 (308 rows; the other 1991 are in the TSV)
 
 | CVE | first MFSA | tier | basis | advisory title (component) |
 |---|---|---|---|---|
 | CVE-2020-26950 | 2020-49 | Ion (MIR/LIR/codegen named) | bug-component | Write side effects in MCallGetProperty opcode not accounted for |
+| CVE-2022-0511 | 2022-04 | Ion (MIR/LIR/codegen named) | rollup-bug-component (2 JS of 28 bugs, 28 visible) | Memory safety bugs fixed in Firefox 97 |
 | CVE-2022-28285 | 2022-13 | Ion (MIR/LIR/codegen named) | bug-component | Incorrect AliasSet used in JIT Codegen |
 | CVE-2022-38475 | 2022-33 | Ion (MIR/LIR/codegen named) | bug-component | Attacker could write a value to a zero-length array |
 | CVE-2023-25751 | 2023-09 | Ion (MIR/LIR/codegen named) | bug-component | Incorrect code generation during JIT compilation |
@@ -103,25 +104,103 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-109722 | 2026-106 | Ion (MIR/LIR/codegen named) | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2026-2783 | 2026-13 | Ion (MIR/LIR/codegen named) | title-label+bug-summary | Information disclosure due to JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2026-8388 | 2026-45 | Ion (MIR/LIR/codegen named) | title-label+bug-summary | Incorrect boundary conditions in the JavaScript Engine: JIT component |
-| CVE-2026-8389 | 2026-45 | baseline/CacheIR | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
+| CVE-2020-15681 | 2020-45 | wasm-JIT | bug-component | Multiple WASM threads may have overwritten each others' stub table entries |
+| CVE-2020-15683 | 2020-45 | wasm-JIT | rollup-bug-component (1 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox 82 and Firefox ESR 78.4 |
+| CVE-2020-35113 | 2020-54 | wasm-JIT | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 84 and Firefox ESR 78.6 |
+| CVE-2021-23970 | 2021-07 | wasm-JIT | bug-component | Multithreaded WASM triggered assertions validating separation of script domains |
+| CVE-2021-29945 | 2021-14 | wasm-JIT | bug-component | Incorrect size computation in WebAssembly JIT could lead to null-reads |
+| CVE-2021-38494 | 2021-38 | wasm-JIT | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 92 |
+| CVE-2021-43539 | 2021-52 | wasm-JIT | bug-component | GC rooting failure when calling wasm instance methods |
+| CVE-2022-31740 | 2022-20 | wasm-JIT | bug-component | Register allocation problem in WASM on arm64 |
+| CVE-2022-40957 | 2022-40 | wasm-JIT | bug-component | Incoherent instruction cache when building WASM on ARM64 |
+| CVE-2022-46878 | 2022-51 | wasm-JIT | rollup-bug-component (1 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox 108 and Firefox ESR 102.6 |
+| CVE-2023-32211 | 2023-16 | wasm-JIT | bug-component | Content process crash due to invalid wasm code |
+| CVE-2023-34416 | 2023-19 | wasm-JIT | rollup-bug-component (1 JS of 10 bugs, 10 visible) | Memory safety bugs fixed in Firefox 114 and Firefox ESR 102.12 |
+| CVE-2023-4046 | 2023-29 | wasm-JIT | bug-component | Incorrect value used during WASM compilation |
+| CVE-2023-5731 | 2023-45 | wasm-JIT | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 119 |
+| CVE-2023-6864 | 2023-54 | wasm-JIT | rollup-bug-component (1 JS of 9 bugs, 9 visible) | Memory safety bugs fixed in Firefox 121, Firefox ESR 115.6, and Thunderbird 115.6 |
+| CVE-2023-6873 | 2023-56 | wasm-JIT | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 121 |
+| CVE-2024-0754 | 2024-01 | wasm-JIT | bug-component | Crash when using some WASM files in devtools |
+| CVE-2024-1557 | 2024-05 | wasm-JIT | rollup-bug-component (1 JS of 7 bugs, 7 visible) | Memory safety bugs fixed in Firefox 123 |
+| CVE-2024-2606 | 2024-12 | wasm-JIT | bug-component | Mishandling of WASM register values |
+| CVE-2024-3856 | 2024-18 | wasm-JIT | bug-component | Use-after-free in WASM garbage collection |
+| CVE-2024-3857 | 2024-18 | wasm-JIT | bug-component | Incorrect JITting of arguments led to use-after-free during garbage collection |
+| CVE-2024-4775 | 2024-21 | wasm-JIT | bug-component | Invalid memory access in the built-in profiler |
+| CVE-2024-7520 | 2024-33 | wasm-JIT | bug-component | Type confusion in WebAssembly |
+| CVE-2024-7521 | 2024-33 | wasm-JIT | bug-component | Incomplete WebAssembly exception handing |
+| CVE-2024-8385 | 2024-39 | wasm-JIT | bug-component | WASM type confusion involving ArrayTypes |
+| CVE-2024-9403 | 2024-46 | wasm-JIT | bug-component | Memory safety bugs fixed in Firefox 131 and Thunderbird 131 |
+| CVE-2025-1011 | 2025-07 | wasm-JIT | bug-component | A bug in WebAssembly code generation could result in a crash |
+| CVE-2025-11715 | 2025-81 | wasm-JIT | rollup-bug-component (1 JS of 7 bugs, 6 visible) | Memory safety bugs fixed in Firefox ESR 140.4, Thunderbird ESR 140.4, Firefox 144 and Thunderbird 144 |
+| CVE-2025-13016 | 2025-87 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
+| CVE-2025-1933 | 2025-14 | wasm-JIT | bug-component | JIT corruption of WASM i32 return values on 64-bit CPUs |
+| CVE-2025-3034 | 2025-20 | wasm-JIT | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 137 and Thunderbird 137 |
+| CVE-2025-5268 | 2025-42 | wasm-JIT | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 139, Thunderbird 139, Firefox ESR 128.11, and Thunderbird 128.11 |
+| CVE-2025-8027 | 2025-56 | wasm-JIT | bug-component | JavaScript engine only wrote partial return value to stack |
+| CVE-2025-8028 | 2025-56 | wasm-JIT | bug-component | Large branch table could lead to truncated instruction |
+| CVE-2026-100765 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-100769 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-100776 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-100788 | 2026-100 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
+| CVE-2026-100792 | 2026-100 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-100796 | 2026-101 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-100817 | 2026-101 | wasm-JIT | title-label | Other issue in the JavaScript: WebAssembly component |
+| CVE-2026-109720 | 2026-106 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-109748 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-109749 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-109761 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-117955 | 2026-118 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-12321 | 2026-57 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-135580 | 2026-131 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-15718 | 2026-67 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
+| CVE-2026-16363 | 2026-68 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-16368 | 2026-68 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
+| CVE-2026-16369 | 2026-68 | wasm-JIT | title-label | Integer overflow in the JavaScript: WebAssembly component |
+| CVE-2026-2767 | 2026-13 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-2792 | 2026-13 | wasm-JIT | rollup-bug-component (1 JS of 4 bugs, 3 visible) | Memory safety bugs fixed in Firefox ESR 140.8, Thunderbird ESR 140.8, Firefox 148 and Thunderbird 148 |
+| CVE-2026-2796 | 2026-13 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
+| CVE-2026-2801 | 2026-13 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
+| CVE-2026-2804 | 2026-13 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-5731 | 2026-25 | wasm-JIT | rollup-bug-component (1 JS of 28 bugs, 28 visible) | Memory safety bugs fixed in Firefox ESR 115.34.1, Firefox ESR 140.9.1, Thunderbird ESR 140.9.1, Firefox 149.0.2 and Thunderbird 149.0.2 |
+| CVE-2026-6757 | 2026-30 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
+| CVE-2026-6758 | 2026-30 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-7323 | 2026-35 | wasm-JIT | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox ESR 140.10.1 and Firefox 150.0.1 |
+| CVE-2026-74936 | 2026-74 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-8390 | 2026-45 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2026-92040 | 2026-90 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
+| CVE-2025-1934 | 2025-14 | regexp | bug-component | Unexpected GC during RegExp bailout processing |
+| CVE-2026-74990 | 2026-74 | regexp | rollup-bug-component (2 JS of 36 bugs, 36 visible) | Internally found bugs fixed in Firefox ESR 115.39, Firefox ESR 140.14, Firefox ESR 153.1 and Firefox 154 |
 | CVE-2019-17026 | 2020-03 | JIT-unspecified | bug-component | IonMonkey type confusion with StoreElementHole and FallibleStoreElement |
+| CVE-2020-12395 | 2020-16 | JIT-unspecified | rollup-bug-component (2 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 76 and Firefox ESR 68.8 |
 | CVE-2020-12417 | 2020-24 | JIT-unspecified | bug-component | Memory corruption due to missing sign-extension for ValueTags on ARM64 |
 | CVE-2020-15656 | 2020-30 | JIT-unspecified | bug-component | Type confusion for special arguments in IonMonkey |
+| CVE-2021-23988 | 2021-10 | JIT-unspecified | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 87 |
 | CVE-2021-29955 | 2021-10 | JIT-unspecified | bug-component | Transient Execution Vulnerability allowed leaking arbitrary memory address |
 | CVE-2021-29981 | 2021-33 | JIT-unspecified | bug-component | Live range splitting could have led to conflicting assignments in the JIT |
 | CVE-2021-29982 | 2021-33 | JIT-unspecified | bug-component | Single bit data leak due to incorrect JIT optimization and type confusion |
 | CVE-2021-29984 | 2021-33 | JIT-unspecified | bug-component | Incorrect instruction reordering during JIT optimization |
+| CVE-2022-2505 | 2022-28 | JIT-unspecified | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 103 and 102.1 |
+| CVE-2022-28289 | 2022-13 | JIT-unspecified | rollup-bug-component (1 JS of 7 bugs, 7 visible) | Memory safety bugs fixed in Firefox 99 and Firefox ESR 91.8 |
+| CVE-2023-28176 | 2023-09 | JIT-unspecified | rollup-bug-component (1 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 111 and Firefox ESR 102.9 |
+| CVE-2023-29550 | 2023-13 | JIT-unspecified | rollup-bug-component (1 JS of 12 bugs, 12 visible) | Memory safety bugs fixed in Firefox 112 and Firefox ESR 102.10 |
+| CVE-2023-29551 | 2023-13 | JIT-unspecified | rollup-bug-component (1 JS of 14 bugs, 14 visible) | Memory safety bugs fixed in Firefox 112 |
 | CVE-2024-2607 | 2024-12 | JIT-unspecified | bug-component | JIT code failed to save return registers on Armv7-A |
 | CVE-2024-3855 | 2024-18 | JIT-unspecified | bug-component | Incorrect JIT optimization of MSubstr leads to out-of-bounds reads |
 | CVE-2024-3858 | 2024-18 | JIT-unspecified | bug-component | Corrupt pointer dereference in js::CheckTracedThing<js::Shape> |
 | CVE-2024-3860 | 2024-18 | JIT-unspecified | bug-component | Crash when tracing empty shape lists |
+| CVE-2024-8387 | 2024-39 | JIT-unspecified | rollup-bug-component (2 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 130, Firefox ESR 128.2, and Thunderbird 128.2 |
+| CVE-2024-9401 | 2024-46 | JIT-unspecified | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 131, Firefox ESR 115.16, Firefox ESR 128.3, Thunderbird 131, and Thunderbird 128.3 |
+| CVE-2024-9402 | 2024-46 | JIT-unspecified | rollup-bug-component (4 JS of 9 bugs, 9 visible) | Memory safety bugs fixed in Firefox 131, Firefox ESR 128.3, Thunderbird 131, and Thunderbird 128.3 |
+| CVE-2025-0247 | 2025-01 | JIT-unspecified | rollup-bug-component (1 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox 134 and Thunderbird 134 |
 | CVE-2025-11153 | 2025-80 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2025-13024 | 2025-87 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2025-14324 | 2025-92 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2025-14325 | 2025-92 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2025-14330 | 2025-92 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
+| CVE-2025-1937 | 2025-14 | JIT-unspecified | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 136, Thunderbird 136, Firefox ESR 115.21, Firefox ESR 128.8, and Thunderbird 128.8 |
 | CVE-2025-3031 | 2025-20 | JIT-unspecified | bug-component | JIT optimization bug with different stack slot sizes |
 | CVE-2025-4919 | 2025-36 | JIT-unspecified | bug-component | Out-of-bounds access when optimizing linear sums |
+| CVE-2025-9187 | 2025-64 | JIT-unspecified | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 142 and Thunderbird 142 |
 | CVE-2026-100814 | 2026-100 | JIT-unspecified | title-label+bug-summary | Incorrect boundary conditions in the JavaScript Engine: JIT component |
 | CVE-2026-100825 | 2026-100 | JIT-unspecified | title-label+bug-summary | Use-after-free in the JavaScript Engine: JIT component |
 | CVE-2026-109729 | 2026-106 | JIT-unspecified | title-label+bug-summary | Use-after-free in the JavaScript Engine: JIT component |
@@ -150,72 +229,40 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-4698 | 2026-20 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2026-74976 | 2026-74 | JIT-unspecified | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
 | CVE-2026-92021 | 2026-92 | JIT-unspecified | title-label+no-bug-text | Use-after-free in the JavaScript Engine: JIT component |
-| CVE-2020-15681 | 2020-45 | wasm-JIT | bug-component | Multiple WASM threads may have overwritten each others' stub table entries |
-| CVE-2021-23970 | 2021-07 | wasm-JIT | bug-component | Multithreaded WASM triggered assertions validating separation of script domains |
-| CVE-2021-29945 | 2021-14 | wasm-JIT | bug-component | Incorrect size computation in WebAssembly JIT could lead to null-reads |
-| CVE-2021-43539 | 2021-52 | wasm-JIT | bug-component | GC rooting failure when calling wasm instance methods |
-| CVE-2022-31740 | 2022-20 | wasm-JIT | bug-component | Register allocation problem in WASM on arm64 |
-| CVE-2022-40957 | 2022-40 | wasm-JIT | bug-component | Incoherent instruction cache when building WASM on ARM64 |
-| CVE-2023-32211 | 2023-16 | wasm-JIT | bug-component | Content process crash due to invalid wasm code |
-| CVE-2023-4046 | 2023-29 | wasm-JIT | bug-component | Incorrect value used during WASM compilation |
-| CVE-2024-0754 | 2024-01 | wasm-JIT | bug-component | Crash when using some WASM files in devtools |
-| CVE-2024-2606 | 2024-12 | wasm-JIT | bug-component | Mishandling of WASM register values |
-| CVE-2024-3856 | 2024-18 | wasm-JIT | bug-component | Use-after-free in WASM garbage collection |
-| CVE-2024-3857 | 2024-18 | wasm-JIT | bug-component | Incorrect JITting of arguments led to use-after-free during garbage collection |
-| CVE-2024-4775 | 2024-21 | wasm-JIT | bug-component | Invalid memory access in the built-in profiler |
-| CVE-2024-7520 | 2024-33 | wasm-JIT | bug-component | Type confusion in WebAssembly |
-| CVE-2024-7521 | 2024-33 | wasm-JIT | bug-component | Incomplete WebAssembly exception handing |
-| CVE-2024-8385 | 2024-39 | wasm-JIT | bug-component | WASM type confusion involving ArrayTypes |
-| CVE-2024-9403 | 2024-46 | wasm-JIT | bug-component | Memory safety bugs fixed in Firefox 131 and Thunderbird 131 |
-| CVE-2025-1011 | 2025-07 | wasm-JIT | bug-component | A bug in WebAssembly code generation could result in a crash |
-| CVE-2025-13016 | 2025-87 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
-| CVE-2025-1933 | 2025-14 | wasm-JIT | bug-component | JIT corruption of WASM i32 return values on 64-bit CPUs |
-| CVE-2025-8027 | 2025-56 | wasm-JIT | bug-component | JavaScript engine only wrote partial return value to stack |
-| CVE-2025-8028 | 2025-56 | wasm-JIT | bug-component | Large branch table could lead to truncated instruction |
-| CVE-2026-100765 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-100769 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-100776 | 2026-100 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-100788 | 2026-100 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
-| CVE-2026-100792 | 2026-100 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-100796 | 2026-101 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-100817 | 2026-101 | wasm-JIT | title-label | Other issue in the JavaScript: WebAssembly component |
-| CVE-2026-109720 | 2026-106 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-109748 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-109749 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-109761 | 2026-106 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-117955 | 2026-118 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-12321 | 2026-57 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-135580 | 2026-131 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-15718 | 2026-67 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
-| CVE-2026-16363 | 2026-68 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-16368 | 2026-68 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
-| CVE-2026-16369 | 2026-68 | wasm-JIT | title-label | Integer overflow in the JavaScript: WebAssembly component |
-| CVE-2026-2767 | 2026-13 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-2796 | 2026-13 | wasm-JIT | title-label | JIT miscompilation in the JavaScript: WebAssembly component |
-| CVE-2026-2801 | 2026-13 | wasm-JIT | title-label | Incorrect boundary conditions in the JavaScript: WebAssembly component |
-| CVE-2026-2804 | 2026-13 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-6757 | 2026-30 | wasm-JIT | title-label | Invalid pointer in the JavaScript: WebAssembly component |
-| CVE-2026-6758 | 2026-30 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-74936 | 2026-74 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-8390 | 2026-45 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2026-92040 | 2026-90 | wasm-JIT | title-label | Use-after-free in the JavaScript: WebAssembly component |
-| CVE-2025-1934 | 2025-14 | regexp | bug-component | Unexpected GC during RegExp bailout processing |
+| CVE-2023-23606 | 2023-01 | baseline/CacheIR | rollup-bug-component (2 JS of 10 bugs, 10 visible) | Memory safety bugs fixed in Firefox 109 |
+| CVE-2023-4585 | 2023-34 | baseline/CacheIR | rollup-bug-component (1 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 117, Firefox ESR 115.2, and Thunderbird 115.2 |
+| CVE-2024-1553 | 2024-05 | baseline/CacheIR | rollup-bug-component (2 JS of 15 bugs, 15 visible) | Memory safety bugs fixed in Firefox 123, Firefox ESR 115.8, and Thunderbird 115.8 |
+| CVE-2026-8389 | 2026-45 | baseline/CacheIR | title-label+bug-summary | JIT miscompilation in the JavaScript Engine: JIT component |
+| CVE-2019-17025 | 2020-01 | GC | rollup-bug-component (1 JS of 7 bugs, 7 visible) | Memory safety bugs fixed in Firefox 72 |
+| CVE-2020-12426 | 2020-24 | GC | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 78 |
+| CVE-2020-15670 | 2020-36 | GC | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 80 and Firefox ESR 78.2 |
+| CVE-2020-15674 | 2020-42 | GC | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 81 |
 | CVE-2020-26960 | 2020-50 | GC | bug-component | Potential use-after-free in uses of nsTArray |
+| CVE-2020-26968 | 2020-50 | GC | rollup-bug-component (1 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 83 and Firefox ESR 78.5 |
 | CVE-2021-23960 | 2021-03 | GC | bug-component | Use-after-poison for incorrectly redeclared JavaScript variables during GC |
+| CVE-2021-23979 | 2021-07 | GC | rollup-bug-component (3 JS of 11 bugs, 11 visible) | Memory safety bugs fixed in Firefox 86 |
+| CVE-2021-29947 | 2021-16 | GC | rollup-bug-component (2 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 88 |
+| CVE-2021-29977 | 2021-28 | GC | rollup-bug-component (2 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 90 |
 | CVE-2022-31745 | 2022-20 | GC | bug-component | Incorrect Assertion caused by unoptimized array shift operations |
+| CVE-2022-42932 | 2022-44 | GC | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 106 and Firefox ESR 102.4 |
 | CVE-2022-45409 | 2022-47 | GC | bug-component | Use-after-free in Garbage Collection |
+| CVE-2022-46885 | 2022-44 | GC | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 106 |
 | CVE-2023-29535 | 2023-13 | GC | bug-component | Potential Memory Corruption following Garbage Collector compaction |
 | CVE-2023-29544 | 2023-13 | GC | bug-component | Memory Corruption in garbage collector |
+| CVE-2023-37212 | 2023-22 | GC | rollup-bug-component (2 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 115 |
 | CVE-2023-4057 | 2023-29 | GC | bug-component | Memory safety bugs fixed in Firefox 116, Firefox ESR 115.1, and Thunderbird 115.1 |
+| CVE-2023-4058 | 2023-29 | GC | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 116 |
 | CVE-2023-4577 | 2023-34 | GC | bug-component | Memory corruption in JIT UpdateRegExpStatics |
 | CVE-2023-5728 | 2023-45 | GC | bug-component | Improper object tracking during GC in the JavaScript engine could have led to a crash. |
 | CVE-2024-3853 | 2024-18 | GC | bug-component | Use-after-free if garbage collection runs during realm initialization |
 | CVE-2024-3862 | 2024-18 | GC | bug-component | Potential use of uninitialized memory in MarkStack assignment operator on self-assignment |
 | CVE-2024-5688 | 2024-25 | GC | bug-component | Use-after-free in JavaScript object transplant |
+| CVE-2024-5700 | 2024-25 | GC | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 127, Firefox ESR 115.12, and Thunderbird 115.12 |
 | CVE-2024-7527 | 2024-33 | GC | bug-component | Use-after-free in JavaScript garbage collection |
 | CVE-2024-7530 | 2024-33 | GC | bug-component | Use-after-free in JavaScript code coverage collection |
 | CVE-2024-8384 | 2024-39 | GC | bug-component | Garbage collection could mis-color cross-compartment objects in OOM conditions |
 | CVE-2025-10532 | 2025-73 | GC | title-label | Incorrect boundary conditions in the JavaScript: GC component |
+| CVE-2025-6436 | 2025-51 | GC | rollup-bug-component (1 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox 140 and Thunderbird 140 |
 | CVE-2026-0885 | 2026-01 | GC | title-label | Use-after-free in the JavaScript: GC component |
 | CVE-2026-117865 | 2026-118 | GC | title-label | Use-after-free in the JavaScript: GC component |
 | CVE-2026-117904 | 2026-118 | GC | title-label | Use-after-free in the JavaScript: GC component |
@@ -234,43 +281,74 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-2795 | 2026-13 | GC | title-label | Use-after-free in the JavaScript: GC component |
 | CVE-2026-2797 | 2026-13 | GC | title-label | Use-after-free in the JavaScript: GC component |
 | CVE-2026-2802 | 2026-13 | GC | title-label | Race condition in the JavaScript: GC component |
+| CVE-2026-3847 | 2026-19 | GC | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 148.0.2 |
+| CVE-2026-7322 | 2026-35 | GC | rollup-bug-component (1 JS of 19 bugs, 18 visible) | Memory safety bugs fixed in Firefox ESR 115.35.1, Firefox ESR 140.10.1 and Firefox 150.0.1 |
+| CVE-2026-7324 | 2026-35 | GC | rollup-bug-component (1 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 150.0.1 |
 | CVE-2026-74937 | 2026-74 | GC | title-label | Use-after-free in the JavaScript: GC component |
 | CVE-2026-74938 | 2026-74 | GC | title-label | Mitigation bypass in the JavaScript: GC component |
 | CVE-2026-84118 | 2026-82 | GC | title-label | Use-after-free in the JavaScript: GC component |
+| CVE-2026-84144 | 2026-82 | GC | rollup-bug-component (2 JS of 34 bugs, 33 visible) | Internally found bugs fixed in Firefox 155 and Firefox ESR 153.2 |
 | CVE-2024-5694 | 2024-25 | frontend | bug-component | Use-after-free in JavaScript Strings |
 | CVE-2025-0240 | 2025-01 | frontend | bug-component | Compartment mismatch when parsing JavaScript JSON module |
+| CVE-2025-13027 | 2025-87 | frontend | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 145 and Thunderbird 145 |
+| CVE-2026-12328 | 2026-57 | frontend | rollup-bug-component (1 JS of 11 bugs, 11 visible) | Memory safety bugs fixed in Firefox ESR 115.37, Firefox ESR 140.12, Thunderbird ESR 140.12, Firefox 152 and Thunderbird 152 |
+| CVE-2026-84142 | 2026-82 | frontend | rollup-bug-component (5 JS of 10 bugs, 10 visible) | Internally found bugs fixed in Firefox 155 |
 | CVE-2020-12406 | 2020-20 | other-runtime | bug-component | JavaScript type confusion with NativeTypes |
 | CVE-2020-12425 | 2020-24 | other-runtime | bug-component | Out of bound read in Date.parse() |
+| CVE-2020-15659 | 2020-30 | other-runtime | rollup-bug-component (3 JS of 12 bugs, 12 visible) | Memory safety bugs fixed in Firefox 79 |
 | CVE-2020-16042 | 2020-54 | other-runtime | bug-component | Operations on a BigInt could have caused uninitialized memory to be exposed |
 | CVE-2020-26952 | 2020-50 | other-runtime | bug-component | Out of memory handling of JITed, inlined functions could lead to a memory corruption |
+| CVE-2020-35114 | 2020-54 | other-runtime | rollup-bug-component (2 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 84 |
+| CVE-2020-6800 | 2020-05 | other-runtime | rollup-bug-component (2 JS of 7 bugs, 7 visible) | Memory safety bugs fixed in Firefox 73 and Firefox ESR 68.5 |
+| CVE-2020-6814 | 2020-08 | other-runtime | rollup-bug-component (2 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 74 and Firefox ESR 68.6 |
+| CVE-2020-6825 | 2020-12 | other-runtime | rollup-bug-component (2 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 75 and Firefox ESR 68.7 |
 | CVE-2021-23954 | 2021-03 | other-runtime | bug-component | Type confusion when using logical assignment operators in JavaScript switch statements |
+| CVE-2021-23964 | 2021-03 | other-runtime | rollup-bug-component (4 JS of 17 bugs, 17 visible) | Memory safety bugs fixed in Firefox 85 and Firefox ESR 78.7 |
+| CVE-2021-23965 | 2021-03 | other-runtime | rollup-bug-component (3 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 85 |
+| CVE-2021-29966 | 2021-23 | other-runtime | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 89 |
+| CVE-2021-29967 | 2021-23 | other-runtime | rollup-bug-component (2 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 89 and Firefox ESR 78.11 |
+| CVE-2021-38499 | 2021-43 | other-runtime | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 93 |
 | CVE-2022-1529 | 2022-19 | other-runtime | bug-component | Untrusted input used in JavaScript object indexing, leading to prototype pollution |
+| CVE-2022-22751 | 2022-01 | other-runtime | rollup-bug-component (1 JS of 11 bugs, 11 visible) | Memory safety bugs fixed in Firefox 96 and Firefox ESR 91.5 |
+| CVE-2022-31747 | 2022-20 | other-runtime | rollup-bug-component (1 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox 101 and Firefox ESR 91.10 |
+| CVE-2022-31748 | 2022-20 | other-runtime | rollup-bug-component (4 JS of 13 bugs, 13 visible) | Memory safety bugs fixed in Firefox 101 |
 | CVE-2022-42928 | 2022-44 | other-runtime | bug-component | Memory Corruption in JS Engine |
 | CVE-2022-45406 | 2022-47 | other-runtime | bug-component | Use-after-free of a JavaScript Realm |
+| CVE-2022-46879 | 2022-51 | other-runtime | rollup-bug-component (2 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 108 |
 | CVE-2023-25735 | 2023-05 | other-runtime | bug-component | Potential use-after-free from compartment mismatch in SpiderMonkey |
 | CVE-2023-29536 | 2023-13 | other-runtime | bug-component | Invalid free from JavaScript code |
 | CVE-2023-29543 | 2023-13 | other-runtime | bug-component | Use-after-free in debugging APIs |
 | CVE-2023-29549 | 2023-13 | other-runtime | bug-component | Javascript's bind function may have failed |
+| CVE-2023-32215 | 2023-16 | other-runtime | rollup-bug-component (1 JS of 10 bugs, 10 visible) | Memory safety bugs fixed in Firefox 113 and Firefox ESR 102.11 |
 | CVE-2023-37202 | 2023-22 | other-runtime | bug-component | Potential use-after-free from compartment mismatch in SpiderMonkey |
+| CVE-2023-37211 | 2023-22 | other-runtime | rollup-bug-component (1 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 115, Firefox ESR 102.13, and Thunderbird 102.13 |
 | CVE-2023-4578 | 2023-34 | other-runtime | bug-component | Error reporting methods in SpiderMonkey could have triggered an Out of Memory Exception |
 | CVE-2023-5171 | 2023-41 | other-runtime | bug-component | Use-after-free in Ion Compiler |
+| CVE-2023-5176 | 2023-41 | other-runtime | rollup-bug-component (1 JS of 8 bugs, 8 visible) | Memory safety bugs fixed in Firefox 118, Firefox ESR 115.3, and Thunderbird 115.3 |
 | CVE-2024-0744 | 2024-01 | other-runtime | bug-component | Wild pointer dereference in JavaScript |
 | CVE-2024-1552 | 2024-05 | other-runtime | bug-component | Incorrect code generation on 32-bit ARM devices |
 | CVE-2024-3852 | 2024-18 | other-runtime | bug-component | GetBoundName in the JIT returned the wrong object |
+| CVE-2024-3865 | 2024-18 | other-runtime | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 125 |
+| CVE-2024-5701 | 2024-25 | other-runtime | rollup-bug-component (3 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 127 |
 | CVE-2024-6613 | 2024-29 | other-runtime | bug-component | Incorrect listing of stack frames |
 | CVE-2024-6614 | 2024-29 | other-runtime | bug-component | Incorrect listing of stack frames |
 | CVE-2024-7652 | 2024-29 | other-runtime | bug-component | Type Confusion in Async Generators in Javascript Engine |
 | CVE-2024-8381 | 2024-39 | other-runtime | bug-component | Type confusion when looking up a property name in a "with" block |
+| CVE-2024-8389 | 2024-39 | other-runtime | rollup-bug-component (1 JS of 2 bugs, 2 visible) | Memory safety bugs fixed in Firefox 130 |
 | CVE-2024-9396 | 2024-46 | other-runtime | bug-component | Potential memory corruption may occur when cloning certain objects |
 | CVE-2025-0241 | 2025-01 | other-runtime | title-keyword | Memory corruption when using JavaScript Text Segmentation |
 | CVE-2025-1012 | 2025-07 | other-runtime | bug-component | Use-after-free during concurrent delazification |
+| CVE-2025-10537 | 2025-73 | other-runtime | rollup-bug-component (2 JS of 6 bugs, 6 visible) | Memory safety bugs fixed in Firefox ESR 140.3, Thunderbird ESR 140.3, Firefox 143 and Thunderbird 143 |
 | CVE-2025-11711 | 2025-81 | other-runtime | bug-component | Some non-writable Object properties could be modified |
+| CVE-2025-14332 | 2025-92 | other-runtime | rollup-bug-component (2 JS of 4 bugs, 4 visible) | Memory safety bugs fixed in Firefox 146 and Thunderbird 146 |
 | CVE-2025-1942 | 2025-14 | other-runtime | bug-component | Disclosure of uninitialized memory when .toUpperCase() causes string to get longer |
 | CVE-2025-4918 | 2025-36 | other-runtime | bug-component | Out-of-bounds access when resolving Promise objects |
 | CVE-2025-49710 | 2025-47 | other-runtime | bug-component | Integer overflow in OrderedHashTable |
 | CVE-2025-8033 | 2025-56 | other-runtime | bug-component | Incorrect JavaScript state machine for generators |
 | CVE-2025-9181 | 2025-64 | other-runtime | title-label | Uninitialized memory in the JavaScript Engine component |
 | CVE-2026-0884 | 2026-01 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
+| CVE-2026-0891 | 2026-01 | other-runtime | rollup-bug-component (1 JS of 4 bugs, 3 visible) | Memory safety bugs fixed in Firefox ESR 140.7, Thunderbird ESR 140.7, Firefox 147 and Thunderbird 147 |
+| CVE-2026-0892 | 2026-01 | other-runtime | rollup-bug-component (3 JS of 5 bugs, 5 visible) | Memory safety bugs fixed in Firefox 147 and Thunderbird 147 |
 | CVE-2026-100793 | 2026-101 | other-runtime | title-label | JIT miscompilation in the JavaScript Engine component |
 | CVE-2026-109715 | 2026-106 | other-runtime | title-label | Incorrect boundary conditions in the JavaScript Engine component |
 | CVE-2026-109716 | 2026-106 | other-runtime | title-label | Incorrect boundary conditions in the JavaScript Engine component |
@@ -279,6 +357,8 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-117910 | 2026-118 | other-runtime | title-label | Invalid pointer in the JavaScript Engine component |
 | CVE-2026-117937 | 2026-118 | other-runtime | title-label | Invalid pointer in the JavaScript Engine component |
 | CVE-2026-117946 | 2026-118 | other-runtime | title-label | Incorrect boundary conditions in the JavaScript Engine component |
+| CVE-2026-12326 | 2026-57 | other-runtime | rollup-bug-component (10 JS of 50 bugs, 50 visible) | Memory safety bugs fixed in Firefox 152 and Thunderbird 152 |
+| CVE-2026-12327 | 2026-57 | other-runtime | rollup-bug-component (2 JS of 12 bugs, 12 visible) | Memory safety bugs fixed in Firefox ESR 140.12, Thunderbird ESR 140.12, Firefox 152 and Thunderbird 152 |
 | CVE-2026-135524 | 2026-131 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-135557 | 2026-131 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-135574 | 2026-131 | other-runtime | title-label | Incorrect boundary conditions in the JavaScript Engine component |
@@ -288,6 +368,9 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-147082 | 2026-136 | other-runtime | title-label | Incorrect boundary conditions in the JavaScript Engine component |
 | CVE-2026-147116 | 2026-136 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-147119 | 2026-136 | other-runtime | title-label | Invalid pointer in the JavaScript Engine component |
+| CVE-2026-16360 | 2026-68 | other-runtime | rollup-bug-component (3 JS of 71 bugs, 71 visible) | Memory safety bugs fixed in Firefox ESR 115.38, Firefox ESR 140.13 and Firefox 153 |
+| CVE-2026-16411 | 2026-68 | other-runtime | rollup-bug-component (5 JS of 45 bugs, 45 visible) | Memory safety bugs fixed in Firefox 153 |
+| CVE-2026-16412 | 2026-68 | other-runtime | rollup-bug-component (5 JS of 40 bugs, 40 visible) | Memory safety bugs fixed in Firefox ESR 140.13 and Firefox 153 |
 | CVE-2026-2763 | 2026-13 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-2765 | 2026-13 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-2785 | 2026-13 | other-runtime | title-label | Invalid pointer in the JavaScript Engine component |
@@ -298,10 +381,21 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 | CVE-2026-4723 | 2026-20 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-6754 | 2026-30 | other-runtime | title-label | Use-after-free in the JavaScript Engine component |
 | CVE-2026-6779 | 2026-30 | other-runtime | title-label | Other issue in the JavaScript Engine component |
+| CVE-2026-6784 | 2026-30 | other-runtime | rollup-bug-component (7 JS of 53 bugs, 50 visible) | Memory safety bugs fixed in Firefox 150 and Thunderbird 150 |
+| CVE-2026-6785 | 2026-30 | other-runtime | rollup-bug-component (2 JS of 154 bugs, 154 visible) | Memory safety bugs fixed in Firefox ESR 115.35, Firefox ESR 140.10, Thunderbird ESR 140.10, Firefox 150 and Thunderbird 150 |
+| CVE-2026-6786 | 2026-30 | other-runtime | rollup-bug-component (9 JS of 107 bugs, 107 visible) | Memory safety bugs fixed in Firefox ESR 140.10, Thunderbird ESR 140.10, Firefox 150 and Thunderbird 150 |
 | CVE-2026-74984 | 2026-74 | other-runtime | title-label | Race condition in the JavaScript Engine component |
+| CVE-2026-74988 | 2026-74 | other-runtime | rollup-bug-component (6 JS of 35 bugs, 34 visible) | Internally found bugs fixed in Firefox ESR 153.1 and Firefox 154 |
+| CVE-2026-74989 | 2026-74 | other-runtime | rollup-bug-component (2 JS of 11 bugs, 11 visible) | Internally found bugs fixed in Firefox 154 |
+| CVE-2026-8093 | 2026-40 | other-runtime | rollup-bug-component (2 JS of 9 bugs, 9 visible) | Memory safety bugs fixed in Firefox 150.0.2 |
 | CVE-2026-8391 | 2026-45 | other-runtime | title-label | Other issue in the JavaScript Engine component |
+| CVE-2026-8973 | 2026-46 | other-runtime | rollup-bug-component (12 JS of 65 bugs, 65 visible) | Memory safety bugs fixed in Firefox 151 |
+| CVE-2026-8974 | 2026-46 | other-runtime | rollup-bug-component (5 JS of 54 bugs, 53 visible) | Memory safety bugs fixed in Firefox ESR 140.11 and Firefox 151 |
+| CVE-2024-2616 | 2024-13 | other-builtins | rollup-bug-component (1 JS of 1 bugs, 1 visible) | Improve handling of out-of-memory conditions in ICU |
+| CVE-2024-6615 | 2024-29 | other-builtins | rollup-bug-component (1 JS of 3 bugs, 3 visible) | Memory safety bugs fixed in Firefox 128 and Thunderbird 128 |
 | CVE-2026-117872 | 2026-118 | other-builtins | title-label | Use-after-free in the JavaScript: Standard Library component |
 | CVE-2026-2762 | 2026-13 | other-builtins | title-label | Integer overflow in the JavaScript: Standard Library component |
+| CVE-2026-5734 | 2026-25 | other-builtins | rollup-bug-component (1 JS of 9 bugs, 9 visible) | Memory safety bugs fixed in Firefox ESR 140.9.1, Thunderbird ESR 140.9.1, Firefox 149.0.2 and Thunderbird 149.0.2 |
 
 
 ## Not measured (no number invented)
