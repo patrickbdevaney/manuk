@@ -148,6 +148,9 @@ pub trait InferenceBackend: Send + Sync {
 // Headless page driver
 // ---------------------------------------------------------------------------
 
+/// FL.A5.a.a: tabs kept open at once (see `evict_old_tabs`).
+const MAX_TABS: usize = 6;
+
 /// A headless browser the agent drives. Renders with the CPU raster tier, so it is
 /// display-free and deterministic.
 pub struct AgentBrowser {
@@ -2907,6 +2910,30 @@ impl AgentBrowser {
         self.cur_tab = opener;
         if let Some(st) = self.tabs[opener].state.take() {
             self.restore_active(st);
+        }
+        self.evict_old_tabs();
+    }
+
+    /// FL.A5.a.a: at most [`MAX_TABS`] tabs are kept. A page that opens a popup per action (a 1,000-flow soak
+    /// opened one per popup flow, each parked page ~2.3 MB) used to grow the process without bound; the oldest
+    /// popup that is not the active tab goes first (tab 1, the page the agent started in, is never evicted).
+    /// `MANUK_TABS_MUTATE=nocap` is the gate's red case.
+    fn evict_old_tabs(&mut self) {
+        if std::env::var("MANUK_TABS_MUTATE").as_deref() == Ok("nocap") {
+            return;
+        }
+        while self.tabs.len() > MAX_TABS {
+            let Some(at) = (1..self.tabs.len()).find(|&i| i != self.cur_tab) else {
+                return;
+            };
+            self.tabs.remove(at);
+            if at < self.cur_tab {
+                self.cur_tab -= 1;
+            }
+            self.notes.push(format!(
+                "closed tab {} (more than {MAX_TABS} tabs are open; the oldest popup goes first)",
+                at + 1
+            ));
         }
     }
 

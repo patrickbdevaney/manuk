@@ -47,7 +47,9 @@ pub fn fnv(bytes: &[u8]) -> u64 {
 pub struct Entry {
     pub seq: u64,
     pub tool: String,
-    pub args: Map<String, Value>,
+    /// FL.A5.a.a: the call's args as compact JSON text (~100 B), not a `Map` (a BTreeMap leaf is ~640 B per entry);
+    /// replay parses it back with `args()`.
+    args: Box<str>,
     pub ok: bool,
     pub diff_hash: u64,
     /// Wire request ids (`manuk_net::take_request_ids`) issued while the call ran; empty for a call
@@ -57,9 +59,12 @@ pub struct Entry {
 }
 
 impl Entry {
+    fn args(&self) -> Map<String, Value> {
+        serde_json::from_str(&self.args).unwrap_or_default()
+    }
     fn to_json(&self, page: &str) -> Value {
         json!({"seq": self.seq, "handle": format!("{page}:{}", self.seq), "tool": self.tool,
-               "args": self.args, "ok": self.ok, "diff_hash": format!("{:016x}", self.diff_hash),
+               "args": self.args(), "ok": self.ok, "diff_hash": format!("{:016x}", self.diff_hash),
                "req": self.req, "storage_hash": format!("{:016x}", self.storage_hash)})
     }
     fn from_json(v: &Value) -> Option<Arc<Entry>> {
@@ -67,7 +72,7 @@ impl Entry {
         Some(Arc::new(Entry {
             seq: v["seq"].as_u64()?,
             tool: v["tool"].as_str()?.to_string(),
-            args: v["args"].as_object()?.clone(),
+            args: serde_json::to_string(v["args"].as_object()?).ok()?.into(),
             ok: v["ok"].as_bool()?,
             diff_hash: hex("diff_hash")?,
             req: v["req"]
@@ -312,7 +317,7 @@ impl<B: Backend> Hub<B> {
                     .page_eval(&manuk_js::determinism::rekey_js(salt))
                     .await;
             }
-            let (_, h) = Self::run(&mut s, &e.tool, &e.args).await;
+            let (_, h) = Self::run(&mut s, &e.tool, &e.args()).await;
             if h != e.diff_hash || Self::storage_hash(&mut s) != e.storage_hash {
                 return Err(format!("REPLAY DIVERGED at {id}:{} ({}): the page no longer reproduces what was recorded; start a new page", e.seq, e.tool));
             }
@@ -536,7 +541,7 @@ impl<B: Backend> Hub<B> {
         let mut s = self.new_session();
         s.backend_mut().reset_storage();
         for e in &c.log {
-            let (_, h) = Self::run(&mut s, &e.tool, &e.args).await;
+            let (_, h) = Self::run(&mut s, &e.tool, &e.args()).await;
             if h != e.diff_hash || Self::storage_hash(&mut s) != e.storage_hash {
                 return Err(format!("REPLAY DIVERGED restoring {cid} at step {} ({}): the page no longer reproduces what was recorded", e.seq, e.tool));
             }
@@ -769,7 +774,7 @@ impl<B: Backend> Hub<B> {
             let e = Entry {
                 seq,
                 tool: tool.to_string(),
-                args: a,
+                args: serde_json::to_string(&a).unwrap_or_default().into(),
                 ok: r.is_ok(),
                 diff_hash: h,
                 req,
