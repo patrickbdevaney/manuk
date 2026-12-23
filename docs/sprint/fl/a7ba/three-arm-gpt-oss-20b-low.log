@@ -1,0 +1,29 @@
+Running as unit: run-r841c3180f0fc46c88d6f2dbd650a4135.scope; invocation ID: 8cd633d856cc4f53ac599e66230b8475
+engine-proc-full late 3 pass 48.661 model 3.817 throttle 38.0 browser 5.658
+pw-proc late 3 pass 133.741 model 4.398 throttle 124.0 browser 2.265
+chrome-mcp late 3 pass 58.769 model 3.721 throttle 39.0 browser 14.218
+chrome-mcp walk 2 pass 8.196 model 1.555 throttle 0.0 browser 6.592
+engine-proc-full walk 2 pass 1.781 model 1.671 throttle 0.0 browser 0.069
+pw-proc walk 2 pass 154.84 model 5.721 throttle 145.0 browser 1.571
+chrome-mcp late 1 pass 7.172 model 3.337 throttle 0.0 browser 3.753
+engine-proc-full late 1 pass 46.246 model 2.612 throttle 42.0 browser 0.47
+pw-proc late 1 pass 67.641 model 2.934 throttle 59.0 browser 3.493
+pw-proc form 2 fail 93.046 model 6.469 throttle 82.0 browser 1.023
+engine-proc-full form 2 pass 35.973 model 2.656 throttle 32.0 browser 0.074
+chrome-mcp form 2 pass 35.468 model 2.484 throttle 28.0 browser 3.335
+pw-proc late 2 pass 68.856 model 4.6 throttle 52.0 browser 8.036
+chrome-mcp late 2 pass 43.083 model 2.262 throttle 36.0 browser 3.563
+engine-proc-full late 2 pass 65.278 model 3.641 throttle 54.0 browser 5.569
+chrome-mcp walk 1 pass 8.103 model 1.539 throttle 0.0 browser 6.464
+engine-proc-full walk 1 pass 25.974 model 1.418 throttle 24.0 browser 0.071
+pw-proc walk 1 infra 59.056 model 2.009 throttle 47.0 browser 0.983
+pw-proc form 1 fail 23.607 model 1.127 throttle 21.0 browser 0.386
+engine-proc-full form 1 pass 15.216 model 1.922 throttle 12.0 browser 0.072
+chrome-mcp form 1 pass 41.007 model 2.229 throttle 34.0 browser 3.236
+chrome-mcp walk 3 pass 8.612 model 1.806 throttle 0.0 browser 6.68
+engine-proc-full walk 3 pass 1.444 model 1.246 throttle 0.0 browser 0.07
+pw-proc walk 3 fail 105.576 model 5.646 throttle 94.0 browser 1.635
+engine-proc-full form 3 pass 43.675 model 1.856 throttle 40.0 browser 0.07
+chrome-mcp form 3 pass 43.118 model 2.271 throttle 36.0 browser 3.373
+pw-proc form 3 fail 21.741 model 0.901 throttle 18.0 browser 1.182
+rc=0

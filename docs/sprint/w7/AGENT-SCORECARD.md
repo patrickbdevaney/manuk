@@ -198,6 +198,11 @@ bands are [min-max] of per-rep medians, seconds unthrottled. Local speculative-d
 | A7 qwen3.8-27b chrome-mcp | 10.22 [8.65-11.08] | 9 / 9 | 45.10 [41.73-49.42] % | 12.77 [11.87-12.78] % |
 | A7 qwen3.8-27b pw-proc | 11.49 [11.21-12.48] | 9 / 9 | 11.51 [10.38-11.73] % | 0.00 % |
 | A7 gpt-oss-20b (all arms) | not valid: 0-3 passes per arm (Groq HTTP 400 tool-call parse failures) | | | FL.A7.b |
+| A7 gpt-oss-20b, reasoning_effort=low, engine-proc-full | 3.67 [3.22-3.97] | 9 / 9 | 33.54 [6.50-36.74] % | 56.07 [43.48-58.59] % |
+| A7 gpt-oss-20b, reasoning_effort=low, chrome-mcp | 7.47 [7.17-8.61] | 9 / 9 | 60.38 [59.30-68.37] % | 66.18 [55.48-74.82] % |
+| A7 gpt-oss-20b, reasoning_effort=low, pw-proc | 9.74 [5.62-11.05] | 4 / 8 (+1 infra) | 28.16 [20.28-34.49] % | 64.97 [61.71-75.26] % |
+
+FL.A7.b.a (chrome_ver=145.0.7632.116, `a6.py seq --arms engine-proc-full chrome-mcp pw-proc --reps 3`, `A6_MODEL=openai/gpt-oss-20b A6_REASONING_EFFORT=low`, keys GROQ_API_KEY_2/7/8 rotated per rep, raw `docs/sprint/fl/a7ba/three-arm-gpt-oss-20b-low/`, `driver.json` records `reasoning_effort: low`). 27 runs, 26 valid, 1 infra: pw-proc `walk` rep 1 returned HTTP 400 "Parsing failed" at low effort. Bands are [min-max] of per-rep medians over valid runs, seconds unthrottled. Per task (a task passes when >= 2 of 3 runs pass): engine-proc-full late/walk/form 3/3 each; chrome-mcp 3/3 each; pw-proc late 3/3, walk 1/3 (rep 3 fail, rep 1 infra), form 0/3. These are the same-effort rows; the earlier gpt-oss-20b rows above ran at the provider default and are not comparable. The infra clause of the gate (infra 0) is NOT met; the band is recorded as measured, not re-rolled.
 
 End to end vs Chrome-backed MCP: 2.18x on gpt-oss-120b, 1.62x on qwen3.8-27b (>= 3x bar from A6 still NOT MET). Cache change (deterministic page ids when nothing is
 persisted): cross-agent prefix share beyond the tool list 55.3% -> 100.0% (`a7_xagent.py --min 99`: exit 1 on the old binary, 0 on the new); live gpt-oss-120b A/B
