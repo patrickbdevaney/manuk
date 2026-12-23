@@ -3382,6 +3382,12 @@ pub static LAYOUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 
 /// What the cached a11y tree was built from: DOM mutation sequence, style/layout generation, focus, zoom.
 type A11yKey = (u64, u64, u64, Option<manuk_dom::NodeId>, u32);
+/// (dom mutation_seq, layout_gen, layout_hash, styles.len())
+type PaintPrepassKey = (u64, u64, u64, usize);
+type PaintPrepass = (
+    std::rc::Rc<stacking::PaintLayers>,
+    std::rc::Rc<HashMap<manuk_dom::NodeId, manuk_layout::Rect>>,
+);
 
 thread_local! {
     /// USABLE.1.d: wall deadline of the settle phase in progress on this thread, if any.
@@ -3416,6 +3422,9 @@ pub struct Page {
     /// CPU.2: the last `a11y_tree()` and the state it was built from. Every input of the tree (DOM, computed
     /// styles, fragment tree, focus) moves `A11yKey`, so a hit is byte-identical to a rebuild.
     a11y_cache: std::cell::RefCell<Option<(A11yKey, manuk_a11y::A11yNode)>>,
+    /// FL.0.b.a: the per-frame paint pre-pass (stacking layers + overflow clip map) and the state it was built
+    /// from. On a 226k-px page (apnews) rebuilding both every scrolled frame cost 12 ms of a 33 ms frame.
+    paint_prepass_cache: std::cell::RefCell<Option<(PaintPrepassKey, PaintPrepass)>>,
     /// Bumped whenever `styles` or `root_box` is replaced.
     layout_gen: u64,
     pub final_url: String,
@@ -11252,6 +11261,7 @@ impl Page {
         );
         let mut page = Page {
             a11y_cache: std::cell::RefCell::new(None),
+            paint_prepass_cache: std::cell::RefCell::new(None),
             layout_gen: 0,
             pending_submits: std::cell::RefCell::new(Vec::new()),
             data_log: std::cell::RefCell::new(Vec::new()),
@@ -14714,6 +14724,39 @@ impl Page {
         std::borrow::Cow::Owned(all)
     }
 
+    /// FL.0.b.a: `(paint_layers, clip_map)`, rebuilt only when the DOM, the style/layout generation or the box
+    /// geometry moved. `MANUK_NO_PAINT_PREPASS_CACHE=1` rebuilds every call (same-binary A/B / gate mutant);
+    /// `MANUK_PAINT_PREPASS_CACHE_MUTATE=stale` pins the key (gate mutant: a DOM change must then read stale).
+    fn paint_prepass(&self) -> PaintPrepass {
+        let off = std::env::var_os("MANUK_NO_PAINT_PREPASS_CACHE").is_some();
+        let stale = std::env::var("MANUK_PAINT_PREPASS_CACHE_MUTATE").is_ok_and(|v| v == "stale");
+        let key: PaintPrepassKey = if stale {
+            (0, 0, 0, 0)
+        } else {
+            (
+                self.dom.mutation_seq(),
+                self.layout_gen,
+                self.layout_hash(),
+                self.styles.len(),
+            )
+        };
+        if !off {
+            if let Some((k, v)) = self.paint_prepass_cache.borrow().as_ref() {
+                if *k == key {
+                    return v.clone();
+                }
+            }
+        }
+        let v = (
+            std::rc::Rc::new(self.paint_layers()),
+            std::rc::Rc::new(self.clip_map()),
+        );
+        if !off {
+            *self.paint_prepass_cache.borrow_mut() = Some((key, v.clone()));
+        }
+        v
+    }
+
     /// The layers the PAINTER sorts by: real CSS stacking contexts (see [`stacking`]).
     /// `MANUK_FLAT_Z=1` restores the flat layer map hit-testing uses (the same-binary A/B).
     fn paint_layers(&self) -> stacking::PaintLayers {
@@ -14843,9 +14886,8 @@ impl Page {
         scroll_y: f32,
     ) -> Canvas {
         let t_pre = manuk_paint::prof::start();
-        let layers = self.paint_layers();
+        let (layers, clip) = self.paint_prepass();
         let images = self.paint_images();
-        let clip = self.clip_map();
         manuk_paint::prof::end("page:layers+images+clip_map", t_pre);
         // ⭐ **THE TREE ALREADY CARRIES THE SHIFT** (tick 1282) — `restick` bakes it in for
         // `sticky_scroll_y`, so the common case (the host paints the scroll it just reported) is a

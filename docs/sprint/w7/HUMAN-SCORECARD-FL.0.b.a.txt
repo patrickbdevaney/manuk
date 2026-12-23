@@ -1,0 +1,6 @@
+chrome_ver=145.0.7632.116 runs=3 sites=100 (frame-bench only, FL.0.b.a re-measure after the paint pre-pass cache + premultiplied-bitmap cache; no references captured, so no usable/broken classes here)
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 1.39-1.585
+scroll frame p95 ms (worst site, all runs): 21.05
+before (FL.H1-base, same corpus): worst site 50.74 ms (apnews.com, p95 43.4-55.7 over 3 fresh runs at HEAD)

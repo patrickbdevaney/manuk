@@ -1,15 +1,15 @@
 metric	run	manuk	chrome	chrome_ver	source
-cold_start_s	1	2.60	2.90	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-mb_per_tab	1	204	1612	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-input_p95_ms	1	7.0	10.2	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-cold_start_s	2	2.24	2.92	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-mb_per_tab	2	205	1612	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-input_p95_ms	2	7.1	10.6	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-cold_start_s	3	2.05	3.53	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-mb_per_tab	3	203	1595	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-input_p95_ms	3	7.2	9.7	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-scroll_p95_median_site_ms	band	1.68-1.8	-	145.0.7632.116	docs/sprint/w7/HUMAN-SCORECARD-FL.H1-base.txt
-scroll_p95_worst_site_ms	max	50.74	-	145.0.7632.116	docs/sprint/w7/HUMAN-SCORECARD-FL.H1-base.txt
-cold_start_s	band	2.05-2.6	2.9-3.53	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-mb_per_tab	band	203-205	1595-1612	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
-input_p95_ms	band	7-7.2	9.7-10.6	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+cold_start_s	1	2.88	4.15	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+mb_per_tab	1	213	1656	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+input_p95_ms	1	7.1	12.7	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+cold_start_s	2	2.85	4.01	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+mb_per_tab	2	212	1606	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+input_p95_ms	2	7.3	22.0	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+cold_start_s	3	2.78	4.18	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+mb_per_tab	3	211	1587	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+input_p95_ms	3	7.8	13.9	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+scroll_p95_median_site_ms	band	1.39-1.585	-	145.0.7632.116	docs/sprint/w7/HUMAN-SCORECARD-FL.0.b.a.txt
+scroll_p95_worst_site_ms	max	21.05	-	145.0.7632.116	docs/sprint/w7/HUMAN-SCORECARD-FL.0.b.a.txt
+cold_start_s	band	2.78-2.88	4.01-4.18	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+mb_per_tab	band	211-213	1587-1656	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
+input_p95_ms	band	7.1-7.8	12.7-22	145.0.7632.116	scripts/human-ux.py --runs 1 (6 sites, median)
