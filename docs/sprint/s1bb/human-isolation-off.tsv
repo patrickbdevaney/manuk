@@ -1,0 +1,301 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t001	search	1	0	34	url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk	145.0.7632.116
+manuk	t001	search	2	0	31	url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk	145.0.7632.116
+manuk	t001	search	3	0	31	url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk	145.0.7632.116
+manuk	t002	search	1	1	13	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	2	1	12	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	3	1	12	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t003	search	1	0	13	no search field located	145.0.7632.116
+manuk	t003	search	2	0	8	no search field located	145.0.7632.116
+manuk	t003	search	3	0	8	no search field located	145.0.7632.116
+manuk	t004	search	1	0	34	url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo	145.0.7632.116
+manuk	t004	search	2	0	31	url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo	145.0.7632.116
+manuk	t004	search	3	0	31	url_after=https://www.startpage.com/|Startpage - Private Search Engine. No Tracking. No Search Histo	145.0.7632.116
+manuk	t005	search	1	1	13	url=https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fhl%3Den%26sour	145.0.7632.116
+manuk	t005	search	2	1	12	url=https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fhl%3Den%26sour	145.0.7632.116
+manuk	t005	search	3	1	12	url=https://www.google.com/sorry/index?continue=https://www.google.com/search%3Fhl%3Den%26sour	145.0.7632.116
+manuk	t006	follow3	1	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t006	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t006	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t007	follow3	1	0	47	link 3 did not navigate	145.0.7632.116
+manuk	t007	follow3	2	0	33	link 3 did not navigate	145.0.7632.116
+manuk	t007	follow3	3	0	33	link 3 did not navigate	145.0.7632.116
+manuk	t008	follow3	1	0	11	only 0 links located	145.0.7632.116
+manuk	t008	follow3	2	0	8	only 0 links located	145.0.7632.116
+manuk	t008	follow3	3	0	8	only 0 links located	145.0.7632.116
+manuk	t009	follow3	1	0	48	link 1 did not navigate	145.0.7632.116
+manuk	t009	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t009	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t010	follow3	1	0	72	only 0 links located	145.0.7632.116
+manuk	t010	follow3	2	0	18	only 0 links located	145.0.7632.116
+manuk	t010	follow3	3	0	18	only 0 links located	145.0.7632.116
+manuk	t011	follow3	1	1	21	3 navigations	145.0.7632.116
+manuk	t011	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t011	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t012	video	1	0	16	no video/play control located	145.0.7632.116
+manuk	t012	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t012	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t013	video	1	0	29	media_diff=0.000 colours=64	145.0.7632.116
+manuk	t013	video	2	0	23	media_diff=0.000 colours=64	145.0.7632.116
+manuk	t013	video	3	0	21	media_diff=0.000 colours=64	145.0.7632.116
+manuk	t014	video	1	0	34	media_diff=0.000 colours=9	145.0.7632.116
+manuk	t014	video	2	0	21	media_diff=0.000 colours=18	145.0.7632.116
+manuk	t014	video	3	0	21	media_diff=0.000 colours=18	145.0.7632.116
+manuk	t015	video	1	0	18	no video/play control located	145.0.7632.116
+manuk	t015	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t015	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t016	form	1	1	12	field_diff=0.079	145.0.7632.116
+manuk	t016	form	2	1	11	field_diff=0.073	145.0.7632.116
+manuk	t016	form	3	1	11	field_diff=0.073	145.0.7632.116
+manuk	t017	form	1	1	16	field_diff=0.013	145.0.7632.116
+manuk	t017	form	2	0	11	field_diff=0.000	145.0.7632.116
+manuk	t017	form	3	0	11	field_diff=0.000	145.0.7632.116
+manuk	t018	form	1	1	16	field_diff=0.036	145.0.7632.116
+manuk	t018	form	2	0	11	field_diff=0.000	145.0.7632.116
+manuk	t018	form	3	0	11	field_diff=0.000	145.0.7632.116
+manuk	t019	form	1	0	25	no form field located	145.0.7632.116
+manuk	t019	form	2	0	8	no form field located	145.0.7632.116
+manuk	t019	form	3	0	8	no form field located	145.0.7632.116
+manuk	t020	search	1	0	10	no search field located	145.0.7632.116
+manuk	t020	search	2	0	8	no search field located	145.0.7632.116
+manuk	t020	search	3	0	8	no search field located	145.0.7632.116
+manuk	t021	search	1	0	10	no search field located	145.0.7632.116
+manuk	t021	search	2	0	8	no search field located	145.0.7632.116
+manuk	t021	search	3	0	8	no search field located	145.0.7632.116
+manuk	t022	search	1	0	10	no search field located	145.0.7632.116
+manuk	t022	search	2	0	8	no search field located	145.0.7632.116
+manuk	t022	search	3	0	8	no search field located	145.0.7632.116
+manuk	t023	search	1	0	20	no search field located	145.0.7632.116
+manuk	t023	search	2	0	8	no search field located	145.0.7632.116
+manuk	t023	search	3	0	8	no search field located	145.0.7632.116
+manuk	t024	search	1	0	49	url_after=https://www.target.com/|Target : Expect More. Pay Less. — manuk	145.0.7632.116
+manuk	t024	search	2	0	33	url_after=https://www.target.com/|Target : Expect More. Pay Less. — manuk	145.0.7632.116
+manuk	t024	search	3	0	33	url_after=https://www.target.com/|Target : Expect More. Pay Less. — manuk	145.0.7632.116
+manuk	t025	read_scroll	1	1	10	scroll_diff=0.198	145.0.7632.116
+manuk	t025	read_scroll	2	1	10	scroll_diff=0.198	145.0.7632.116
+manuk	t025	read_scroll	3	1	10	scroll_diff=0.198	145.0.7632.116
+manuk	t026	read_scroll	1	1	10	scroll_diff=0.137	145.0.7632.116
+manuk	t026	read_scroll	2	1	10	scroll_diff=0.137	145.0.7632.116
+manuk	t026	read_scroll	3	1	10	scroll_diff=0.137	145.0.7632.116
+manuk	t027	read_scroll	1	1	10	scroll_diff=0.078	145.0.7632.116
+manuk	t027	read_scroll	2	1	10	scroll_diff=0.078	145.0.7632.116
+manuk	t027	read_scroll	3	1	10	scroll_diff=0.078	145.0.7632.116
+manuk	t028	read_scroll	1	0	10	scroll_diff=0.000	145.0.7632.116
+manuk	t028	read_scroll	2	0	10	scroll_diff=0.000	145.0.7632.116
+manuk	t028	read_scroll	3	0	10	scroll_diff=0.000	145.0.7632.116
+manuk	t029	read_scroll	1	1	10	scroll_diff=0.091	145.0.7632.116
+manuk	t029	read_scroll	2	1	10	scroll_diff=0.091	145.0.7632.116
+manuk	t029	read_scroll	3	1	10	scroll_diff=0.091	145.0.7632.116
+manuk	t030	menu	1	0	8	no menu control located	145.0.7632.116
+manuk	t030	menu	2	0	8	no menu control located	145.0.7632.116
+manuk	t030	menu	3	0	8	no menu control located	145.0.7632.116
+manuk	t031	menu	1	0	22	menu_diff=0.001 url_changed=False	145.0.7632.116
+manuk	t031	menu	2	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t031	menu	3	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t032	menu	1	0	10	no menu control located	145.0.7632.116
+manuk	t032	menu	2	0	8	no menu control located	145.0.7632.116
+manuk	t032	menu	3	0	8	no menu control located	145.0.7632.116
+manuk	t033	menu	1	0	13	no menu control located	145.0.7632.116
+manuk	t033	menu	2	0	8	no menu control located	145.0.7632.116
+manuk	t033	menu	3	0	8	no menu control located	145.0.7632.116
+manuk	t034	menu	1	0	30	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t034	menu	2	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t034	menu	3	0	20	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t035	follow3	1	0	89	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	2	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	3	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t036	follow3	1	0	9	only 0 links located	145.0.7632.116
+manuk	t036	follow3	2	0	8	only 0 links located	145.0.7632.116
+manuk	t036	follow3	3	0	8	only 0 links located	145.0.7632.116
+manuk	t037	follow3	1	0	89	only 2 links located	145.0.7632.116
+manuk	t037	follow3	2	0	18	only 2 links located	145.0.7632.116
+manuk	t037	follow3	3	0	18	only 2 links located	145.0.7632.116
+manuk	t038	follow3	1	1	23	3 navigations	145.0.7632.116
+manuk	t038	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t038	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t039	follow3	1	0	26	link 1 did not navigate	145.0.7632.116
+manuk	t039	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t039	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t040	form	1	0	29	no form field located	145.0.7632.116
+manuk	t040	form	2	0	8	no form field located	145.0.7632.116
+manuk	t040	form	3	0	8	no form field located	145.0.7632.116
+manuk	t041	form	1	0	17	no form field located	145.0.7632.116
+manuk	t041	form	2	0	8	no form field located	145.0.7632.116
+manuk	t041	form	3	0	8	no form field located	145.0.7632.116
+manuk	t042	form	1	0	13	no form field located	145.0.7632.116
+manuk	t042	form	2	0	8	no form field located	145.0.7632.116
+manuk	t042	form	3	0	8	no form field located	145.0.7632.116
+manuk	t043	form	1	0	9	no form field located	145.0.7632.116
+manuk	t043	form	2	0	8	no form field located	145.0.7632.116
+manuk	t043	form	3	0	8	no form field located	145.0.7632.116
+manuk	t044	read_scroll	1	1	10	scroll_diff=0.591	145.0.7632.116
+manuk	t044	read_scroll	2	1	10	scroll_diff=0.591	145.0.7632.116
+manuk	t044	read_scroll	3	1	10	scroll_diff=0.591	145.0.7632.116
+manuk	t045	read_scroll	1	0	8	first frame blank	145.0.7632.116
+manuk	t045	read_scroll	2	0	8	first frame blank	145.0.7632.116
+manuk	t045	read_scroll	3	0	8	first frame blank	145.0.7632.116
+manuk	t046	read_scroll	1	0	8	first frame blank	145.0.7632.116
+manuk	t046	read_scroll	2	0	8	first frame blank	145.0.7632.116
+manuk	t046	read_scroll	3	0	8	first frame blank	145.0.7632.116
+manuk	t047	read_scroll	1	1	10	scroll_diff=0.597	145.0.7632.116
+manuk	t047	read_scroll	2	1	10	scroll_diff=0.597	145.0.7632.116
+manuk	t047	read_scroll	3	1	10	scroll_diff=0.597	145.0.7632.116
+manuk	t048	read_scroll	1	1	10	scroll_diff=0.067	145.0.7632.116
+manuk	t048	read_scroll	2	1	10	scroll_diff=0.067	145.0.7632.116
+manuk	t048	read_scroll	3	1	10	scroll_diff=0.067	145.0.7632.116
+manuk	t049	read_scroll	1	1	10	scroll_diff=0.315	145.0.7632.116
+manuk	t049	read_scroll	2	1	10	scroll_diff=0.315	145.0.7632.116
+manuk	t049	read_scroll	3	1	10	scroll_diff=0.315	145.0.7632.116
+manuk	t050	follow3	1	0	45	link 1 did not navigate	145.0.7632.116
+manuk	t050	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t050	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t051	follow3	1	1	22	3 navigations	145.0.7632.116
+manuk	t051	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t051	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t052	search	1	0	33	no search field located	145.0.7632.116
+manuk	t052	search	2	0	8	no search field located	145.0.7632.116
+manuk	t052	search	3	0	8	no search field located	145.0.7632.116
+manuk	t053	menu	1	0	12	no menu control located	145.0.7632.116
+manuk	t053	menu	2	0	8	no menu control located	145.0.7632.116
+manuk	t053	menu	3	0	8	no menu control located	145.0.7632.116
+manuk	t054	menu	1	0	10	no menu control located	145.0.7632.116
+manuk	t054	menu	2	0	8	no menu control located	145.0.7632.116
+manuk	t054	menu	3	0	8	no menu control located	145.0.7632.116
+manuk	t055	menu	1	0	45	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t055	menu	2	0	15	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t055	menu	3	0	15	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t056	menu	1	0	39	menu_diff=0.001 url_changed=False	145.0.7632.116
+manuk	t056	menu	2	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t056	menu	3	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t057	menu	1	0	32	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t057	menu	2	0	11	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t057	menu	3	0	12	menu_diff=0.000 url_changed=False	145.0.7632.116
+manuk	t058	video	1	0	23	no video/play control located	145.0.7632.116
+manuk	t058	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t058	video	3	0	10	no video/play control located	145.0.7632.116
+manuk	t059	video	1	0	23	no video/play control located	145.0.7632.116
+manuk	t059	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t059	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t060	video	1	0	14	no video/play control located	145.0.7632.116
+manuk	t060	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t060	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t061	video	1	0	42	no video/play control located	145.0.7632.116
+manuk	t061	video	2	0	9	no video/play control located	145.0.7632.116
+manuk	t061	video	3	0	9	no video/play control located	145.0.7632.116
+manuk	t062	video	1	0	14	no video/play control located	145.0.7632.116
+manuk	t062	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t062	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t063	video	1	0	22	no video/play control located	145.0.7632.116
+manuk	t063	video	2	0	8	no video/play control located	145.0.7632.116
+manuk	t063	video	3	0	8	no video/play control located	145.0.7632.116
+manuk	t064	form	1	1	13	field_diff=0.080	145.0.7632.116
+manuk	t064	form	2	1	11	field_diff=0.073	145.0.7632.116
+manuk	t064	form	3	1	11	field_diff=0.073	145.0.7632.116
+manuk	t065	form	1	0	9	no form field located	145.0.7632.116
+manuk	t065	form	2	0	8	no form field located	145.0.7632.116
+manuk	t065	form	3	0	8	no form field located	145.0.7632.116
+manuk	t066	form	1	1	15	field_diff=0.036	145.0.7632.116
+manuk	t066	form	2	0	11	field_diff=0.000	145.0.7632.116
+manuk	t066	form	3	0	11	field_diff=0.000	145.0.7632.116
+manuk	t067	form	1	0	17	no form field located	145.0.7632.116
+manuk	t067	form	2	0	8	no form field located	145.0.7632.116
+manuk	t067	form	3	0	8	no form field located	145.0.7632.116
+manuk	t068	form	1	0	24	no form field located	145.0.7632.116
+manuk	t068	form	2	0	8	no form field located	145.0.7632.116
+manuk	t068	form	3	0	8	no form field located	145.0.7632.116
+manuk	t069	form	1	0	12	no form field located	145.0.7632.116
+manuk	t069	form	2	0	8	no form field located	145.0.7632.116
+manuk	t069	form	3	0	8	no form field located	145.0.7632.116
+manuk	t070	read_scroll	1	0	11	scroll_diff=0.027	145.0.7632.116
+manuk	t070	read_scroll	2	0	10	scroll_diff=0.027	145.0.7632.116
+manuk	t070	read_scroll	3	0	10	scroll_diff=0.027	145.0.7632.116
+manuk	t071	read_scroll	1	1	10	scroll_diff=0.118	145.0.7632.116
+manuk	t071	read_scroll	2	1	10	scroll_diff=0.118	145.0.7632.116
+manuk	t071	read_scroll	3	1	10	scroll_diff=0.118	145.0.7632.116
+manuk	t072	read_scroll	1	0	8	first frame blank	145.0.7632.116
+manuk	t072	read_scroll	2	0	8	first frame blank	145.0.7632.116
+manuk	t072	read_scroll	3	0	8	first frame blank	145.0.7632.116
+manuk	t073	read_scroll	1	0	8	first frame blank	145.0.7632.116
+manuk	t073	read_scroll	2	0	8	first frame blank	145.0.7632.116
+manuk	t073	read_scroll	3	0	8	first frame blank	145.0.7632.116
+manuk	t074	search	1	0	36	url_after=https://www.google.com/maps|Google Maps — manuk	145.0.7632.116
+manuk	t074	search	2	0	31	url_after=https://www.google.com/maps|Google Maps — manuk	145.0.7632.116
+manuk	t074	search	3	0	31	url_after=https://www.google.com/maps|Google Maps — manuk	145.0.7632.116
+manuk	t075	search	1	0	35	url_after=https://www.openstreetmap.org/|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	2	0	31	url_after=https://www.openstreetmap.org/|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	3	0	31	url_after=https://www.openstreetmap.org/|OpenStreetMap — manuk	145.0.7632.116
+manuk	t076	search	1	0	14	no search field located	145.0.7632.116
+manuk	t076	search	2	0	8	no search field located	145.0.7632.116
+manuk	t076	search	3	0	8	no search field located	145.0.7632.116
+manuk	t077	search	1	0	34	url_after=https://www.bing.com/maps?webglerror=a|Bing Maps - Directions, trip planning, traffic came	145.0.7632.116
+manuk	t077	search	2	0	31	url_after=https://www.bing.com/maps?webglerror=a|Bing Maps - Directions, trip planning, traffic came	145.0.7632.116
+manuk	t077	search	3	0	31	url_after=https://www.bing.com/maps?webglerror=a|Bing Maps - Directions, trip planning, traffic came	145.0.7632.116
+manuk	t078	search	1	0	42	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	2	0	31	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	3	0	31	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t079	search	1	0	41	url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -	145.0.7632.116
+manuk	t079	search	2	0	31	url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -	145.0.7632.116
+manuk	t079	search	3	0	31	url_after=https://www.waze.com/live-map|Driving directions, live traffic & road conditions updates -	145.0.7632.116
+manuk	t080	search	1	0	9	no search field located	145.0.7632.116
+manuk	t080	search	2	0	8	no search field located	145.0.7632.116
+manuk	t080	search	3	0	8	no search field located	145.0.7632.116
+manuk	t081	search	1	0	10	no search field located	145.0.7632.116
+manuk	t081	search	2	0	8	no search field located	145.0.7632.116
+manuk	t081	search	3	0	8	no search field located	145.0.7632.116
+manuk	t082	search	1	0	11	no search field located	145.0.7632.116
+manuk	t082	search	2	0	8	no search field located	145.0.7632.116
+manuk	t082	search	3	0	8	no search field located	145.0.7632.116
+manuk	t083	search	1	0	33	no search field located	145.0.7632.116
+manuk	t083	search	2	0	10	no search field located	145.0.7632.116
+manuk	t083	search	3	0	10	no search field located	145.0.7632.116
+manuk	t084	search	1	0	53	url_after=https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US|AliExpress - Affordable C	145.0.7632.116
+manuk	t084	search	2	0	31	url_after=https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US|AliExpress - Affordable C	145.0.7632.116
+manuk	t084	search	3	0	31	url_after=https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US|AliExpress - Affordable C	145.0.7632.116
+manuk	t085	search	1	0	55	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t085	search	2	0	31	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t085	search	3	0	31	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t086	search	1	0	93	url_after=https://www.homedepot.com/|The Home Depot — manuk	145.0.7632.116
+manuk	t086	search	2	0	34	url_after=https://www.homedepot.com/|The Home Depot — manuk	145.0.7632.116
+manuk	t086	search	3	0	40	url_after=https://www.homedepot.com/|The Home Depot — manuk	145.0.7632.116
+manuk	t087	search	1	0	41	url_after=https://www.ikea.com/|Hej! Welcome to IKEA Global — manuk	145.0.7632.116
+manuk	t087	search	2	0	33	url_after=https://www.ikea.com/|Hej! Welcome to IKEA Global — manuk	145.0.7632.116
+manuk	t087	search	3	0	33	url_after=https://www.ikea.com/|Hej! Welcome to IKEA Global — manuk	145.0.7632.116
+manuk	t088	follow3	1	0	143	link 2 did not navigate	145.0.7632.116
+manuk	t088	follow3	2	0	35	link 1 did not navigate	145.0.7632.116
+manuk	t088	follow3	3	0	35	link 1 did not navigate	145.0.7632.116
+manuk	t089	follow3	1	0	66	link 1 did not navigate	145.0.7632.116
+manuk	t089	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t089	follow3	3	0	28	link 1 did not navigate	145.0.7632.116
+manuk	t090	follow3	1	0	120	link 2 did not navigate	145.0.7632.116
+manuk	t090	follow3	2	0	40	link 2 did not navigate	145.0.7632.116
+manuk	t090	follow3	3	0	40	link 2 did not navigate	145.0.7632.116
+manuk	t091	search	1	0	13	no search field located	145.0.7632.116
+manuk	t091	search	2	0	8	no search field located	145.0.7632.116
+manuk	t091	search	3	0	8	no search field located	145.0.7632.116
+manuk	t092	search	1	0	13	no search field located	145.0.7632.116
+manuk	t092	search	2	0	8	no search field located	145.0.7632.116
+manuk	t092	search	3	0	8	no search field located	145.0.7632.116
+manuk	t093	search	1	0	23	no search field located	145.0.7632.116
+manuk	t093	search	2	0	10	no search field located	145.0.7632.116
+manuk	t093	search	3	0	12	no search field located	145.0.7632.116
+manuk	t094	search	1	1	28	url=https://search.yahoo.com/search;_ylt=A2RRC3QNGytrEwMAyjJDDWVH?fr=sfp&fr2=p%3As%2Cv%3Asfp%2	145.0.7632.116
+manuk	t094	search	2	0	41	url_after=|manuk	145.0.7632.116
+manuk	t094	search	3	1	16	url=https://search.yahoo.com/search;_ylt=A2RRHmRGGytr2QIAWphDDWVH?fr=sfp&fr2=p%3As%2Cv%3Asfp%2	145.0.7632.116
+manuk	t095	search	1	0	20	no search field located	145.0.7632.116
+manuk	t095	search	2	0	8	no search field located	145.0.7632.116
+manuk	t095	search	3	0	8	no search field located	145.0.7632.116
+manuk	t096	follow3	1	0	8	only 0 links located	145.0.7632.116
+manuk	t096	follow3	2	0	8	only 0 links located	145.0.7632.116
+manuk	t096	follow3	3	0	8	only 0 links located	145.0.7632.116
+manuk	t097	follow3	1	1	23	3 navigations	145.0.7632.116
+manuk	t097	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t097	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t098	follow3	1	0	80	link 2 did not navigate	145.0.7632.116
+manuk	t098	follow3	2	0	34	link 1 did not navigate	145.0.7632.116
+manuk	t098	follow3	3	0	31	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	1	0	46	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	2	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	3	0	25	link 1 did not navigate	145.0.7632.116
+manuk	t100	read_scroll	1	1	15	scroll_diff=0.801	145.0.7632.116
+manuk	t100	read_scroll	2	1	15	scroll_diff=0.801	145.0.7632.116
+manuk	t100	read_scroll	3	1	11	scroll_diff=0.832	145.0.7632.116
