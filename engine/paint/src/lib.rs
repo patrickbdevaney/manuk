@@ -2362,9 +2362,54 @@ fn object_fit_geometry(
     (dest, clip)
 }
 
+thread_local! {
+    /// FL.0.b.a: premultiplied copies of decoded bitmaps, keyed by the `Rc`'s address and validated by a `Weak`
+    /// (a freed-and-reused address fails `ptr_eq`). Re-premultiplying every pixel of every visible image on every
+    /// scrolled frame was 13 ms of apnews' 33 ms frame. Bounded by bytes so it cannot double a heavy page's RSS.
+    static PREMUL: std::cell::RefCell<(usize, std::collections::HashMap<usize, (std::rc::Weak<DecodedImage>, std::rc::Rc<tiny_skia::Pixmap>)>)> =
+        std::cell::RefCell::new((0, std::collections::HashMap::new()));
+}
+const PREMUL_CACHE_MAX_BYTES: usize = 48 << 20;
+
+fn premultiplied(image: &std::rc::Rc<DecodedImage>) -> Option<std::rc::Rc<tiny_skia::Pixmap>> {
+    let off = std::env::var_os("MANUK_NO_PREMUL_CACHE").is_some();
+    let key = std::rc::Rc::as_ptr(image) as usize;
+    if !off {
+        let hit = PREMUL.with(|c| {
+            c.borrow()
+                .1
+                .get(&key)
+                .filter(|(w, _)| w.upgrade().is_some_and(|r| std::rc::Rc::ptr_eq(&r, image)))
+                .map(|(_, p)| p.clone())
+        });
+        if hit.is_some() {
+            return hit;
+        }
+    }
+    let mut src = tiny_skia::Pixmap::new(image.width, image.height)?;
+    for (px, c) in src.pixels_mut().iter_mut().zip(image.rgba.chunks_exact(4)) {
+        *px = tiny_skia::ColorU8::from_rgba(c[0], c[1], c[2], c[3]).premultiply();
+    }
+    let src = std::rc::Rc::new(src);
+    let bytes = image.width as usize * image.height as usize * 4;
+    if !off && bytes <= PREMUL_CACHE_MAX_BYTES {
+        PREMUL.with(|c| {
+            let mut c = c.borrow_mut();
+            c.1.retain(|_, (w, _)| w.strong_count() > 0);
+            if c.0 + bytes > PREMUL_CACHE_MAX_BYTES {
+                c.1.clear();
+                c.0 = 0;
+            }
+            c.0 += bytes;
+            c.1.insert(key, (std::rc::Rc::downgrade(image), src.clone()));
+        });
+    }
+    Some(src)
+}
+
 fn blit_image(
     pixmap: &mut tiny_skia::Pixmap,
-    image: &DecodedImage,
+    image: &std::rc::Rc<DecodedImage>,
     rect: Rect,
     clip: Option<Rect>,
     round: Option<(Rect, f32)>,
@@ -2394,21 +2439,9 @@ fn blit_image(
             }
         }
     }
-    // Build a source pixmap, premultiplying each pixel (tiny-skia stores premultiplied).
-    let Some(mut src) = tiny_skia::Pixmap::new(image.width, image.height) else {
+    let Some(src) = premultiplied(image) else {
         return;
     };
-    let dst_px = src.pixels_mut();
-    for (i, px) in dst_px.iter_mut().enumerate() {
-        let o = i * 4;
-        let (r, g, b, a) = (
-            image.rgba[o],
-            image.rgba[o + 1],
-            image.rgba[o + 2],
-            image.rgba[o + 3],
-        );
-        *px = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
-    }
     let sx = rect.width / image.width as f32;
     let sy = rect.height / image.height as f32;
     let transform = tiny_skia::Transform::from_row(sx, 0.0, 0.0, sy, rect.x, rect.y);
@@ -2416,7 +2449,7 @@ fn blit_image(
         quality: tiny_skia::FilterQuality::Bilinear,
         ..Default::default()
     };
-    pixmap.draw_pixmap(0, 0, src.as_ref(), &paint, transform, mask.as_ref());
+    pixmap.draw_pixmap(0, 0, (*src).as_ref(), &paint, transform, mask.as_ref());
 }
 
 /// A full-canvas alpha mask that is opaque inside `clip` — used to bound image draws to an
