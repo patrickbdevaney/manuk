@@ -1,0 +1,14 @@
+{
+ "model": "openai/gpt-oss-120b",
+ "reasoning_effort": "provider-default",
+ "chrome_ver": "145.0.7632.116",
+ "arms": [
+  "engine-proc-full"
+ ],
+ "reps": 10,
+ "keys": [
+  "GROQ_API_KEY_11"
+ ],
+ "mcp_bin": "manuk-mcp-ctrl",
+ "driver": "drive.py"
+}

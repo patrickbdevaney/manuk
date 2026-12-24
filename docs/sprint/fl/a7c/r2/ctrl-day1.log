@@ -1,0 +1,17 @@
+resume: 0/30 valid groups present, 30 to run, remaining-requests=None
+form 2 pass 1.621 turns 3 remaining-requests=94
+late 4 pass 44.694 turns 8 remaining-requests=86
+form 7 pass 40.399 turns 5 remaining-requests=81
+walk 6 pass 31.016 turns 6 remaining-requests=75
+walk 2 infra 13.742 turns 2 remaining-requests=72
+form 1 pass 44.336 turns 6 remaining-requests=66
+late 3 pass 67.846 turns 10 remaining-requests=56
+walk 9 pass 33.736 turns 5 remaining-requests=51
+walk 10 pass 26.872 turns 4 remaining-requests=47
+walk 5 pass 26.58 turns 4 remaining-requests=43
+walk 7 pass 26.846 turns 4 remaining-requests=39
+late 9 pass 54.108 turns 8 remaining-requests=31
+form 8 pass 40.519 turns 6 remaining-requests=25
+walk 1 pass 27.122 turns 4 remaining-requests=21
+late 7 pass 54.45 turns 8 remaining-requests=13
+stop: remaining-requests=13 < 16; re-run after the daily reset
