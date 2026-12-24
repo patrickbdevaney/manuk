@@ -1,0 +1,4 @@
+baseline	400	{"error":{"message":"Parsing failed. The model generated out
+shuffle1:browser_click,browser_type,browser_console_messages...	ok	browser_find
+shuffle2:browser_navigate_back,browser_type,browser_fill_form...	ok	browser_click
+shuffle3:browser_press_key,browser_click,browser_wait_for...	ok	browser_find

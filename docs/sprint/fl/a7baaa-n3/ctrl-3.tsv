@@ -1,0 +1,4 @@
+baseline	400	{"error":{"message":"Tool call validation failed: tool call 
+retry1:browser_close,browser_resize,browser_console_messages...	400	{"error":{"message":"Tool call validation failed: tool call 
+retry2:browser_close,browser_resize,browser_console_messages...	ok	text
+retry3:browser_close,browser_resize,browser_console_messages...	400	{"error":{"message":"Tool call validation failed: tool call 

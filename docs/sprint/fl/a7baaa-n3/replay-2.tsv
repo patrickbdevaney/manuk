@@ -1,0 +1,4 @@
+baseline	ok	browser_click
+shuffle1:browser_tabs,browser_network_requests,browser_fill_form...	ok	browser_find
+shuffle2:browser_file_upload,browser_hover,browser_type...	ok	browser_find
+shuffle3:browser_hover,browser_navigate_back,browser_type...	ok	browser_find

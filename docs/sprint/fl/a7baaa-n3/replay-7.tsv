@@ -1,0 +1,4 @@
+baseline	ok	browser_fill_form
+shuffle1:browser_resize,browser_evaluate,browser_find...	400	{"error":{"message":"Parsing failed. The model generated out
+shuffle2:browser_emulate_media,browser_drag,browser_resize...	ok	browser_click
+shuffle3:browser_drag,browser_close,browser_file_upload...	ok	browser_snapshot

@@ -1,0 +1,4 @@
+baseline	ok	browser_click
+shuffle1:browser_wait_for,browser_click,browser_press_key...	400	{"error":{"message":"Parsing failed. The model generated out
+shuffle2:browser_fill_form,browser_hover,browser_take_screenshot...	ok	text
+shuffle3:browser_fill_form,browser_handle_dialog,browser_navigate_back...	400	{"error":{"message":"Parsing failed. The model generated out

@@ -1,0 +1,4 @@
+baseline	400	{"error":{"message":"Tool call validation failed: tool call 
+shuffle1:browser_tabs,browser_navigate,browser_select_option...	ok	browser_find
+shuffle2:browser_take_screenshot,browser_file_upload,browser_press_key...	ok	browser_find
+shuffle3:browser_snapshot,browser_file_upload,browser_close...	ok	browser_find
