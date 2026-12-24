@@ -180,10 +180,17 @@ impl tower_service::Service<Name> for GuardResolver {
 
     fn call(&mut self, name: Name) -> Self::Future {
         let guarded = self.guarded;
+        let clock = crate::RESOLVE_CLOCK.try_with(|c| c.clone()).ok();
         Box::pin(async move {
             let t = std::time::Instant::now();
             let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if let Some(c) = &clock {
+                c.store(
+                    t.elapsed().as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
             if crate::nettrace::enabled() {
                 crate::nettrace::emit(
                     "dns",

@@ -466,11 +466,18 @@ impl Backend for IsolatedBackend {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            files.push((name, "application/octet-stream".to_string(), std::fs::read(p)?));
+            files.push((
+                name,
+                "application/octet-stream".to_string(),
+                std::fs::read(p)?,
+            ));
         }
         let n = files.len();
         self.dirty();
-        self.value(AgentReq::Upload { node: node.0, files })?;
+        self.value(AgentReq::Upload {
+            node: node.0,
+            files,
+        })?;
         Ok(format!("chose {n} file(s)"))
     }
     async fn drag(&mut self, from: NodeId, to: NodeId) -> Result<String> {
@@ -481,7 +488,11 @@ impl Backend for IsolatedBackend {
         })? == "true";
         Ok(format!(
             "dragged and dropped{}",
-            if go { "" } else { " (the page cancelled the drop)" }
+            if go {
+                ""
+            } else {
+                " (the page cancelled the drop)"
+            }
         ))
     }
     async fn human_turn(&mut self, _reason: &str, timeout_ms: u64) -> Result<String> {
