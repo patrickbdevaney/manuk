@@ -124,6 +124,15 @@ for r in range(R):
     print(f"{cv}\t{rl}\tattr_p50_us:sum_gap\t{attr_gap*1000:.1f}\t{'PASS' if attr_gap <= ATTR_TOL_MS else 'FAIL'}")
     print(f"{cv}\t{rl}\tattr_p50_us:per_call_abs_residual_p50\t{resid*1000:.1f}")
     ok &= attr_gap <= ATTR_TOL_MS
+    # FL.P1.4.a.a.b.a: fetch_ttfb = ttfb_write + ttfb_server + ttfb_read (IO stamps on the connection); --mutate=<one of them> drops it (red case).
+    TT = ["ttfb_write", "ttfb_server", "ttfb_read"]
+    tt_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in TT}
+    for k in TT: print(f"{cv}\t{rl}\tttfb_p50_us:{k}\t{tt_p50[k]*1000:.1f}")
+    tt_sum = sum(tt_p50[k] for k in TT if k != mut)
+    tt_gap = abs(attr_p50["fetch_ttfb"] - tt_sum)
+    print(f"{cv}\t{rl}\tttfb_p50_us:fetch_ttfb\t{attr_p50['fetch_ttfb']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfb_p50_us:sum_gap\t{tt_gap*1000:.1f}\t{'PASS' if tt_gap <= ATTR_TOL_MS else 'FAIL'}")
+    ok &= tt_gap <= ATTR_TOL_MS
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
         pooled_p50 = attr_p50["fetch_resolve"] + attr_p50["fetch_tcp"]
