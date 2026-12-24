@@ -1912,7 +1912,10 @@ impl<B: Backend> Session<B> {
     /// `MANUK_ACT_TRACE=1`: cumulative ms since the act began, per stage, on stderr (RG.S1.a.a.a.b measurement).
     fn act_trace(stage: &str, since: std::time::Instant) {
         if std::env::var_os("MANUK_ACT_TRACE").is_some() {
-            eprintln!("ACT {stage} +{:.3}ms", since.elapsed().as_secs_f64() * 1000.0);
+            eprintln!(
+                "ACT {stage} +{:.3}ms",
+                since.elapsed().as_secs_f64() * 1000.0
+            );
         }
     }
 

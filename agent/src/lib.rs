@@ -978,18 +978,30 @@ impl AgentBrowser {
         let _settle = PrewarmSettle;
         let fetch_started = std::time::Instant::now();
         let force = self.force_download.clone();
-        let (fetched, prewarm_ms) =
-            futures_util::future::join(fetch_html_or_save(url, force), async {
+        // FL.P1.4.a.a: the fetch branch's own wall is timed, so the join's overhang (the prewarm
+        // outlasting the fetch, plus the join's poll) is its own stage, `fetch_join_wait`.
+        let mut timing = FetchTiming::default();
+        let (fetched_timed, prewarm_ms) = futures_util::future::join(
+            async {
+                let t = std::time::Instant::now();
+                let r = fetch_html_or_save(url, force, &mut timing).await;
+                (r, t.elapsed().as_secs_f64() * 1000.0)
+            },
+            async {
                 let t = std::time::Instant::now();
                 manuk_page::prewarm_js();
                 t.elapsed().as_secs_f64() * 1000.0
-            })
-            .await;
+            },
+        )
+        .await;
+        let (fetched, fetch_ms) = fetched_timed;
+        let join_total_ms = fetch_started.elapsed().as_secs_f64() * 1000.0;
+        // The phase lines are written only AFTER the total is read: a stderr write inside a timed
+        // stage would be charged to it (FL.P1.4.a.a measured ~150 us of that before this order).
         phase_log("js_realm_prewarm", prewarm_ms);
-        phase_log(
-            "fetch_join_total",
-            fetch_started.elapsed().as_secs_f64() * 1000.0,
-        );
+        timing.emit();
+        phase_log("fetch_join_wait", (join_total_ms - fetch_ms).max(0.0));
+        phase_log("fetch_join_total", join_total_ms);
         self.last_load_was_download = false;
         let (html, final_url) = match fetched? {
             Fetched::Doc(h, u) => (h, u),
@@ -5658,16 +5670,49 @@ fn scratch_file(_name: &str) -> Result<std::path::PathBuf> {
 
 /// As `fetch_html`, but an `attachment` / binary response (or any response when `force` is set, for
 /// `<a download>`) is saved to the scratch directory instead of being decoded as a page.
-async fn fetch_html_or_save(url: &str, force: Option<String>) -> Result<Fetched> {
+/// FL.P1.4.a.a: the sub-stage clocks of one navigation's document fetch, filled while it runs and
+/// emitted by `load_url` once `fetch_join_total` is read (see `emit`).
+#[derive(Default)]
+struct FetchTiming {
+    scratch_ms: f64,
+    net: Option<manuk_net::DocStages>,
+    decode_ms: f64,
+}
+
+impl FetchTiming {
+    fn emit(&self) {
+        phase_log("fetch_scratch", self.scratch_ms);
+        if let Some(st) = self.net {
+            let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
+            phase_log("fetch_pre_send", ms(st.pre_send));
+            phase_log("fetch_connect", ms(st.connect));
+            phase_log("fetch_ttfb", ms(st.ttfb));
+            phase_log("fetch_body", ms(st.body));
+            phase_log("fetch_post", ms(st.post));
+        }
+        phase_log("fetch_decode", self.decode_ms);
+    }
+}
+
+async fn fetch_html_or_save(
+    url: &str,
+    force: Option<String>,
+    timing: &mut FetchTiming,
+) -> Result<Fetched> {
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return fetch_html(url).await.map(|(h, u)| Fetched::Doc(h, u));
     }
+    // FL.P1.4.a.a: the fetch's sub-stages, each a direct clock (`scratch_ms`, the net stages from
+    // `DocStages`, `decode_ms`). `fetch_join_wait` in `load_url` closes the sum to `fetch_join_total`.
+    let t_scratch = std::time::Instant::now();
     manuk_net::set_top_level_document(url);
     let dir = scratch_dir();
-    match manuk_net::fetch_document_or_download(url, &dir)
+    timing.scratch_ms = t_scratch.elapsed().as_secs_f64() * 1000.0;
+    let fetched = manuk_net::fetch_document_or_download(url, &dir)
         .await
-        .with_context(|| format!("fetching {url}"))?
-    {
+        .with_context(|| format!("fetching {url}"))?;
+    timing.net = manuk_net::last_document_stages();
+    match fetched {
         manuk_net::DocOrDownload::Download { path, filename, .. } => {
             let name = force.filter(|n| !n.is_empty()).unwrap_or(filename);
             Ok(Fetched::File(path, name))
@@ -5683,8 +5728,11 @@ async fn fetch_html_or_save(url: &str, force: Option<String>) -> Result<Fetched>
                 std::fs::write(&path, &resp.body)?;
                 return Ok(Fetched::File(path, name));
             }
+            let t_decode = std::time::Instant::now();
             let (text, _enc) = resp.decoded_text_named();
-            Ok(Fetched::Doc(text, resp.final_url.to_string()))
+            let out = Fetched::Doc(text, resp.final_url.to_string());
+            timing.decode_ms = t_decode.elapsed().as_secs_f64() * 1000.0;
+            Ok(out)
         }
     }
 }

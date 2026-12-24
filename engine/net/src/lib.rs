@@ -144,9 +144,17 @@ impl tower_service::Service<hyper::Uri> for TimedConnector {
 
     fn call(&mut self, uri: hyper::Uri) -> Self::Future {
         let fut = self.0.call(uri.clone());
+        let clock = CONNECT_CLOCK.try_with(|c| c.clone()).ok();
         Box::pin(async move {
             let t = std::time::Instant::now();
             let r = fut.await;
+            let elapsed = t.elapsed();
+            if let Some(c) = &clock {
+                c.store(
+                    elapsed.as_nanos() as u64,
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
             mark_origin_known_key(&format!(
                 "{}://{}:{}",
                 uri.scheme_str().unwrap_or("https"),
@@ -161,7 +169,7 @@ impl tower_service::Service<hyper::Uri> for TimedConnector {
             if nettrace::enabled() {
                 nettrace::emit(
                     "connect",
-                    &format!("{}\t{}", uri.host().unwrap_or(""), t.elapsed().as_micros()),
+                    &format!("{}\t{}", uri.host().unwrap_or(""), elapsed.as_micros()),
                 );
             }
             r
@@ -276,6 +284,45 @@ fn trusted_client() -> &'static NetClient {
 tokio::task_local! {
     /// Set around embedder-originated requests (no page initiator): exempt from the egress guard.
     static TRUSTED: ();
+    /// FL.P1.4.a.a: set around one hyper request so `TimedConnector` can hand back the time its NEW
+    /// connection took (0 when the request rode a pooled connection). Read by `send_raw_timed`.
+    static CONNECT_CLOCK: std::sync::Arc<std::sync::atomic::AtomicU64>;
+}
+
+/// FL.P1.4.a.a: the stage clocks of ONE document fetch (`fetch_document_or_download`, the document
+/// path), read by the agent's phase log. The stages partition the fetch wall exactly: `pre_send +
+/// connect + ttfb + body + post` equals the time spent inside `fetch_document_or_download`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DocStages {
+    /// Everything before the bytes of the header exchange: cache/replay lookups, redirect joins, the
+    /// cookie read and store, and `send_raw`'s own pre-send checks (scope, taint, ledger, headers,
+    /// Web Bot Auth signing).
+    pub pre_send: std::time::Duration,
+    /// The DNS, TCP and TLS of a NEW connection, summed over redirect hops; zero when pooled.
+    pub connect: std::time::Duration,
+    /// Request handed to hyper until the response head arrives, excluding the connect.
+    pub ttfb: std::time::Duration,
+    /// Response head to the last body byte (decode included).
+    pub body: std::time::Duration,
+    /// Head-to-body glue (status, headers, download check) and the post-body bookkeeping (cache put,
+    /// replay record).
+    pub post: std::time::Duration,
+}
+
+/// The stage clocks of the most recent document fetch, or `None` if it did not reach the wire (a cache
+/// or replay hit, a download, a `file:` URL). Written at the document return of
+/// `fetch_document_or_download`; the agent reads it right after that fetch completes.
+static LAST_DOC_STAGES: std::sync::Mutex<Option<DocStages>> = std::sync::Mutex::new(None);
+
+pub fn last_document_stages() -> Option<DocStages> {
+    LAST_DOC_STAGES.lock().ok().and_then(|g| *g)
+}
+
+/// The clocks of one `send_raw` call, returned to its caller.
+#[derive(Debug, Clone, Copy, Default)]
+struct SendClock {
+    connect: std::time::Duration,
+    req: std::time::Duration,
 }
 
 /// The negotiated HTTP version of a response.
@@ -1823,6 +1870,9 @@ pub enum DocOrDownload {
 /// chunk-by-chunk, into a `.part` sibling file that is atomically renamed on completion. The file
 /// never exists whole in RAM, and a slow-but-alive transfer is allowed to finish.
 pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Result<DocOrDownload> {
+    // FL.P1.4.a.a: the stage clocks start at entry and are contiguous (see `DocStages`).
+    let t_entry = std::time::Instant::now();
+    *LAST_DOC_STAGES.lock().unwrap() = None;
     if let Some(t) = transport::active_for("fetch_document_or_download") {
         // A sandboxed renderer cannot write files: the broker downloads into ITS directory, not `dir`.
         return match t.call(transport::NetReq::DocumentOrDownload { url: url.into() }) {
@@ -1868,10 +1918,21 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
     // multi-GB transfer taking minutes is correct, not a hang. So one shared deadline covers the
     // header phase here and the document-body read further down; only the download stream escapes it.
     let deadline = tokio::time::Instant::now() + document_timeout();
+    // FL.P1.4.a.a: `mark` opens each segment that is NOT inside a send; the send's own wall is split by
+    // its `SendClock`. Every instant below belongs to exactly one stage.
+    let mut stages = DocStages::default();
+    let mut mark = t_entry;
     let (final_url, resp) = match tokio::time::timeout_at(deadline, async {
         let mut current = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
         for _ in 0..=MAX_REDIRECTS {
-            let resp = send_raw_with_cookies("GET", &current).await?;
+            stages.pre_send += mark.elapsed();
+            let t_send = std::time::Instant::now();
+            let (resp, clock) = send_raw_with_cookies("GET", &current).await?;
+            let send_wall = t_send.elapsed();
+            stages.pre_send += send_wall.saturating_sub(clock.req);
+            stages.connect += clock.connect;
+            stages.ttfb += clock.req.saturating_sub(clock.connect);
+            mark = std::time::Instant::now();
             let status = resp.status().as_u16();
             if (300..400).contains(&status) {
                 if let Some(loc) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) {
@@ -1890,6 +1951,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
         Ok(r) => r?,
         Err(_) => bail!("timed out reading headers for {url}"),
     };
+    stages.post += mark.elapsed();
+    let mut mark = std::time::Instant::now();
 
     let status = resp.status().as_u16();
     // **An HTTP error status is a DOCUMENT, not a network failure.** This used to `bail!`, which is
@@ -1945,6 +2008,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
 
     // Document: buffer the (bounded) body under the SAME deadline that covered the header phase, so
     // the total budget matches the old whole-fetch timeout, then cache it exactly as before.
+    stages.post += mark.elapsed();
+    let t_body = std::time::Instant::now();
     let body = match tokio::time::timeout_at(
         deadline,
         read_body_decoded(resp.into_body(), encoding.as_deref()),
@@ -1954,6 +2019,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
         Ok(b) => b?,
         Err(_) => bail!("timed out reading document body for {final_url}"),
     };
+    stages.body = t_body.elapsed();
+    mark = std::time::Instant::now();
     // The top-level document is wire traffic too. It was never counted, so `wire_bytes` understated
     // every navigation by the size of its HTML (W4.E3.b.a). A cache hit returned above, uncounted.
     lean::WIRE_BYTES.fetch_add(body.len() as u64, std::sync::atomic::Ordering::Relaxed);
@@ -1969,6 +2036,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
     };
     http_cache::put(&partition_of(url, None), url, &resp);
     replay::record("GET", url, &[], &resp);
+    stages.post += mark.elapsed();
+    *LAST_DOC_STAGES.lock().unwrap() = Some(stages);
     Ok(DocOrDownload::Document(resp))
 }
 
@@ -2958,13 +3027,16 @@ async fn send_once(
 /// header for `url`, and store any `Set-Cookie` the response carried (flushing to disk on a login
 /// cookie) — while leaving the body **unconsumed** so a download can be streamed. `send_once`
 /// buffers the whole body; the download path must not, which is the only reason this exists.
-async fn send_raw_with_cookies(method: &str, url: &Url) -> Result<hyper::Response<Incoming>> {
+async fn send_raw_with_cookies(
+    method: &str,
+    url: &Url,
+) -> Result<(hyper::Response<Incoming>, SendClock)> {
     let cookie = cookie_jar().lock().ok().and_then(|j| j.cookie_header(url));
     let mut hdrs: Vec<(&str, &str)> = Vec::new();
     if let Some(c) = &cookie {
         hdrs.push(("cookie", c.as_str()));
     }
-    let resp = send_raw(method, url, &hdrs, Bytes::new()).await?;
+    let (resp, clock) = send_raw_timed(method, url, &hdrs, Bytes::new()).await?;
     let mut saw_set_cookie = false;
     if let Ok(mut jar) = cookie_jar().lock() {
         for (k, v) in resp.headers().iter() {
@@ -2979,7 +3051,7 @@ async fn send_raw_with_cookies(method: &str, url: &Url) -> Result<hyper::Respons
     if saw_set_cookie {
         save_cookies();
     }
-    Ok(resp)
+    Ok((resp, clock))
 }
 
 /// Build and send one request, returning the raw hyper response with its body
@@ -2993,6 +3065,18 @@ async fn send_raw(
     headers: &[(&str, &str)],
     body: Bytes,
 ) -> Result<hyper::Response<Incoming>> {
+    Ok(send_raw_timed(method, url, headers, body).await?.0)
+}
+
+/// [`send_raw`] with its stage clocks (FL.P1.4.a.a): `connect` is the new connection's DNS+TCP+TLS time
+/// (zero when pooled), `req` the hyper request wall (connect and retries included). The caller's wall
+/// minus `req` is the pre-send checks.
+async fn send_raw_timed(
+    method: &str,
+    url: &Url,
+    headers: &[(&str, &str)],
+    body: Bytes,
+) -> Result<(hyper::Response<Incoming>, SendClock)> {
     match url.scheme() {
         "http" | "https" => {}
         other => bail!("unsupported URL scheme: {other}"),
@@ -3043,12 +3127,16 @@ async fn send_raw(
 
     let c = if trusted { trusted_client() } else { client() };
     let t_start = nettrace::now_us();
+    let connect_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
     // methods, as Chrome does: ebanking.bdm-sa.com resets ~60% of handshakes from any client
     // (openssl, curl), so one attempt is a coin flip, not a verdict.
     let retriable = matches!(method, "GET" | "HEAD") && url.scheme() == "https";
     let mut spare = req.headers().clone();
-    let mut resp = c.request(req).await;
+    let mut resp = CONNECT_CLOCK
+        .scope(connect_ns.clone(), c.request(req))
+        .await;
     let mut tries = 0;
     while retriable && tries < CONNECT_RETRIES {
         match &resp {
@@ -3062,14 +3150,23 @@ async fn send_raw(
             *h = std::mem::take(&mut spare);
             spare = h.clone();
         }
-        resp = c
-            .request(
-                b.body(Full::new(Bytes::new()))
-                    .context("building request")?,
+        resp = CONNECT_CLOCK
+            .scope(
+                connect_ns.clone(),
+                c.request(
+                    b.body(Full::new(Bytes::new()))
+                        .context("building request")?,
+                ),
             )
             .await;
     }
     let resp = resp.with_context(|| format!("request to {url} failed"))?;
+    let clock = SendClock {
+        connect: std::time::Duration::from_nanos(
+            connect_ns.load(std::sync::atomic::Ordering::Relaxed),
+        ),
+        req: t_req.elapsed(),
+    };
     if nettrace::enabled() {
         let clen = resp
             .headers()
@@ -3086,7 +3183,7 @@ async fn send_raw(
             ),
         );
     }
-    Ok(resp)
+    Ok((resp, clock))
 }
 
 fn collect_headers(resp: &hyper::Response<Incoming>) -> Vec<(String, String)> {

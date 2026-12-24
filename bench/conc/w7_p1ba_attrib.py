@@ -8,10 +8,17 @@ service_websockets, settled, nav_fit (cumulative tree+seed+lines+fit), webmcp_po
 tool-list signature round trip). The check, per run, on p50s: |wall - (sum(named) + NOOP_FLOOR)| <= 1 ms, where NOOP_FLOOR is the
 bare `unknown tool` round trip (W7.P1.b: 0.08-0.10 ms). Exit 1 on a failed check.
 --mutate=<stage> drops that stage from the sum (the red case). usage: w7_p1ba_attrib.py [runs=3] [N=200] [--mutate=stage]
+FL.P1.4.a.a: the fetch branch is split into sub-stages (ATTR), each a direct clock: fetch_scratch, fetch_pre_send
+(pre-send checks + cookie + redirect joins), fetch_connect (a NEW connection's TCP connect; 0 when pooled), fetch_ttfb (request
+to response head, connect excluded), fetch_body, fetch_post (head-to-body glue + cache put), fetch_decode, fetch_join_wait (the
+join's overhang past the fetch branch). Per call they partition fetch_join_total. The attribution check, on p50s:
+|fetch_join_total - sum(ATTR p50)| <= 0.05 ms, else exit 1. --mutate=<stage> drops a stage from that sum too (the red case).
+--net-trace also runs manuk-mcp with --no-confine and MANUK_NET_TRACE=<file> and counts the trace's connect/req/body lines.
 Rows (TSV, chrome_ver first) go to stdout."""
 import json, os, re, subprocess, sys, tempfile, threading, time, statistics
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TARGET = os.environ.get("CARGO_TARGET_DIR") or f"{ROOT}/target"
 cv = os.environ.get("MANUK_CHROME_PIN")
 if not cv: sys.exit("MANUK_CHROME_PIN unset: refusing to emit unpinned rows")
 PAGE = b"<!doctype html><title>t</title><body><form><input name=q><button>Go</button></form><p>hello</p>"
@@ -25,11 +32,19 @@ pos = [a for a in sys.argv[1:] if not a.startswith("--")]
 R = int(pos[0]) if pos else 3; N = int(pos[1]) if len(pos) > 1 else 200
 mut = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--mutate=")), None)
 NOOP_FLOOR = 0.10; TOL = 1.0
+ATTR = ["fetch_scratch", "fetch_pre_send", "fetch_connect", "fetch_ttfb", "fetch_body", "fetch_post", "fetch_decode", "fetch_join_wait"]
+ATTR_TOL_MS = 0.05
+NET_TRACE = "--net-trace" in sys.argv
 NAMED = ["fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets", "settled", "nav_fit", "webmcp_poll"]
 def run_once():
     errf = tempfile.NamedTemporaryFile("w+", delete=False)
-    p = subprocess.Popen([os.environ.get("MANUK_MCP_BIN", f"{ROOT}/target/release/manuk-mcp"), "--backend", "engine", "--agent-profile=full"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, env=dict(os.environ, RUST_LOG="off", MANUK_PHASE_TIMING="1"), text=True)
+    # Confinement (landlock) denies a trace file in /tmp, so a traced run passes --no-confine (FL.P1.4.a notes).
+    trace = os.path.join(tempfile.mkdtemp(prefix="p1ba-nt-"), "nt.tsv") if NET_TRACE else None
+    argv = [os.environ.get("MANUK_MCP_BIN", f"{TARGET}/release/manuk-mcp"), "--backend", "engine", "--agent-profile=full"]
+    extra = {"MANUK_NET_TRACE": trace} if trace else {}
+    if trace: argv.append("--no-confine")
+    p = subprocess.Popen(argv,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, env=dict(os.environ, RUST_LOG="off", MANUK_PHASE_TIMING="1", **extra), text=True)
     def w(o):
         p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
         while True:
@@ -51,12 +66,17 @@ def run_once():
         k, v = m.group(1), float(m.group(2)); cur[k] = cur.get(k, 0) + v
         if k == "call_total": calls.append(cur); cur = {}
     if len(calls) != N + 5: sys.exit(f"expected {N+5} call_total lines, got {len(calls)}")
-    return walls[5:], calls[5:]
+    kinds = {}
+    if trace:
+        for l in open(trace):
+            k = l.split("\t", 2)[1] if l.count("\t") >= 1 else "?"
+            kinds[k] = kinds.get(k, 0) + 1
+    return walls[5:], calls[5:], kinds
 med = statistics.median
 print("chrome_ver\trun\tstage\tp50_ms")
 ok = True
 for r in range(R):
-    walls, calls = run_once()
+    walls, calls, kinds = run_once()
     for c in calls: c["webmcp_poll"] = c["call_total"] - c["call_ask"]
     stages = {k: med(c.get(k, 0.0) for c in calls) for k in NAMED}
     used = [k for k in NAMED if k != mut]
@@ -70,6 +90,30 @@ for r in range(R):
                  ("sum_named", named), ("client_wall", wall), ("sum_gap_p50_of_abs_per_call", per_call)):
         print(f"{cv}\t{r+1}\t{k}\t{v:.3f}")
     gap = abs(wall - (named + NOOP_FLOOR))
-    print(f"{cv}\t{r+1}\tsum_check_gap\t{gap:.3f}\t{'PASS' if gap <= TOL else 'FAIL'}")
-    ok &= gap <= TOL
+    # Under --net-trace the trace writes sit in the request path, outside every named stage, so this
+    # wall-vs-named check is reported as INFO there and does not gate the exit code.
+    if NET_TRACE:
+        print(f"{cv}\t{r+1}\tsum_check_gap\t{gap:.3f}\tINFO(net-trace)")
+    else:
+        print(f"{cv}\t{r+1}\tsum_check_gap\t{gap:.3f}\t{'PASS' if gap <= TOL else 'FAIL'}")
+        ok &= gap <= TOL
+    # FL.P1.4.a.a attribution table: p50 us per sub-stage, and the sum against fetch_join_total.
+    attr_used = [k for k in ATTR if k != mut]
+    attr_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in ATTR}
+    for k in ATTR: print(f"{cv}\t{r+1}\tattr_p50_us:{k}\t{attr_p50[k]*1000:.1f}")
+    attr_sum = sum(attr_p50[k] for k in attr_used)
+    total_p50 = stages["fetch_join_total"]
+    attr_gap = abs(total_p50 - attr_sum)
+    resid = med(abs(c["fetch_join_total"] - sum(c.get(k, 0.0) for k in attr_used)) for c in calls)
+    print(f"{cv}\t{r+1}\tattr_p50_us:fetch_join_total\t{total_p50*1000:.1f}")
+    print(f"{cv}\t{r+1}\tattr_p50_us:sum_of_stages\t{attr_sum*1000:.1f}")
+    print(f"{cv}\t{r+1}\tattr_p50_us:sum_gap\t{attr_gap*1000:.1f}\t{'PASS' if attr_gap <= ATTR_TOL_MS else 'FAIL'}")
+    print(f"{cv}\t{r+1}\tattr_p50_us:per_call_abs_residual_p50\t{resid*1000:.1f}")
+    ok &= attr_gap <= ATTR_TOL_MS
+    if NET_TRACE:
+        n_nav = N + 5
+        traced = kinds.get("req", 0) >= n_nav and kinds.get("body", 0) >= n_nav
+        for k in ("connect", "req", "body"): print(f"{cv}\t{r+1}\tnet_trace_lines:{k}\t{kinds.get(k, 0)}")
+        print(f"{cv}\t{r+1}\tnet_trace_check\t{'PASS' if traced else 'FAIL'}")
+        ok &= traced
 sys.exit(0 if ok else 1)
