@@ -5721,7 +5721,9 @@ impl FetchTiming {
         if let Some(st) = self.net {
             let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
             phase_log("fetch_pre_send", ms(st.pre_send));
-            phase_log("fetch_connect", ms(st.connect));
+            // FL.P1.4.a.a.a: connect = resolve + tcp (+ tls for https, inside tcp: not separable at this layer).
+            phase_log("fetch_resolve", ms(st.resolve));
+            phase_log("fetch_tcp", ms(st.connect.saturating_sub(st.resolve)));
             phase_log("fetch_ttfb", ms(st.ttfb));
             phase_log("fetch_body", ms(st.body));
             phase_log("fetch_post", ms(st.post));

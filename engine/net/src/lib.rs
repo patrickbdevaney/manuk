@@ -287,6 +287,8 @@ tokio::task_local! {
     /// FL.P1.4.a.a: set around one hyper request so `TimedConnector` can hand back the time its NEW
     /// connection took (0 when the request rode a pooled connection). Read by `send_raw_timed`.
     static CONNECT_CLOCK: std::sync::Arc<std::sync::atomic::AtomicU64>;
+    /// FL.P1.4.a.a.a: as `CONNECT_CLOCK`, for the DNS resolve inside the connect (`GuardResolver`).
+    pub(crate) static RESOLVE_CLOCK: std::sync::Arc<std::sync::atomic::AtomicU64>;
 }
 
 /// FL.P1.4.a.a: the stage clocks of ONE document fetch (`fetch_document_or_download`, the document
@@ -300,6 +302,8 @@ pub struct DocStages {
     pub pre_send: std::time::Duration,
     /// The DNS, TCP and TLS of a NEW connection, summed over redirect hops; zero when pooled.
     pub connect: std::time::Duration,
+    /// FL.P1.4.a.a.a: the DNS resolve inside `connect` (`GuardResolver`, lookup + egress filter).
+    pub resolve: std::time::Duration,
     /// Request handed to hyper until the response head arrives, excluding the connect.
     pub ttfb: std::time::Duration,
     /// Response head to the last body byte (decode included).
@@ -322,6 +326,7 @@ pub fn last_document_stages() -> Option<DocStages> {
 #[derive(Debug, Clone, Copy, Default)]
 struct SendClock {
     connect: std::time::Duration,
+    resolve: std::time::Duration,
     req: std::time::Duration,
 }
 
@@ -1931,6 +1936,7 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             let send_wall = t_send.elapsed();
             stages.pre_send += send_wall.saturating_sub(clock.req);
             stages.connect += clock.connect;
+            stages.resolve += clock.resolve;
             stages.ttfb += clock.req.saturating_sub(clock.connect);
             mark = std::time::Instant::now();
             let status = resp.status().as_u16();
@@ -3128,14 +3134,18 @@ async fn send_raw_timed(
     let c = if trusted { trusted_client() } else { client() };
     let t_start = nettrace::now_us();
     let connect_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let resolve_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
     // methods, as Chrome does: ebanking.bdm-sa.com resets ~60% of handshakes from any client
     // (openssl, curl), so one attempt is a coin flip, not a verdict.
     let retriable = matches!(method, "GET" | "HEAD") && url.scheme() == "https";
     let mut spare = req.headers().clone();
-    let mut resp = CONNECT_CLOCK
-        .scope(connect_ns.clone(), c.request(req))
+    let mut resp = RESOLVE_CLOCK
+        .scope(
+            resolve_ns.clone(),
+            CONNECT_CLOCK.scope(connect_ns.clone(), c.request(req)),
+        )
         .await;
     let mut tries = 0;
     while retriable && tries < CONNECT_RETRIES {
@@ -3150,12 +3160,15 @@ async fn send_raw_timed(
             *h = std::mem::take(&mut spare);
             spare = h.clone();
         }
-        resp = CONNECT_CLOCK
+        resp = RESOLVE_CLOCK
             .scope(
-                connect_ns.clone(),
-                c.request(
-                    b.body(Full::new(Bytes::new()))
-                        .context("building request")?,
+                resolve_ns.clone(),
+                CONNECT_CLOCK.scope(
+                    connect_ns.clone(),
+                    c.request(
+                        b.body(Full::new(Bytes::new()))
+                            .context("building request")?,
+                    ),
                 ),
             )
             .await;
@@ -3164,6 +3177,9 @@ async fn send_raw_timed(
     let clock = SendClock {
         connect: std::time::Duration::from_nanos(
             connect_ns.load(std::sync::atomic::Ordering::Relaxed),
+        ),
+        resolve: std::time::Duration::from_nanos(
+            resolve_ns.load(std::sync::atomic::Ordering::Relaxed),
         ),
         req: t_req.elapsed(),
     };

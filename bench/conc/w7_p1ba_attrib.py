@@ -9,7 +9,7 @@ tool-list signature round trip). The check, per run, on p50s: |wall - (sum(named
 bare `unknown tool` round trip (W7.P1.b: 0.08-0.10 ms). Exit 1 on a failed check.
 --mutate=<stage> drops that stage from the sum (the red case). usage: w7_p1ba_attrib.py [runs=3] [N=200] [--mutate=stage]
 FL.P1.4.a.a: the fetch branch is split into sub-stages (ATTR), each a direct clock: fetch_scratch, fetch_pre_send
-(pre-send checks + cookie + redirect joins), fetch_connect (a NEW connection's TCP connect; 0 when pooled), fetch_ttfb (request
+(pre-send checks + cookie + redirect joins), fetch_resolve + fetch_tcp (a NEW connection: DNS resolve, then TCP(+TLS); 0 when pooled), fetch_ttfb (request
 to response head, connect excluded), fetch_body, fetch_post (head-to-body glue + cache put), fetch_decode, fetch_join_wait (the
 join's overhang past the fetch branch). Per call they partition fetch_join_total. The attribution check, on p50s:
 |fetch_join_total - sum(ATTR p50)| <= 0.05 ms, else exit 1. --mutate=<stage> drops a stage from that sum too (the red case).
@@ -27,12 +27,14 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(PAGE))); self.end_headers(); self.wfile.write(PAGE)
 srv = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
-base = f"http://127.0.0.1:{srv.server_address[1]}"
+# FL.P1.4.a.a.a: --host=localhost makes hyper run the resolver (an IP literal skips DNS, so resolve is 0 there).
+HOST = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--host=")), "127.0.0.1")
+base = f"http://{HOST}:{srv.server_address[1]}"
 pos = [a for a in sys.argv[1:] if not a.startswith("--")]
 R = int(pos[0]) if pos else 3; N = int(pos[1]) if len(pos) > 1 else 200
 mut = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--mutate=")), None)
 NOOP_FLOOR = 0.10; TOL = 1.0
-ATTR = ["fetch_scratch", "fetch_pre_send", "fetch_connect", "fetch_ttfb", "fetch_body", "fetch_post", "fetch_decode", "fetch_join_wait"]
+ATTR = ["fetch_scratch", "fetch_pre_send", "fetch_resolve", "fetch_tcp", "fetch_ttfb", "fetch_body", "fetch_post", "fetch_decode", "fetch_join_wait"]
 ATTR_TOL_MS = 0.05
 NET_TRACE = "--net-trace" in sys.argv
 NAMED = ["fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets", "settled", "nav_fit", "webmcp_poll"]
