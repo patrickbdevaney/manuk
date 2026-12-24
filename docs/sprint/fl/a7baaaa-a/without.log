@@ -1,0 +1,72 @@
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 12 pass 35.353 model 4.706 throttle 22.0 browser 6.984 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 8 pass 11.076 model 3.014 throttle 0.0 browser 7.436 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 1 pass 11.69 model 3.977 throttle 5.0 browser 1.559 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 11 fail 1.861 model 0.945 throttle 0.0 browser 0.34 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 7 pass 15.839 model 3.045 throttle 0.0 browser 11.939 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 10 fail 2.732 model 1.668 throttle 0.0 browser 0.383 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 8 pass 11.558 model 2.812 throttle 6.0 browser 1.518 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 6 pass 5.552 model 2.549 throttle 0.0 browser 2.021 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 12 pass 13.744 model 3.926 throttle 7.0 browser 0.963 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 4 pass 25.486 model 4.205 throttle 15.0 browser 3.988 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 4 pass 68.903 model 4.03 throttle 60.0 browser 1.54 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 7 pass 4.892 model 2.619 throttle 0.0 browser 0.943 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 2 pass 8.652 model 3.496 throttle 2.0 browser 1.53 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 1 pass 17.686 model 3.246 throttle 5.0 browser 7.484 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 4 pass 24.947 model 3.101 throttle 18.0 browser 0.956 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 11 fail 20.283 model 2.195 throttle 15.0 browser 1.522 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 12 pass 13.789 model 3.347 throttle 7.0 browser 1.546 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 10 pass 29.45 model 6.133 throttle 18.0 browser 2.076 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 8 fail 2.248 model 1.095 throttle 0.0 browser 0.35 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 5 pass 34.406 model 3.744 throttle 21.0 browser 6.466 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 9 pass 19.824 model 5.11 throttle 10.0 browser 1.51 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 1 fail 2.522 model 1.141 throttle 0.0 browser 0.347 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 10 fail 1.943 model 0.782 throttle 0.0 browser 0.313 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 2 fail 2.459 model 1.075 throttle 0.0 browser 0.335 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 3 fail 2.795 model 1.394 throttle 0.0 browser 0.346 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 9 pass 30.381 model 2.217 throttle 24.0 browser 1.414 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 5 fail 2.395 model 0.959 throttle 0.0 browser 0.341 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 7 fail 4.522 model 1.514 throttle 0.0 browser 1.498 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 6 fail 2.131 model 0.91 throttle 0.0 browser 0.328 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 5 pass 20.694 model 3.479 throttle 12.0 browser 2.037 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc form 9 fail 2.469 model 0.968 throttle 0.0 browser 0.345 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 11 fail 27.084 model 2.901 throttle 20.0 browser 1.903 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 3 pass 32.892 model 4.105 throttle 19.0 browser 6.933 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 6 pass 32.244 model 3.667 throttle 19.0 browser 6.462 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc late 2 fail 6.26 model 2.319 throttle 0.0 browser 1.913 retry400 {'retried': 0, 'cleared': 0}
+WARNING: /home/patrickd/manuk/target/release/manuk-mcp is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: cargo build --release -p manuk-mcp
+pw-proc walk 3 pass 15.453 model 3.825 throttle 6.0 browser 2.051 retry400 {'retried': 0, 'cleared': 0}

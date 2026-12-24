@@ -1,0 +1,37 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	12	0	fail	0	2	2.171	1.226	0.0	0.346	0.599	5945	63		2960	2960
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	8	0	fail	0	2	2.072	1.23	0.0	0.347	0.495	5945	62		5845	5853
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	1	0	fail	0	5	50.604	2.465	45.0	0.958	2.18	15739	146		15403	15403
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	11	0	fail	0	2	1.802	0.949	0.0	0.352	0.502	5938	91		5822	5822
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	7	0	fail	0	2	1.841	0.989	0.0	0.344	0.509	5945	62		5828	5853
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	10	0	pass	1	7	98.622	2.887	92.0	0.948	2.786	22586	323		22077	22101
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	8	0	infra	0	4	67.335	1.904	16.0	0.95	48.481	12374	140	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	12109	12133
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	6	0	pass	1	7	98.66	3.25	91.0	1.533	2.876	22802	263		22329	22337
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	12	0	pass	1	7	109.16	3.24	102.0	0.942	2.978	22585	279		22107	22131
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	4	0	pass	1	7	69.011	4.089	56.0	7.445	1.477	22621	313		22136	22161
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	4	0	infra	0	4	103.628	1.875	42.0	0.978	58.776	12374	140	rate limited after retries	12109	12133
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	7	0	fail	0	2	1.686	0.759	0.0	0.333	0.594	5938	91		5822	5846
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	2	0	fail	0	5	92.989	2.728	87.0	0.94	2.321	15739	146		15403	15427
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	1	0	pass	1	7	7.266	2.892	0.0	3.423	0.951	22675	276		22177	22202
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	4	0	fail	0	3	2.06	1.015	0.0	0.356	0.69	9107	120		8909	8933
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	11	0	pass	1	8	50.253	3.324	42.0	2.029	2.9	25986	335		25481	25505
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	12	0	fail	0	5	26.334	4.197	19.0	0.931	2.205	15739	2188		15419	15427
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	10	0	fail	0	5	24.499	3.412	18.0	0.942	2.145	15739	146		15419	15427
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	8	0	pass	1	8	32.331	3.221	26.0	0.945	2.165	25996	342		25452	25476
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	5	0	pass	1	9	67.789	3.977	58.0	3.958	1.853	29687	462		29073	29098
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	9	0	infra	0	4	67.656	2.231	24.0	0.941	40.485	12374	140	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	12109	12133
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	1	0	fail	0	2	1.796	0.717	0.0	0.364	0.715	5938	92		5822	5846
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	10	0	pass	1	7	10.464	2.481	5.0	1.436	1.546	22477	331		22021	22046
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	2	0	fail	0	3	2.292	1.068	0.0	0.355	0.869	9107	123		8909	8933
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	3	0	fail	0	2	2.22	1.14	0.0	0.341	0.74	5938	92		5838	5846
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	9	0	pass	1	8	94.407	3.499	81.0	6.488	3.42	26295	395		25726	25751
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	5	0	fail	0	2	2.384	1.304	0.0	0.329	0.751	5938	90		5822	5846
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	7	0	pass	1	9	22.264	4.67	14.0	1.543	2.051	30100	1919		29489	29513
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	6	0	fail	0	2	2.007	0.87	0.0	0.346	0.791	5938	92		5822	5846
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	5	0	infra	0	4	22.832	1.544	0.0	0.944	20.344	12374	139	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	12109	12133
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	form	9	0	pass	1	8	6.711	2.82	1.0	0.937	1.954	25934	319		25400	25424
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	11	0	pass	1	7	5.814	2.221	0.0	1.934	1.659	22523	324		22056	22081
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	3	0	pass	1	10	15.018	3.616	2.0	6.962	2.44	33334	480		32687	32695
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	6	0	fail	0	8	9.959	2.858	3.0	1.95	2.151	26013	408		25507	25515
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	late	2	0	pass	1	11	27.652	4.886	15.0	3.999	3.767	37614	738		36815	36823
+145.0.7632.116	ad7defc88	openai/gpt-oss-20b	seq	1	pw-proc	walk	3	0	pass	1	9	26.573	4.091	18.0	1.522	2.96	29327	463		28774	28798

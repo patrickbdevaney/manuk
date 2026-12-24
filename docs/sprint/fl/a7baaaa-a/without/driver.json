@@ -1,0 +1,10 @@
+{
+ "model": "openai/gpt-oss-20b",
+ "reasoning_effort": "low",
+ "chrome_ver": "145.0.7632.116",
+ "arms": [
+  "pw-proc"
+ ],
+ "reps": 12,
+ "retry_400": false
+}

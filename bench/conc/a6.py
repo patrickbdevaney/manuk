@@ -30,6 +30,10 @@ MAX_TURNS = 14
 # FL.A7.b: gpt-oss reasoning_effort. Unset = the provider default (medium), which fails with HTTP 400 "Parsing failed" on the
 # 26-tool list (4/4 on a replayed failing history); low passes it (4/4). Same value for every arm, so the A/B stays equal.
 EFFORT = {"reasoning_effort": os.environ["A6_REASONING_EFFORT"]} if os.environ.get("A6_REASONING_EFFORT") else {}
+# FL.A7.b.a.a.a.a.a: A6_RETRY_400=reorder -> on a provider HTTP 400 the same request is retried ONCE with the tool list in a
+# seeded new order (4/21 still 400 vs 24/35 for a plain retry, FL.A7.b.a.a.a.a). Applies to every arm; unset = no retry.
+RETRY_400 = os.environ.get("A6_RETRY_400", "") == "reorder"
+RETRY_STATS = {"retried": 0, "cleared": 0}
 ARMS = ["engine-proc-full", "chrome-mcp", "pw-proc"]
 TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http", "reuse_pct", "cached_tok_provider", "cached_tok_est", "cached_tok_any", "prefill_s", "decode_s"]
 RUN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "status", "success", "turns", "wall_s", "model_s", "throttle_s", "browser_s", "harness_s", "tokens_in", "tokens_out", "note", "cached_tok_est", "cached_tok_any"]
@@ -64,16 +68,21 @@ class Infra(Exception): pass
 def chat(k, body, retries=6):
     """-> (json, seconds spent in the successful call). A 429 sleeps per retry-after and the wait is billed to inference
     (the provider's queue is part of what the user waits for) but counted in `limited` so the row can be flagged."""
-    waited = 0; thr = 0.0
+    waited = 0; thr = 0.0; reordered = False
     for i in range(retries):
         req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {k}", "User-Agent": "a6-bench/1"})
         t0 = time.time()
         try:
-            with urllib.request.urlopen(req, timeout=120) as r: return json.load(r), time.time() - t0, waited, thr
+            with urllib.request.urlopen(req, timeout=120) as r:
+                if reordered: RETRY_STATS["cleared"] += 1
+                return json.load(r), time.time() - t0, waited, thr
         except urllib.error.HTTPError as e:
             if e.code in (429, 503, 500, 502):
                 ra = e.headers.get("retry-after"); w = min(float(ra) if ra and re.match(r"^[\d.]+$", ra) else 2 ** i, 30)
                 time.sleep(w); thr += w; waited += 1; continue
+            if e.code == 400 and RETRY_400 and not reordered and body.get("tools"):
+                reordered = True; RETRY_STATS["retried"] += 1; body = dict(body, tools=list(body["tools"])); random.Random(RETRY_STATS["retried"]).shuffle(body["tools"])
+                continue
             raise Infra(f"http {e.code}: {e.read()[:100]!r}")
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e: raise Infra(f"net {e}"[:100])
     raise Infra("rate limited after retries")
@@ -158,7 +167,7 @@ def cmd_seq(a):
     keys = a.keys or (["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"] if PROVIDER == "groq" else [os.environ.get("A6_KEY", KEY_VAR)]); pin = harness.pin(); cm = layer2.commit()
     for kn in keys: key(kn)  # every key checked before the output dir or any row exists: missing -> exit 3, no rows
     os.makedirs(a.out, exist_ok=True)
-    json.dump(dict(model=MODEL, reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), chrome_ver=pin, arms=a.arms, reps=a.reps), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
+    json.dump(dict(model=MODEL, reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), chrome_ver=pin, arms=a.arms, reps=a.reps, retry_400=RETRY_400), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
     srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
     rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
     arms = {n: harness.Arm(n, 1) for n in a.arms}
@@ -170,7 +179,7 @@ def cmd_seq(a):
             wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns)
             wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, an, task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], r["cached_tok_est"], r["cached_tok_any"]]])
             if r["status"] == "pass": open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
-            print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", flush=True)
+            print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", "retry400", RETRY_STATS, flush=True)
 
 
 def cmd_conc(a):
