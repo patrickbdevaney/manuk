@@ -127,3 +127,17 @@ Verdict: **the mix p50 does not move.** The bands overlap (lazy min 11.50 < eage
 Why, measured: the p50 is the 14th of 27 calls in every cell, and it is always the same call, a `click` in the `walk` trace (12.9, 12.2, 11.5 lazy; 11.8, 12.2, 12.1 eager). Its page carries an inline `<script>` (`bench/conc/fixtures.py` `_page` always emits one), so the realm is built on the navigate in both arms; the lazy realm can only save on script-less pages. The tiny script-less navigate win of FL.P1.2 (18.7 -> 1.2 ms) therefore does not reach the mix. Row A2 for the mix needs a lever on script-bearing pages (per-call act/click cost), not the lazy realm.
 
 Comparison caveat: the W7.P1 mix p50 of 15.4 [15.3-15.5] ms was taken on a different day and host load; these rows are comparable only with each other.
+
+## 7.1. FL.P1.2.b.a: where the walk click's wall goes (it is the dispatch)
+
+Measured (`bench/conc/fl_p1_2_b_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2b/a-attrib.tsv`; release `manuk-mcp` with new fractional `MANUK_ACT_TRACE` stages and `act_pre_receipts`/`act_inner`/`act_post_receipts` phase lines; chrome_ver=145.0.7632.116; 3 fresh processes, 15 timed walks each after 3 untimed, pages from `bench/conc/fixtures.py`, each with an inline `<script>`). Per-run p50 over the 15 calls, ms, run 1/2/3:
+
+| stage | click1 (/p/1 → /p/2) | click2 (/p/2 → /p/3) |
+|---|---|---|
+| **dispatch** (verify_landing + the click, which navigates) | **8.12 / 7.81 / 7.77** | **8.75 / 7.76 / 8.12** |
+| settle | 0.64 / 0.66 / 0.63 | 0.69 / 0.64 / 0.64 |
+| ask_overhead (tool dispatch outside act) | 0.38 / 0.18 / 0.14 | 1.22 / 0.66 / 0.67 |
+| effect-diff, webmcp_poll, tree+resolve, snapshot, tail, receipts | each ≤ 0.08 | each ≤ 0.08 |
+| **client wall p50** | 9.70 / 9.46 / 9.51 | 11.44 / 10.01 / 9.88 |
+
+The named stages plus the 0.10 ms bare round-trip floor reproduce the wall within 1 ms in every run (residual 0.25-0.67 ms at p50); `scripts/fl_p1_2_b_a_gate.py` recomputes the sum and goes red if a stage (e.g. `--mutate=dispatch`) is dropped. Verdict: about 80-85% of the ~9.5-11 ms click is the `dispatch` stage, i.e. the navigation the click triggers; everything the agent layer adds around it (tree, snapshot, diff, receipts, webmcp poll, settle) totals under 2 ms. A lever for the A2 mix p50 has to be inside the click-triggered load, not in the MCP layer. Caveat: here the walk is run in isolation (the same pages, but not interleaved with the other seven traces), so the ~9.5 ms level is lower than the mix's 12 ms; the split, not the level, is the finding.

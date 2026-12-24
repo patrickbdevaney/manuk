@@ -1912,7 +1912,7 @@ impl<B: Backend> Session<B> {
     /// `MANUK_ACT_TRACE=1`: cumulative ms since the act began, per stage, on stderr (RG.S1.a.a.a.b measurement).
     fn act_trace(stage: &str, since: std::time::Instant) {
         if std::env::var_os("MANUK_ACT_TRACE").is_some() {
-            eprintln!("ACT {stage} +{}ms", since.elapsed().as_millis());
+            eprintln!("ACT {stage} +{:.3}ms", since.elapsed().as_secs_f64() * 1000.0);
         }
     }
 
@@ -2302,9 +2302,13 @@ impl<B: Backend> Session<B> {
         if std::env::var_os("MANUK_NO_RECEIPTS").is_some() {
             return self.act_inner(hs, action, value).await;
         }
+        let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
+        let t_pre = std::time::Instant::now();
         let store_before = self.b.storage_map();
         let net_before = self.b.writes_mark();
+        manuk_agent::phase_log("act_pre_receipts", ms(t_pre));
         let r = self.act_inner(hs, action, value).await?;
+        let t_post = std::time::Instant::now();
         let store_after = self.b.storage_map();
         let mut lines: Vec<String> = Vec::new();
         for (k, v) in &store_after {
@@ -2325,13 +2329,13 @@ impl<B: Backend> Session<B> {
         for w in self.b.writes_since(net_before) {
             lines.push(format!("sent {w}"));
         }
-        if lines.is_empty() {
-            Ok(format!(
-                "{r}\nwrites: none (no storage key changed, no non-safe request sent)"
-            ))
+        let out = if lines.is_empty() {
+            format!("{r}\nwrites: none (no storage key changed, no non-safe request sent)")
         } else {
-            Ok(format!("{r}\nwrites:\n  {}", lines.join("\n  ")))
-        }
+            format!("{r}\nwrites:\n  {}", lines.join("\n  "))
+        };
+        manuk_agent::phase_log("act_post_receipts", ms(t_post));
+        Ok(out)
     }
 
     /// W6.C2: `evaluate(expression)`: a read-only script in the page; the page's value comes back as
@@ -2503,6 +2507,8 @@ impl<B: Backend> Session<B> {
                 self.step
             ));
         }
+        Self::act_trace("tail", t_act);
+        manuk_agent::phase_log("act_inner", t_act.elapsed().as_secs_f64() * 1000.0);
         Ok(format!("{r}\n{settle}"))
     }
 
