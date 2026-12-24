@@ -14,6 +14,9 @@ to response head, connect excluded), fetch_body, fetch_post (head-to-body glue +
 join's overhang past the fetch branch). Per call they partition fetch_join_total. The attribution check, on p50s:
 |fetch_join_total - sum(ATTR p50)| <= 0.05 ms, else exit 1. --mutate=<stage> drops a stage from that sum too (the red case).
 --net-trace also runs manuk-mcp with --no-confine and MANUK_NET_TRACE=<file> and counts the trace's connect/req/body lines.
+FL.P1.4.a.a.b: --keepalive is the second arm. The default server answers HTTP/1.0 and closes every response (the pre-registered
+arm, unchanged). --keepalive serves HTTP/1.1 persistent connections, so after the first navigate the engine's pooled client reuses
+its connection: fetch_resolve + fetch_tcp are 0 on measured navigates. Its rows carry run labels ka-1..ka-R, so the two arms never mix.
 Rows (TSV, chrome_ver first) go to stdout."""
 import json, os, re, subprocess, sys, tempfile, threading, time, statistics
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,7 +29,15 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(PAGE))); self.end_headers(); self.wfile.write(PAGE)
-srv = ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+# FL.P1.4.a.a.b: the keep-alive arm is the same handler speaking HTTP/1.1 (Content-Length is already sent, so connections persist).
+KEEPALIVE = "--keepalive" in sys.argv
+class HK(H):
+    protocol_version = "HTTP/1.1"
+    # Headers and body leave in two small writes; without TCP_NODELAY Nagle holds the body for the client's delayed ACK (~40 ms).
+    disable_nagle_algorithm = True
+# --mutate-close (red case for the keep-alive gate): label the arm keepalive but serve the close-per-response HTTP/1.0 handler.
+CLOSE_MUT = "--mutate-close" in sys.argv
+srv = ThreadingHTTPServer(("127.0.0.1", 0), HK if (KEEPALIVE and not CLOSE_MUT) else H); threading.Thread(target=srv.serve_forever, daemon=True).start()
 # FL.P1.4.a.a.a: --host=localhost makes hyper run the resolver (an IP literal skips DNS, so resolve is 0 there).
 HOST = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--host=")), "127.0.0.1")
 base = f"http://{HOST}:{srv.server_address[1]}"
@@ -79,6 +90,7 @@ print("chrome_ver\trun\tstage\tp50_ms")
 ok = True
 for r in range(R):
     walls, calls, kinds = run_once()
+    rl = f"ka-{r+1}" if KEEPALIVE else str(r+1)
     for c in calls: c["webmcp_poll"] = c["call_total"] - c["call_ask"]
     stages = {k: med(c.get(k, 0.0) for c in calls) for k in NAMED}
     used = [k for k in NAMED if k != mut]
@@ -87,35 +99,41 @@ for r in range(R):
     sess_other = med(c["call_ask"] - c["b_navigate_total"] - c["settled"] - c["nav_fit"] for c in calls)
     eng_other = med(c["b_navigate_total"] - sum(c.get(k, 0) for k in ("fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets")) for c in calls)
     transport = med(w_ - c["call_total"] for w_, c in zip(walls, calls))
-    for k in NAMED: print(f"{cv}\t{r+1}\t{k}\t{stages[k]:.3f}")
+    for k in NAMED: print(f"{cv}\t{rl}\t{k}\t{stages[k]:.3f}")
     for k, v in (("session_other(derived)", sess_other), ("engine_other(derived)", eng_other), ("transport_after_call_total(derived)", transport),
                  ("sum_named", named), ("client_wall", wall), ("sum_gap_p50_of_abs_per_call", per_call)):
-        print(f"{cv}\t{r+1}\t{k}\t{v:.3f}")
+        print(f"{cv}\t{rl}\t{k}\t{v:.3f}")
     gap = abs(wall - (named + NOOP_FLOOR))
     # Under --net-trace the trace writes sit in the request path, outside every named stage, so this
     # wall-vs-named check is reported as INFO there and does not gate the exit code.
     if NET_TRACE:
-        print(f"{cv}\t{r+1}\tsum_check_gap\t{gap:.3f}\tINFO(net-trace)")
+        print(f"{cv}\t{rl}\tsum_check_gap\t{gap:.3f}\tINFO(net-trace)")
     else:
-        print(f"{cv}\t{r+1}\tsum_check_gap\t{gap:.3f}\t{'PASS' if gap <= TOL else 'FAIL'}")
+        print(f"{cv}\t{rl}\tsum_check_gap\t{gap:.3f}\t{'PASS' if gap <= TOL else 'FAIL'}")
         ok &= gap <= TOL
     # FL.P1.4.a.a attribution table: p50 us per sub-stage, and the sum against fetch_join_total.
     attr_used = [k for k in ATTR if k != mut]
     attr_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in ATTR}
-    for k in ATTR: print(f"{cv}\t{r+1}\tattr_p50_us:{k}\t{attr_p50[k]*1000:.1f}")
+    for k in ATTR: print(f"{cv}\t{rl}\tattr_p50_us:{k}\t{attr_p50[k]*1000:.1f}")
     attr_sum = sum(attr_p50[k] for k in attr_used)
     total_p50 = stages["fetch_join_total"]
     attr_gap = abs(total_p50 - attr_sum)
     resid = med(abs(c["fetch_join_total"] - sum(c.get(k, 0.0) for k in attr_used)) for c in calls)
-    print(f"{cv}\t{r+1}\tattr_p50_us:fetch_join_total\t{total_p50*1000:.1f}")
-    print(f"{cv}\t{r+1}\tattr_p50_us:sum_of_stages\t{attr_sum*1000:.1f}")
-    print(f"{cv}\t{r+1}\tattr_p50_us:sum_gap\t{attr_gap*1000:.1f}\t{'PASS' if attr_gap <= ATTR_TOL_MS else 'FAIL'}")
-    print(f"{cv}\t{r+1}\tattr_p50_us:per_call_abs_residual_p50\t{resid*1000:.1f}")
+    print(f"{cv}\t{rl}\tattr_p50_us:fetch_join_total\t{total_p50*1000:.1f}")
+    print(f"{cv}\t{rl}\tattr_p50_us:sum_of_stages\t{attr_sum*1000:.1f}")
+    print(f"{cv}\t{rl}\tattr_p50_us:sum_gap\t{attr_gap*1000:.1f}\t{'PASS' if attr_gap <= ATTR_TOL_MS else 'FAIL'}")
+    print(f"{cv}\t{rl}\tattr_p50_us:per_call_abs_residual_p50\t{resid*1000:.1f}")
     ok &= attr_gap <= ATTR_TOL_MS
+    if KEEPALIVE:
+        # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
+        pooled_p50 = attr_p50["fetch_resolve"] + attr_p50["fetch_tcp"]
+        pooled = pooled_p50 == 0
+        print(f"{cv}\t{rl}\tkeepalive_pooled_p50_us:fetch_connect(resolve+tcp)\t{pooled_p50*1000:.1f}\t{'PASS' if pooled else 'FAIL'}")
+        ok &= pooled
     if NET_TRACE:
         n_nav = N + 5
         traced = kinds.get("req", 0) >= n_nav and kinds.get("body", 0) >= n_nav
-        for k in ("connect", "req", "body"): print(f"{cv}\t{r+1}\tnet_trace_lines:{k}\t{kinds.get(k, 0)}")
-        print(f"{cv}\t{r+1}\tnet_trace_check\t{'PASS' if traced else 'FAIL'}")
+        for k in ("connect", "req", "body"): print(f"{cv}\t{rl}\tnet_trace_lines:{k}\t{kinds.get(k, 0)}")
+        print(f"{cv}\t{rl}\tnet_trace_check\t{'PASS' if traced else 'FAIL'}")
         ok &= traced
 sys.exit(0 if ok else 1)
