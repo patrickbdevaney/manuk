@@ -5732,6 +5732,8 @@ impl FetchTiming {
             phase_log("fetch_ttfb", ms(st.ttfb));
             // FL.P1.4.a.a.b.a: ttfb's three sub-stages (sum = fetch_ttfb); not in ATTR, ttfb stays the partition member.
             phase_log("ttfb_write", ms(st.ttfb_write));
+            phase_log("ttfb_handoff", ms(st.ttfb_handoff));
+            phase_log("ttfb_sock", ms(st.ttfb_sock));
             phase_log("ttfb_server", ms(st.ttfb_server));
             phase_log("ttfb_read", ms(st.ttfb_read));
             phase_log("fetch_body", ms(st.body));

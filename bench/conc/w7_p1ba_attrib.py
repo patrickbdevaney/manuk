@@ -133,6 +133,14 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfb_p50_us:fetch_ttfb\t{attr_p50['fetch_ttfb']*1000:.1f}")
     print(f"{cv}\t{rl}\tttfb_p50_us:sum_gap\t{tt_gap*1000:.1f}\t{'PASS' if tt_gap <= ATTR_TOL_MS else 'FAIL'}")
     ok &= tt_gap <= ATTR_TOL_MS
+    # FL.P1.4.a.a.b.a.a: ttfb_write = ttfb_handoff (request to hyper -> first write) + ttfb_sock (first write -> last); --mutate=<one> drops it (red case).
+    WR = ["ttfb_handoff", "ttfb_sock"]
+    wr_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in WR}
+    for k in WR: print(f"{cv}\t{rl}\tttfbw_p50_us:{k}\t{wr_p50[k]*1000:.1f}")
+    wr_gap = abs(tt_p50["ttfb_write"] - sum(wr_p50[k] for k in WR if k != mut))
+    print(f"{cv}\t{rl}\tttfbw_p50_us:ttfb_write\t{tt_p50['ttfb_write']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbw_p50_us:sum_gap\t{wr_gap*1000:.1f}\t{'PASS' if wr_gap <= ATTR_TOL_MS else 'FAIL'}")
+    ok &= wr_gap <= ATTR_TOL_MS
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
         pooled_p50 = attr_p50["fetch_resolve"] + attr_p50["fetch_tcp"]

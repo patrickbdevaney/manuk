@@ -2137,3 +2137,7 @@ dump of the first chunk is what showed it; X's `console.debug(Error)` lines are 
 FL.P1.4.a.a.b.a: `fetch_ttfb` splits (MANUK_PHASE_TIMING) into `ttfb_write` / `ttfb_server` / `ttfb_read` via `TimedIo`, a delegating IO wrapper on the connector's
 streams (process-global stamps, one request in flight; only writes of >0 bytes count, hyper flushes an empty buffer after the response). On the keep-alive arm of
 the loopback bench the pooled ttfb rise (~+132 us over fresh connect) is request-write (+127 us), not the server. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a.md.
+
+FL.P1.4.a.a.b.a.a: `ttfb_write` splits further into `ttfb_handoff` (request to hyper -> entry of the first write call) and `ttfb_sock` (the write call itself; `TimedIo` stamps the
+write ENTRY, since hyper sends the request in one write and an exit stamp makes sock read 0). On the keep-alive loopback arm the pooled write rise (+125 us) is the handoff to the
+idle connection task (154 us vs 24.5 us fresh); the socket write is not slower (16 vs 21 us). Wake-up vs worker hand-off vs dispatch channel is not yet separated. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a.md.

@@ -133,6 +133,8 @@ struct TimedConnector(NetConnector);
 /// request in flight (the attribution bench is serial); reset by `send_raw` before each request.
 static IO_WRITE_END: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static IO_READ_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// FL.P1.4.a.a.b.a.a: ENTRY of the FIRST >0-byte write call of the request (splits the write stage into hyper handoff + socket write).
+static IO_WRITE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn io_now_ns() -> u64 {
     static BASE: OnceLock<std::time::Instant> = OnceLock::new();
@@ -170,11 +172,19 @@ impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
         cx: &mut std::task::Context<'_>,
         buf: &[u8],
     ) -> std::task::Poll<std::io::Result<usize>> {
+        let t0 = io_now_ns();
         let r = std::pin::Pin::new(&mut self.0).poll_write(cx, buf);
         if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
             && IO_READ_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0
         {
-            IO_WRITE_END.store(io_now_ns(), std::sync::atomic::Ordering::Relaxed);
+            let t = io_now_ns();
+            let _ = IO_WRITE_FIRST.compare_exchange(
+                0,
+                t0,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            IO_WRITE_END.store(t, std::sync::atomic::Ordering::Relaxed);
         }
         r
     }
@@ -198,11 +208,19 @@ impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
         cx: &mut std::task::Context<'_>,
         bufs: &[std::io::IoSlice<'_>],
     ) -> std::task::Poll<std::io::Result<usize>> {
+        let t0 = io_now_ns();
         let r = std::pin::Pin::new(&mut self.0).poll_write_vectored(cx, bufs);
         if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
             && IO_READ_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0
         {
-            IO_WRITE_END.store(io_now_ns(), std::sync::atomic::Ordering::Relaxed);
+            let t = io_now_ns();
+            let _ = IO_WRITE_FIRST.compare_exchange(
+                0,
+                t0,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+            IO_WRITE_END.store(t, std::sync::atomic::Ordering::Relaxed);
         }
         r
     }
@@ -399,6 +417,10 @@ pub struct DocStages {
     /// moment until the first response byte was read. Read: first response byte until the head reached
     /// the caller (parse + task handoff).
     pub ttfb_write: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a: `ttfb_write` = `ttfb_handoff + ttfb_sock`. Handoff: request given to hyper until the
+    /// first request byte write (connect excluded). Sock: first write until the last.
+    pub ttfb_handoff: std::time::Duration,
+    pub ttfb_sock: std::time::Duration,
     pub ttfb_server: std::time::Duration,
     pub ttfb_read: std::time::Duration,
     /// Response head to the last body byte (decode included).
@@ -424,6 +446,8 @@ struct SendClock {
     resolve: std::time::Duration,
     req: std::time::Duration,
     io_write: std::time::Duration,
+    io_handoff: std::time::Duration,
+    io_sock: std::time::Duration,
     io_server: std::time::Duration,
     io_read: std::time::Duration,
 }
@@ -2037,6 +2061,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.resolve += clock.resolve;
             stages.ttfb += clock.req.saturating_sub(clock.connect);
             stages.ttfb_write += clock.io_write;
+            stages.ttfb_handoff += clock.io_handoff;
+            stages.ttfb_sock += clock.io_sock;
             stages.ttfb_server += clock.io_server;
             stages.ttfb_read += clock.io_read;
             mark = std::time::Instant::now();
@@ -3238,6 +3264,7 @@ async fn send_raw_timed(
     let resolve_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     IO_WRITE_END.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_READ_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    IO_WRITE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
@@ -3297,6 +3324,7 @@ async fn send_raw_timed(
         if w == 0 || r == 0 {
             SendClock {
                 io_write: total,
+                io_handoff: total,
                 ..clock
             }
         } else {
@@ -3305,7 +3333,15 @@ async fn send_raw_timed(
             let write = std::time::Duration::from_nanos(w - t_req_ns).saturating_sub(clock.connect);
             let server = std::time::Duration::from_nanos(r - w);
             let read = total.saturating_sub(write).saturating_sub(server);
+            let f = IO_WRITE_FIRST
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .clamp(t_req_ns, w);
+            let handoff = std::time::Duration::from_nanos(f - t_req_ns)
+                .saturating_sub(clock.connect)
+                .min(write);
             SendClock {
+                io_handoff: handoff,
+                io_sock: write.saturating_sub(handoff),
                 io_write: write,
                 io_server: server,
                 io_read: read,
