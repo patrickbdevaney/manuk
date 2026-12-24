@@ -2133,3 +2133,7 @@ only for a caller whose body really is text. Gate: `engine/page/tests/w7h51b_fet
 
 Tracing note: with `resp.body`, `console.error` silent and no boot error, a `Proxy` around the response and a byte
 dump of the first chunk is what showed it; X's `console.debug(Error)` lines are its own fingerprinting, not a fault.
+
+FL.P1.4.a.a.b.a: `fetch_ttfb` splits (MANUK_PHASE_TIMING) into `ttfb_write` / `ttfb_server` / `ttfb_read` via `TimedIo`, a delegating IO wrapper on the connector's
+streams (process-global stamps, one request in flight; only writes of >0 bytes count, hyper flushes an empty buffer after the response). On the keep-alive arm of
+the loopback bench the pooled ttfb rise (~+132 us over fresh connect) is request-write (+127 us), not the server. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a.md.

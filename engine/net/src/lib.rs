@@ -128,8 +128,96 @@ type NetClient = Client<TimedConnector, Full<Bytes>>;
 #[derive(Clone)]
 struct TimedConnector(NetConnector);
 
+/// FL.P1.4.a.a.b.a: process-global IO instants (ns since `io_base`, 0 = unset) of the request on the
+/// wire, to split `fetch_ttfb` into request-write / server-response / response-read. Valid for ONE
+/// request in flight (the attribution bench is serial); reset by `send_raw` before each request.
+static IO_WRITE_END: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static IO_READ_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn io_now_ns() -> u64 {
+    static BASE: OnceLock<std::time::Instant> = OnceLock::new();
+    BASE.get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_nanos() as u64
+        + 1
+}
+
+/// Pure-delegation IO wrapper that stamps the last write completion and the first read after it.
+struct TimedIo<T>(T);
+
+impl<T: hyper::rt::Read + Unpin> hyper::rt::Read for TimedIo<T> {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: hyper::rt::ReadBufCursor<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
+        if r.is_ready() && IO_WRITE_END.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = IO_READ_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        r
+    }
+}
+
+impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        buf: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        let r = std::pin::Pin::new(&mut self.0).poll_write(cx, buf);
+        if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
+            && IO_READ_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0
+        {
+            IO_WRITE_END.store(io_now_ns(), std::sync::atomic::Ordering::Relaxed);
+        }
+        r
+    }
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_flush(cx)
+    }
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.0).poll_shutdown(cx)
+    }
+    fn is_write_vectored(&self) -> bool {
+        self.0.is_write_vectored()
+    }
+    fn poll_write_vectored(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        let r = std::pin::Pin::new(&mut self.0).poll_write_vectored(cx, bufs);
+        if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
+            && IO_READ_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0
+        {
+            IO_WRITE_END.store(io_now_ns(), std::sync::atomic::Ordering::Relaxed);
+        }
+        r
+    }
+}
+
+impl<T: hyper_util::client::legacy::connect::Connection>
+    hyper_util::client::legacy::connect::Connection for TimedIo<T>
+{
+    fn connected(&self) -> hyper_util::client::legacy::connect::Connected {
+        self.0.connected()
+    }
+}
+
 impl tower_service::Service<hyper::Uri> for TimedConnector {
-    type Response = <NetConnector as tower_service::Service<hyper::Uri>>::Response;
+    type Response = TimedIo<<NetConnector as tower_service::Service<hyper::Uri>>::Response>;
     type Error = <NetConnector as tower_service::Service<hyper::Uri>>::Error;
     type Future = std::pin::Pin<
         Box<dyn std::future::Future<Output = Result<Self::Response, Self::Error>> + Send>,
@@ -172,7 +260,7 @@ impl tower_service::Service<hyper::Uri> for TimedConnector {
                     &format!("{}\t{}", uri.host().unwrap_or(""), elapsed.as_micros()),
                 );
             }
-            r
+            r.map(TimedIo)
         })
     }
 }
@@ -306,6 +394,13 @@ pub struct DocStages {
     pub resolve: std::time::Duration,
     /// Request handed to hyper until the response head arrives, excluding the connect.
     pub ttfb: std::time::Duration,
+    /// FL.P1.4.a.a.b.a: `ttfb` = `ttfb_write + ttfb_server + ttfb_read` (summed over hops). Write: request
+    /// handed to hyper until the last request byte left the socket (connect excluded). Server: that
+    /// moment until the first response byte was read. Read: first response byte until the head reached
+    /// the caller (parse + task handoff).
+    pub ttfb_write: std::time::Duration,
+    pub ttfb_server: std::time::Duration,
+    pub ttfb_read: std::time::Duration,
     /// Response head to the last body byte (decode included).
     pub body: std::time::Duration,
     /// Head-to-body glue (status, headers, download check) and the post-body bookkeeping (cache put,
@@ -328,6 +423,9 @@ struct SendClock {
     connect: std::time::Duration,
     resolve: std::time::Duration,
     req: std::time::Duration,
+    io_write: std::time::Duration,
+    io_server: std::time::Duration,
+    io_read: std::time::Duration,
 }
 
 /// The negotiated HTTP version of a response.
@@ -1938,6 +2036,9 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.connect += clock.connect;
             stages.resolve += clock.resolve;
             stages.ttfb += clock.req.saturating_sub(clock.connect);
+            stages.ttfb_write += clock.io_write;
+            stages.ttfb_server += clock.io_server;
+            stages.ttfb_read += clock.io_read;
             mark = std::time::Instant::now();
             let status = resp.status().as_u16();
             if (300..400).contains(&status) {
@@ -3135,6 +3236,9 @@ async fn send_raw_timed(
     let t_start = nettrace::now_us();
     let connect_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
     let resolve_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    IO_WRITE_END.store(0, std::sync::atomic::Ordering::Relaxed);
+    IO_READ_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
     // methods, as Chrome does: ebanking.bdm-sa.com resets ~60% of handshakes from any client
@@ -3182,6 +3286,32 @@ async fn send_raw_timed(
             resolve_ns.load(std::sync::atomic::Ordering::Relaxed),
         ),
         req: t_req.elapsed(),
+        ..Default::default()
+    };
+    // FL.P1.4.a.a.b.a: split (req - connect) at the two IO stamps; the three parts sum to it exactly.
+    let clock = {
+        let t_end_ns = t_req_ns + clock.req.as_nanos() as u64;
+        let total = clock.req.saturating_sub(clock.connect);
+        let w = IO_WRITE_END.load(std::sync::atomic::Ordering::Relaxed);
+        let r = IO_READ_FIRST.load(std::sync::atomic::Ordering::Relaxed);
+        if w == 0 || r == 0 {
+            SendClock {
+                io_write: total,
+                ..clock
+            }
+        } else {
+            let w = w.clamp(t_req_ns, t_end_ns);
+            let r = r.clamp(w, t_end_ns);
+            let write = std::time::Duration::from_nanos(w - t_req_ns).saturating_sub(clock.connect);
+            let server = std::time::Duration::from_nanos(r - w);
+            let read = total.saturating_sub(write).saturating_sub(server);
+            SendClock {
+                io_write: write,
+                io_server: server,
+                io_read: read,
+                ..clock
+            }
+        }
     };
     if nettrace::enabled() {
         let clen = resp

@@ -5730,6 +5730,10 @@ impl FetchTiming {
             phase_log("fetch_resolve", ms(st.resolve));
             phase_log("fetch_tcp", ms(st.connect.saturating_sub(st.resolve)));
             phase_log("fetch_ttfb", ms(st.ttfb));
+            // FL.P1.4.a.a.b.a: ttfb's three sub-stages (sum = fetch_ttfb); not in ATTR, ttfb stays the partition member.
+            phase_log("ttfb_write", ms(st.ttfb_write));
+            phase_log("ttfb_server", ms(st.ttfb_server));
+            phase_log("ttfb_read", ms(st.ttfb_read));
             phase_log("fetch_body", ms(st.body));
             phase_log("fetch_post", ms(st.post));
         }
