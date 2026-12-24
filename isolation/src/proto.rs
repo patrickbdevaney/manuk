@@ -319,6 +319,30 @@ pub enum AgentReq {
     DocGen,
     /// JSON object `{node id: text}` of role-less clickables.
     Clickables,
+    /// FL.S1.b.a.a: script run first in every document this renderer loads (the WebMCP bridge).
+    InitScript {
+        js: String,
+    },
+    /// FL.S1.b.a.a: `list` | `switch` | `close` (1-based `index`) over the renderer's tab strip.
+    Tabs {
+        action: String,
+        index: Option<usize>,
+    },
+    /// FL.S1.b.a.a: JSON `{"downloads": [[path, name]], "notes": [..]}` of what happened on its own.
+    TakeNotes,
+    /// FL.S1.b.a.a: choose files in a file input; the broker read the bytes (a renderer has no filesystem).
+    Upload {
+        node: u64,
+        files: Vec<(String, String, Vec<u8>)>,
+    },
+    Drag {
+        from: u64,
+        to: u64,
+    },
+    ArmDialog {
+        accept: bool,
+        text: Option<String>,
+    },
     /// JSON array of aria-hidden label strings.
     HiddenLabels,
     /// A read-only question about the page, answered as JSON in `Value`: `shield`, `node_facts`, `act_errors`,

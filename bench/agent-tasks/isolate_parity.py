@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
 """FL.S1.b.a gate: the same scripted MCP tool calls through `manuk-mcp` with and without MANUK_ISOLATE=1.
 
-  isolate_parity.py [--mutate] [--bin PATH]
+  isolate_parity.py [--mutate | --mutate=storage|tabs|webmcp] [--bin PATH]
 
 Three flows, each driven by the SAME JSON-RPC calls against both modes, handles resolved from each mode's own output
 (by role and name, never copied across): (1) two sites (127.0.0.1 and localhost): a cross-site link, a same-site link,
 back, a cross-site GET form, a cross-site POST form; (2) suite task F01 (login, read the balance) against the committed
 fixtures; (3) the screenshot is a PNG. The tool-result transcripts must be byte-identical, and the isolated run must have
 a `manuk-renderer` child process (the renderer-pid check) while the in-process run has none.
+
+FL.S1.b.a.a adds three flows on the same site server: (4) a storage_state round trip (a Set-Cookie and a localStorage
+write, export, export to a file, import it back, export again); (5) a popup tab (`window.open` from a click, `tabs`
+list / switch / close); (6) a WebMCP page (a registered tool and a form: `webmcp_list`, `webmcp_call`). Each flow also
+asserts its transcript holds the feature's substance (the cookie, two tabs, the tool), so two identical error
+transcripts cannot pass. `--mutate=<feature>` drops that one feature from the isolated backend
+(MANUK_ISOLATE_MUTATE): the transcripts must diverge, exit 1.
 
 --mutate runs the isolated flows with the backend left in-process (MANUK_ISOLATE unset on the "isolated" arm): the
 renderer-pid check must fail, so the exit status is 1 (the red control)."""
@@ -37,6 +44,7 @@ def two_sites():
         def out(self, path, body_in):
             a, b = f"http://127.0.0.1:{port[0]}", f"http://localhost:{port[0]}"
             p = path.split("?")[0]
+            extra = []
             if p == "/b":
                 html = f'<html><head><title>site B</title></head><body><h1>Site B</h1><p>Code 4711.</p><a href=/b2>Same site</a> <a href="{a}/">Back to A</a></body></html>'
             elif p == "/b2":
@@ -45,6 +53,21 @@ def two_sites():
                 html = f'<html><head><title>results</title></head><body><h1>B results</h1><p>query {path.split("?", 1)[-1]}</p></body></html>'
             elif p == "/post":
                 html = f"<html><head><title>posted</title></head><body><h1>B posted</h1><p>body [{body_in}]</p></body></html>"
+            elif p == "/store":
+                html = ("<html><head><title>store</title></head><body><h1>Stored</h1>"
+                        "<script>localStorage.setItem('theme','dark');</script></body></html>")
+                extra = [("set-cookie", "sid=abc123; Path=/")]
+            elif p == "/popup":
+                html = ("<html><head><title>opener</title></head><body><h1>Opener</h1>"
+                        "<button onclick=\"window.open('/popup2')\">Open popup</button></body></html>")
+            elif p == "/popup2":
+                html = "<html><head><title>popup</title></head><body><h1>Popup page</h1><p>Hello from the popup.</p></body></html>"
+            elif p == "/webmcp":
+                html = ("<html><head><title>webmcp</title></head><body><h1>Tools</h1>"
+                        "<form action=/search><label for=q>Query</label><input id=q name=q type=text>"
+                        "<input type=submit value=Go></form>"
+                        "<script>navigator.modelContext.registerTool({name:'ping',description:'Ping',"
+                        "inputSchema:{type:'object',properties:{}},execute:async()=>'pong'});</script></body></html>")
             else:
                 html = (f'<html><head><title>site A</title></head><body><h1>Site A</h1><a href="{b}/b">Go to B</a>'
                         f'<form action="{b}/search"><label for=n>Name</label><input id=n name=q type=text><input type=submit value=Find></form>'
@@ -54,6 +77,8 @@ def two_sites():
             self.send_response(200)
             self.send_header("content-type", "text/html")
             self.send_header("content-length", str(len(data)))
+            for k, v in extra:
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(data)
 
@@ -64,9 +89,12 @@ def two_sites():
 
 
 class Mcp:
-    def __init__(self, exe, isolate):
+    def __init__(self, exe, isolate, mutate=None):
         env = dict(os.environ, MANUK_BACKEND="engine")
         env.pop("MANUK_ISOLATE", None)
+        env.pop("MANUK_ISOLATE_MUTATE", None)
+        if mutate:
+            env["MANUK_ISOLATE_MUTATE"] = mutate
         if isolate:
             env["MANUK_ISOLATE"] = "1"
         self.p = subprocess.Popen([exe, "--backend", "engine"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -91,12 +119,19 @@ class Mcp:
             if v.get("id") == self.id:
                 return v
 
-    def tool(self, name, **args):
+    def tool(self, tool_name, **args):
+        name = tool_name
         r = self.rpc("tools/call", {"name": name, "arguments": args})["result"]
         blocks = r.get("content", [])
         text = "\n".join(b.get("text", "") if b.get("type") == "text" else f"<{b.get('type')} {len(b.get('data', ''))}b>" for b in blocks)
         self.log.append(f"## {name} {json.dumps(args, sort_keys=True)}{' ERROR' if r.get('isError') else ''}\n{text}")
         return text
+
+    def webmcp_tools(self):
+        """The `webmcp_*` entries of tools/list: how a client sees a page's WebMCP tools."""
+        r = self.rpc("tools/list", {})["result"]["tools"]
+        names = sorted(t["name"] for t in r if t["name"].startswith("webmcp_"))
+        self.log.append("## tools/list webmcp\n" + "\n".join(names))
 
     def renderers(self):
         n = 0
@@ -157,19 +192,52 @@ def flow_f01(c, base):
     c.tool("screenshot")
 
 
-def run(exe, isolate):
+def flow_storage(c, port, tmp):
+    c.tool("navigate", url=f"http://127.0.0.1:{port}/store")
+    c.tool("storage_state", action="export")
+    f = os.path.join(tmp, "state.json")
+    c.tool("storage_state", action="export", path=f)
+    c.tool("storage_state", action="import", path=f)
+    c.tool("storage_state", action="export")
+
+
+def flow_popup(c, port):
+    t = c.tool("navigate", url=f"http://127.0.0.1:{port}/popup")
+    c.tool("act", handle=handle(t, "Open popup"), action="click")
+    c.tool("tabs", action="list")
+    c.tool("tabs", action="switch", index=2)
+    c.tool("extract")
+    c.tool("tabs", action="list")
+    c.tool("tabs", action="close", index=2)
+    c.tool("tabs", action="list")
+    c.tool("extract")
+
+
+def flow_webmcp(c, port):
+    c.tool("navigate", url=f"http://127.0.0.1:{port}/webmcp")
+    c.tool("observe")
+    c.webmcp_tools()
+    c.tool("webmcp_ping")
+
+
+def run(exe, isolate, mutate=None):
+    import tempfile
     port = two_sites()
     srv, base = fixtures.serve()
-    c = Mcp(exe, isolate)
+    c = Mcp(exe, isolate, mutate)
+    tmp = tempfile.mkdtemp(prefix="isoparity")
     try:
         flow_sites(c, port)
         flow_f01(c, base)
+        flow_storage(c, port, tmp)
+        flow_popup(c, port)
+        flow_webmcp(c, port)
         n = c.renderers()
     finally:
         c.close()
         srv.shutdown()
     # Ports differ between runs; the pages' own text does not.
-    norm = "\n".join(c.log).replace(str(port), "PORT").replace(base.rsplit(":", 1)[1], "FPORT")
+    norm = "\n".join(c.log).replace(str(port), "PORT").replace(base.rsplit(":", 1)[1], "FPORT").replace(tmp, "TMP")
     return norm, n
 
 
@@ -177,10 +245,18 @@ def main():
     exe = os.path.join(ROOT, "target/release/manuk-mcp")
     if "--bin" in sys.argv:
         exe = sys.argv[sys.argv.index("--bin") + 1]
+    feat = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--mutate=")), None)
     mutate = "--mutate" in sys.argv
     plain, n_plain = run(exe, False)
-    iso, n_iso = run(exe, not mutate)
+    iso, n_iso = run(exe, not mutate, feat)
     ok = True
+    # Substance: each new flow must have actually exercised its feature (identical errors are not parity).
+    for what, needle in (("storage_state round trip", '"name": "sid"'), ("storage_state localStorage", '"theme"'),
+                         ("popup tab", "opened tab 2"), ("tabs list of two", "  2: popup"),
+                         ("webmcp tool", "webmcp_ping\n"), ("webmcp call", "pong")):
+        if needle not in plain:
+            ok = False
+            print(f"FAIL: the in-process transcript has no {what} ({needle!r}): the flow is vacuous")
     if plain != iso:
         ok = False
         a, b = plain.splitlines(), iso.splitlines()

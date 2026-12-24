@@ -308,6 +308,42 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
             )
             .unwrap_or_default(),
         },
+        AgentReq::InitScript { js } => {
+            b.set_init_script(js);
+            done(Ok(()))
+        }
+        AgentReq::Tabs { action, index } => match b.tabs_action(&action, index) {
+            Ok(v) => AgentReply::Value { value: v },
+            Err(e) => err(e),
+        },
+        AgentReq::TakeNotes => AgentReply::Value {
+            value: serde_json::json!({
+                "downloads": b.take_downloads().into_iter()
+                    .map(|(p, n)| (p.to_string_lossy().into_owned(), n)).collect::<Vec<_>>(),
+                "notes": b.take_page_notes(),
+            })
+            .to_string(),
+        },
+        AgentReq::Upload { node, files } => {
+            match b.upload_handle_bytes(manuk_dom::NodeId(node), &files) {
+                Ok(()) => AgentReply::Value {
+                    value: files.len().to_string(),
+                },
+                Err(e) => err(e),
+            }
+        }
+        AgentReq::Drag { from, to } => {
+            match b.drag_handles(manuk_dom::NodeId(from), manuk_dom::NodeId(to)) {
+                Ok(go) => AgentReply::Value {
+                    value: go.to_string(),
+                },
+                Err(e) => err(e),
+            }
+        }
+        AgentReq::ArmDialog { accept, text } => {
+            b.arm_dialog(accept, text);
+            done(Ok(()))
+        }
         AgentReq::HiddenLabels => AgentReply::Value {
             value: serde_json::to_string(&b.hidden_labels()).unwrap_or_default(),
         },
@@ -334,6 +370,8 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
                     }),
                     None => serde_json::Value::Null,
                 }),
+                ("webmcp_key", _) => json(serde_json::json!(b.webmcp_static_key())),
+                ("webmcp_native_list", _) => json(serde_json::json!(b.webmcp_native_list())),
                 ("act_errors", _) => json(serde_json::json!(b.act_errors())),
                 ("click_handlers", Some(n)) => json(serde_json::json!(b.click_handlers_on_path(n))),
                 ("class_attr", Some(n)) => json(serde_json::json!(b.class_attr(n))),

@@ -583,6 +583,8 @@ pub struct IsolatedAgent {
     viewport: (u32, u32),
     /// Extra renderer arguments (`--jitless`).
     pub renderer_args: Vec<&'static str>,
+    /// FL.S1.b.a.a: script every renderer runs first in each document it loads (sent right after spawn).
+    pub init_script: Option<String>,
 }
 
 impl IsolatedAgent {
@@ -598,6 +600,7 @@ impl IsolatedAgent {
             drop_clicks: false,
             viewport: (800, 600),
             renderer_args: Vec::new(),
+            init_script: None,
         }
     }
 
@@ -646,6 +649,9 @@ impl IsolatedAgent {
             self.broker.renderers.insert(site.to_string(), r);
             let (w, h) = self.viewport;
             self.ask_site(site, proto::AgentReq::Viewport { w, h })?;
+            if let Some(js) = self.init_script.clone() {
+                self.ask_site(site, proto::AgentReq::InitScript { js })?;
+            }
         }
         Ok(())
     }
@@ -954,6 +960,12 @@ impl AgentBackend {
                 | Q::DocGen
                 | Q::Clickables
                 | Q::HiddenLabels
+                | Q::InitScript { .. }
+                | Q::Tabs { .. }
+                | Q::TakeNotes
+                | Q::Upload { .. }
+                | Q::Drag { .. }
+                | Q::ArmDialog { .. }
                 | Q::Query { .. } => R::Err {
                     error: "loop-only request: drive it through `LoopBrowser`".into(),
                 },

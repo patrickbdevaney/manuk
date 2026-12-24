@@ -21,6 +21,12 @@ use crate::backend::{describe, Backend};
 
 type Job = Box<dyn FnOnce(&mut IsolatedAgent) + Send>;
 
+/// FL.S1.b.a.a gate-only red controls: `MANUK_ISOLATE_MUTATE=storage|tabs|webmcp` drops that feature from the
+/// isolated backend, so `isolate_parity.py` must see the transcripts diverge.
+fn mutated(what: &str) -> bool {
+    std::env::var("MANUK_ISOLATE_MUTATE").is_ok_and(|v| v == what)
+}
+
 /// `MANUK_ISOLATE=1`: the page runs in a sandboxed renderer.
 pub fn requested() -> bool {
     manuk_isolation::isolate_requested()
@@ -49,6 +55,10 @@ impl IsolatedBackend {
                 let mut a = IsolatedAgent::new(exe, Box::new(NetFetcher));
                 a.set_viewport(width, height);
                 a.renderer_args.push("--mcp");
+                // FL.S1.b.a.a: the WebMCP bridge runs before page script in every renderer, as in-process.
+                if !mutated("webmcp") {
+                    a.init_script = Some(crate::cdp::webmcp_bridge());
+                }
                 while let Ok(job) = rx.recv() {
                     job(&mut a);
                 }
@@ -349,7 +359,146 @@ impl Backend for IsolatedBackend {
             .map(|s| s.short())
             .collect()
     }
+    // FL.S1.b.a.a: cookies and web storage live in this (broker) process, behind the seam, so the
+    // in-process implementations are the isolated ones.
+    fn export_storage_state(&mut self) -> Result<serde_json::Value> {
+        if mutated("storage") {
+            bail!("this backend has no storage state");
+        }
+        manuk_net::storage_state::export()
+    }
+    fn import_storage_state(&mut self, state: &serde_json::Value) -> Result<(usize, usize)> {
+        manuk_net::storage_state::import(state)
+    }
     fn storage_map(&mut self) -> BTreeMap<String, String> {
-        BTreeMap::new()
+        use manuk_net::webstorage::{get, keys, origins, Area};
+        let mut m = BTreeMap::new();
+        if let Ok(st) = manuk_net::storage_state::export() {
+            for c in st["cookies"].as_array().into_iter().flatten() {
+                m.insert(
+                    format!(
+                        "cookie {}@{}",
+                        c["name"].as_str().unwrap_or(""),
+                        c["domain"].as_str().unwrap_or("")
+                    ),
+                    c["value"].as_str().unwrap_or("").to_string(),
+                );
+            }
+        }
+        for (area, name) in [(Area::Local, "local"), (Area::Session, "session")] {
+            for o in origins(area) {
+                for k in keys(area, &o) {
+                    if let Some(v) = get(area, &o, &k) {
+                        m.insert(format!("{name} {o} {k}"), v);
+                    }
+                }
+            }
+        }
+        m
+    }
+    fn reset_storage(&mut self) {
+        use manuk_net::webstorage::{clear, origins, Area};
+        for area in [Area::Local, Area::Session] {
+            for o in origins(area) {
+                clear(area, &o);
+            }
+        }
+    }
+    fn webmcp_key(&self) -> Option<u64> {
+        self.query("webmcp_key", None).ok()?.as_u64()
+    }
+    fn webmcp_native_list(&self) -> Option<String> {
+        self.query("webmcp_native_list", None)
+            .ok()?
+            .as_str()
+            .map(str::to_string)
+    }
+    async fn tabs(&mut self, action: &str, index: Option<usize>) -> Result<String> {
+        if mutated("tabs") {
+            bail!("this backend has a single page and no tabs");
+        }
+        self.dirty();
+        self.value(AgentReq::Tabs {
+            action: action.into(),
+            index,
+        })
+    }
+    fn take_notes(&mut self) -> Vec<String> {
+        let Ok(v) = self.value(AgentReq::TakeNotes) else {
+            return Vec::new();
+        };
+        let v: serde_json::Value = serde_json::from_str(&v).unwrap_or_default();
+        let mut notes: Vec<String> = v["downloads"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| {
+                let path = std::path::PathBuf::from(e[0].as_str().unwrap_or(""));
+                match crate::downloads::finalize(&path, e[1].as_str().unwrap_or("")) {
+                    Ok(l) => l,
+                    Err(e) => format!("download failed: {e}"),
+                }
+            })
+            .collect();
+        notes.extend(
+            v["notes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| n.as_str().map(str::to_string)),
+        );
+        notes
+    }
+    async fn wait_download(&mut self, _secs: u64) -> Vec<String> {
+        self.take_notes()
+    }
+    fn arm_dialog(&mut self, accept: bool, text: Option<String>) -> Result<()> {
+        match self.ask(AgentReq::ArmDialog { accept, text })? {
+            AgentReply::Err { error } => bail!("{error}"),
+            _ => Ok(()),
+        }
+    }
+    async fn upload(&mut self, node: NodeId, paths: &[std::path::PathBuf]) -> Result<String> {
+        // The sandboxed renderer has no filesystem: the broker reads the files and sends the bytes.
+        let mut files = Vec::new();
+        for p in paths {
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            files.push((name, "application/octet-stream".to_string(), std::fs::read(p)?));
+        }
+        let n = files.len();
+        self.dirty();
+        self.value(AgentReq::Upload { node: node.0, files })?;
+        Ok(format!("chose {n} file(s)"))
+    }
+    async fn drag(&mut self, from: NodeId, to: NodeId) -> Result<String> {
+        self.dirty();
+        let go = self.value(AgentReq::Drag {
+            from: from.0,
+            to: to.0,
+        })? == "true";
+        Ok(format!(
+            "dragged and dropped{}",
+            if go { "" } else { " (the page cancelled the drop)" }
+        ))
+    }
+    async fn human_turn(&mut self, _reason: &str, timeout_ms: u64) -> Result<String> {
+        if crate::server::socket_human() {
+            bail!("a shell handoff socket is not served by the isolated backend (FL.S1.b.a.a.a)");
+        }
+        let Some((timeout, js)) = crate::server::scripted_turn() else {
+            bail!("no human surface is attached to this browser");
+        };
+        if !js.trim().is_empty() {
+            let _ = self.page_eval(js).await;
+        }
+        self.dirty();
+        Ok(if timeout {
+            format!("TIMED OUT after {timeout_ms} ms (the human did not resume)")
+        } else {
+            "resumed".into()
+        })
     }
 }

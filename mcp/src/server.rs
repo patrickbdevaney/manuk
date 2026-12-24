@@ -567,6 +567,28 @@ pub fn load_handoff_script() -> Result<()> {
     Ok(())
 }
 
+/// FL.S1.b.a.a: the scripted human's turn, for a backend whose page is not an in-process `AgentBrowser`:
+/// `(timed_out, js to run on the page)`; `None` without a `MANUK_HANDOFF_SCRIPT`.
+pub(crate) fn scripted_turn() -> Option<(bool, &'static str)> {
+    let s = HANDOFF_SCRIPT.get()?;
+    Some(match s.strip_prefix("//timeout") {
+        Some(rest) => (true, rest),
+        None => (false, s.as_str()),
+    })
+}
+
+/// FL.S1.b.a.a: is a shell socket configured as the human surface (not servable from an isolated backend)?
+pub(crate) fn socket_human() -> bool {
+    #[cfg(unix)]
+    {
+        HANDOFF_SOCKET.lock().unwrap().is_some()
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
 struct ScriptedHuman(String);
 
 #[async_trait::async_trait(?Send)]
