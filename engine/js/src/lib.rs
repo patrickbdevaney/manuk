@@ -1773,6 +1773,34 @@ pub fn drop_spare_realm() {
     dom_bindings::drop_spare()
 }
 
+static SPARE_HINT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// FL.P1.2.a.a: the host's guess that the next document needs a realm. False until a page that ran script
+/// has loaded; a script-less page clears it (and the spare is dropped), so an agent that only reads
+/// script-less pages never holds the ~3.3 MB idle-built realm. `MANUK_SPARE_HINT_MUTATE=always` is the red case.
+pub fn set_spare_hint(next_needs_realm: bool) {
+    SPARE_HINT.store(next_needs_realm, std::sync::atomic::Ordering::Relaxed);
+    if !next_needs_realm && !spare_hint() {
+        drop_spare_realm_if_any();
+    }
+}
+
+/// Whether the idle loop should build a spare realm now.
+pub fn spare_hint() -> bool {
+    std::env::var("MANUK_SPARE_HINT_MUTATE").is_ok_and(|v| v == "always")
+        || SPARE_HINT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(feature = "_sm")]
+fn drop_spare_realm_if_any() {
+    if spare_realm_ready() {
+        drop_spare_realm();
+    }
+}
+
+#[cfg(not(feature = "_sm"))]
+fn drop_spare_realm_if_any() {}
+
 /// [`load_document`] that leaves the thread's per-page state untouched, for building a spare realm
 /// while another page is live (FL.P1.1.a). See [`PageContext::load_preserving`].
 #[cfg(feature = "_sm")]

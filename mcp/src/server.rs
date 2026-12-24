@@ -107,7 +107,9 @@ fn session_loop<B: Backend + 'static>(
         loop {
             // FL.P1.3.a: the agent has been quiet: collect the last navigation's dropped realm and trim the heap.
             let gc_due = manuk_js::gc_pending();
-            let job = if gc_due || (spare_on && !manuk_js::spare_realm_ready()) {
+            let job = if gc_due
+                || (spare_on && manuk_js::spare_hint() && !manuk_js::spare_realm_ready())
+            {
                 match tokio::time::timeout(
                     std::time::Duration::from_millis(SPARE_IDLE_MS),
                     rx.recv(),
@@ -119,7 +121,7 @@ fn session_loop<B: Backend + 'static>(
                         if manuk_agent::run_idle_gc() {
                             continue;
                         }
-                        if !spare_on || manuk_js::spare_realm_ready() {
+                        if !spare_on || !manuk_js::spare_hint() || manuk_js::spare_realm_ready() {
                             continue;
                         }
                         if !manuk_js::build_spare_realm() {

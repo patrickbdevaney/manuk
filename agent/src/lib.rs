@@ -1015,6 +1015,7 @@ impl AgentBrowser {
         // eager splice; `MANUK_LAZY_REALM_MUTATE=never` is the red case (never build on demand).
         let lazy = std::env::var("MANUK_LAZY_REALM").map_or(true, |v| v != "0")
             && html_runs_no_script(&html);
+        manuk_js::set_spare_hint(!lazy);
         let html = match &self.init_script {
             Some(js) if !lazy => with_init_script(&html, js),
             _ => html,

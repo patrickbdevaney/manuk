@@ -48,7 +48,12 @@ impl Client {
             .expect("spawn manuk-mcp");
         let tx = child.stdin.take().unwrap();
         let rx = BufReader::new(child.stdout.take().unwrap());
-        let mut c = Client { child, tx, rx, id: 0 };
+        let mut c = Client {
+            child,
+            tx,
+            rx,
+            id: 0,
+        };
         c.rpc("initialize", json!({"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}));
         c.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         c
@@ -63,7 +68,10 @@ impl Client {
         self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
         loop {
             let mut line = String::new();
-            assert!(self.rx.read_line(&mut line).unwrap() > 0, "server closed stdout");
+            assert!(
+                self.rx.read_line(&mut line).unwrap() > 0,
+                "server closed stdout"
+            );
             let v: Value = serde_json::from_str(&line).unwrap();
             if v["id"] == json!(id) {
                 return v;
@@ -92,7 +100,10 @@ fn tab_rows(env: &[(&str, &str)]) -> usize {
     let app = serve();
     let mut c = Client::start(env);
     let nav = c.call("navigate", json!({"url": format!("{app}/")}));
-    let line = nav.lines().find(|l| l.contains("button \"Launch\"")).unwrap_or_else(|| panic!("no Launch button:\n{nav}"));
+    let line = nav
+        .lines()
+        .find(|l| l.contains("button \"Launch\""))
+        .unwrap_or_else(|| panic!("no Launch button:\n{nav}"));
     let s = line.find("[h").unwrap();
     let h = line[s + 1..line[s..].find(']').unwrap() + s].to_string();
     for _ in 0..10 {
@@ -101,17 +112,25 @@ fn tab_rows(env: &[(&str, &str)]) -> usize {
     }
     let tabs = c.call("tabs", json!({"action": "list"}));
     eprintln!("{tabs}");
-    tabs.lines().filter(|l| l.contains(": ") && l.contains('<')).count()
+    tabs.lines()
+        .filter(|l| l.contains(": ") && l.contains('<'))
+        .count()
 }
 
 #[test]
 fn ten_popups_keep_at_most_six_tabs() {
     let n = tab_rows(&[]);
-    assert!((2..=6).contains(&n), "tab strip holds {n} tabs after 10 popups");
+    assert!(
+        (2..=6).contains(&n),
+        "tab strip holds {n} tabs after 10 popups"
+    );
 }
 
 #[test]
 fn uncapped_control_keeps_every_popup() {
     let n = tab_rows(&[("MANUK_TABS_MUTATE", "nocap")]);
-    assert!(n >= 8, "the nocap control only kept {n} tabs: the cap test cannot go red");
+    assert!(
+        n >= 8,
+        "the nocap control only kept {n} tabs: the cap test cannot go red"
+    );
 }
