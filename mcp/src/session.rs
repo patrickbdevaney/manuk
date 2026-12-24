@@ -2401,10 +2401,17 @@ impl<B: Backend> Session<B> {
         self.step += 1;
         let url_before = self.b.url();
         self.b.begin_act();
+        // FL.P1.2.b.a.a: the sub-stage lines of the dispatch are held, then written after its clock is read.
+        manuk_agent::phase_defer_begin();
         let outcome = match action {
             "click" => {
+                let t_vl = std::time::Instant::now();
                 self.verify_landing(h, node).await?;
-                self.b.click(node).await?
+                manuk_agent::phase_log("act_verify_landing", t_vl.elapsed().as_secs_f64() * 1000.0);
+                let t_ck = std::time::Instant::now();
+                let o = self.b.click(node).await;
+                manuk_agent::phase_log("act_backend_click", t_ck.elapsed().as_secs_f64() * 1000.0);
+                o?
             }
             "check" => {
                 let want = !matches!(value, Some("false") | Some("off") | Some("0"));
@@ -2451,6 +2458,7 @@ impl<B: Backend> Session<B> {
         self.acting = None;
         // The result waits for the act's own consequences, then says what is still pending.
         Self::act_trace("dispatch", t_act);
+        manuk_agent::phase_defer_flush();
         let settle = self.settled().await;
         Self::act_trace("settle", t_act);
         let r = self.effect(

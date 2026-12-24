@@ -2365,6 +2365,7 @@ impl AgentBrowser {
     }
 
     pub async fn activate(&mut self, node: manuk_dom::NodeId) -> Result<Activation> {
+        let t_act0 = std::time::Instant::now();
         // Everything the outcome is measured against, read BEFORE the click — a handler can move
         // or replace any of it. `operated` is what a click on `node` actually works: a `<label>`
         // forwards to its control, and both queries are the ENGINE's, not copies of them.
@@ -2408,13 +2409,18 @@ impl AgentBrowser {
         } else {
             self.pointer_hit(node).unwrap_or(node)
         };
+        phase_log("act_pre_click", t_act0.elapsed().as_secs_f64() * 1000.0);
+        let t_ev = std::time::Instant::now();
         let proceed = {
             let page = self.page.as_mut().expect("checked above");
             page.dispatch_click(hit, &self.fonts, self.width as f32)
         };
+        phase_log("act_click_event", t_ev.elapsed().as_secs_f64() * 1000.0);
         // The handler may have started a fetch (a cookie banner's POST): perform it before the
         // outcome is read, or it sits in the queue forever.
+        let t_st = std::time::Instant::now();
         self.settle().await;
+        phase_log("act_click_settle", t_st.elapsed().as_secs_f64() * 1000.0);
 
         // A submission the engine's activation behaviour queued, as *requested* — the `submit`
         // handler has already had its chance to validate or cancel by the time it lands here.
@@ -5578,7 +5584,37 @@ pub fn phase_log(name: &str, ms: f64) {
     use std::sync::OnceLock;
     static ON: OnceLock<bool> = OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some()) {
+        // FL.P1.2.b.a.a: while a caller holds the lines (`phase_defer_begin`), they queue instead of
+        // writing, so a stage being decomposed is not billed for its own sub-stage prints.
+        if let Ok(mut q) = PHASE_DEFER.lock() {
+            if let Some(v) = q.as_mut() {
+                v.push((name.to_string(), ms, process_cpu_ms()));
+                return;
+            }
+        }
         eprintln!("phase {name} {ms:.3} cpu_ms={:.3}", process_cpu_ms());
+    }
+}
+
+static PHASE_DEFER: std::sync::Mutex<Option<Vec<(String, f64, f64)>>> = std::sync::Mutex::new(None);
+
+/// Hold `phase_log` lines until `phase_defer_flush` (FL.P1.2.b.a.a). Off unless MANUK_PHASE_TIMING is set.
+#[doc(hidden)]
+pub fn phase_defer_begin() {
+    phase_defer_flush(); // an act that bailed mid-dispatch left lines held
+    if std::env::var_os("MANUK_PHASE_TIMING").is_some() {
+        if let Ok(mut q) = PHASE_DEFER.lock() {
+            *q = Some(Vec::new());
+        }
+    }
+}
+
+/// Write the held lines and stop holding.
+#[doc(hidden)]
+pub fn phase_defer_flush() {
+    let held = PHASE_DEFER.lock().ok().and_then(|mut q| q.take());
+    for (name, ms, cpu) in held.into_iter().flatten() {
+        eprintln!("phase {name} {ms:.3} cpu_ms={cpu:.3}");
     }
 }
 

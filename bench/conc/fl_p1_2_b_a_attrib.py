@@ -25,7 +25,13 @@ R = int(pos[0]) if pos else 3; K = int(pos[1]) if len(pos) > 1 else 15
 mut = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--mutate=")), None)
 NOOP_FLOOR = 0.10; TOL = 1.0
 ACT_ORDER = ["tree+resolve", "snapshot", "dispatch", "settle", "effect-diff", "tail"]
-NAMED = ["ask_overhead", "act_pre_receipts"] + ACT_ORDER + ["act_post_receipts", "webmcp_poll"]
+# FL.P1.2.b.a.a: `dispatch` split into directly-timed sub-stages (held phase lines, written after its clock is read).
+# The click's load is act_backend_click = act_pre_click + act_click_event + act_click_settle + the navigation
+# (fetch_join_total, pre_load, load_async, finish_loading, service_websockets, nav_rest = build_loaded_total - the last four).
+DISPATCH_SUB = ["act_verify_landing", "act_pre_click", "act_click_event", "act_click_settle", "fetch_join_total",
+                "pre_load", "load_async", "finish_loading", "service_websockets"]
+NAMED = (["ask_overhead", "act_pre_receipts"] + [a for a in ACT_ORDER if a != "dispatch"] + DISPATCH_SUB
+         + ["act_post_receipts", "webmcp_poll"])
 med = statistics.median
 
 def run_once():
@@ -66,6 +72,7 @@ def run_once():
             if k not in d: raise SystemExit(f"stage {k} missing from the click's stderr: {lines}")
         for k in ACT_ORDER:
             if k not in d: raise SystemExit(f"ACT stage {k} missing: {lines}")
+        for k in DISPATCH_SUB: d.setdefault(k, 0.0)
         d["ask_overhead"] = d["call_ask"] - d["act_pre_receipts"] - d["act_inner"] - d["act_post_receipts"]
         d["webmcp_poll"] = d["call_total"] - d["call_ask"]
         return d
@@ -91,9 +98,17 @@ for r in range(1, R + 1):
         row = {s: med(c[1][s] for c in calls) for s in NAMED}
         for s in NAMED: print(f"{cv}\t{r}\t{name}\t{s}\t{row[s]:.3f}")
         named = [s for s in NAMED if s != mut]
+        named_all = named
         tot = sum(row[s] for s in named) + NOOP_FLOOR
         res = wall - tot
         worst = max(abs(c[0] - (sum(c[1][s] for s in named) + NOOP_FLOOR)) for c in calls)
+        dsp = med(c[1]["dispatch"] for c in calls)
+        sub = sum(row[x] for x in DISPATCH_SUB if x != mut)
+        dres = med(c[1]["dispatch"] - sum(c[1][x] for x in DISPATCH_SUB if x != mut) for c in calls)
+        print(f"{cv}\t{r}\t{name}\tdispatch_p50\t{dsp:.3f}")
+        print(f"{cv}\t{r}\t{name}\tdispatch_subsum\t{sub:.3f}")
+        print(f"{cv}\t{r}\t{name}\tdispatch_residual_p50\t{dres:.3f}")
+        if abs(dres) > 0.5: ok = False
         print(f"{cv}\t{r}\t{name}\twall_p50\t{wall:.3f}")
         print(f"{cv}\t{r}\t{name}\tsum_named+floor\t{tot:.3f}")
         print(f"{cv}\t{r}\t{name}\tresidual_p50\t{res:.3f}")

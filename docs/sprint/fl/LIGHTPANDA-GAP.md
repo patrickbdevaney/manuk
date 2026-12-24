@@ -141,3 +141,19 @@ Measured (`bench/conc/fl_p1_2_b_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2b/a-
 | **client wall p50** | 9.70 / 9.46 / 9.51 | 11.44 / 10.01 / 9.88 |
 
 The named stages plus the 0.10 ms bare round-trip floor reproduce the wall within 1 ms in every run (residual 0.25-0.67 ms at p50); `scripts/fl_p1_2_b_a_gate.py` recomputes the sum and goes red if a stage (e.g. `--mutate=dispatch`) is dropped. Verdict: about 80-85% of the ~9.5-11 ms click is the `dispatch` stage, i.e. the navigation the click triggers; everything the agent layer adds around it (tree, snapshot, diff, receipts, webmcp poll, settle) totals under 2 ms. A lever for the A2 mix p50 has to be inside the click-triggered load, not in the MCP layer. Caveat: here the walk is run in isolation (the same pages, but not interleaved with the other seven traces), so the ~9.5 ms level is lower than the mix's 12 ms; the split, not the level, is the finding.
+
+## 7.2. FL.P1.2.b.a.a: inside the walk click's dispatch (7.8-8.0 ms)
+
+Measured (`bench/conc/fl_p1_2_b_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2b/a2-dispatch.tsv`; chrome_ver=145.0.7632.116; same fixtures as 7.1). `dispatch` is split into directly-timed sub-stages (phase lines held while the dispatch runs and written after its clock is read, so they do not inflate it). p50 over 15 calls, ms, runs 1-3 within 0.1 ms of each other; run 1 click1 shown:
+
+| sub-stage | ms | share of dispatch |
+|---|---|---|
+| `act_click_event` (`dispatch_click`: the click event and its handlers; the page's inline script runs here) | 3.78-3.87 | ~49% |
+| `load_async` (the navigation's build of the next page) | 2.33-2.36 | ~30% |
+| `act_click_settle` (settle after the event, before the navigation) | 0.59 | ~7% |
+| `fetch_join_total` | 0.48 | ~6% |
+| `finish_loading` | 0.21 | ~3% |
+| `act_verify_landing`, `act_pre_click`, `pre_load`, `service_websockets` | <= 0.03 each | <1% |
+| **dispatch** | **7.76-7.96** | sub-stages sum within 0.31 ms (bound 0.5) |
+
+Verdict: the largest single piece of the click is not the load at all: `dispatch_click` takes ~3.8 ms, more than `load_async`. `scripts/fl_p1_2_b_a_a_gate.py` recomputes the per-run per-call sum from the rows and goes red when a sub-stage is dropped (`--mutate=act_click_event`).
