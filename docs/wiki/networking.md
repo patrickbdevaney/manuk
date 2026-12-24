@@ -2139,5 +2139,6 @@ streams (process-global stamps, one request in flight; only writes of >0 bytes c
 the loopback bench the pooled ttfb rise (~+132 us over fresh connect) is request-write (+127 us), not the server. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a.md.
 
 FL.P1.4.a.a.b.a.a: `ttfb_write` splits further into `ttfb_handoff` (request to hyper -> entry of the first write call) and `ttfb_sock` (the write call itself; `TimedIo` stamps the
+FL.P1.4.a.a.b.a.a.a: `ttfb_handoff` splits into `ttfb_wake` (request submitted -> the connection task's first IO call, stamped `IO_POLL_FIRST`) and `ttfb_dispatch` (that call -> first write). Pooled keep-alive loopback: wake ~152 us vs ~17 us fresh, dispatch 2 vs 7 us, so the rise is the idle-task wake-up (worker scheduling / dispatch-channel waker / OS thread wake are not separated). Evidence: docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a.md. No speed claim.
 write ENTRY, since hyper sends the request in one write and an exit stamp makes sock read 0). On the keep-alive loopback arm the pooled write rise (+125 us) is the handoff to the
 idle connection task (154 us vs 24.5 us fresh); the socket write is not slower (16 vs 21 us). Wake-up vs worker hand-off vs dispatch channel is not yet separated. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a.md.

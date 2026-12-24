@@ -136,6 +136,21 @@ static IO_READ_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// FL.P1.4.a.a.b.a.a: ENTRY of the FIRST >0-byte write call of the request (splits the write stage into hyper handoff + socket write).
 static IO_WRITE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// FL.P1.4.a.a.b.a.a.a: ENTRY of the first TimedIo call of any kind (read/write/flush) after the request was submitted = the
+/// connection task's first poll (splits the handoff into task wake-up + in-task dispatch).
+static IO_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn io_poll_stamp() {
+    if IO_POLL_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+        let _ = IO_POLL_FIRST.compare_exchange(
+            0,
+            io_now_ns(),
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
 fn io_now_ns() -> u64 {
     static BASE: OnceLock<std::time::Instant> = OnceLock::new();
     BASE.get_or_init(std::time::Instant::now)
@@ -153,6 +168,7 @@ impl<T: hyper::rt::Read + Unpin> hyper::rt::Read for TimedIo<T> {
         cx: &mut std::task::Context<'_>,
         buf: hyper::rt::ReadBufCursor<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
+        io_poll_stamp();
         let r = std::pin::Pin::new(&mut self.0).poll_read(cx, buf);
         if r.is_ready() && IO_WRITE_END.load(std::sync::atomic::Ordering::Relaxed) != 0 {
             let _ = IO_READ_FIRST.compare_exchange(
@@ -172,6 +188,7 @@ impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
         cx: &mut std::task::Context<'_>,
         buf: &[u8],
     ) -> std::task::Poll<std::io::Result<usize>> {
+        io_poll_stamp();
         let t0 = io_now_ns();
         let r = std::pin::Pin::new(&mut self.0).poll_write(cx, buf);
         if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
@@ -192,6 +209,7 @@ impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
+        io_poll_stamp();
         std::pin::Pin::new(&mut self.0).poll_flush(cx)
     }
     fn poll_shutdown(
@@ -208,6 +226,7 @@ impl<T: hyper::rt::Write + Unpin> hyper::rt::Write for TimedIo<T> {
         cx: &mut std::task::Context<'_>,
         bufs: &[std::io::IoSlice<'_>],
     ) -> std::task::Poll<std::io::Result<usize>> {
+        io_poll_stamp();
         let t0 = io_now_ns();
         let r = std::pin::Pin::new(&mut self.0).poll_write_vectored(cx, bufs);
         if matches!(r, std::task::Poll::Ready(Ok(n)) if n > 0)
@@ -420,6 +439,10 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a: `ttfb_write` = `ttfb_handoff + ttfb_sock`. Handoff: request given to hyper until the
     /// first request byte write (connect excluded). Sock: first write until the last.
     pub ttfb_handoff: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a: `ttfb_handoff` = `ttfb_wake + ttfb_dispatch`. Wake: request submitted until the connection task's
+    /// first IO poll. Dispatch: that poll until the first request byte write.
+    pub ttfb_wake: std::time::Duration,
+    pub ttfb_dispatch: std::time::Duration,
     pub ttfb_sock: std::time::Duration,
     pub ttfb_server: std::time::Duration,
     pub ttfb_read: std::time::Duration,
@@ -447,6 +470,8 @@ struct SendClock {
     req: std::time::Duration,
     io_write: std::time::Duration,
     io_handoff: std::time::Duration,
+    io_wake: std::time::Duration,
+    io_dispatch: std::time::Duration,
     io_sock: std::time::Duration,
     io_server: std::time::Duration,
     io_read: std::time::Duration,
@@ -2062,6 +2087,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb += clock.req.saturating_sub(clock.connect);
             stages.ttfb_write += clock.io_write;
             stages.ttfb_handoff += clock.io_handoff;
+            stages.ttfb_wake += clock.io_wake;
+            stages.ttfb_dispatch += clock.io_dispatch;
             stages.ttfb_sock += clock.io_sock;
             stages.ttfb_server += clock.io_server;
             stages.ttfb_read += clock.io_read;
@@ -3265,6 +3292,7 @@ async fn send_raw_timed(
     IO_WRITE_END.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_READ_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_WRITE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    IO_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
@@ -3325,6 +3353,7 @@ async fn send_raw_timed(
             SendClock {
                 io_write: total,
                 io_handoff: total,
+                io_wake: total,
                 ..clock
             }
         } else {
@@ -3339,7 +3368,16 @@ async fn send_raw_timed(
             let handoff = std::time::Duration::from_nanos(f - t_req_ns)
                 .saturating_sub(clock.connect)
                 .min(write);
+            // First task poll, clamped into [request submitted, first write]; connect shifts both ends like `handoff`.
+            let pf = IO_POLL_FIRST
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .clamp(t_req_ns, f);
+            let wake = std::time::Duration::from_nanos(pf - t_req_ns)
+                .saturating_sub(clock.connect)
+                .min(handoff);
             SendClock {
+                io_wake: wake,
+                io_dispatch: handoff.saturating_sub(wake),
                 io_handoff: handoff,
                 io_sock: write.saturating_sub(handoff),
                 io_write: write,
