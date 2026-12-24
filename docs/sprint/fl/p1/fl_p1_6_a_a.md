@@ -28,3 +28,12 @@ MANUK_STYLE_DEDUP=0 adds 12.6 MB on top (85.3 MB) in the `--bin` build.
 ## Consequence
 `target/release/manuk-mcp` is whichever build ran last, 42 or 72 MB per agent. Every PSS A/B in the sprint is valid only against one
 binary (both arms of each gate used the same one), but absolute numbers across nodes were not comparable.
+
+## Recipe (FL.P1.6.a.a.a)
+Release manuk-mcp for every PSS/RSS bench: `cargo build --release -p manuk-mcp`. Do not use `--bin manuk-mcp` for
+memory measurements. `bench/conc/harness.py` `mcp_bin()` now refuses a binary carrying the Stylo marker string
+(`Stylo cascade panicked`, present only in `manuk-page/stylo` builds) unless `MANUK_ALLOW_STYLO_MCP=1` is set, and then
+prints a warning. Gate run, chrome_ver=145.0.7632.116:
+- `--bin` build, copy of target/release/manuk-mcp at 61,396,600 B: refused, rc=1 (guard fires).
+- `-p` build at HEAD f0becdec3, target/release/manuk-mcp 56,050,456 B: passes, rc=0 (silent).
+- `--bin` copy with `MANUK_ALLOW_STYLO_MCP=1`: warning printed, rc=0.

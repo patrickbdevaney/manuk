@@ -7,7 +7,7 @@ Subcommands:
   run       --arms .. --ns .. --runs R --out F    caged cells in randomised blocks, appends TSV rows
   capacity  --arm A --out F             8 GB agent-capacity search (largest N within 5 points of the arm's N=1)
   selftest                              harness self-test (needs engine-proc + a built manuk-mcp)
-Env: MANUK_CHROME_PIN (required), MANUK_MCP_BIN, CONC_PW_CLI, CONC1_MUTATE=share-proc|skip-failed (self-test mutants).
+Env: MANUK_CHROME_PIN (required), MANUK_MCP_BIN (must be the `cargo build --release -p manuk-mcp` build; a Stylo/--bin build is refused unless MANUK_ALLOW_STYLO_MCP=1), CONC_PW_CLI, CONC1_MUTATE=share-proc|skip-failed (self-test mutants).
 """
 import argparse, glob, http.client, json, os, random, re, select, signal, socket, statistics, subprocess, sys, tempfile, threading, time
 
@@ -36,8 +36,29 @@ def chrome_exe():
     os.path.exists(exe) or sys.exit(f"refusing: {exe} missing")
     return exe
 
+# FL.P1.6.a.a.a: the release manuk-mcp must be the `-p manuk-mcp` build (manuk-page with spidermonkey,cssom only).
+# `cargo build --release --bin manuk-mcp` (no -p) resolves features across the workspace, links the Stylo cascade
+# (manuk-page/stylo via manuk-shell) and measures +30 MB PSS per agent (72.5 vs 42.3, docs/sprint/fl/p1/fl_p1_6_a_a.md).
+# The Stylo build carries the warn string below (engine/page/src/lib.rs, cfg(feature = "stylo")); the -p build does not.
+STYLO_MARK = b"Stylo cascade panicked"
+_BUILD_CHECKED = {}
+
+def check_mcp_bin(path):
+    """Refuse (or warn under MANUK_ALLOW_STYLO_MCP=1) when `path` is the workspace-unified, Stylo-linked build."""
+    key = (path, os.path.getmtime(path), os.path.getsize(path))
+    if key not in _BUILD_CHECKED:
+        with open(path, "rb") as f: stylo = STYLO_MARK in f.read()
+        _BUILD_CHECKED[key] = stylo
+    if not _BUILD_CHECKED[key]: return path
+    recipe = "cargo build --release -p manuk-mcp"
+    if os.environ.get("MANUK_ALLOW_STYLO_MCP") == "1":
+        print(f"WARNING: {path} is the workspace/Stylo build (+~30 MB PSS per agent); allowed by MANUK_ALLOW_STYLO_MCP=1. Recipe: {recipe}", file=sys.stderr)
+        return path
+    sys.exit(f"refusing: {path} is the workspace-unified Stylo build (cargo build --release --bin manuk-mcp), ~72 MB/agent not 42. "
+             f"Rebuild with `{recipe}` or set MANUK_ALLOW_STYLO_MCP=1 to measure it deliberately.")
+
 def mcp_bin():
-    return os.environ.get("MANUK_MCP_BIN") or os.path.join(ROOT, "target/release/manuk-mcp")
+    return check_mcp_bin(os.environ.get("MANUK_MCP_BIN") or os.path.join(ROOT, "target/release/manuk-mcp"))
 
 def pw_cli():
     c = os.environ.get("CONC_PW_CLI") or next(iter(sorted(glob.glob(os.path.expanduser("~/.npm/_npx/*/node_modules/@playwright/mcp/cli.js")))), "")
