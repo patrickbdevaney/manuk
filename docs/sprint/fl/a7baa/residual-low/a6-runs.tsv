@@ -1,0 +1,28 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	late	3	0	fail	0	2	2.258	1.116	0.0	0.581	0.56	5945	63		2960	2960
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	late	3	0	pass	1	9	58.056	3.427	39.0	14.512	1.117	17772	391		15583	15583
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	late	3	0	pass	1	6	41.061	2.419	37.0	0.582	1.06	11218	257		9221	9221
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	walk	2	0	pass	1	4	2.144	2.031	0.0	0.081	0.033	7552	164		7224	7224
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	walk	2	0	infra	0	4	72.069	1.545	67.0	0.995	2.529	12374	135	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	12109	12109
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	walk	2	0	pass	1	4	43.902	1.492	35.0	6.72	0.69	7553	166		7213	7213
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	late	1	0	pass	1	6	3.145	2.57	0.0	0.495	0.079	11218	262		10876	10901
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	late	1	0	pass	1	6	111.796	3.391	103.0	3.038	2.368	19136	304		18718	18743
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	late	1	0	pass	1	6	12.253	2.346	6.0	3.335	0.571	11232	251		10888	10914
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	form	2	0	pass	1	6	5.371	2.066	0.0	3.202	0.103	11568	258		11152	11152
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	form	2	0	infra	0	2	2.199	0.967	0.0	0.355	0.877	5938	111	http 400: b'{"error":{"message":"Tool call validation failed: tool call validation failed: parameters for tool b'	5822	5822
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	form	2	0	pass	1	6	43.422	2.552	39.0	0.082	1.787	11522	261		11109	11109
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	late	2	0	pass	1	9	63.598	2.918	54.0	4.443	2.237	17715	389		17186	17212
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	late	2	0	pass	1	8	53.06	2.669	48.0	0.477	1.914	15405	295		14953	14978
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	late	2	0	pass	1	6	44.801	2.918	36.0	2.968	2.915	19136	300		18718	18743
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	walk	1	0	pass	1	4	1.782	1.603	0.0	0.084	0.094	7552	161		7224	7249
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	walk	1	0	infra	0	4	20.881	1.598	13.0	1.05	5.232	12374	135	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	12109	12133
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	walk	1	0	pass	1	4	17.464	1.509	9.0	6.405	0.55	7553	166		7213	7238
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	form	1	0	pass	1	6	43.861	2.362	36.0	3.243	2.256	11568	258		11152	11177
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	form	1	0	fail	0	2	14.235	0.717	12.0	0.389	1.13	5938	81		5822	5846
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	form	1	0	pass	1	6	39.842	2.347	36.0	0.081	1.414	11522	262		11109	11134
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	walk	3	0	pass	1	4	2.008	1.801	0.0	0.087	0.12	7552	161		7224	7249
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	walk	3	0	infra	0	1	13.394	0.497	0.0	0.357	12.54	2885	48	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	2869	2885
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	walk	3	0	pass	1	4	42.426	2.103	33.0	6.599	0.724	7553	167		7213	7238
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	pw-proc	form	3	0	fail	0	2	30.735	1.119	28.0	0.36	1.256	5938	81		5822	5846
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	engine-proc-full	form	3	0	pass	1	6	28.72	2.491	25.0	0.08	1.149	11522	261		11109	11134
+145.0.7632.116	0cb6674b9	openai/gpt-oss-20b	seq	1	chrome-mcp	form	3	0	pass	1	6	13.833	2.108	8.0	3.308	0.417	11568	258		11152	11177
