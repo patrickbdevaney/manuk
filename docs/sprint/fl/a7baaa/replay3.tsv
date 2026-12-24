@@ -1,0 +1,8 @@
+browser_close	1	ok	browser_type
+browser_close	2	ok	browser_type
+browser_close	3	ok	browser_type
+browser_hover	1	ok	browser_type
+browser_hover	2	ok	browser_type
+browser_hover	3	ratelimited	
+browser_tabs	1	ratelimited	
+browser_tabs	2	ratelimited	
