@@ -244,6 +244,7 @@
 
   - L5 · Mechanism
   - L18 · Limits
+  - L23 · A click's act_click_event is split by direct timers (FL.P1.2.b.a.a.a)
 
 ## A lockstep gate scoped to one value
 `docs/wiki/a-lockstep-gate-scoped-to-one-value.md`
@@ -4112,4 +4113,4 @@
 
 
 ---
-3215 sections across 223 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3216 sections across 223 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

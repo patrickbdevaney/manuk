@@ -5323,6 +5323,45 @@ fn install_csp_for_next_page(dom: &Dom, final_url: &str) -> manuk_net::csp::Csp 
     csp
 }
 
+/// FL.P1.2.b.a.a.a: directly-timed sub-stages of a click (hover restyle, hover events, pointer pair, focus,
+/// activation + click event). Recorded only when MANUK_PHASE_TIMING is set; the agent drains them after its own
+/// clock is read (`take_click_stages`) so printing never inflates the stage being split.
+static CLICK_STAGES: std::sync::Mutex<Vec<(&'static str, f64)>> = std::sync::Mutex::new(Vec::new());
+
+fn click_stages_on() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some())
+}
+
+/// RAII timer: pushes `(name, ms)` into `CLICK_STAGES` on drop (so early returns are still billed).
+struct ClickStage(&'static str, Option<std::time::Instant>);
+
+impl ClickStage {
+    fn new(name: &'static str) -> Self {
+        ClickStage(name, click_stages_on().then(std::time::Instant::now))
+    }
+}
+
+impl Drop for ClickStage {
+    fn drop(&mut self) {
+        if let Some(t) = self.1 {
+            if let Ok(mut v) = CLICK_STAGES.lock() {
+                v.push((self.0, t.elapsed().as_secs_f64() * 1000.0));
+            }
+        }
+    }
+}
+
+/// Take the click sub-stages recorded since the last call (empty unless MANUK_PHASE_TIMING is set).
+#[doc(hidden)]
+pub fn take_click_stages() -> Vec<(&'static str, f64)> {
+    CLICK_STAGES
+        .lock()
+        .map(|mut v| std::mem::take(&mut *v))
+        .unwrap_or_default()
+}
+
 impl Page {
     /// Parse + style + lay out `html` for a viewport of `viewport_width` px.
     /// As [`load`](Self::load), but the document is born knowing its window id and opener, so its
@@ -11451,28 +11490,39 @@ impl Page {
                 && std::env::var_os("MANUK_NO_HOVER_SKIP").is_none()
                 && self.zoom == 1.0)
                 .then(|| self.styles.clone());
-            if self.dom.set_hovered(Some(node)) {
-                self.recascade_all_sources(viewport_width);
-                if styles_before.is_some_and(|b| b == self.styles) {
-                    self.dom.clear_all_dirty();
-                } else {
-                    self.relayout(fonts, viewport_width);
+            {
+                let _st = ClickStage::new("click_hover_restyle");
+                if self.dom.set_hovered(Some(node)) {
+                    self.recascade_all_sources(viewport_width);
+                    if styles_before.is_some_and(|b| b == self.styles) {
+                        self.dom.clear_all_dirty();
+                    } else {
+                        self.relayout(fonts, viewport_width);
+                    }
+                    self.note_cascade_current(viewport_width);
                 }
-                self.note_cascade_current(viewport_width);
             }
-            self.fire_hover_events(previous, Some(node), fonts, viewport_width);
+            {
+                let _st = ClickStage::new("click_hover_events");
+                self.fire_hover_events(previous, Some(node), fonts, viewport_width);
+            }
         }
-        self.dispatch_pointer_pair(node, detail, fonts, viewport_width);
+        {
+            let _st = ClickStage::new("click_pointer_pair");
+            self.dispatch_pointer_pair(node, detail, fonts, viewport_width);
+        }
         // mousedown's default action: the nearest focusable ancestor-or-self takes focus (blur on the
         // previous holder, focus/focusin on the new). staynb's GUESTS popover opens on `onFocus` of a
         // readonly input, so an engine click that never focused it opened nothing. A non-focusable
         // target moves nothing; `set_focus` itself refuses disabled/inert nodes.
         // MANUK_CLICK_FOCUS_MUTATE=off drops it (gate mutant).
         if std::env::var("MANUK_CLICK_FOCUS_MUTATE").as_deref() != Ok("off") {
+            let _st = ClickStage::new("click_focus");
             if let Some(f) = self.click_focus_target(node) {
                 self.set_focus(Some(f), false, fonts, viewport_width);
             }
         }
+        let _st = ClickStage::new("click_activation_event");
         self.dispatch_click_inner(node, detail, fonts, viewport_width)
     }
 

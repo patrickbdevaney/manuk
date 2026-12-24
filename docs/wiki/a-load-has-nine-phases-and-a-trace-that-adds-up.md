@@ -19,3 +19,10 @@
 
 Chrome's side is Performance.getMetrics totals, not intervals, so its CPU phases are totals and its network phases are
 shrunk by the CPU fraction. Compare phases to tens of ms, not single ms.
+
+## A click's act_click_event is split by direct timers (FL.P1.2.b.a.a.a)
+
+With `MANUK_PHASE_TIMING` set, `Page::dispatch_click_detail` times its five phases (`click_hover_restyle`, `click_hover_events`,
+`click_pointer_pair`, `click_focus`, `click_activation_event`) with an RAII timer into a static queue. The agent drains it with
+`manuk_page::take_click_stages()` only after its own `act_click_event` clock is read, so printing never inflates the stage being split.
+Measured on the walk click: hover events are ~73% (2.56 of 3.5 ms); the page's own handler is 0.27 ms. Gate: `scripts/fl_p1_2_b_a_a_a_gate.py`.

@@ -2415,7 +2415,12 @@ impl AgentBrowser {
             let page = self.page.as_mut().expect("checked above");
             page.dispatch_click(hit, &self.fonts, self.width as f32)
         };
-        phase_log("act_click_event", t_ev.elapsed().as_secs_f64() * 1000.0);
+        let ev_ms = t_ev.elapsed().as_secs_f64() * 1000.0;
+        phase_log("act_click_event", ev_ms);
+        // FL.P1.2.b.a.a.a: the engine's directly-timed sub-stages of that click, written after its clock is read.
+        for (name, ms) in manuk_page::take_click_stages() {
+            phase_log(name, ms);
+        }
         // The handler may have started a fetch (a cookie banner's POST): perform it before the
         // outcome is read, or it sits in the queue forever.
         let t_st = std::time::Instant::now();

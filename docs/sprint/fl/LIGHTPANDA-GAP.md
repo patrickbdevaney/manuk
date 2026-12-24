@@ -157,3 +157,18 @@ Measured (`bench/conc/fl_p1_2_b_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2b/a2
 | **dispatch** | **7.76-7.96** | sub-stages sum within 0.31 ms (bound 0.5) |
 
 Verdict: the largest single piece of the click is not the load at all: `dispatch_click` takes ~3.8 ms, more than `load_async`. `scripts/fl_p1_2_b_a_a_gate.py` recomputes the per-run per-call sum from the rows and goes red when a sub-stage is dropped (`--mutate=act_click_event`).
+
+## 7.3. FL.P1.2.b.a.a.a: inside the walk click's `act_click_event` (3.5 ms)
+
+Measured (`bench/conc/fl_p1_2_b_a_a_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2b/a3-click.tsv`; chrome_ver=145.0.7632.116; same fixtures as 7.1/7.2). `Page::dispatch_click_detail` now times its five phases directly (`click_*` lines, queued and written after the `act_click_event` clock is read). p50 over 15 calls, ms, run 1 click1 (runs 2-3 within 0.03 ms):
+
+| sub-stage | ms | share |
+|---|---|---|
+| `click_hover_events` (`fire_hover_events`: mouseover/enter/move event dispatch into JS) | 2.56 | ~73% |
+| `click_pointer_pair` (pointerdown/mousedown/pointerup/mouseup: rect map + reflow scope + 4 JS dispatches) | 0.62 | ~18% |
+| `click_activation_event` (activation steps + the `click` event and its handler) | 0.27 | ~8% |
+| `click_hover_restyle` (`:hover` recascade/relayout) | 0.04 | ~1% |
+| `click_focus` | 0.00 | 0% |
+| **act_click_event** | **3.47-3.50** | sub-stages sum within 0.01 ms (bound 0.3) |
+
+Verdict: the page's own click handler is not the cost (0.27 ms). The largest piece is the hover events the pointer fires before it presses (2.56 ms, more than the whole `load_async`); the handler script plus layout/style recompute together are under 1 ms. `scripts/fl_p1_2_b_a_a_a_gate.py` recomputes the sum and goes red when a sub-stage is dropped.
