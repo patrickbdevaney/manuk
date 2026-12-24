@@ -1,0 +1,92 @@
+diff --git a/engine/js/src/lib.rs b/engine/js/src/lib.rs
+index 371d52862..1536caa57 100644
+--- a/engine/js/src/lib.rs
++++ b/engine/js/src/lib.rs
+@@ -1757,6 +1757,24 @@ pub fn spare_realm_ready() -> bool {
+     dom_bindings::spare_ready()
+ }
+ 
++/// FL.P1.1.b.a: the agent has been away longer than the spare's TTL: drop it and leave its heap to the idle
++/// collection. Returns whether a spare was held.
++#[cfg(feature = "_sm")]
++pub fn expire_spare_realm() -> bool {
++    if dom_bindings::spare_ready() {
++        dom_bindings::drop_spare();
++        defer_gc();
++        true
++    } else {
++        false
++    }
++}
++
++#[cfg(not(feature = "_sm"))]
++pub fn expire_spare_realm() -> bool {
++    false
++}
++
+ #[cfg(not(feature = "_sm"))]
+ pub fn build_spare_realm() -> bool {
+     false
+diff --git a/mcp/src/server.rs b/mcp/src/server.rs
+index 0646a1ff0..5b32b16de 100644
+--- a/mcp/src/server.rs
++++ b/mcp/src/server.rs
+@@ -81,6 +81,16 @@ pub static EAGER_PREWARM: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
+ /// How long the agent must be quiet before the spare realm is built (a model's think time is far longer).
+ const SPARE_IDLE_MS: u64 = 20;
+ 
++/// FL.P1.1.b.a: a spare nobody adopted within this long is dropped (its ~3.6 MB PSS goes back) and not rebuilt
++/// until the next call. `MANUK_SPARE_TTL_MS=never` keeps it forever (the pre-TTL behaviour).
++fn spare_ttl() -> Option<std::time::Duration> {
++    match std::env::var("MANUK_SPARE_TTL_MS").as_deref() {
++        Ok("never") => None,
++        Ok(v) => v.parse().ok().map(std::time::Duration::from_millis),
++        Err(_) => Some(std::time::Duration::from_millis(400)),
++    }
++}
++
+ fn spare_realm_wanted() -> bool {
+     std::env::var("MANUK_SPARE_REALM").map_or(true, |v| v != "0")
+ }
+@@ -104,21 +114,33 @@ fn session_loop<B: Backend + 'static>(
+         // FL.P1.1.b: once the agent has been quiet for SPARE_IDLE_MS, build the next document's JS realm so the
+         // next navigate adopts it instead of paying the ~9 ms build. MANUK_SPARE_REALM=0 turns it off.
+         let mut spare_on = spare_realm_wanted();
++        let ttl = spare_ttl();
++        let mut armed = true; // false once the TTL dropped the spare: no rebuild until the next call
+         loop {
+             // FL.P1.3.a: the agent has been quiet: collect the last navigation's dropped realm and trim the heap.
+             let gc_due = manuk_js::gc_pending();
+-            let job = if gc_due || (spare_on && !manuk_js::spare_realm_ready()) {
+-                match tokio::time::timeout(
+-                    std::time::Duration::from_millis(SPARE_IDLE_MS),
+-                    rx.recv(),
+-                )
+-                .await
+-                {
+-                    Ok(j) => j,
++            let ready = manuk_js::spare_realm_ready();
++            let waiting_ttl = spare_on && ready && ttl.is_some();
++            let job = if gc_due || (spare_on && armed && !ready) || waiting_ttl {
++                let wait = if waiting_ttl && !gc_due {
++                    ttl.unwrap()
++                } else {
++                    std::time::Duration::from_millis(SPARE_IDLE_MS)
++                };
++                match tokio::time::timeout(wait, rx.recv()).await {
++                    Ok(j) => {
++                        armed = true;
++                        j
++                    }
+                     Err(_) => {
+                         if manuk_agent::run_idle_gc() {
+                             continue;
+                         }
++                        if waiting_ttl {
++                            manuk_js::expire_spare_realm();
++                            armed = false;
++                            continue;
++                        }
+                         if !spare_on || manuk_js::spare_realm_ready() {
+                             continue;
+                         }

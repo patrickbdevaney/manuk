@@ -64,18 +64,22 @@ def timed(spare):
     return statistics.median(walls), dig.hexdigest()
 print("chrome_ver\tpage\trun\tarm\tp50_ms")
 if "pss" in opt:
-    res = {}
-    for spare in (True, False):
-        procs = [start(spare) for _ in range(5)]
-        for i in range(3):
-            for k, (p, w) in enumerate(procs): call(w, 100 + i, "navigate", {"url": f"{base}/q{k}-{i}"})
-        time.sleep(0.8)
-        res[spare] = [pss_mb(p.pid) for p, _ in procs]
-        for p, _ in procs: p.kill(); p.wait()
-    on, off = statistics.mean(res[True]), statistics.mean(res[False])
-    print(f"{cv}\t{page_kind}\tpss_n5\tspare_on_mean_mb\t{on:.2f}"); print(f"{cv}\t{page_kind}\tpss_n5\tspare_off_mean_mb\t{off:.2f}")
-    print(f"{cv}\t{page_kind}\tpss_n5\tdelta_per_agent_mb\t{on-off:.2f}\t{'PASS' if on - off <= 3.0 else 'FAIL'}")
-    sys.exit(0 if on - off <= 3.0 else 1)
+    ons, offs = [], []
+    for rep in range(5):  # one rep's delta moves +-0.5 MB with allocator state: gate on the median of 5 interleaved reps
+        res = {}
+        for spare in ((True, False) if rep % 2 == 0 else (False, True)):
+            procs = [start(spare) for _ in range(5)]
+            for i in range(3):
+                for k, (p, w) in enumerate(procs): call(w, 100 + i, "navigate", {"url": f"{base}/q{k}-{i}"})
+            time.sleep(0.8)
+            res[spare] = [pss_mb(p.pid) for p, _ in procs]
+            for p, _ in procs: p.kill(); p.wait()
+        ons.append(statistics.mean(res[True])); offs.append(statistics.mean(res[False]))
+        print(f"{cv}\t{page_kind}\tpss_n5\trep{rep+1}_delta_mb\t{ons[-1]-offs[-1]:.2f}")
+    on, off = statistics.median(ons), statistics.median(offs)
+    print(f"{cv}\t{page_kind}\tpss_n5\tspare_on_median_mb\t{on:.2f}"); print(f"{cv}\t{page_kind}\tpss_n5\tspare_off_median_mb\t{off:.2f}")
+    print(f"{cv}\t{page_kind}\tpss_n5\tdelta_per_agent_mb\t{statistics.median(a-b for a, b in zip(ons, offs)):.2f}\t{'PASS' if statistics.median(a-b for a, b in zip(ons, offs)) <= 3.0 else 'FAIL'}")
+    sys.exit(0 if statistics.median(a-b for a, b in zip(ons, offs)) <= 3.0 else 1)
 on_w, off_w, digs = [], [], set()
 for r in range(R):
     for arm in (("on", "off") if r % 2 == 0 else ("off", "on")):
