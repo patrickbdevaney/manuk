@@ -1,7 +1,7 @@
 //! W3.8 gate: the write primitives (`key`, `upload`, `drag`, `dialog`, `tabs`, `download`) against six
 //! local fixture tasks: upload, Escape-to-close modal, arrow-key combobox, confirm(), OAuth popup, and a
 //! download. The first three run on both backends; the last three need Chrome (the engine implements no
-//! JS dialogs, no second window and no agent-mode download), and a test pins that refusal.
+//! second window and no agent-mode download; its JS dialogs are answered since FL.A1.d).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -351,10 +351,14 @@ fn confirm_dialog_is_answered_by_the_agent_chrome() {
 }
 
 #[test]
-fn dialogs_are_refused_loudly_on_the_manuk_backend() {
+fn dialog_is_armed_on_the_manuk_backend() {
+    // FL.A1.d: the engine backend answers JS dialogs, so arming is accepted (it was refused before).
     let mut c = Client::start(false, &[]);
     let (err, t, _) = c.call("dialog", json!({"action": "accept"}));
-    assert!(err && t.contains("no JS dialogs"), "{t}");
+    assert!(
+        !err && t.contains("armed: the next alert/confirm/prompt will be accepted"),
+        "{t}"
+    );
 }
 
 #[test]
