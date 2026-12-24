@@ -72,10 +72,16 @@ fn serve(tag: &str) -> u16 {
 
 /// Navigate a sandboxed renderer to `url` (settling the WebSocket) and return the page's title.
 fn title_of(extra: &[&str], url: &str) -> (String, Renderer) {
+    try_title_of(extra, url).expect("renderer died")
+}
+
+/// As `title_of`, but a renderer the sandbox killed (SIGSYS: it tried a local syscall instead of the seam) is `Err`.
+fn try_title_of(extra: &[&str], url: &str) -> Result<(String, Renderer), String> {
     let site = manuk_isolation::site_of(url).unwrap();
     let mut r = Renderer::spawn_with(&exe(), &site, extra).unwrap();
     for q in [AgentReq::Navigate { url: url.into() }, AgentReq::Settle] {
-        r.call(&Down::Agent(q), &mut NetFetcher).unwrap();
+        r.call(&Down::Agent(q), &mut NetFetcher)
+            .map_err(|e| format!("{e:?}"))?;
     }
     let up = r
         .call(
@@ -84,9 +90,9 @@ fn title_of(extra: &[&str], url: &str) -> (String, Renderer) {
             }),
             &mut NetFetcher,
         )
-        .unwrap();
+        .map_err(|e| format!("{e:?}"))?;
     match up {
-        Up::Agent(AgentReply::Value { value }) => (value, r),
+        Up::Agent(AgentReply::Value { value }) => Ok((value, r)),
         o => panic!("{o:?}"),
     }
 }
@@ -190,7 +196,21 @@ fn routing_cookie_websocket_or_localstorage_around_the_seam_turns_the_page_red()
         let port = serve("mut");
         let url = format!("http://127.0.0.1:{port}/");
         let flag = format!("--bypass-seam={entry}");
-        let (title, _r) = title_of(&[flag.as_str()], &url);
+        // Routing localStorage around the seam makes the renderer open the profile itself; the sandbox kills it
+        // (SIGSYS). That is the page going red, so a dead renderer counts for `webstorage` only.
+        let (title, _r) = match try_title_of(&[flag.as_str()], &url) {
+            Ok(x) => x,
+            Err(e) if entry == "webstorage" && e.contains("signal: Some(31)") => {
+                println!("SEAM_STATE_MUTATION\t{entry}\trenderer killed by the sandbox: {e}");
+                assert!(
+                    get(Area::Local, &origin_of(&url).unwrap(), "k-mut").is_none(),
+                    "bypassed localStorage still reached the broker store"
+                );
+                assert!(manuk_net::document_cookie(&url).contains("sid-mut=abc123"));
+                continue;
+            }
+            Err(e) => panic!("{entry}: {e}"),
+        };
         println!("SEAM_STATE_MUTATION\t{entry}\ttitle={title}");
         let jar_has = manuk_net::document_cookie(&url).contains("sid-mut=abc123");
         let ls_has = get(Area::Local, &origin_of(&url).unwrap(), "k-mut").is_some();
