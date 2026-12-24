@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FL.S1.b.a gate: the same scripted MCP tool calls through `manuk-mcp` with and without MANUK_ISOLATE=1.
 
-  isolate_parity.py [--mutate | --mutate=storage|tabs|webmcp] [--bin PATH]
+  isolate_parity.py [--mutate | --mutate=storage|tabs|webmcp|human] [--bin PATH]
 
 Three flows, each driven by the SAME JSON-RPC calls against both modes, handles resolved from each mode's own output
 (by role and name, never copied across): (1) two sites (127.0.0.1 and localhost): a cross-site link, a same-site link,
@@ -16,9 +16,13 @@ asserts its transcript holds the feature's substance (the cookie, two tabs, the 
 transcripts cannot pass. `--mutate=<feature>` drops that one feature from the isolated backend
 (MANUK_ISOLATE_MUTATE): the transcripts must diverge, exit 1.
 
+FL.S1.b.a.a.a adds (7): a human_turn over a shell handoff socket (MANUK_HANDOFF_SOCKET; a stub shell in this script
+answers `handoff` with an `eval` that signs in, then `resume`): `handoff`, `observe`. Both modes must serve it with
+identical transcripts; --mutate=human makes the isolated backend drop the human's eval.
+
 --mutate runs the isolated flows with the backend left in-process (MANUK_ISOLATE unset on the "isolated" arm): the
 renderer-pid check must fail, so the exit status is 1 (the red control)."""
-import json, os, re, subprocess, sys, threading
+import json, os, re, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,6 +61,10 @@ def two_sites():
                 html = ("<html><head><title>store</title></head><body><h1>Stored</h1>"
                         "<script>localStorage.setItem('theme','dark');</script></body></html>")
                 extra = [("set-cookie", "sid=abc123; Path=/")]
+            elif p == "/gate":
+                html = ("<html><head><title>Gate</title></head><body><main id=m><h1>Sign in required</h1></main>"
+                        "<script>window.signin=function(){document.getElementById('m').innerHTML="
+                        "'<h1>Welcome back, Pat</h1><a href=/acct>Account settings</a>';};</script></body></html>")
             elif p == "/popup":
                 html = ("<html><head><title>opener</title></head><body><h1>Opener</h1>"
                         "<button onclick=\"window.open('/popup2')\">Open popup</button></body></html>")
@@ -89,8 +97,11 @@ def two_sites():
 
 
 class Mcp:
-    def __init__(self, exe, isolate, mutate=None):
+    def __init__(self, exe, isolate, mutate=None, sock=None):
         env = dict(os.environ, MANUK_BACKEND="engine")
+        env.pop("MANUK_HANDOFF_SOCKET", None)
+        if sock:
+            env["MANUK_HANDOFF_SOCKET"] = sock
         env.pop("MANUK_ISOLATE", None)
         env.pop("MANUK_ISOLATE_MUTATE", None)
         if mutate:
@@ -220,18 +231,44 @@ def flow_webmcp(c, port):
     c.tool("webmcp_ping")
 
 
+def shell_stub(path):
+    """A stand-in shell: accepts the one connection, answers the handoff with the human's sign-in, then Resume."""
+    l = socket.socket(socket.AF_UNIX)
+    l.bind(path)
+    l.listen(1)
+
+    def serve():
+        s, _ = l.accept()
+        f = s.makefile("rw")
+        f.readline()
+        f.write(json.dumps({"type": "eval", "js": "window.signin()"}) + "\n")
+        f.write(json.dumps({"type": "resume"}) + "\n")
+        f.flush()
+        time.sleep(30)
+    threading.Thread(target=serve, daemon=True).start()
+
+
+def flow_human(c, port):
+    c.tool("navigate", url=f"http://127.0.0.1:{port}/gate")
+    c.tool("handoff", reason="log in", timeout_ms=5000)
+    c.tool("observe")
+
+
 def run(exe, isolate, mutate=None):
     import tempfile
     port = two_sites()
     srv, base = fixtures.serve()
-    c = Mcp(exe, isolate, mutate)
     tmp = tempfile.mkdtemp(prefix="isoparity")
+    sock = os.path.join(tmp, "shell.sock")
+    shell_stub(sock)
+    c = Mcp(exe, isolate, mutate, sock)
     try:
         flow_sites(c, port)
         flow_f01(c, base)
         flow_storage(c, port, tmp)
         flow_popup(c, port)
         flow_webmcp(c, port)
+        flow_human(c, port)
         n = c.renderers()
     finally:
         c.close()
@@ -253,7 +290,7 @@ def main():
     # Substance: each new flow must have actually exercised its feature (identical errors are not parity).
     for what, needle in (("storage_state round trip", '"name": "sid"'), ("storage_state localStorage", '"theme"'),
                          ("popup tab", "opened tab 2"), ("tabs list of two", "  2: popup"),
-                         ("webmcp tool", "webmcp_ping\n"), ("webmcp call", "pong")):
+                         ("webmcp tool", "webmcp_ping\n"), ("webmcp call", "pong"), ("human turn", "Welcome back, Pat")):
         if needle not in plain:
             ok = False
             print(f"FAIL: the in-process transcript has no {what} ({needle!r}): the flow is vacuous")

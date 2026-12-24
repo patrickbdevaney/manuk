@@ -136,6 +136,58 @@ fn intern(s: &str) -> &'static str {
     v
 }
 
+#[cfg(unix)]
+impl IsolatedBackend {
+    /// FL.S1.b.a.a.a: the shell's human surface (`MANUK_HANDOFF_SOCKET`) for a page held by a renderer: the
+    /// same line protocol as the in-process `SocketHuman` (`handoff` out; `eval`* then `resume` back), the
+    /// human's `eval` lines run in the renderer's page.
+    async fn socket_turn(
+        &mut self,
+        mut sock: std::os::unix::net::UnixStream,
+        reason: &str,
+        timeout_ms: u64,
+    ) -> Result<String> {
+        use std::io::{BufRead, Write};
+        let timed_out = || format!("TIMED OUT after {timeout_ms} ms (the human did not resume)");
+        let msg = serde_json::json!({"type": "handoff", "reason": reason,
+            "timeout_ms": timeout_ms, "url": self.url()});
+        if writeln!(sock, "{msg}").is_err() {
+            return Ok(timed_out());
+        }
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+        let Ok(rd) = sock.try_clone() else {
+            return Ok(timed_out());
+        };
+        let mut rd = std::io::BufReader::new(rd);
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() || sock.set_read_timeout(Some(left)).is_err() {
+                return Ok(timed_out());
+            }
+            let mut line = String::new();
+            match rd.read_line(&mut line) {
+                Ok(0) | Err(_) => return Ok(timed_out()),
+                Ok(_) => {}
+            }
+            let v: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            match v["type"].as_str() {
+                Some("resume") => {
+                    self.dirty();
+                    return Ok("resumed".into());
+                }
+                Some("eval") => {
+                    if let Some(js) = v["js"].as_str() {
+                        if !mutated("human") {
+                            let _ = self.page_eval(js).await;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 #[async_trait(?Send)]
 impl Backend for IsolatedBackend {
     async fn navigate(&mut self, url: &str) -> Result<()> {
@@ -496,8 +548,9 @@ impl Backend for IsolatedBackend {
         ))
     }
     async fn human_turn(&mut self, _reason: &str, timeout_ms: u64) -> Result<String> {
-        if crate::server::socket_human() {
-            bail!("a shell handoff socket is not served by the isolated backend (FL.S1.b.a.a.a)");
+        #[cfg(unix)]
+        if let Some(sock) = crate::server::socket_human() {
+            return self.socket_turn(sock, _reason, timeout_ms).await;
         }
         let Some((timeout, js)) = crate::server::scripted_turn() else {
             bail!("no human surface is attached to this browser");

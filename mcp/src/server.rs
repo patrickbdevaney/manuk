@@ -577,16 +577,15 @@ pub(crate) fn scripted_turn() -> Option<(bool, &'static str)> {
     })
 }
 
-/// FL.S1.b.a.a: is a shell socket configured as the human surface (not servable from an isolated backend)?
-pub(crate) fn socket_human() -> bool {
-    #[cfg(unix)]
-    {
-        HANDOFF_SOCKET.lock().unwrap().is_some()
-    }
-    #[cfg(not(unix))]
-    {
-        false
-    }
+/// FL.S1.b.a.a.a: a handle on the shell socket (the human surface), for a backend whose page is not an
+/// in-process `AgentBrowser`; `None` when no `MANUK_HANDOFF_SOCKET` is configured.
+#[cfg(unix)]
+pub(crate) fn socket_human() -> Option<std::os::unix::net::UnixStream> {
+    HANDOFF_SOCKET
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|s| s.try_clone().ok())
 }
 
 struct ScriptedHuman(String);
