@@ -203,6 +203,16 @@ for r in range(R):
     rbig = max(RZ, key=lambda k: rz_p50[k]); rshare = rz_p50[rbig] / max(bz_p50["ttfb_busy_rest"], 1e-9)
     print(f"{cv}\t{rl}\tttfbr_major_segment\t{rbig}\t{rshare*100:.0f}%\t{'PASS' if rshare >= 0.5 else 'FAIL'}")
     ok &= rz_gap <= ATTR_TOL_MS and rshare >= 0.5
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a: ttfb_rest_root = prewarm (load_url join's prewarm_js arm, polled after the request yields) + other; --mutate=ttfb_root_prewarm drops it (red). Names the segment holding >=50%.
+    WZ = ["ttfb_root_prewarm", "ttfb_root_other"]
+    wz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in WZ}
+    for k in WZ: print(f"{cv}\t{rl}\tttfbw_p50_us:{k}\t{wz_p50[k]*1000:.1f}")
+    wz_gap = abs(rz_p50["ttfb_rest_root"] - sum(wz_p50[k] for k in WZ if k != mut))
+    print(f"{cv}\t{rl}\tttfbw_p50_us:ttfb_rest_root\t{rz_p50['ttfb_rest_root']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbw_p50_us:sum_gap\t{wz_gap*1000:.1f}\t{'PASS' if wz_gap <= ATTR_TOL_MS else 'FAIL'}")
+    wbig = max(WZ, key=lambda k: wz_p50[k]); wshare = wz_p50[wbig] / max(rz_p50["ttfb_rest_root"], 1e-9)
+    print(f"{cv}\t{rl}\tttfbw_major_segment\t{wbig}\t{wshare*100:.0f}%\t{'PASS' if wshare >= 0.5 else 'FAIL'}")
+    ok &= wz_gap <= ATTR_TOL_MS and wshare >= 0.5
     sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).

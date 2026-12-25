@@ -989,7 +989,9 @@ impl AgentBrowser {
             },
             async {
                 let t = std::time::Instant::now();
+                manuk_net::phase_stamp_prewarm(true);
                 manuk_page::prewarm_js();
+                manuk_net::phase_stamp_prewarm(false);
                 t.elapsed().as_secs_f64() * 1000.0
             },
         )
@@ -5744,6 +5746,8 @@ impl FetchTiming {
             phase_log("ttfb_busy_rest", ms(st.ttfb_busy_rest));
             phase_log("ttfb_rest_root", ms(st.ttfb_rest_root));
             phase_log("ttfb_rest_post", ms(st.ttfb_rest_post));
+            phase_log("ttfb_root_prewarm", ms(st.ttfb_root_prewarm));
+            phase_log("ttfb_root_other", ms(st.ttfb_root_other));
             phase_log("ttfb_sched_runq", ms(st.ttfb_sched_runq));
             phase_log("ttfb_sched_task", ms(st.ttfb_sched_task));
             phase_log("ttfb_sock", ms(st.ttfb_sock));

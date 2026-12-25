@@ -161,6 +161,24 @@ static CALLER_EXIT_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::Atom
 /// yields) and post (root poll returns -> park entry: scheduler maintenance + any spawned task polled first).
 static ROOT_EXIT_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a: entry/exit of the `join` arm that runs `prewarm_js` (agent `load_url`) after the request future yields;
+/// first stamp after wake() only. Splits `ttfb_rest_root` into `ttfb_root_prewarm` (exit - entry) and `ttfb_root_other`.
+static PREWARM_ENTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PREWARM_EXIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Stamp the prewarm arm's entry (`enter`) or exit under MANUK_PHASE_TIMING (no-op otherwise).
+pub fn phase_stamp_prewarm(enter: bool) {
+    if phase_timing_on() && TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+        let a = if enter { &PREWARM_ENTER } else { &PREWARM_EXIT };
+        let _ = a.compare_exchange(
+            0,
+            io_now_ns(),
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
 /// Wraps the session runtime's root future (mcp session_loop); under MANUK_PHASE_TIMING stamps `ROOT_EXIT_FIRST`.
 pub struct RootProbe<F>(pub F);
 impl<F: std::future::Future> std::future::Future for RootProbe<F> {
@@ -612,6 +630,9 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a: `ttfb_busy_rest` = `ttfb_rest_root` (caller poll returns -> root future poll returns) + `ttfb_rest_post`.
     pub ttfb_rest_root: std::time::Duration,
     pub ttfb_rest_post: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a: `ttfb_rest_root` = `ttfb_root_prewarm` (the join's prewarm_js arm) + `ttfb_root_other`.
+    pub ttfb_root_prewarm: std::time::Duration,
+    pub ttfb_root_other: std::time::Duration,
     pub ttfb_sched_runq: std::time::Duration,
     pub ttfb_sched_task: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
@@ -652,6 +673,8 @@ struct SendClock {
     io_busy_rest: std::time::Duration,
     io_rest_root: std::time::Duration,
     io_rest_post: std::time::Duration,
+    io_root_prewarm: std::time::Duration,
+    io_root_other: std::time::Duration,
     io_sched_runq: std::time::Duration,
     io_sched_task: std::time::Duration,
     io_dispatch: std::time::Duration,
@@ -2280,6 +2303,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_busy_rest += clock.io_busy_rest;
             stages.ttfb_rest_root += clock.io_rest_root;
             stages.ttfb_rest_post += clock.io_rest_post;
+            stages.ttfb_root_prewarm += clock.io_root_prewarm;
+            stages.ttfb_root_other += clock.io_root_other;
             stages.ttfb_sched_runq += clock.io_sched_runq;
             stages.ttfb_sched_task += clock.io_sched_task;
             stages.ttfb_dispatch += clock.io_dispatch;
@@ -3492,6 +3517,8 @@ async fn send_raw_timed(
     PARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     CALLER_EXIT_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     ROOT_EXIT_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    PREWARM_ENTER.store(0, std::sync::atomic::Ordering::Relaxed);
+    PREWARM_EXIT.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
@@ -3610,6 +3637,14 @@ async fn send_raw_timed(
                 at(&ROOT_EXIT_FIRST, ce, pk)
             };
             let rest_root = std::time::Duration::from_nanos(rx - ce);
+            // Prewarm arm inside the root span (unstamped = 0).
+            let pw_in = at(&PREWARM_ENTER, ce, rx);
+            let pw_out = at(&PREWARM_EXIT, pw_in, rx);
+            let root_prewarm = if PREWARM_ENTER.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                std::time::Duration::ZERO
+            } else {
+                std::time::Duration::from_nanos(pw_out - pw_in)
+            };
             let rest_total = busy
                 .min(park)
                 .min(sched)
@@ -3617,6 +3652,8 @@ async fn send_raw_timed(
             let runq = std::time::Duration::from_nanos(pe - un);
             SendClock {
                 io_rest_root: rest_root.min(rest_total),
+                io_root_prewarm: root_prewarm.min(rest_root),
+                io_root_other: rest_root.saturating_sub(root_prewarm.min(rest_root)),
                 io_rest_post: rest_total.saturating_sub(rest_root.min(rest_total)),
                 io_sched_park: park.min(sched),
                 io_sched_busy: busy.min(park).min(sched),
