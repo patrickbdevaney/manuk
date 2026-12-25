@@ -17,6 +17,9 @@ fn sub_store(i: usize, t: std::time::Instant) {
         std::sync::atomic::Ordering::Relaxed,
     );
 }
+// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a: the throwaway global exists only to make mozjs register its lazy thread-locals;
+// once per thread is enough, so pooled navigates skip it (MANUK_PREWARM_ALWAYS_GLOBAL=1 restores the old per-call global: mutant).
+thread_local! { static GLOBAL_WARMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 thread_local! { static IN_PREWARM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 
 pub(crate) fn with_runtime<R>(
@@ -96,15 +99,20 @@ pub(crate) fn prewarm_global_eval() {
             evaluate_script, CompileOptionsWrapper, RealmOptions, SIMPLE_GLOBAL_CLASS,
         };
         let t_g = std::time::Instant::now();
-        let options = RealmOptions::default();
-        rooted!(&in(rt.cx()) let global = unsafe {
-            JS_NewGlobalObject(rt.cx(), &SIMPLE_GLOBAL_CLASS, std::ptr::null_mut(),
-                OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
-        });
-        sub_store(3, t_g); // FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: JS_NewGlobalObject alone
-        rooted!(&in(rt.cx()) let mut rval = mozjs::jsval::UndefinedValue());
-        let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
-        let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);
+        if !GLOBAL_WARMED.with(|c| c.get())
+            || std::env::var_os("MANUK_PREWARM_ALWAYS_GLOBAL").is_some()
+        {
+            let options = RealmOptions::default();
+            rooted!(&in(rt.cx()) let global = unsafe {
+                JS_NewGlobalObject(rt.cx(), &SIMPLE_GLOBAL_CLASS, std::ptr::null_mut(),
+                    OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
+            });
+            sub_store(3, t_g); // FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: JS_NewGlobalObject alone
+            rooted!(&in(rt.cx()) let mut rval = mozjs::jsval::UndefinedValue());
+            let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
+            let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);
+            GLOBAL_WARMED.with(|c| c.set(true));
+        }
         phase_log("prewarm.global_eval", t_g);
         sub_store(1, t_g);
         // PERF.1.4.a: compile the document-independent preludes now, off the critical path.
