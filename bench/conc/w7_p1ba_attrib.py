@@ -54,7 +54,7 @@ NET_TRACE = "--net-trace" in sys.argv
 TIMING_OFF = os.environ.get("MANUK_P1BA_PHASE_TIMING", "on") == "off"
 if os.environ.get("MANUK_P1BA_PHASE_TIMING", "on") not in ("on", "off"): sys.exit("MANUK_P1BA_PHASE_TIMING must be on|off")
 NAMED = ["fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets", "settled", "nav_fit", "webmcp_poll"]
-def run_once(pin=None):
+def run_once(pin=None, arm_env=None):
     errf = tempfile.NamedTemporaryFile("w+", delete=False)
     # Confinement (landlock) denies a trace file in /tmp, so a traced run passes --no-confine (FL.P1.4.a notes).
     trace = os.path.join(tempfile.mkdtemp(prefix="p1ba-nt-"), "nt.tsv") if NET_TRACE else None
@@ -63,6 +63,8 @@ def run_once(pin=None):
     if trace: argv.append("--no-confine")
     if pin: argv = ["taskset", "-c", pin] + argv
     child_env = dict(os.environ, RUST_LOG="off", **extra)
+    child_env.pop("MANUK_PREWARM_ALWAYS_GLOBAL", None)
+    child_env.update(arm_env or {})
     if TIMING_OFF: child_env.pop("MANUK_PHASE_TIMING", None)
     else: child_env["MANUK_PHASE_TIMING"] = "1"
     p = subprocess.Popen(argv,
@@ -104,12 +106,24 @@ ok = True
 # "pinned" arms unpinned (red case: nothing removes 50%, the verdict FAILs).
 PINS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--pin=")]
 MUTPIN = "--mutate-pin" in sys.argv
-ARMS = ([(None, "ka")] + [(None if MUTPIN else p, "pin" + p.replace(",", "_")) for p in PINS]) if PINS else [(None, "ka" if KEEPALIVE else "")]
+# FL.P1.4.a.a.b.a.a.a.a.a (code-level control, after the BLOCKED pin arms): the ~146 us ttfb_wake_sched was traced by the descendant
+# nodes to prewarm_js's per-navigate throwaway JS global (not worker park/unpark: the fetch runs on the session current-thread runtime).
+# --control-global runs the reference arm "ka" with MANUK_PREWARM_ALWAYS_GLOBAL=1 (the behaviour the 146 us was measured under) next to the
+# control arm "skipglobal" (today's default: global skipped after the first per thread), interleaved. --mutate-control runs the control
+# arm with the global restored too (red: nothing removes 50%, verdict FAIL). The parent env's MANUK_PREWARM_ALWAYS_GLOBAL is never inherited.
+CTRL_GLOBAL = "--control-global" in sys.argv
+MUTCTRL = "--mutate-control" in sys.argv
+GLOBAL_ON = {"MANUK_PREWARM_ALWAYS_GLOBAL": "1"}
+if CTRL_GLOBAL:
+    if not KEEPALIVE or PINS: sys.exit("--control-global needs --keepalive and no --pin")
+    ARMS = [(None, "ka", GLOBAL_ON), (None, "skipglobal", GLOBAL_ON if MUTCTRL else {})]
+else:
+    ARMS = ([(None, "ka", {})] + [(None if MUTPIN else p, "pin" + p.replace(",", "_"), {}) for p in PINS]) if PINS else [(None, "ka" if KEEPALIVE else "", {})]
 sched_by_arm = {}
 wall_off_p50, wall_off_p95 = [], []
 for r in range(R):
-  for pin, armname in ARMS:
-    walls, calls, kinds = run_once(pin)
+  for pin, armname, arm_env in ARMS:
+    walls, calls, kinds = run_once(pin, arm_env)
     rl = f"{armname}-{r+1}" if armname else str(r+1)
     if TIMING_OFF:
         q = statistics.quantiles(walls, n=20)
@@ -243,7 +257,8 @@ for r in range(R):
     # global (red).
     pw_skip = pz_p50["ttfb_pw_global"] * 1000 <= 25 and wz_p50["ttfb_root_prewarm"] * 1000 <= 45
     print(f"{cv}\t{rl}\tpw_global_skipped_p50_us\t{pz_p50['ttfb_pw_global']*1000:.1f}\t{wz_p50['ttfb_root_prewarm']*1000:.1f}\t{'PASS' if pw_skip else 'FAIL'}")
-    ok &= pz_gap <= ATTR_TOL_MS and (pshare >= 0.5 or pw_skip) and pw_skip
+    # An arm that restores the global on purpose (--control-global reference arm) is not held to the skip gate.
+    ok &= pz_gap <= ATTR_TOL_MS and (pshare >= 0.5 or pw_skip) and (pw_skip or bool(arm_env))
     # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: ttfb_pw_global = JS_NewGlobalObject (gnew) + evaluate_script("0") (geval); --mutate=<one of them> drops it (red). Names the half holding >=50%.
     GZ = ["ttfb_pw_gnew", "ttfb_pw_geval"]
     gz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in GZ}
@@ -299,10 +314,10 @@ if TIMING_OFF:
     print(f"{cv}\tall\tphase_timing_off_client_wall_p50_ms:median_of_runs\t{med(wall_off_p50):.3f}\truns={len(wall_off_p50)} N={N}")
     print(f"{cv}\tall\tphase_timing_off_client_wall_p95_ms:median_of_runs\t{med(wall_off_p95):.3f}")
     sys.exit(0)
-if PINS:
+if PINS or CTRL_GLOBAL:
     base_us = med(sched_by_arm["ka"]); named = []
-    print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:ka(unpinned)\t{base_us:.1f}")
-    for _, an in ARMS[1:]:
+    print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:ka({'global_per_nav' if CTRL_GLOBAL else 'unpinned'})\t{base_us:.1f}")
+    for _, an, _e in ARMS[1:]:
         v = med(sched_by_arm[an]); cut = 1 - v / base_us if base_us else 0
         print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:{an}\t{v:.1f}\tremoves {cut*100:.0f}%")
         if cut >= 0.5: named.append(an)
