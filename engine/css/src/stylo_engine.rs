@@ -700,6 +700,8 @@ struct IncrCache {
     cq: std::collections::HashMap<NodeId, (f32, f32)>,
     /// What property recovery did last pass (see [`RecMap`]).
     rec: RecMap,
+    /// What `fold_effective_opacity` did last pass (see [`FoldMemo`]).
+    fold: FoldMemo,
 }
 
 /// USABLE.1.b.a.a.a.a.a.b — keep at most [`crate::incr::INCR_SLOTS`] caches, newest first. The slots are
@@ -1391,6 +1393,7 @@ pub fn cascade_via_stylo_sized(
     // the style before the hint decides to fire (the other recovered properties merge after).
     let minimal;
     let mut rec_prev: Option<RecMap> = None;
+    let mut fold_prev: Option<FoldMemo> = None;
     let mut map: StyleMap;
     // Preorder walk so a parent's ComputedValues exists before its children's cascade.
     let mut parent_cv: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>;
@@ -1446,9 +1449,11 @@ pub fn cascade_via_stylo_sized(
             cvs,
             volatile: mut was_volatile,
             rec,
+            fold,
             ..
         } = c;
         rec_prev = Some(rec);
+        fold_prev = Some(fold);
         // Still-live volatile nodes are all in `roots` (or under one), so the walk re-records them.
         was_volatile.clear();
         map = walk;
@@ -1916,7 +1921,15 @@ pub fn cascade_via_stylo_sized(
 
     let mut map = if incr_on {
         let mut out = map.clone();
-        let rec = finish_passes(dom, sheets, &mut out, &minimal, &mut ph, rec_prev.as_ref());
+        let (rec, fold) = finish_passes(
+            dom,
+            sheets,
+            &mut out,
+            &minimal,
+            &mut ph,
+            rec_prev.as_ref(),
+            fold_prev.as_ref(),
+        );
         slots.insert(
             0,
             IncrCache {
@@ -1932,6 +1945,7 @@ pub fn cascade_via_stylo_sized(
                 volatile,
                 cq: cq_sizes,
                 rec,
+                fold,
             },
         );
         if let Some(sp) = spare {
@@ -1941,7 +1955,7 @@ pub fn cascade_via_stylo_sized(
         slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
-        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None);
+        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None, None);
         map
     };
     if incr_on {
@@ -2040,7 +2054,8 @@ fn finish_passes(
     minimal: &StyleMap,
     ph: &mut Phases,
     rec_prev: Option<&RecMap>,
-) -> RecMap {
+    fold_prev: Option<&FoldMemo>,
+) -> (RecMap, FoldMemo) {
     // ── **`:has()` — the rules Stylo THREW AWAY.**
     //
     // Stylo's *servo* build hardcodes `parse_has() -> false` (Gecko's returns `true`), so a selector
@@ -2286,7 +2301,7 @@ fn finish_passes(
     // CSS `opacity` forms a group: it applies to the whole SUBTREE. Fold each element's own opacity
     // with its ancestors' so every box carries an *effective* opacity and paint needs no ancestor
     // context. Walk the flat tree (shadow content included) in preorder.
-    fold_effective_opacity(dom, map);
+    let fold_new = fold_effective_opacity(dom, map, fold_prev);
     apply_legacy_block_align(dom, map);
 
     // **Shadow trees.** The walk above is over the *node* tree, and a shadow root is deliberately
@@ -2299,7 +2314,7 @@ fn finish_passes(
     for (node, m) in minimal.iter() {
         map.entry(*node).or_insert_with(|| m.clone());
     }
-    rec_new
+    (rec_new, fold_new)
 }
 
 /// What `finish_passes`' property recovery did last pass, per node: `(style going in, MinimalCascade
@@ -2314,26 +2329,71 @@ type RecMap = std::collections::HashMap<
     ),
 >;
 
+/// What the opacity fold did last pass, per node whose style it had to change: `(style going in,
+/// parent's effective opacity, style coming out)`. Holding the `Arc`s keeps their addresses from being
+/// reused, so a pointer comparison next pass is a sound "same input, same output".
+type FoldMemo = std::collections::HashMap<
+    NodeId,
+    (
+        std::sync::Arc<crate::ComputedStyle>,
+        u32,
+        std::sync::Arc<crate::ComputedStyle>,
+    ),
+>;
+
+/// Deep copies the opacity fold has made on this thread (test probe for the memo).
+thread_local! {
+    static FOLD_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[doc(hidden)]
+pub fn fold_copies_for_test() -> usize {
+    FOLD_COPIES.with(|c| c.get())
+}
+
 /// Multiply each element's own `opacity` by its ancestors' (CSS opacity applies to the subtree).
-fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap) {
-    fn walk(dom: &Dom, node: NodeId, parent: f32, map: &mut StyleMap) {
+/// Under a translucent ancestor EVERY style changes, so without a memo each pass deep-copies the whole
+/// subtree's styles (apnews: ~15% of main-thread samples). A node whose input `Arc` and parent opacity
+/// are unchanged gets last pass's output `Arc` back.
+fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>) -> FoldMemo {
+    fn walk(
+        dom: &Dom,
+        node: NodeId,
+        parent: f32,
+        map: &mut StyleMap,
+        prev: Option<&FoldMemo>,
+        new: &mut FoldMemo,
+    ) {
         // Clone the (shared) style only when the fold changes something: with `parent == 1.0` and an
         // opacity already in 0..=1 it is the identity, which is nearly every element of a page.
         let eff = match map.get_mut(&node) {
             Some(slot) => {
                 let folded = (slot.opacity * parent).clamp(0.0, 1.0);
                 if folded != slot.opacity || folded.is_nan() {
-                    std::sync::Arc::make_mut(slot).opacity = folded;
+                    let hit = prev.and_then(|p| p.get(&node)).filter(|(i, par, _)| {
+                        std::sync::Arc::ptr_eq(i, slot) && *par == parent.to_bits()
+                    });
+                    if let Some((i, par, out)) = hit {
+                        *slot = out.clone();
+                        new.insert(node, (i.clone(), *par, out.clone()));
+                    } else {
+                        let input = slot.clone();
+                        FOLD_COPIES.with(|c| c.set(c.get() + 1));
+                        std::sync::Arc::make_mut(slot).opacity = folded;
+                        new.insert(node, (input, parent.to_bits(), slot.clone()));
+                    }
                 }
                 folded
             }
             None => parent,
         };
         for k in dom.flat_children(node) {
-            walk(dom, k, eff, map);
+            walk(dom, k, eff, map, prev, new);
         }
     }
-    walk(dom, dom.root(), 1.0, map);
+    let mut new = FoldMemo::new();
+    walk(dom, dom.root(), 1.0, map, prev, &mut new);
+    new
 }
 
 /// ⭐ **HTML's LEGACY ALIGNMENT ALIGNS BLOCK-LEVEL CHILDREN, WHICH IS THE ONLY REASON `<center>`
@@ -6864,6 +6924,44 @@ mod incr_tests {
         }
         assert_eq!(after.0, before.0 + 1, "{what}: pass was not incremental");
         after.2 - before.2
+    }
+
+    /// USABLE.1.b.b — under a translucent ancestor every style changes in the opacity fold; a second pass
+    /// over an unchanged DOM must hand back last pass's folded styles (0 deep copies) and equal the full
+    /// cascade; a changed ancestor opacity must still re-fold.
+    #[test]
+    fn opacity_fold_is_memoized_across_passes() {
+        let _g = crate::incr::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let mut dom = manuk_html::parse(
+            "<html><body><div id=t style=\"opacity:.5\"><p id=a>x</p><p>y<span>z</span></p></div><p id=o>q</p></body></html>",
+        );
+        let sheets = MinimalCascade::collect_style_elements(&dom);
+        let _ = cascade_via_stylo(&dom, &sheets, 800.0, 600.0); // primes the cache
+                                                                // a harmless change elsewhere so the next pass is incremental
+        let o = by_id(&dom, "o");
+        dom.set_attr(o, "class", "x");
+        let c0 = fold_copies_for_test();
+        check(&dom, &sheets, "pass 2");
+        let c1 = fold_copies_for_test();
+        dom.set_attr(o, "class", "y");
+        let before = fold_copies_for_test();
+        let inc = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        assert_eq!(
+            fold_copies_for_test(),
+            before,
+            "an unchanged translucent subtree was deep-copied again"
+        );
+        let a = by_id(&dom, "a");
+        assert_eq!(inc.get(&a).unwrap().opacity, 0.5);
+        let _ = (c0, c1);
+        // changing the ancestor's opacity re-folds the subtree
+        let t = by_id(&dom, "t");
+        dom.set_attr(t, "style", "opacity:.2");
+        check(&dom, &sheets, "ancestor opacity changed");
+        let inc = cascade_via_stylo(&dom, &sheets, 800.0, 600.0);
+        assert_eq!(inc.get(&a).unwrap().opacity, 0.2);
     }
 
     /// USABLE.1.b.a (apnews): a later sibling of a moved node whose style a structural selector MIGHT
