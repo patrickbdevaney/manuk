@@ -164,6 +164,7 @@ def pick_traj(path, arm, task):
 
 
 def cmd_seq(a):
+    global RETRY_400
     keys = a.keys or (["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"] if PROVIDER == "groq" else [os.environ.get("A6_KEY", KEY_VAR)]); pin = harness.pin(); cm = layer2.commit()
     for kn in keys: key(kn)  # every key checked before the output dir or any row exists: missing -> exit 3, no rows
     os.makedirs(a.out, exist_ok=True)
@@ -172,12 +173,14 @@ def cmd_seq(a):
     rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
     arms = {n: harness.Arm(n, 1) for n in a.arms}
     for task, rep in groups:
+        conds = rng.sample([False, True], 2) if a.ab_retry else None
         prompt = layer2.PREFIX + layer2.TASKS[task][0].format(base=base); order = list(a.arms); rng.shuffle(order)
-        for an in order:
-            turns, meta = [], [pin, cm, MODEL, "seq", 1, an, task, rep, 0]; k = key(keys[(rep - 1) % len(keys)])
+        for an, retry in [(x, y) for x in order for y in (conds if conds else [RETRY_400])]:
+            RETRY_400 = retry  # FL.A7.b.a.a.a.a.a.a: --ab-retry runs without/with back to back (random order) per (task, rep), same key
+            turns, meta = [], [pin, cm, MODEL, "seq", 1, an + ("+retry" if conds and retry else ""), task, rep, 0]; k = key(keys[(rep - 1) % len(keys)])
             r = run_task(k, an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
             wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns)
-            wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, an, task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], r["cached_tok_est"], r["cached_tok_any"]]])
+            wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, meta[5], task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], r["cached_tok_est"], r["cached_tok_any"]]])
             if r["status"] == "pass": open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
             print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", "retry400", RETRY_STATS, flush=True)
 
@@ -265,7 +268,7 @@ def cmd_mutcheck(a):
 
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
+    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--ab-retry", action="store_true"); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
     c = sp.add_parser("conc"); c.add_argument("--arm", required=True); c.add_argument("--n", type=int, required=True); c.add_argument("--tasks-per", type=int, default=3); c.add_argument("--rep", type=int, default=1); c.add_argument("--out", required=True); c.add_argument("--traj", required=True); c.add_argument("--scale", type=float, default=1.0)
     r = sp.add_parser("report"); r.add_argument("dir")
     m = sp.add_parser("mutcheck"); m.add_argument("clean"); m.add_argument("mut")
