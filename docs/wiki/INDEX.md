@@ -255,6 +255,10 @@
   - L44 · Measured
   - L51 · ⚠ And a harness lesson that cost most of the tick
 
+## A macrotask boundary forces a reflow, and the React scheduler is billed for it — bestbuy h52, 5 s
+`docs/wiki/a-macrotask-boundary-reflow-is-billed-to-the-scheduler.md`
+
+
 ## A `mask` shorthand may carry a `var()`
 `docs/wiki/a-mask-shorthand-may-carry-a-var.md`
 
@@ -4114,4 +4118,4 @@
 
 
 ---
-3217 sections across 223 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3217 sections across 224 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

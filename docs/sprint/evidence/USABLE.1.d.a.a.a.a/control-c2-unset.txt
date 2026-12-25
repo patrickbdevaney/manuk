@@ -1,0 +1,8 @@
+2026-12-25T14:45:00.171878Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=68 elapsed_ms=5029 budget_ms=5000
+diag deferred done at 5.751970905s
+diag DCL done at 5.807258371s
+diag settle done at 15.784672838s
+2026-12-25T14:45:15.441319Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=62 elapsed_ms=5056 budget_ms=5000
+diag load done at 20.971349181s
+diag visible_text_len=2772 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Services DiscoverGift Ideas Outlet Deal of the Day Top Deals My Best Buy Memberships Cred"
+rc=0

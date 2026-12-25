@@ -1,0 +1,27 @@
+USABLE.1.d.a.a.a.a, bestbuy.com (h52), chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN), build: release manuk built from this node's tree (base ea9f37d77 + MANUK_TASK_MS instrument, shared target)
+Command: MANUK_CHROME_PIN=145.0.7632.116 MANUK_RENDER_DIAG=1 RUST_LOG=manuk_js=debug MANUK_TASK_MS=1 manuk render https://www.bestbuy.com/ --width 1280 --height 720 --gui-path
+Instrument: MANUK_TASK_MS=1 prints one stderr line per macrotask: `TASKMS ms=<eval wall> reflow_ms=<forced reflow inside it> reflow_n=<count> at=<drain clock, task end> ran|cut name="<callback source>"`.
+  The name is peeked before the clock starts. Unset, the instrument is one cached bool check. Analysis: taskms.py (self-test: exit 0 only if mutants are red).
+
+Runs (3 timed, 1 control with MANUK_TASK_MS unset): timed-t4.txt, timed-t5.txt, timed-t6.txt, control-c2-unset.txt
+
+1. Top-3 named tasks in the deferred drain (first drain, up to its PREEMPTED cut at ~5.0 s):
+   run  total_task_ms  scheduler(p1.onmessage) ms  scheduler reflow ms  non-scheduler ms  top3 share of 5000 ms
+   t4   4196           3884 (n=66)                 3506                 312               83.9%
+   t5   4209           3896 (n=67)                 3518                 313               84.2%
+   t6   4178           3867 (n=62)                 3486                 311               83.6%
+   Non-scheduler top-3 (t4): "function () { [native code] }" 260.4 ms (n=1, reflow 260.2 ms);
+   "()=>this.updatePolling()" 51.9 ms (n=1); the remaining non-scheduler tasks are each < 1 ms.
+2. The scheduler callback is the React MessageChannel task `function(){ if (p1.onmessage) p1.onmessage({ data: d }); }`.
+   Its cost is almost all forced reflow: reflow_n=1 per call, ~50-52 ms each (60-67 calls -> ~3.5 s). Callback-only cost is
+   ms minus reflow_ms = ~370-380 ms per run, which matches the callback-only wrapper of USABLE.1.d.a.a.a (MCSTAT 370 ms over 60 calls).
+   So the time is in the macrotask boundary (`document.__manukTransitionTick` -> force_reflow_if_stale, run inside NEXT_TASK
+   before the callback), not in the page's callback. Inference from the two measurements; the trigger inside the tick is not yet named.
+3. Preemption count with the instrument on vs off (both still PREEMPTED at 5.0 s):
+   timed: t4 67/62, t5 68/59, t6 79/43 (count/ second drain); control: c2 68/62 (unset). The wrapper does not change whether or where the drain is cut.
+   (Earlier timed runs with the pre-reflow build, t1-t3: 60/53, 94/70, 63/61; control c1 70; those used the same wrapper minus reflow columns.)
+4. Gate verdict (pre-registered text): "top-3 tasks named with ms summing to >=50% of the 5 s; red if <50% or the wrapper changes the preempt count".
+   Literal gate: top-3 share 83.9 / 84.2 / 83.6% -> GREEN (3/3).
+   Title reading (NON-scheduler tasks): non-scheduler ms = 312 / 313 / 311 ms = 6.2-6.3% of 5 s -> the answer to the title's question is
+   "the non-scheduler tasks are ~6% of the drain; the cost is per-task forced reflow billed to the scheduler's boundary tick."
+5. Red-capability: `python3 -I taskms.py --self-test` -> real-shape case rc=0 (share 88%), mutant ten 50 ms tasks (3%) rc=1, mutant no TASKMS rows rc=1: SELF-TEST PASS.
