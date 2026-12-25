@@ -1,0 +1,3 @@
+SPINNER_SUMMARY t=2s stage="event_loop_tick.js entered 0s ago" peeks=3 last_peek_age_s=0 task="function () { [native code] }"
+SPINNER_SUMMARY t=4s stage="event_loop_tick.js entered 0s ago" peeks=30 last_peek_age_s=0 task="function(){ if (p1.onmessage) p1.onmessage({ data: d }); }"
+SPINNER_SUMMARY t=4s stage="event_loop_tick.js entered 0s ago" peeks=32 last_peek_age_s=0 task="function(){ if (p1.onmessage) p1.onmessage({ data: d }); }"

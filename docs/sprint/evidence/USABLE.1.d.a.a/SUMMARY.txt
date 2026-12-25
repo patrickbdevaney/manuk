@@ -1,0 +1,19 @@
+USABLE.1.d.a.a measurement, bestbuy.com (h52), chrome_ver=145.0.7632.116, build: release manuk at HEAD 9440735d2 (rebuilt 2026-12-25)
+Command: manuk render https://www.bestbuy.com/ --width 1280 --height 720 --gui-path, MANUK_RENDER_DIAG=1 RUST_LOG=manuk_js=debug (3 runs)
+Traces: MANUK_TASK_TRACE=2|4 (current task sampled by a watchdog thread)
+
+1. The TypeError "n.pop().toJSON is not a function" is thrown early (~0.1 s into the deferred drain) by an inline script.
+   Its inline index is NOT stable across runs: inline#840 in run1, inline#837 in runs 2-3. Name it by its message, not its index.
+   It is a throw, not a hang: the drain keeps running after it.
+2. Deferred drain: "event loop PREEMPTED a task that was over budget and not returning" at elapsed 5.0 s, count 59/50/..., in 3/3 runs.
+   Deferred drain done at 5.82-5.95 s; load event drain also PREEMPTED at 5.0 s (count 49-50).
+   Settle (8 s wall deadline) runs ~5.1-5.5 s of tasks, then DCL and load.
+3. Sampled current task (MANUK_TASK_TRACE):
+   t=2 s: 3 peeks taken, current task "function () { [native code] }"  (one slow first task or two before t=2)
+   t=3 s: peeks 13, current task "function(){ if (p1.onmessage) p1.onmessage({ data: d }); }" (run2 of trace), "()=>this.updatePolling()" (run3)
+   t=4 s: peeks 30 / 32, current task "function(){ if (p1.onmessage) p1.onmessage({ data: d }); }"
+   Peeks accelerate from ~3 (t=2 s) to ~45 (t=5 s): no single task is observed stuck for the full 5 s. The drain is a
+   MessageChannel ping-pong (p1.onmessage posting back) plus a polling timer (updatePolling), each task ~80-100 ms average.
+   The 5 s watchdog cuts whichever task is running at 5.0 s.
+4. Conclusion: no single "script task that never returns" was found. The 5 s preemption is a message/poll chain
+   that keeps re-arming, with the cost spread across tasks. Premise of the node title (inline#837 never returns) is not supported.

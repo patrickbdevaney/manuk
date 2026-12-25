@@ -1,0 +1,40 @@
+Running as unit: run-re9f6c92587d64b4fa59137c34416543a.scope; invocation ID: f9d5eea260d8424d8685cbe7aa1679b1
+2026-12-25T08:55:13.245070Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=134
+2026-12-25T08:55:13.922594Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=TypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#837:18:742
+L@https://www.bestbuy.com/ inline#837:18:742
+X@https://www.bestbuy.com/ inline#837:18:2147
+n@https://www.bestbuy.com/ inline#837:18:3181
+ft@https://www.bestbuy.com/ inline#837:18:16178
+it<@https://www.bestbuy.com/ inline#837:18:16321
+@https://www.bestbuy.com/ inline#837:18:30048
+@https://www.bestbuy.com/ inline#837:18:30068
+2026-12-25T08:55:19.264807Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=56 elapsed_ms=5004 budget_ms=5000
+2026-12-25T08:55:19.264820Z DEBUG manuk_js::sm::event_loop: drain complete count=56 elapsed_ms=5004
+diag deferred done at 5.817631914s
+2026-12-25T08:55:19.380091Z DEBUG manuk_js::sm::event_loop: drain complete count=1 elapsed_ms=57
+diag DCL done at 5.879094932s
+2026-12-25T08:55:20.310408Z DEBUG manuk_js::sm::event_loop: drain complete count=14 elapsed_ms=928
+2026-12-25T08:55:20.681717Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=120
+2026-12-25T08:55:20.775940Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=0
+2026-12-25T08:55:20.777028Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=JSON.parse: unexpected character at line 1 column 2 of the JSON data
+48555/_fetchConfig/<@https://www.bestbuy.com/ inline#57:24:831
+s@https://www.bestbuy.com/ inline#57:16:166
+
+2026-12-25T08:55:20.777919Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=1
+2026-12-25T08:55:22.412560Z DEBUG manuk_js::sm::event_loop: drain complete count=20 elapsed_ms=1633
+2026-12-25T08:55:22.416385Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=0
+2026-12-25T08:55:22.559029Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=0
+2026-12-25T08:55:23.460739Z DEBUG manuk_js::sm::event_loop: drain complete count=14 elapsed_ms=837
+2026-12-25T08:55:23.821095Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=0
+2026-12-25T08:55:24.627057Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=0
+diag settle done at 11.125992621s
+2026-12-25T08:55:29.764288Z  WARN manuk_js::sm::event_loop: event loop hit its TIME budget — the page is not converging fast enough to be worth more of the user's clock. Painting what we have. count=50 elapsed_ms=5007 budget_ms=5000 reflow_n=92 reflow_ms=4879
+2026-12-25T08:55:29.764472Z DEBUG manuk_js::sm::event_loop: drain complete count=50 elapsed_ms=5007
+diag load done at 16.272735026s
+boot-error [script] TypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#837:18:742
+L@https://www.bestbuy.com/ inline#837:18:742
+X@https://www.bestbuy.com/ inline#837:18:2147
+n@https://www.bestbuy.com/ inline#837:18:3181
+ft@https://www.bestbuy.com/ inline#837:18:16178
+it<@https://www.bestbuy.c
+diag visible_text_len=2772 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Services DiscoverGift Ideas Outlet Deal of the Day Top Deals My Best Buy Memberships Cred"
