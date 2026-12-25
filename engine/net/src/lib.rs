@@ -167,14 +167,15 @@ static PREWARM_ENTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 static PREWARM_EXIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: ns of prewarm_js's sub-stages [engine_handle, global_eval, precompile], stored with the exit stamp.
-static PREWARM_SUBS: [std::sync::atomic::AtomicU64; 3] = [
+static PREWARM_SUBS: [std::sync::atomic::AtomicU64; 4] = [
+    std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
 ];
 
 /// Record prewarm_js's sub-stage durations (ns) under MANUK_PHASE_TIMING, same gating as [`phase_stamp_prewarm`].
-pub fn phase_stamp_prewarm_subs(ns: [u64; 3]) {
+pub fn phase_stamp_prewarm_subs(ns: [u64; 4]) {
     if phase_timing_on() && TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
         for (a, v) in PREWARM_SUBS.iter().zip(ns) {
             a.store(v, std::sync::atomic::Ordering::Relaxed);
@@ -652,6 +653,9 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: `ttfb_root_prewarm` = engine_handle + global_eval + precompile + other.
     pub ttfb_pw_engine: std::time::Duration,
     pub ttfb_pw_global: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: `ttfb_pw_global` = JS_NewGlobalObject (`gnew`) + evaluate_script("0") (`geval`).
+    pub ttfb_pw_gnew: std::time::Duration,
+    pub ttfb_pw_geval: std::time::Duration,
     pub ttfb_pw_precompile: std::time::Duration,
     pub ttfb_pw_other: std::time::Duration,
     pub ttfb_sched_runq: std::time::Duration,
@@ -698,6 +702,8 @@ struct SendClock {
     io_root_other: std::time::Duration,
     io_pw_engine: std::time::Duration,
     io_pw_global: std::time::Duration,
+    io_pw_gnew: std::time::Duration,
+    io_pw_geval: std::time::Duration,
     io_pw_precompile: std::time::Duration,
     io_pw_other: std::time::Duration,
     io_sched_runq: std::time::Duration,
@@ -2332,6 +2338,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_root_other += clock.io_root_other;
             stages.ttfb_pw_engine += clock.io_pw_engine;
             stages.ttfb_pw_global += clock.io_pw_global;
+            stages.ttfb_pw_gnew += clock.io_pw_gnew;
+            stages.ttfb_pw_geval += clock.io_pw_geval;
             stages.ttfb_pw_precompile += clock.io_pw_precompile;
             stages.ttfb_pw_other += clock.io_pw_other;
             stages.ttfb_sched_runq += clock.io_sched_runq;
@@ -3684,6 +3692,7 @@ async fn send_raw_timed(
                 .min(root_prewarm)
             };
             let (pw_e, pw_g, pw_p) = (sub(0), sub(1), sub(2));
+            let pw_gn = sub(3).min(pw_g);
             let pw_other = root_prewarm.saturating_sub(pw_e + pw_g + pw_p);
             let rest_total = busy
                 .min(park)
@@ -3696,6 +3705,8 @@ async fn send_raw_timed(
                 io_root_other: rest_root.saturating_sub(root_prewarm.min(rest_root)),
                 io_pw_engine: pw_e,
                 io_pw_global: pw_g,
+                io_pw_gnew: pw_gn,
+                io_pw_geval: pw_g - pw_gn,
                 io_pw_precompile: pw_p,
                 io_pw_other: pw_other,
                 io_rest_post: rest_total.saturating_sub(rest_root.min(rest_total)),

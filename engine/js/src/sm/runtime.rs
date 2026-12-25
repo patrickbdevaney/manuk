@@ -5,7 +5,8 @@ use crate::{event_loop, phase_log, JsError};
 
 /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: ns of the last `prewarm` sub-stages [engine_handle, global_eval, precompile]
 /// (read by the agent's phase timing; recording is a few Instant reads).
-pub static PREWARM_SUB_NS: [std::sync::atomic::AtomicU64; 3] = [
+pub static PREWARM_SUB_NS: [std::sync::atomic::AtomicU64; 4] = [
+    std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
@@ -100,6 +101,7 @@ pub(crate) fn prewarm_global_eval() {
             JS_NewGlobalObject(rt.cx(), &SIMPLE_GLOBAL_CLASS, std::ptr::null_mut(),
                 OnNewGlobalHookOption::FireOnNewGlobalHook, &*options)
         });
+        sub_store(3, t_g); // FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: JS_NewGlobalObject alone
         rooted!(&in(rt.cx()) let mut rval = mozjs::jsval::UndefinedValue());
         let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
         let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);

@@ -371,16 +371,16 @@ pub fn prewarm() {
     }
 }
 
-/// ns of the last [`prewarm`]'s sub-stages: [engine_handle, global_eval (incl. its own new global), precompile].
-pub fn prewarm_sub_ns() -> [u64; 3] {
+/// ns of the last [`prewarm`]'s sub-stages: [engine_handle, global_eval (incl. its own new global), precompile, new_global (JS_NewGlobalObject only, a prefix of global_eval)].
+pub fn prewarm_sub_ns() -> [u64; 4] {
     #[cfg(feature = "_sm")]
     {
         let a = &sm::runtime::PREWARM_SUB_NS;
         let l = |i: usize| a[i].load(std::sync::atomic::Ordering::Relaxed);
-        return [l(0), l(1), l(2)];
+        return [l(0), l(1), l(2), l(3)];
     }
     #[allow(unreachable_code)]
-    [0; 3]
+    [0; 4]
 }
 
 /// Arm the teardown guard for a runtime [`prewarm`] built, now that the load that used it is over.

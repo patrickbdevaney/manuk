@@ -223,6 +223,16 @@ for r in range(R):
     pbig = max(PZ, key=lambda k: pz_p50[k]); pshare = pz_p50[pbig] / max(wz_p50["ttfb_root_prewarm"], 1e-9)
     print(f"{cv}\t{rl}\tttfbp_major_segment\t{pbig}\t{pshare*100:.0f}%\t{'PASS' if pshare >= 0.5 else 'FAIL'}")
     ok &= pz_gap <= ATTR_TOL_MS and pshare >= 0.5
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: ttfb_pw_global = JS_NewGlobalObject (gnew) + evaluate_script("0") (geval); --mutate=<one of them> drops it (red). Names the half holding >=50%.
+    GZ = ["ttfb_pw_gnew", "ttfb_pw_geval"]
+    gz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in GZ}
+    for k in GZ: print(f"{cv}\t{rl}\tttfbg_p50_us:{k}\t{gz_p50[k]*1000:.1f}")
+    gz_gap = abs(pz_p50["ttfb_pw_global"] - sum(gz_p50[k] for k in GZ if k != mut))
+    print(f"{cv}\t{rl}\tttfbg_p50_us:ttfb_pw_global\t{pz_p50['ttfb_pw_global']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbg_p50_us:sum_gap\t{gz_gap*1000:.1f}\t{'PASS' if gz_gap <= ATTR_TOL_MS else 'FAIL'}")
+    gbig = max(GZ, key=lambda k: gz_p50[k]); gshare = gz_p50[gbig] / max(pz_p50["ttfb_pw_global"], 1e-9)
+    print(f"{cv}\t{rl}\tttfbg_major_segment\t{gbig}\t{gshare*100:.0f}%\t{'PASS' if gshare >= 0.5 else 'FAIL'}")
+    ok &= gz_gap <= ATTR_TOL_MS and gshare >= 0.5
     sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).

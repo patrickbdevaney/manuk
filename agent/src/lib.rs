@@ -5751,6 +5751,8 @@ impl FetchTiming {
             phase_log("ttfb_root_other", ms(st.ttfb_root_other));
             phase_log("ttfb_pw_engine", ms(st.ttfb_pw_engine));
             phase_log("ttfb_pw_global", ms(st.ttfb_pw_global));
+            phase_log("ttfb_pw_gnew", ms(st.ttfb_pw_gnew));
+            phase_log("ttfb_pw_geval", ms(st.ttfb_pw_geval));
             phase_log("ttfb_pw_precompile", ms(st.ttfb_pw_precompile));
             phase_log("ttfb_pw_other", ms(st.ttfb_pw_other));
             phase_log("ttfb_sched_runq", ms(st.ttfb_sched_runq));
