@@ -151,6 +151,31 @@ static TASK_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a: the first worker park ENTRY (tokio `on_thread_park`) after the first task wake. Splits
 /// `ttfb_sched_park` into busy (wake() -> park entry: the session thread still running other work) and idle (park entry -> unpark).
 static PARK_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a: the first RETURN of the pooled `Client::request` future's poll after the first task wake
+/// (stamped by `CallerProbe`). Splits `ttfb_sched_busy` into caller (wake() -> that poll returns: hyper send_request / pool code
+/// the session thread runs after the submit) and rest (poll return -> connection task's first poll: the scheduler + other tasks).
+static CALLER_EXIT_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Wraps the caller's request future; under MANUK_PHASE_TIMING stamps `CALLER_EXIT_FIRST` when a poll returns after the wake.
+struct CallerProbe<F>(F);
+impl<F: std::future::Future + Unpin> std::future::Future for CallerProbe<F> {
+    type Output = F::Output;
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<F::Output> {
+        let r = std::pin::Pin::new(&mut self.0).poll(cx);
+        if phase_timing_on() && TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = CALLER_EXIT_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        r
+    }
+}
 
 /// Tokio `on_thread_park` hook for the session runtime (MANUK_PHASE_TIMING only; a no-op otherwise).
 pub fn phase_park_hook() -> Option<fn()> {
@@ -553,6 +578,9 @@ pub struct DocStages {
     pub ttfb_sched_park: std::time::Duration,
     pub ttfb_sched_busy: std::time::Duration,
     pub ttfb_sched_idle: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a: `ttfb_sched_busy` = `ttfb_busy_caller` (wake() -> the request future's poll returns) + `ttfb_busy_rest`.
+    pub ttfb_busy_caller: std::time::Duration,
+    pub ttfb_busy_rest: std::time::Duration,
     pub ttfb_sched_runq: std::time::Duration,
     pub ttfb_sched_task: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
@@ -589,6 +617,8 @@ struct SendClock {
     io_sched_park: std::time::Duration,
     io_sched_busy: std::time::Duration,
     io_sched_idle: std::time::Duration,
+    io_busy_caller: std::time::Duration,
+    io_busy_rest: std::time::Duration,
     io_sched_runq: std::time::Duration,
     io_sched_task: std::time::Duration,
     io_dispatch: std::time::Duration,
@@ -2213,6 +2243,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_sched_park += clock.io_sched_park;
             stages.ttfb_sched_busy += clock.io_sched_busy;
             stages.ttfb_sched_idle += clock.io_sched_idle;
+            stages.ttfb_busy_caller += clock.io_busy_caller;
+            stages.ttfb_busy_rest += clock.io_busy_rest;
             stages.ttfb_sched_runq += clock.io_sched_runq;
             stages.ttfb_sched_task += clock.io_sched_task;
             stages.ttfb_dispatch += clock.io_dispatch;
@@ -3423,6 +3455,7 @@ async fn send_raw_timed(
     TASK_WAKE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     UNPARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     PARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    CALLER_EXIT_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
@@ -3434,7 +3467,7 @@ async fn send_raw_timed(
     let mut resp = RESOLVE_CLOCK
         .scope(
             resolve_ns.clone(),
-            CONNECT_CLOCK.scope(connect_ns.clone(), c.request(req)),
+            CONNECT_CLOCK.scope(connect_ns.clone(), CallerProbe(c.request(req))),
         )
         .await;
     let mut tries = 0;
@@ -3531,11 +3564,19 @@ async fn send_raw_timed(
             // Park entry between wake() and the unpark; unstamped (never parked) = the whole span is busy.
             let pk = at(&PARK_FIRST, w_ns, un);
             let busy = std::time::Duration::from_nanos(pk - w_ns);
+            // Caller poll return inside the busy span; unstamped (never returned before park/task) = all busy is the caller.
+            let ce = at(&CALLER_EXIT_FIRST, w_ns, pk);
+            let busy_caller = std::time::Duration::from_nanos(ce - w_ns);
             let runq = std::time::Duration::from_nanos(pe - un);
             SendClock {
                 io_sched_park: park.min(sched),
                 io_sched_busy: busy.min(park).min(sched),
                 io_sched_idle: park.min(sched).saturating_sub(busy.min(park)),
+                io_busy_caller: busy_caller.min(busy).min(park).min(sched),
+                io_busy_rest: busy
+                    .min(park)
+                    .min(sched)
+                    .saturating_sub(busy_caller.min(busy)),
                 io_sched_runq: runq.min(sched.saturating_sub(park)),
                 io_sched_task: sched.saturating_sub(park).saturating_sub(runq),
                 io_wake_call: wake_call,

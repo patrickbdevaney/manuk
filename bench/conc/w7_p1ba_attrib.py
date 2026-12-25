@@ -183,6 +183,16 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfbp_p50_us:ttfb_sched_park\t{sc_p50['ttfb_sched_park']*1000:.1f}")
     print(f"{cv}\t{rl}\tttfbp_p50_us:sum_gap\t{pk_gap*1000:.1f}\t{'PASS' if pk_gap <= ATTR_TOL_MS else 'FAIL'}")
     ok &= pk_gap <= ATTR_TOL_MS
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a: ttfb_sched_busy = caller (wake() -> request future's poll returns) + rest (poll return -> connection task's first poll); --mutate=ttfb_busy_caller drops it (red). Names the segment holding >=50%.
+    BZ = ["ttfb_busy_caller", "ttfb_busy_rest"]
+    bz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in BZ}
+    for k in BZ: print(f"{cv}\t{rl}\tttfbz_p50_us:{k}\t{bz_p50[k]*1000:.1f}")
+    bz_gap = abs(pk_p50["ttfb_sched_busy"] - sum(bz_p50[k] for k in BZ if k != mut))
+    print(f"{cv}\t{rl}\tttfbz_p50_us:ttfb_sched_busy\t{pk_p50['ttfb_sched_busy']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbz_p50_us:sum_gap\t{bz_gap*1000:.1f}\t{'PASS' if bz_gap <= ATTR_TOL_MS else 'FAIL'}")
+    big = max(BZ, key=lambda k: bz_p50[k]); share = bz_p50[big] / max(pk_p50["ttfb_sched_busy"], 1e-9)
+    print(f"{cv}\t{rl}\tttfbz_major_segment\t{big}\t{share*100:.0f}%\t{'PASS' if share >= 0.5 else 'FAIL'}")
+    ok &= bz_gap <= ATTR_TOL_MS and share >= 0.5
     sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
