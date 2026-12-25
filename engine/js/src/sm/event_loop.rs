@@ -8627,6 +8627,52 @@ fn trace_peek(rt: &mut Runtime, global: mozjs::rust::HandleObject) {
     }
 }
 
+/// `MANUK_TASK_MS=1`: one stderr line per macrotask (`TASKMS ms=.. at=.. ran|cut name=".."`), the wall
+/// ms of that task's eval and the callback source that names it. The name is peeked BEFORE the clock
+/// starts, so only the task is billed. Unset: a cached bool check and nothing else.
+fn task_ms_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_TASK_MS").is_some())
+}
+
+/// Run the next macrotask (`NEXT_TASK`), timing it when `MANUK_TASK_MS` is set. Same result as `eval`.
+fn run_next_task(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    started: std::time::Instant,
+) -> Result<mozjs::jsapi::Value, String> {
+    if !task_ms_on() {
+        return eval(rt, global, NEXT_TASK, "event_loop_tick.js");
+    }
+    let name = eval_string(rt, global, PEEK_TASK, "event_loop_task_name.js")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    // The forced-reflow share of this task is split out, because the boundary tick inside NEXT_TASK
+    // can lay out (transitions/animations) and that time belongs to no page callback.
+    let (rn0, ru0) = crate::dom_bindings::reflow_cost();
+    let t0 = std::time::Instant::now();
+    let r = eval(rt, global, NEXT_TASK, "event_loop_tick.js");
+    let ms = t0.elapsed().as_secs_f64() * 1000.0;
+    let (rn1, ru1) = crate::dom_bindings::reflow_cost();
+    let reflow_ms = (ru1 - ru0) as f64 / 1000.0;
+    let reflow_n = rn1 - rn0;
+    let at = started.elapsed().as_secs_f64() * 1000.0;
+    let name = name.replace('"', "'");
+    if r.as_ref()
+        .map(|v| v.is_boolean() && !v.to_boolean())
+        .unwrap_or(true)
+    {
+        // Nothing ran (or the eval was cut before it could say): not a task, so not a row.
+        if r.is_err() {
+            eprintln!("TASKMS ms={ms:.3} reflow_ms={reflow_ms:.3} reflow_n={reflow_n} at={at:.3} cut name=\"{name}\"");
+        }
+        return r;
+    }
+    eprintln!("TASKMS ms={ms:.3} reflow_ms={reflow_ms:.3} reflow_n={reflow_n} at={at:.3} ran name=\"{name}\"");
+    r
+}
+
 /// Run the next macrotask if any; report whether one ran.
 const NEXT_TASK: &str = "(function(){ \
      var bi = -1; \
@@ -9009,7 +9055,7 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
             break 'drain;
         };
         trace_peek(rt, global);
-        let Some(ran) = preempt_aware(eval(rt, global, NEXT_TASK, "event_loop_tick.js"))? else {
+        let Some(ran) = preempt_aware(run_next_task(rt, global, started))? else {
             preempted = true;
             break 'drain;
         };
@@ -9513,7 +9559,7 @@ where
         };
 
         trace_peek(rt, global);
-        let Some(ran) = preempt_aware(eval(rt, global, NEXT_TASK, "event_loop_tick.js"))? else {
+        let Some(ran) = preempt_aware(run_next_task(rt, global, started))? else {
             preempted = true;
             break 'drain;
         };
