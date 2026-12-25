@@ -1371,3 +1371,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-25 10:51:10	USABLE.1.b.b.a.b.a	sonnet	1	0	pack	18	4213	469325	473556	3467	8	0.5107146000000001	249801	1ff19239-77f3-4334-9998-afe2686a32ec	False	23179	13947	145.0.7632.116
 2026-12-25 12:36:53	USABLE.1.b.a.a.a.d.b.a.a	sonnet	1	137	full											23191	13947	145.0.7632.116
 2026-12-25 12:43:41	USABLE.1.b.a.a.a.d.b.a.a	sonnet	1	137	pack											23232	13947	145.0.7632.116
+2026-12-25 12:51:05	USABLE.1.b.a.a.a.d.b.a.a	sonnet	1	137	full											23193	13947	145.0.7632.116
