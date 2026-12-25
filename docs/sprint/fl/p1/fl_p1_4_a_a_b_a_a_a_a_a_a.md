@@ -1,0 +1,7 @@
+# FL.P1.4.a.a.b.a.a.a.a.a.a — runtime control arms for the pooled wake->first-poll delay (chrome_ver = 145.0.7632.116)
+
+Result: the planned arm is void; nothing landed. I added an env-gated `MANUK_NET_RT=ct|spin` to `manuk_net::runtime()` and `--rt=` arms to `w7_p1ba_attrib.py`, ran 3x200 keepalive (ka 150.0 us, ct 147.0, spin 149.0, 'none' removes >= 50%), then checked thread names under `/proc/<pid>/task`. The thread census was identical for default, ct and spin (2 `tokio-rt-worker`, 1 `manuk-session`), so the env var was never consulted. Those three numbers are the same configuration three times and are not evidence. I reverted the code and discarded the rows.
+
+Why: `manuk-mcp --backend engine` never calls `manuk_net::runtime()`. `mcp/src/server.rs:95` runs the session on a `new_current_thread` runtime (`manuk-session`), and the fetch and its hyper connection task are polled there. `mcp/src/server.rs:714` builds only the 2-worker JSON-RPC runtime. So the ~148 us is already measured on a current-thread scheduler, with no cross-thread worker wake. That also explains why `taskset` left it unchanged.
+
+Consequence: a current-thread control is the default here. The remaining candidates are on the session thread: work that runs between the IO driver's epoll return and the first poll of the fetch future (other ready tasks, the `SPARE_IDLE_MS` timeout arm in `session_loop`, the driver's event-interval budget). No speed claim, no SCOREBOARD row.
