@@ -25,7 +25,18 @@ chrome_ver=145.0.7632.116 (`MANUK_CHROME_PIN`). Binary `target/release/manuk-mcp
 `clock_random_pages: []` (B01's login pages read no clock or random value), so `replay_gate = RED`, exit 1.
 
 ## Caveats
-* The attribution scan is a candidate list, not a causal proof. Many IMG-style pages use `Math.random()` only for a cache-busting
+* (Superseded by FL.A5.b.a, below.) The old attribution scan was a candidate list, not a causal proof. Many IMG-style pages use `Math.random()` only for a cache-busting
   `?r=` query, so a flow with such a page would be attributed even if its verdict does not read it. Filed as FL.A5.b.a.
 * The RSS slope in `a5b-summary.json` is not used: the fit spans process restarts at each cycle boundary (a sawtooth), so it is not
   a leak measurement. The leak attribution is FL.A5.a / FL.A5.a.a; FL.A5.c runs the bands.
+
+## FL.A5.b.a — counterfactual attribution (replaces the page scan)
+A mismatch is attributed only if the server log the verdict reads is what changed: the verdict is re-evaluated on the mismatching
+run's page text/downloads with cycle 1's log swapped in, and must (a) reproduce the observed verdict with the real log and
+(b) equal cycle 1's verdict with the swapped log. A page that calls Math.random only for a `?r=` cache-buster, or a verdict
+override that does not come from the log, is not attributed. Controls:
+* `soak.py --selftest`: verdict reading a random value in the log -> attributed; verdict ignoring a differing `r=` -> not (exit 0 only if both).
+* `--only B01,B04 --flows 8 --fresh-profile-per-cycle --mutate-random B01`: 1 mismatch (B01 cycle 4), `verdict_reads_log_change=false`,
+  replay_gate RED, exit 1 (the old scan marked it attributed only when a page matched; the first counterfactual draft wrongly passed it
+  until the observed-verdict condition (a) was added).
+* Clean 270-flow run: 0 mismatches, replay_gate PASS.

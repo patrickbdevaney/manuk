@@ -15,16 +15,16 @@
   "hangs": 0,
   "restarts": 0,
   "cycle_restarts": 4,
-  "rss_slope_mb_per_100_flows": 1.454,
-  "rss_first_mb": 33.2,
-  "rss_last_mb": 49.8,
+  "rss_slope_mb_per_100_flows": 3.28,
+  "rss_first_mb": 29.2,
+  "rss_last_mb": 59.3,
   "rss_segment_flows": 270,
   "fds_first": 10,
   "fds_last": 10,
   "threads_first": 13,
   "threads_last": 16,
-  "functional_pass_rate": 0.6296,
-  "flows_with_step_error": 50,
+  "functional_pass_rate": 0.9815,
+  "flows_with_step_error": 5,
   "replay_mismatches_vs_cycle1": 0,
   "replay_mismatch_examples": [],
   "replay_mismatch_attribution": [],
@@ -33,5 +33,5 @@
   "mutate_random": null,
   "inject": null,
   "call_timeout_s": 60.0,
-  "wall_s": 289.7
+  "wall_s": 155.0
 }

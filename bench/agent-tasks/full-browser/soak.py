@@ -147,7 +147,26 @@ def slope_mb_per_100(xs, ys_kb):
     return b * 100 / 1024
 
 
+def attribute(spec, fid, L_ref, L_bad, T, X, ref_pass, clean, observed=None):
+    """True iff swapping cycle 1's server log back in restores cycle 1's verdict (so the verdict-read log differs)."""
+    diff = [f"{e['path']}?{sorted(e['q'].items())}" for e in L_bad if e not in L_ref][:6]
+    if not clean or L_ref == L_bad: return False, diff
+    if observed is not None and int(bool(verify.check(spec, fid, L_bad, T, X)[0])) != observed: return False, diff  # verdict is not a function of the log/page
+    return int(bool(verify.check(spec, fid, L_ref, T, X)[0])) == ref_pass, diff
+
+def selftest():
+    """Controls: a verdict that reads a cache-busted value in the log is attributed; one that ignores it is not."""
+    ev = lambda path, q: {"id": "X01", "path": path, "q": q, "cookie": {}, "fields": {}, "host": "localhost", "method": "GET"}
+    ref = [ev("b/ls", {"v": "kept-4471", "r": "0.11"})]
+    reads = [ev("b/ls", {"v": "0.93", "r": "0.93"})]          # verdict value itself came from Math.random
+    ignores = [ev("b/ls", {"v": "kept-4471", "r": "0.93"})]   # only the cache-buster differs; verdict identical
+    a1 = attribute("ls_after_restart", "X01", ref, reads, {}, {}, 1, True, 0)[0]
+    a2 = attribute("ls_after_restart", "X01", ref, ignores, {}, {}, 0, True, 0)[0]   # mismatch came from elsewhere
+    print(json.dumps({"reads_log_attributed": a1, "ignores_log_attributed": a2}))
+    sys.exit(0 if (a1 and not a2) else 1)
+
 def main():
+    if "--selftest" in sys.argv: selftest()
     ap = argparse.ArgumentParser()
     ap.add_argument("--flows", type=int, default=1000)
     ap.add_argument("--call-timeout", type=float, default=60.0)
@@ -186,6 +205,7 @@ def main():
     counts = {"crash": 0, "hang": 0, "restarts": 0, "step_error_flows": 0, "cycle_restarts": 0}
     first_pass = {}          # flow id -> pass bit in cycle 1
     replay_mismatch = []
+    ref_log, mm_ctx = {}, {}   # cycle-1 server log per flow; context of each mismatching run
     seg_start = 0            # index of the first flow since the last restart (RSS fit segment)
     rows = []
     out = open(a.out, "w", newline="")
@@ -251,8 +271,11 @@ def main():
                 g = subprocess.run(["gdb", "-p", str(arm.m.p.pid), "-batch", "-ex", "call (int)malloc_trim(0)"], capture_output=True, text=True, timeout=120)
                 smaps_dump[str(i + 1)]["trim_probe"] = {"rss_before_kb": r0, "rss_after_kb": rss_kb(pids), "gdb_tail": (g.stdout + g.stderr)[-300:]}
             if a.smaps_out: pathlib.Path(a.smaps_out).write_text(json.dumps(smaps_dump, indent=1))
-        if cycle == 1: first_pass[fid] = int(ok)
-        elif first_pass.get(fid) != int(ok): replay_mismatch.append((i, fid, cycle))
+        if cycle == 1: first_pass[fid] = int(ok); ref_log[fid] = json.loads(json.dumps(server.events(fid)))
+        elif first_pass.get(fid) != int(ok):
+            replay_mismatch.append((i, fid, cycle))
+            mm_ctx[i] = {"spec": fl["verify"], "L": json.loads(json.dumps(server.events(fid))), "T": dict(T), "X": X,
+                         "clean": (not err and status == "ok"), "obs": int(ok)}
         row = {"idx": i, "cycle": cycle, "flow": fid, "pass": int(ok), "status": status, "seconds": secs,
                "rss_kb": rss, "fds": fd, "threads": th, "chrome_ver": PIN,
                "why": (err + " | " if err else "") + why[:200]}
@@ -267,14 +290,15 @@ def main():
     out.close()
     try: arm.stop()
     except Exception: pass
-    # FL.A5.b replay gate: every mismatch must name a served page of its flow that reads a clock or random value.
-    CLOCK = re.compile(r"Math\.random|Date\.now|new Date|performance\.now|getRandomValues")
+    # FL.A5.a.b replay gate (counterfactual): a mismatch is attributed only if the server log the verdict reads is what
+    # changed: re-evaluate the verdict on the mismatching run's page text/downloads with cycle 1's log swapped in; it must
+    # then equal cycle 1's verdict. A clock/random read that never reaches the log (or a verdict that ignores it) fails this.
     attrib = []
     for (i, fid, cyc) in replay_mismatch:
-        pages = [k for k in server.PAGES if k.startswith(f"{fid}/")]
-        hits = [k for k in pages if CLOCK.search(server.PAGES[k][1].decode() if isinstance(server.PAGES[k][1], bytes) else str(server.PAGES[k][1]))]
-        attrib.append({"idx": i, "flow": fid, "cycle": cyc, "clock_random_pages": hits})
-    replay_gate = "PASS" if all(x["clock_random_pages"] for x in attrib) else "RED"
+        c = mm_ctx[i]
+        reads_log, pages = attribute(c["spec"], fid, ref_log[fid], c["L"], c["T"], c["X"], first_pass[fid], c["clean"], c["obs"])
+        attrib.append({"idx": i, "flow": fid, "cycle": cyc, "verdict_reads_log_change": reads_log, "log_diff": pages})
+    replay_gate = "PASS" if all(x["verdict_reads_log_change"] for x in attrib) else "RED"
     seg = [r for r in rows if r["idx"] >= seg_start]
     xs = [r["idx"] for r in seg]; ys = [r["rss_kb"] for r in seg]
     n = len(rows)
