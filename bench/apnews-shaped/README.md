@@ -28,3 +28,16 @@ turns RED ("has no CASCADE PHASES lines").
 ## Regenerate
     python3 -I bench/apnews-shaped/gen.py /tmp/apnews-shaped
     WORK_DIR=/tmp/apnews-shaped bench/apnews-shaped/measure.sh
+
+## Per-pass layout cost of a one-class toggle (USABLE.1.b.a.a.a.b.b.a.a.a.a.a, chrome_ver=145.0.7632.116)
+Probe: the fixture with its script replaced by 12 rounds of `el.classList.toggle('pp')` (`.pp{color:#c00}`, paint only) on ONE
+element + `document.body.offsetHeight`, `MANUK_LAYOUT_PROFILE=1 MANUK_CASCADE_PROFILE=1 manuk render --gui-path`.
+- Layout `total_ms` per pass: 121-144 (median ~128) with the solve memo; 89-98 (median ~93) with `MANUK_NO_SOLVE_MEMO=1`. Gate bar 60: NOT met.
+- Cascade per pass for the same toggle: ~215 ms, of which `has_ms` ~165 (the `:has()` rules re-evaluate; unrelated to layout).
+- `memo_hits=0 memo_misses=0` is by construction, not a bug: `solve_memo` reuses only flex/grid solves, measures and items
+  (`Site::{Solve,Measure,Item}`), and the fixture has no `display:flex|grid` (only `display:block`). Every pass is a full
+  block-flow relayout of all 31.7k nodes: the layout dirty set is the WHOLE tree (31726 nodes) even though the style dirty set is 1.
+- The memo is a net cost here: `memo_prep_ms` ~33-40 ms (document fingerprint) buys nothing, so skipping it when the
+  document has no flex/grid container takes ~128 -> ~93 ms. The remaining ~93 ms is ordinary block flow (~3 us/node);
+  getting under 60 needs incremental block layout (reuse of clean block subtrees), which does not exist.
+- Live apnews (~70 ms/pass) is cheaper because its flex/grid subtrees DO hit the memo; the fixture's flex-free shape is why it is slower.
