@@ -213,6 +213,16 @@ for r in range(R):
     wbig = max(WZ, key=lambda k: wz_p50[k]); wshare = wz_p50[wbig] / max(rz_p50["ttfb_rest_root"], 1e-9)
     print(f"{cv}\t{rl}\tttfbw_major_segment\t{wbig}\t{wshare*100:.0f}%\t{'PASS' if wshare >= 0.5 else 'FAIL'}")
     ok &= wz_gap <= ATTR_TOL_MS and wshare >= 0.5
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: ttfb_root_prewarm = engine_handle + global_eval + precompile + other (prewarm_js's own sub-stamps); --mutate=<one of them> drops it (red).
+    PZ = ["ttfb_pw_engine", "ttfb_pw_global", "ttfb_pw_precompile", "ttfb_pw_other"]
+    pz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in PZ}
+    for k in PZ: print(f"{cv}\t{rl}\tttfbp_p50_us:{k}\t{pz_p50[k]*1000:.1f}")
+    pz_gap = abs(wz_p50["ttfb_root_prewarm"] - sum(pz_p50[k] for k in PZ if k != mut))
+    print(f"{cv}\t{rl}\tttfbp_p50_us:ttfb_root_prewarm\t{wz_p50['ttfb_root_prewarm']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbp_p50_us:sum_gap\t{pz_gap*1000:.1f}\t{'PASS' if pz_gap <= ATTR_TOL_MS else 'FAIL'}")
+    pbig = max(PZ, key=lambda k: pz_p50[k]); pshare = pz_p50[pbig] / max(wz_p50["ttfb_root_prewarm"], 1e-9)
+    print(f"{cv}\t{rl}\tttfbp_major_segment\t{pbig}\t{pshare*100:.0f}%\t{'PASS' if pshare >= 0.5 else 'FAIL'}")
+    ok &= pz_gap <= ATTR_TOL_MS and pshare >= 0.5
     sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).

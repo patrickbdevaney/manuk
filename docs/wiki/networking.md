@@ -2152,3 +2152,4 @@ FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a: the ~150 us busy span splits (MANUK_PHASE_TIMIN
 
 FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a (phase-timing only): `RootProbe` on the session `block_on` future splits `ttfb_busy_rest`; ~150 us (100%, 3x200 ka, chrome_ver=145.0.7632.116) is the root future's own poll after the request future yields (`ttfb_rest_root`), post 0. See docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a_a_a_a_a_a_a_a.md.
 - FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a (phase-timing only): on a pooled navigate the ~150 us the session thread spends before the connection task's first poll is `prewarm_js()` (second arm of `load_url`'s join), 99% of `ttfb_rest_root`; see docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a_a_a_a_a_a_a_a_a.md.
+- FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: pooled prewarm_js (~145 us p50) = global_eval 123 us (85%), engine_handle 11, precompile 10 (see docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a_a_a_a_a_a_a_a_a_a.md)

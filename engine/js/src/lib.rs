@@ -371,6 +371,18 @@ pub fn prewarm() {
     }
 }
 
+/// ns of the last [`prewarm`]'s sub-stages: [engine_handle, global_eval (incl. its own new global), precompile].
+pub fn prewarm_sub_ns() -> [u64; 3] {
+    #[cfg(feature = "_sm")]
+    {
+        let a = &sm::runtime::PREWARM_SUB_NS;
+        let l = |i: usize| a[i].load(std::sync::atomic::Ordering::Relaxed);
+        return [l(0), l(1), l(2)];
+    }
+    #[allow(unreachable_code)]
+    [0; 3]
+}
+
 /// Arm the teardown guard for a runtime [`prewarm`] built, now that the load that used it is over.
 /// Idempotent; a no-op when nothing was prewarmed.
 pub fn prewarm_settle() {

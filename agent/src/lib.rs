@@ -992,6 +992,7 @@ impl AgentBrowser {
                 manuk_net::phase_stamp_prewarm(true);
                 manuk_page::prewarm_js();
                 manuk_net::phase_stamp_prewarm(false);
+                manuk_net::phase_stamp_prewarm_subs(manuk_page::prewarm_js_sub_ns());
                 t.elapsed().as_secs_f64() * 1000.0
             },
         )
@@ -5748,6 +5749,10 @@ impl FetchTiming {
             phase_log("ttfb_rest_post", ms(st.ttfb_rest_post));
             phase_log("ttfb_root_prewarm", ms(st.ttfb_root_prewarm));
             phase_log("ttfb_root_other", ms(st.ttfb_root_other));
+            phase_log("ttfb_pw_engine", ms(st.ttfb_pw_engine));
+            phase_log("ttfb_pw_global", ms(st.ttfb_pw_global));
+            phase_log("ttfb_pw_precompile", ms(st.ttfb_pw_precompile));
+            phase_log("ttfb_pw_other", ms(st.ttfb_pw_other));
             phase_log("ttfb_sched_runq", ms(st.ttfb_sched_runq));
             phase_log("ttfb_sched_task", ms(st.ttfb_sched_task));
             phase_log("ttfb_sock", ms(st.ttfb_sock));

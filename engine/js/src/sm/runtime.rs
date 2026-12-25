@@ -3,6 +3,21 @@
 use super::spidermonkey;
 use crate::{event_loop, phase_log, JsError};
 
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: ns of the last `prewarm` sub-stages [engine_handle, global_eval, precompile]
+/// (read by the agent's phase timing; recording is a few Instant reads).
+pub static PREWARM_SUB_NS: [std::sync::atomic::AtomicU64; 3] = [
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+];
+fn sub_store(i: usize, t: std::time::Instant) {
+    PREWARM_SUB_NS[i].store(
+        t.elapsed().as_nanos() as u64,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+thread_local! { static IN_PREWARM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 pub(crate) fn with_runtime<R>(
     f: impl FnOnce(&mut mozjs::rust::Runtime) -> Result<R, JsError>,
 ) -> Result<R, JsError> {
@@ -23,6 +38,9 @@ pub(crate) fn with_runtime_arming<R>(
     let t_eng = std::time::Instant::now();
     let handle = spidermonkey::engine_handle()?;
     phase_log("prewarm.engine_init", t_eng);
+    if IN_PREWARM.with(|c| c.get()) {
+        sub_store(0, t_eng);
+    }
     spidermonkey::RUNTIME.with(|cell| {
         // ⚠ **W7.I1.b: a RE-ENTRANT call is an error, never a panic.** Every caller of this function
         // can be reached from a native the page's script invoked (a getter, a host hook), and a
@@ -65,6 +83,10 @@ pub(crate) fn with_runtime_arming<R>(
 
 /// The body of `prewarm`: evaluate a trivial script in a throwaway global.
 pub(crate) fn prewarm_global_eval() {
+    for a in &PREWARM_SUB_NS {
+        a.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+    IN_PREWARM.with(|c| c.set(true));
     let _ = with_runtime_arming(false, |rt| {
         use mozjs::jsapi::OnNewGlobalHookOption;
         use mozjs::rooted;
@@ -82,12 +104,15 @@ pub(crate) fn prewarm_global_eval() {
         let opts = CompileOptionsWrapper::new(rt.cx_no_gc(), c"prewarm.js".to_owned(), 1);
         let _ = evaluate_script(rt.cx(), global.handle(), "0", rval.handle_mut(), opts);
         phase_log("prewarm.global_eval", t_g);
+        sub_store(1, t_g);
         // PERF.1.4.a: compile the document-independent preludes now, off the critical path.
         let t_p = std::time::Instant::now();
         event_loop::precompile(rt);
         phase_log("prewarm.precompile", t_p);
+        sub_store(2, t_p);
         Ok(())
     });
+    IN_PREWARM.with(|c| c.set(false));
 }
 
 /// W7.P1.a.a: a full GC on this thread's runtime, if one exists (no-op otherwise, and when the runtime is
