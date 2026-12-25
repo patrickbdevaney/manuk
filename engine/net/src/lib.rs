@@ -144,6 +144,26 @@ static IO_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU6
 /// `ProbeExec`'s waker wrapper; splits ttfb_wake into submit -> wake() call and wake() -> first IO poll).
 static TASK_WAKE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a: the first worker unpark (IO-driver / park return) after the first task wake, and the first
+/// poll of a hyper-spawned task after that wake. Split `ttfb_wake_sched` into wake -> unpark, unpark -> task poll, poll -> IO poll.
+static UNPARK_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static TASK_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Tokio `on_thread_unpark` hook for the session runtime (MANUK_PHASE_TIMING only; a no-op otherwise).
+pub fn phase_unpark_hook() -> Option<fn()> {
+    fn stamp() {
+        if TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = UNPARK_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+    }
+    phase_timing_on().then_some(stamp as fn())
+}
+
 fn phase_timing_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some())
@@ -173,6 +193,14 @@ impl<F: std::future::Future> std::future::Future for WakeProbe<F> {
         mut self: std::pin::Pin<&mut Self>,
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<F::Output> {
+        if TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = TASK_POLL_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
         let w = std::task::Waker::from(std::sync::Arc::new(StampWaker(cx.waker().clone())));
         let mut cx2 = std::task::Context::from_waker(&w);
         self.0.as_mut().poll(&mut cx2)
@@ -502,6 +530,11 @@ pub struct DocStages {
     /// spawned task. Sched: that call -> the task's first IO poll (runtime scheduling + thread wake-up).
     pub ttfb_wake_call: std::time::Duration,
     pub ttfb_wake_sched: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a.a.a.a: `ttfb_wake_sched` = park + runq + task. Park: wake() -> the worker's first unpark (IO-driver
+    /// return); runq: that unpark -> the spawned task's poll entry (other ready work first); task: poll entry -> first IO poll.
+    pub ttfb_sched_park: std::time::Duration,
+    pub ttfb_sched_runq: std::time::Duration,
+    pub ttfb_sched_task: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
     pub ttfb_sock: std::time::Duration,
     pub ttfb_server: std::time::Duration,
@@ -533,6 +566,9 @@ struct SendClock {
     io_wake: std::time::Duration,
     io_wake_call: std::time::Duration,
     io_wake_sched: std::time::Duration,
+    io_sched_park: std::time::Duration,
+    io_sched_runq: std::time::Duration,
+    io_sched_task: std::time::Duration,
     io_dispatch: std::time::Duration,
     io_sock: std::time::Duration,
     io_server: std::time::Duration,
@@ -2152,6 +2188,9 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_wake += clock.io_wake;
             stages.ttfb_wake_call += clock.io_wake_call;
             stages.ttfb_wake_sched += clock.io_wake_sched;
+            stages.ttfb_sched_park += clock.io_sched_park;
+            stages.ttfb_sched_runq += clock.io_sched_runq;
+            stages.ttfb_sched_task += clock.io_sched_task;
             stages.ttfb_dispatch += clock.io_dispatch;
             stages.ttfb_sock += clock.io_sock;
             stages.ttfb_server += clock.io_server;
@@ -3358,6 +3397,8 @@ async fn send_raw_timed(
     IO_WRITE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_WAKE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    UNPARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    TASK_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
@@ -3447,9 +3488,28 @@ async fn send_raw_timed(
             let wake_call = std::time::Duration::from_nanos(wc - t_req_ns)
                 .saturating_sub(clock.connect)
                 .min(wake);
+            // Sched pieces, each boundary clamped into [wake(), first IO poll] and ordered; an unstamped boundary collapses its piece to 0.
+            let at = |a: &std::sync::atomic::AtomicU64, lo: u64, hi: u64| {
+                let v = a.load(std::sync::atomic::Ordering::Relaxed);
+                if v == 0 {
+                    hi
+                } else {
+                    v.clamp(lo, hi)
+                }
+            };
+            let sched = wake.saturating_sub(wake_call);
+            let abs = |d: std::time::Duration| t_req_ns + (clock.connect + d).as_nanos() as u64;
+            let (w_ns, p_ns) = (abs(wake_call), abs(wake));
+            let pe = at(&TASK_POLL_FIRST, w_ns, p_ns);
+            let un = at(&UNPARK_FIRST, w_ns, pe);
+            let park = std::time::Duration::from_nanos(un - w_ns);
+            let runq = std::time::Duration::from_nanos(pe - un);
             SendClock {
+                io_sched_park: park.min(sched),
+                io_sched_runq: runq.min(sched.saturating_sub(park)),
+                io_sched_task: sched.saturating_sub(park).saturating_sub(runq),
                 io_wake_call: wake_call,
-                io_wake_sched: wake.saturating_sub(wake_call),
+                io_wake_sched: sched,
                 io_wake: wake,
                 io_dispatch: handoff.saturating_sub(wake),
                 io_handoff: handoff,

@@ -92,10 +92,12 @@ fn session_loop<B: Backend + 'static>(
     grants: crate::policy::Grants,
     mut rx: mpsc::UnboundedReceiver<Job>,
 ) {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("session runtime");
+    let mut rtb = tokio::runtime::Builder::new_current_thread();
+    rtb.enable_all();
+    if let Some(h) = manuk_net::phase_unpark_hook() {
+        rtb.on_thread_unpark(h);
+    }
+    let rt = rtb.build().expect("session runtime");
     if EAGER_PREWARM.load(std::sync::atomic::Ordering::Relaxed) {
         manuk_js::prewarm();
     }
