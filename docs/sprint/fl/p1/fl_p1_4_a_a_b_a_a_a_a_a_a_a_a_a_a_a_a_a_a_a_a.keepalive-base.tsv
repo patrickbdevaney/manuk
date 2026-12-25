@@ -1,0 +1,277 @@
+chrome_ver	run	stage	p50_ms
+145.0.7632.116	ka-1	fetch_join_total	0.205
+145.0.7632.116	ka-1	pre_load	0.082
+145.0.7632.116	ka-1	load_async	0.334
+145.0.7632.116	ka-1	finish_loading	0.015
+145.0.7632.116	ka-1	service_websockets	0.000
+145.0.7632.116	ka-1	settled	0.002
+145.0.7632.116	ka-1	nav_fit	0.111
+145.0.7632.116	ka-1	webmcp_poll	0.047
+145.0.7632.116	ka-1	session_other(derived)	0.866
+145.0.7632.116	ka-1	engine_other(derived)	0.035
+145.0.7632.116	ka-1	transport_after_call_total(derived)	0.093
+145.0.7632.116	ka-1	sum_named	0.796
+145.0.7632.116	ka-1	client_wall	1.789
+145.0.7632.116	ka-1	sum_gap_p50_of_abs_per_call	0.892
+145.0.7632.116	ka-1	sum_check_gap	0.893	PASS
+145.0.7632.116	ka-1	attr_p50_us:fetch_scratch	2.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_pre_send	10.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_resolve	0.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_tcp	0.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_ttfb	166.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_body	17.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_post	4.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_decode	1.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_join_wait	0.0
+145.0.7632.116	ka-1	attr_p50_us:fetch_join_total	205.0
+145.0.7632.116	ka-1	attr_p50_us:sum_of_stages	200.0
+145.0.7632.116	ka-1	attr_p50_us:sum_gap	5.0	PASS
+145.0.7632.116	ka-1	attr_p50_us:per_call_abs_residual_p50	2.0
+145.0.7632.116	ka-1	ttfb_p50_us:ttfb_write	54.0
+145.0.7632.116	ka-1	ttfb_p50_us:ttfb_server	103.5
+145.0.7632.116	ka-1	ttfb_p50_us:ttfb_read	8.0
+145.0.7632.116	ka-1	ttfb_p50_us:fetch_ttfb	166.0
+145.0.7632.116	ka-1	ttfb_p50_us:sum_gap	0.5	PASS
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_handoff	38.0
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_sock	16.0
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_write	54.0
+145.0.7632.116	ka-1	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbh_p50_us:ttfb_wake	36.0
+145.0.7632.116	ka-1	ttfbh_p50_us:ttfb_dispatch	2.0
+145.0.7632.116	ka-1	ttfbh_p50_us:ttfb_handoff	38.0
+145.0.7632.116	ka-1	ttfbh_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbk_p50_us:ttfb_wake_call	4.0
+145.0.7632.116	ka-1	ttfbk_p50_us:ttfb_wake_sched	32.0
+145.0.7632.116	ka-1	ttfbk_p50_us:ttfb_wake	36.0
+145.0.7632.116	ka-1	ttfbk_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_wake_sched	32.0
+145.0.7632.116	ka-1	ttfbs_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-1	ttfbp_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbz_p50_us:ttfb_busy_caller	0.0
+145.0.7632.116	ka-1	ttfbz_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-1	ttfbz_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-1	ttfbz_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbz_major_segment	ttfb_busy_rest	100%	PASS
+145.0.7632.116	ka-1	ttfbr_p50_us:ttfb_rest_root	31.0
+145.0.7632.116	ka-1	ttfbr_p50_us:ttfb_rest_post	0.0
+145.0.7632.116	ka-1	ttfbr_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-1	ttfbr_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-1	ttfbr_major_segment	ttfb_rest_root	97%	PASS
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_root_prewarm	30.0
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_root_other	1.0
+145.0.7632.116	ka-1	ttfbw_p50_us:ttfb_rest_root	31.0
+145.0.7632.116	ka-1	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbw_major_segment	ttfb_root_prewarm	97%	PASS
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_pw_engine	11.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_pw_precompile	9.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_pw_other	0.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_root_prewarm	30.0
+145.0.7632.116	ka-1	ttfbp_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-1	ttfbp_major_segment	ttfb_pw_engine	37%	FAIL
+145.0.7632.116	ka-1	pw_global_skipped_p50_us	9.0	30.0	PASS
+145.0.7632.116	ka-1	ttfbg_p50_us:ttfb_pw_gnew	0.0
+145.0.7632.116	ka-1	ttfbg_p50_us:ttfb_pw_geval	9.0
+145.0.7632.116	ka-1	ttfbg_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-1	ttfbg_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbg_major_segment	ttfb_pw_geval	100%	PASS
+145.0.7632.116	ka-1	keepalive_pooled_p50_us:fetch_connect(resolve+tcp)	0.0	PASS
+145.0.7632.116	ka-1	engine_stage_p50_us:nav_enter	0.0	0.0%
+145.0.7632.116	ka-1	engine_stage_p50_us:lu_post_join	0.0	0.0%
+145.0.7632.116	ka-1	engine_stage_p50_us:build_tail	4.0	0.2%
+145.0.7632.116	ka-1	engine_stage_p50_us:lu_settle_drop	0.0	0.0%
+145.0.7632.116	ka-1	engine_stage_p50_us:nav_exit	0.0	0.0%
+145.0.7632.116	ka-1	nav_phase_flush_p50_us	768.0	42.9%
+145.0.7632.116	ka-1	engine_unstamped_p50_us	31.0	1.7%	PASS
+145.0.7632.116	ka-1	pooled_partition_gap_p50_us	1.4	0.1%	PASS
+145.0.7632.116	ka-1	pooled_largest_stage	none	largest_bucket=nav_phase_flush 43% of client wall	PASS
+145.0.7632.116	ka-2	fetch_join_total	0.207
+145.0.7632.116	ka-2	pre_load	0.074
+145.0.7632.116	ka-2	load_async	0.337
+145.0.7632.116	ka-2	finish_loading	0.014
+145.0.7632.116	ka-2	service_websockets	0.000
+145.0.7632.116	ka-2	settled	0.002
+145.0.7632.116	ka-2	nav_fit	0.111
+145.0.7632.116	ka-2	webmcp_poll	0.051
+145.0.7632.116	ka-2	session_other(derived)	0.873
+145.0.7632.116	ka-2	engine_other(derived)	0.036
+145.0.7632.116	ka-2	transport_after_call_total(derived)	0.096
+145.0.7632.116	ka-2	sum_named	0.796
+145.0.7632.116	ka-2	client_wall	1.806
+145.0.7632.116	ka-2	sum_gap_p50_of_abs_per_call	0.906
+145.0.7632.116	ka-2	sum_check_gap	0.910	PASS
+145.0.7632.116	ka-2	attr_p50_us:fetch_scratch	2.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_pre_send	10.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_resolve	0.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_tcp	0.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_ttfb	169.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_body	17.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_post	4.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_decode	1.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_join_wait	0.0
+145.0.7632.116	ka-2	attr_p50_us:fetch_join_total	207.0
+145.0.7632.116	ka-2	attr_p50_us:sum_of_stages	203.0
+145.0.7632.116	ka-2	attr_p50_us:sum_gap	4.0	PASS
+145.0.7632.116	ka-2	attr_p50_us:per_call_abs_residual_p50	3.0
+145.0.7632.116	ka-2	ttfb_p50_us:ttfb_write	55.0
+145.0.7632.116	ka-2	ttfb_p50_us:ttfb_server	106.0
+145.0.7632.116	ka-2	ttfb_p50_us:ttfb_read	8.0
+145.0.7632.116	ka-2	ttfb_p50_us:fetch_ttfb	169.0
+145.0.7632.116	ka-2	ttfb_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_handoff	39.0
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_sock	16.0
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_write	55.0
+145.0.7632.116	ka-2	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbh_p50_us:ttfb_wake	37.0
+145.0.7632.116	ka-2	ttfbh_p50_us:ttfb_dispatch	2.0
+145.0.7632.116	ka-2	ttfbh_p50_us:ttfb_handoff	39.0
+145.0.7632.116	ka-2	ttfbh_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbk_p50_us:ttfb_wake_call	4.0
+145.0.7632.116	ka-2	ttfbk_p50_us:ttfb_wake_sched	33.0
+145.0.7632.116	ka-2	ttfbk_p50_us:ttfb_wake	37.0
+145.0.7632.116	ka-2	ttfbk_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_wake_sched	33.0
+145.0.7632.116	ka-2	ttfbs_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-2	ttfbp_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbz_p50_us:ttfb_busy_caller	0.0
+145.0.7632.116	ka-2	ttfbz_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-2	ttfbz_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-2	ttfbz_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbz_major_segment	ttfb_busy_rest	100%	PASS
+145.0.7632.116	ka-2	ttfbr_p50_us:ttfb_rest_root	32.0
+145.0.7632.116	ka-2	ttfbr_p50_us:ttfb_rest_post	0.0
+145.0.7632.116	ka-2	ttfbr_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-2	ttfbr_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbr_major_segment	ttfb_rest_root	100%	PASS
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_root_prewarm	31.0
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_root_other	1.0
+145.0.7632.116	ka-2	ttfbw_p50_us:ttfb_rest_root	32.0
+145.0.7632.116	ka-2	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbw_major_segment	ttfb_root_prewarm	97%	PASS
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_pw_engine	12.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_pw_precompile	9.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_pw_other	0.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_root_prewarm	31.0
+145.0.7632.116	ka-2	ttfbp_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-2	ttfbp_major_segment	ttfb_pw_engine	39%	FAIL
+145.0.7632.116	ka-2	pw_global_skipped_p50_us	9.0	31.0	PASS
+145.0.7632.116	ka-2	ttfbg_p50_us:ttfb_pw_gnew	0.0
+145.0.7632.116	ka-2	ttfbg_p50_us:ttfb_pw_geval	9.0
+145.0.7632.116	ka-2	ttfbg_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-2	ttfbg_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbg_major_segment	ttfb_pw_geval	100%	PASS
+145.0.7632.116	ka-2	keepalive_pooled_p50_us:fetch_connect(resolve+tcp)	0.0	PASS
+145.0.7632.116	ka-2	engine_stage_p50_us:nav_enter	0.0	0.0%
+145.0.7632.116	ka-2	engine_stage_p50_us:lu_post_join	0.0	0.0%
+145.0.7632.116	ka-2	engine_stage_p50_us:build_tail	4.0	0.2%
+145.0.7632.116	ka-2	engine_stage_p50_us:lu_settle_drop	0.0	0.0%
+145.0.7632.116	ka-2	engine_stage_p50_us:nav_exit	0.0	0.0%
+145.0.7632.116	ka-2	nav_phase_flush_p50_us	774.0	42.9%
+145.0.7632.116	ka-2	engine_unstamped_p50_us	31.0	1.7%	PASS
+145.0.7632.116	ka-2	pooled_partition_gap_p50_us	5.4	0.3%	PASS
+145.0.7632.116	ka-2	pooled_largest_stage	none	largest_bucket=nav_phase_flush 43% of client wall	PASS
+145.0.7632.116	ka-3	fetch_join_total	0.206
+145.0.7632.116	ka-3	pre_load	0.077
+145.0.7632.116	ka-3	load_async	0.333
+145.0.7632.116	ka-3	finish_loading	0.014
+145.0.7632.116	ka-3	service_websockets	0.000
+145.0.7632.116	ka-3	settled	0.002
+145.0.7632.116	ka-3	nav_fit	0.111
+145.0.7632.116	ka-3	webmcp_poll	0.052
+145.0.7632.116	ka-3	session_other(derived)	0.878
+145.0.7632.116	ka-3	engine_other(derived)	0.036
+145.0.7632.116	ka-3	transport_after_call_total(derived)	0.111
+145.0.7632.116	ka-3	sum_named	0.796
+145.0.7632.116	ka-3	client_wall	1.827
+145.0.7632.116	ka-3	sum_gap_p50_of_abs_per_call	0.925
+145.0.7632.116	ka-3	sum_check_gap	0.932	PASS
+145.0.7632.116	ka-3	attr_p50_us:fetch_scratch	2.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_pre_send	10.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_resolve	0.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_tcp	0.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_ttfb	168.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_body	17.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_post	4.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_decode	1.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_join_wait	0.0
+145.0.7632.116	ka-3	attr_p50_us:fetch_join_total	206.0
+145.0.7632.116	ka-3	attr_p50_us:sum_of_stages	202.0
+145.0.7632.116	ka-3	attr_p50_us:sum_gap	4.0	PASS
+145.0.7632.116	ka-3	attr_p50_us:per_call_abs_residual_p50	2.0
+145.0.7632.116	ka-3	ttfb_p50_us:ttfb_write	55.0
+145.0.7632.116	ka-3	ttfb_p50_us:ttfb_server	105.0
+145.0.7632.116	ka-3	ttfb_p50_us:ttfb_read	8.0
+145.0.7632.116	ka-3	ttfb_p50_us:fetch_ttfb	168.0
+145.0.7632.116	ka-3	ttfb_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_handoff	39.0
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_sock	16.0
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_write	55.0
+145.0.7632.116	ka-3	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbh_p50_us:ttfb_wake	37.0
+145.0.7632.116	ka-3	ttfbh_p50_us:ttfb_dispatch	2.0
+145.0.7632.116	ka-3	ttfbh_p50_us:ttfb_handoff	39.0
+145.0.7632.116	ka-3	ttfbh_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbk_p50_us:ttfb_wake_call	4.0
+145.0.7632.116	ka-3	ttfbk_p50_us:ttfb_wake_sched	33.0
+145.0.7632.116	ka-3	ttfbk_p50_us:ttfb_wake	37.0
+145.0.7632.116	ka-3	ttfbk_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_wake_sched	33.0
+145.0.7632.116	ka-3	ttfbs_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_park	32.0
+145.0.7632.116	ka-3	ttfbp_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbz_p50_us:ttfb_busy_caller	0.0
+145.0.7632.116	ka-3	ttfbz_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-3	ttfbz_p50_us:ttfb_sched_busy	32.0
+145.0.7632.116	ka-3	ttfbz_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbz_major_segment	ttfb_busy_rest	100%	PASS
+145.0.7632.116	ka-3	ttfbr_p50_us:ttfb_rest_root	32.0
+145.0.7632.116	ka-3	ttfbr_p50_us:ttfb_rest_post	0.0
+145.0.7632.116	ka-3	ttfbr_p50_us:ttfb_busy_rest	32.0
+145.0.7632.116	ka-3	ttfbr_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbr_major_segment	ttfb_rest_root	100%	PASS
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_root_prewarm	31.0
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_root_other	1.0
+145.0.7632.116	ka-3	ttfbw_p50_us:ttfb_rest_root	32.0
+145.0.7632.116	ka-3	ttfbw_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbw_major_segment	ttfb_root_prewarm	97%	PASS
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_pw_engine	11.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_pw_precompile	9.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_pw_other	0.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_root_prewarm	31.0
+145.0.7632.116	ka-3	ttfbp_p50_us:sum_gap	2.0	PASS
+145.0.7632.116	ka-3	ttfbp_major_segment	ttfb_pw_engine	35%	FAIL
+145.0.7632.116	ka-3	pw_global_skipped_p50_us	9.0	31.0	PASS
+145.0.7632.116	ka-3	ttfbg_p50_us:ttfb_pw_gnew	0.0
+145.0.7632.116	ka-3	ttfbg_p50_us:ttfb_pw_geval	9.0
+145.0.7632.116	ka-3	ttfbg_p50_us:ttfb_pw_global	9.0
+145.0.7632.116	ka-3	ttfbg_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbg_major_segment	ttfb_pw_geval	100%	PASS
+145.0.7632.116	ka-3	keepalive_pooled_p50_us:fetch_connect(resolve+tcp)	0.0	PASS
+145.0.7632.116	ka-3	engine_stage_p50_us:nav_enter	0.0	0.0%
+145.0.7632.116	ka-3	engine_stage_p50_us:lu_post_join	0.0	0.0%
+145.0.7632.116	ka-3	engine_stage_p50_us:build_tail	4.0	0.2%
+145.0.7632.116	ka-3	engine_stage_p50_us:lu_settle_drop	0.0	0.0%
+145.0.7632.116	ka-3	engine_stage_p50_us:nav_exit	0.0	0.0%
+145.0.7632.116	ka-3	nav_phase_flush_p50_us	777.0	42.5%
+145.0.7632.116	ka-3	engine_unstamped_p50_us	31.0	1.7%	PASS
+145.0.7632.116	ka-3	pooled_partition_gap_p50_us	8.0	0.4%	PASS
+145.0.7632.116	ka-3	pooled_largest_stage	none	largest_bucket=nav_phase_flush 43% of client wall	PASS

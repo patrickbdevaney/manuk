@@ -975,7 +975,7 @@ impl AgentBrowser {
         // following the parse.
         // The guard arms the runtime's teardown on every exit path, after the page's own
         // thread-locals exist.
-        let _settle = PrewarmSettle;
+        let settle_guard = PrewarmSettle;
         let fetch_started = std::time::Instant::now();
         let force = self.force_download.clone();
         // FL.P1.4.a.a: the fetch branch's own wall is timed, so the join's overhang (the prewarm
@@ -1006,6 +1006,7 @@ impl AgentBrowser {
         phase_log("fetch_join_wait", (join_total_ms - fetch_ms).max(0.0));
         phase_log("fetch_join_total", join_total_ms);
         self.last_load_was_download = false;
+        let t_post_join = std::time::Instant::now();
         let (html, final_url) = match fetched? {
             Fetched::Doc(h, u) => (h, u),
             Fetched::File(path, name) => {
@@ -1019,7 +1020,13 @@ impl AgentBrowser {
             ms = fetch_started.elapsed().as_millis() as u64,
             "agent phase done: fetch html + prewarm js"
         );
-        self.build_loaded(html, final_url).await
+        phase_log("lu_post_join", t_post_join.elapsed().as_secs_f64() * 1000.0);
+        let r = self.build_loaded(html, final_url).await;
+        // The guard's teardown (`prewarm_js_settle`) runs here on the success path; it is its own stage.
+        let t_settle = std::time::Instant::now();
+        drop(settle_guard);
+        phase_log("lu_settle_drop", t_settle.elapsed().as_secs_f64() * 1000.0);
+        r
     }
 
     /// Build the page for an already-fetched document (a GET's body or a form POST's response).
@@ -1308,16 +1315,22 @@ impl AgentBrowser {
     /// stack. As in a real browser, navigating after going back **truncates** the
     /// forward entries.
     pub async fn navigate(&mut self, url: &str) -> Result<()> {
+        // FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a: the glue around load_url is stamped (nav_enter, nav_exit)
+        // so the caller's b_navigate_total partitions without an unattributed remainder.
+        let t_enter = std::time::Instant::now();
         if self.crosses_site(url) {
             self.deferred = Some(DeferredNav::Get(url.to_string()));
             return Ok(());
         }
+        phase_log("nav_enter", t_enter.elapsed().as_secs_f64() * 1000.0);
         self.load_url(url).await?;
+        let t_exit = std::time::Instant::now();
         if self.last_load_was_download {
             return Ok(());
         }
         let landed = self.page.as_ref().expect("just loaded").final_url.clone();
         self.history.push(landed);
+        phase_log("nav_exit", t_exit.elapsed().as_secs_f64() * 1000.0);
         Ok(())
     }
 

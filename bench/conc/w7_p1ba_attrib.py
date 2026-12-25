@@ -249,7 +249,20 @@ for r in range(R):
         # plus the three derived buckets (session_other, engine_other, transport = wall - call_total). The largest bucket is named when it
         # holds >= 50% of the wall, else the line states "none". The partition check (|wall - sum of buckets| <= 10% of wall, new in this
         # node, not a pre-registered bar) is the red case: --mutate=<stage> drops that bucket from the sum.
-        buckets = [(k, stages[k]) for k in NAMED] + [("session_other", sess_other), ("engine_other", eng_other), ("transport", transport)]
+        # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a: engine_other is split into stamped stages (nav_enter, lu_post_join, build_tail =
+        # build_loaded_total minus its four stamped parts, lu_settle_drop, nav_exit) plus engine_unstamped, the remainder. Gate: the
+        # remainder is <= 15% of the wall (the bar of this node, not a pre-registered one); --mutate=<one of them> drops it (red).
+        ENG = ["nav_enter", "lu_post_join", "build_tail", "lu_settle_drop", "nav_exit"]
+        for c in calls: c["build_tail"] = c["build_loaded_total"] - sum(c.get(k, 0) for k in ("pre_load", "load_async", "finish_loading", "service_websockets"))
+        eng_st = {k: med(c.get(k, 0.0) for c in calls) for k in ENG}
+        eng_unst = med(c["b_navigate_total"] - sum(c.get(k, 0) for k in ("fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets") + tuple(ENG)) for c in calls)
+        for k in ENG: print(f"{cv}\t{rl}\tengine_stage_p50_us:{k}\t{eng_st[k]*1000:.1f}\t{eng_st[k]/max(wall,1e-9)*100:.1f}%")
+        flush_p50 = med(c.get("nav_phase_flush", 0.0) for c in calls)
+        print(f"{cv}\t{rl}\tnav_phase_flush_p50_us\t{flush_p50*1000:.1f}\t{flush_p50/max(wall,1e-9)*100:.1f}%")
+        un_ok = eng_unst <= 0.15 * wall
+        print(f"{cv}\t{rl}\tengine_unstamped_p50_us\t{eng_unst*1000:.1f}\t{eng_unst/max(wall,1e-9)*100:.1f}%\t{'PASS' if un_ok else 'FAIL'}")
+        ok &= un_ok
+        buckets = [(k, stages[k]) for k in NAMED] + [(k, eng_st[k]) for k in ENG] + [("nav_phase_flush", flush_p50), ("session_other", sess_other - flush_p50), ("engine_unstamped", eng_unst), ("transport", transport)]
         buckets = [(k, v) for k, v in buckets if k != mut]
         part_sum = sum(v for _, v in buckets)
         part_gap = abs(wall - part_sum)
