@@ -245,6 +245,21 @@ for r in range(R):
         pooled = pooled_p50 == 0
         print(f"{cv}\t{rl}\tkeepalive_pooled_p50_us:fetch_connect(resolve+tcp)\t{pooled_p50*1000:.1f}\t{'PASS' if pooled else 'FAIL'}")
         ok &= pooled
+        # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a (the naming gate): the client wall is partitioned exhaustively into the NAMED stages
+        # plus the three derived buckets (session_other, engine_other, transport = wall - call_total). The largest bucket is named when it
+        # holds >= 50% of the wall, else the line states "none". The partition check (|wall - sum of buckets| <= 10% of wall, new in this
+        # node, not a pre-registered bar) is the red case: --mutate=<stage> drops that bucket from the sum.
+        buckets = [(k, stages[k]) for k in NAMED] + [("session_other", sess_other), ("engine_other", eng_other), ("transport", transport)]
+        buckets = [(k, v) for k, v in buckets if k != mut]
+        part_sum = sum(v for _, v in buckets)
+        part_gap = abs(wall - part_sum)
+        part_ok = part_gap <= 0.10 * wall
+        big_k, big_v = max(buckets, key=lambda kv: kv[1])
+        big_share = big_v / max(wall, 1e-9)
+        named_k = big_k if big_share >= 0.5 else "none"
+        print(f"{cv}\t{rl}\tpooled_partition_gap_p50_us\t{part_gap*1000:.1f}\t{part_gap/max(wall,1e-9)*100:.1f}%\t{'PASS' if part_ok else 'FAIL'}")
+        print(f"{cv}\t{rl}\tpooled_largest_stage\t{named_k}\tlargest_bucket={big_k} {big_share*100:.0f}% of client wall\t{'PASS' if part_ok else 'FAIL'}")
+        ok &= part_ok
     if NET_TRACE:
         n_nav = N + 5
         traced = kinds.get("req", 0) >= n_nav and kinds.get("body", 0) >= n_nav
