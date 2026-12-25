@@ -140,3 +140,11 @@ text-vs-parsed check passed and `.m` stayed stale. `incr::has_nested_rules` now 
 `{` opened inside a style-rule block; any such sheet sends an `<html>` class flip to the full pass. Gate:
 `stylo_engine::incr_tests::html_class_flip_rules_the_matcher_cannot_see_are_not_stale` (`:any-link` and
 `html.js { .m {} }` shapes were already equal to the full cascade).
+
+## The opacity fold is memoized per node (USABLE.1.b.b)
+
+`fold_effective_opacity` rewrites every style under a translucent ancestor, so each pass deep-copied the whole subtree
+(apnews sampling: 32 of 206 main-thread samples). The incremental cache now keeps a `FoldMemo` beside `RecMap`:
+`(input Arc, parent opacity bits, output Arc)` per changed node. A node whose input `Arc` is `ptr_eq` and whose parent
+opacity is bit-equal gets last pass's output `Arc` back; the memo holds the `Arc`s so addresses cannot be reused.
+Gate: `opacity_fold_is_memoized_across_passes` (0 deep copies on an unchanged second pass; red when the hit is disabled).
