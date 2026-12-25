@@ -41,3 +41,8 @@ element + `document.body.offsetHeight`, `MANUK_LAYOUT_PROFILE=1 MANUK_CASCADE_PR
   document has no flex/grid container takes ~128 -> ~93 ms. The remaining ~93 ms is ordinary block flow (~3 us/node);
   getting under 60 needs incremental block layout (reuse of clean block subtrees), which does not exist.
 - Live apnews (~70 ms/pass) is cheaper because its flex/grid subtrees DO hit the memo; the fixture's flex-free shape is why it is slower.
+
+## Skip the memo fingerprint when no flex/grid (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.a, chrome_ver=145.0.7632.116)
+`layout()` now runs `solve_memo::begin` only when some style is `display:flex|grid|inline-flex|inline-grid`.
+Gate `toggle-probe.sh` (12-toggle probe): median layout total_ms 91.5 (14 passes) vs 129.1 with `MANUK_FORCE_SOLVE_MEMO_PREP=1`
+(the pre-skip behaviour, RED against the 100 bar); PNG byte-identical to `MANUK_NO_SOLVE_MEMO=1`.

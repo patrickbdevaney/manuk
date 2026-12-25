@@ -2527,7 +2527,22 @@ pub fn layout_document(
     // The subtree memo fingerprints counter values, so it computes them up front; the same map then
     // serves `Ctx::counter_values` instead of a second walk.
     let t_memo = PhaseClock::now();
-    let memo_counters = solve_memo::active_for(dom).then(|| counter_snapshots(dom, styles));
+    // A document with no flex/grid container has nothing for the memo to reuse (it keys only
+    // flex/grid solves, their measures and items), so skip its ~35 ms document fingerprint.
+    // `MANUK_FORCE_SOLVE_MEMO_PREP=1` keeps the old behaviour (the gate's mutant).
+    let memo_wanted = solve_memo::active_for(dom)
+        && (std::env::var_os("MANUK_FORCE_SOLVE_MEMO_PREP").is_some()
+            || styles.values().any(|s| {
+                matches!(
+                    s.display,
+                    Display::Flex | Display::Grid | Display::InlineFlex | Display::InlineGrid
+                )
+            }));
+    if !memo_wanted {
+        // A skipped pass must not leave an older pass's entries to be matched by a later one.
+        solve_memo::forget_solve_memo();
+    }
+    let memo_counters = memo_wanted.then(|| counter_snapshots(dom, styles));
     let memo = memo_counters
         .as_ref()
         .and_then(|c| solve_memo::begin(dom, styles, fonts, viewport_width, wm_plan.is_some(), c));
