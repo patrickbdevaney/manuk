@@ -148,6 +148,24 @@ static TASK_WAKE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 /// poll of a hyper-spawned task after that wake. Split `ttfb_wake_sched` into wake -> unpark, unpark -> task poll, poll -> IO poll.
 static UNPARK_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static TASK_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a: the first worker park ENTRY (tokio `on_thread_park`) after the first task wake. Splits
+/// `ttfb_sched_park` into busy (wake() -> park entry: the session thread still running other work) and idle (park entry -> unpark).
+static PARK_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Tokio `on_thread_park` hook for the session runtime (MANUK_PHASE_TIMING only; a no-op otherwise).
+pub fn phase_park_hook() -> Option<fn()> {
+    fn stamp() {
+        if TASK_WAKE_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = PARK_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+    }
+    phase_timing_on().then_some(stamp as fn())
+}
 
 /// Tokio `on_thread_unpark` hook for the session runtime (MANUK_PHASE_TIMING only; a no-op otherwise).
 pub fn phase_unpark_hook() -> Option<fn()> {
@@ -533,6 +551,8 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a.a.a.a.a.a: `ttfb_wake_sched` = park + runq + task. Park: wake() -> the worker's first unpark (IO-driver
     /// return); runq: that unpark -> the spawned task's poll entry (other ready work first); task: poll entry -> first IO poll.
     pub ttfb_sched_park: std::time::Duration,
+    pub ttfb_sched_busy: std::time::Duration,
+    pub ttfb_sched_idle: std::time::Duration,
     pub ttfb_sched_runq: std::time::Duration,
     pub ttfb_sched_task: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
@@ -567,6 +587,8 @@ struct SendClock {
     io_wake_call: std::time::Duration,
     io_wake_sched: std::time::Duration,
     io_sched_park: std::time::Duration,
+    io_sched_busy: std::time::Duration,
+    io_sched_idle: std::time::Duration,
     io_sched_runq: std::time::Duration,
     io_sched_task: std::time::Duration,
     io_dispatch: std::time::Duration,
@@ -2189,6 +2211,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_wake_call += clock.io_wake_call;
             stages.ttfb_wake_sched += clock.io_wake_sched;
             stages.ttfb_sched_park += clock.io_sched_park;
+            stages.ttfb_sched_busy += clock.io_sched_busy;
+            stages.ttfb_sched_idle += clock.io_sched_idle;
             stages.ttfb_sched_runq += clock.io_sched_runq;
             stages.ttfb_sched_task += clock.io_sched_task;
             stages.ttfb_dispatch += clock.io_dispatch;
@@ -3398,6 +3422,7 @@ async fn send_raw_timed(
     IO_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_WAKE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     UNPARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    PARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
@@ -3503,9 +3528,14 @@ async fn send_raw_timed(
             let pe = at(&TASK_POLL_FIRST, w_ns, p_ns);
             let un = at(&UNPARK_FIRST, w_ns, pe);
             let park = std::time::Duration::from_nanos(un - w_ns);
+            // Park entry between wake() and the unpark; unstamped (never parked) = the whole span is busy.
+            let pk = at(&PARK_FIRST, w_ns, un);
+            let busy = std::time::Duration::from_nanos(pk - w_ns);
             let runq = std::time::Duration::from_nanos(pe - un);
             SendClock {
                 io_sched_park: park.min(sched),
+                io_sched_busy: busy.min(park).min(sched),
+                io_sched_idle: park.min(sched).saturating_sub(busy.min(park)),
                 io_sched_runq: runq.min(sched.saturating_sub(park)),
                 io_sched_task: sched.saturating_sub(park).saturating_sub(runq),
                 io_wake_call: wake_call,

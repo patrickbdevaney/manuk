@@ -1,0 +1,27 @@
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-1	ttfbs_p50_us:ttfb_wake_sched	148.0
+145.0.7632.116	ka-1	ttfbs_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_busy	148.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-1	ttfbp_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-2	ttfbs_p50_us:ttfb_wake_sched	149.0
+145.0.7632.116	ka-2	ttfbs_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_busy	148.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-2	ttfbp_p50_us:sum_gap	0.0	PASS
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_runq	0.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_sched_task	0.0
+145.0.7632.116	ka-3	ttfbs_p50_us:ttfb_wake_sched	149.0
+145.0.7632.116	ka-3	ttfbs_p50_us:sum_gap	1.0	PASS
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_busy	148.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-3	ttfbp_p50_us:sum_gap	0.0	PASS

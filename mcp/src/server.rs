@@ -97,6 +97,9 @@ fn session_loop<B: Backend + 'static>(
     if let Some(h) = manuk_net::phase_unpark_hook() {
         rtb.on_thread_unpark(h);
     }
+    if let Some(h) = manuk_net::phase_park_hook() {
+        rtb.on_thread_park(h);
+    }
     let rt = rtb.build().expect("session runtime");
     if EAGER_PREWARM.load(std::sync::atomic::Ordering::Relaxed) {
         manuk_js::prewarm();

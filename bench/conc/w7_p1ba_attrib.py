@@ -175,6 +175,14 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfbs_p50_us:ttfb_wake_sched\t{wk_p50['ttfb_wake_sched']*1000:.1f}")
     print(f"{cv}\t{rl}\tttfbs_p50_us:sum_gap\t{sc_gap*1000:.1f}\t{'PASS' if sc_gap <= ATTR_TOL_MS else 'FAIL'}")
     ok &= sc_gap <= ATTR_TOL_MS
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a: ttfb_sched_park = busy (wake() -> park entry: session thread still running) + idle (park entry -> unpark); --mutate=ttfb_sched_busy drops busy (red).
+    PK = ["ttfb_sched_busy", "ttfb_sched_idle"]
+    pk_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in PK}
+    for k in PK: print(f"{cv}\t{rl}\tttfbp_p50_us:{k}\t{pk_p50[k]*1000:.1f}")
+    pk_gap = abs(sc_p50["ttfb_sched_park"] - sum(pk_p50[k] for k in PK if k != mut))
+    print(f"{cv}\t{rl}\tttfbp_p50_us:ttfb_sched_park\t{sc_p50['ttfb_sched_park']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbp_p50_us:sum_gap\t{pk_gap*1000:.1f}\t{'PASS' if pk_gap <= ATTR_TOL_MS else 'FAIL'}")
+    ok &= pk_gap <= ATTR_TOL_MS
     sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).

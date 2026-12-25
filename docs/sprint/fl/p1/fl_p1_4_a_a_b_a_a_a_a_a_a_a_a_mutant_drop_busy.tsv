@@ -1,0 +1,12 @@
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_busy	150.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-1	ttfbp_p50_us:ttfb_sched_park	150.0
+145.0.7632.116	ka-1	ttfbp_p50_us:sum_gap	150.0	FAIL
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_busy	151.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-2	ttfbp_p50_us:ttfb_sched_park	151.0
+145.0.7632.116	ka-2	ttfbp_p50_us:sum_gap	151.0	FAIL
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_busy	148.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_idle	0.0
+145.0.7632.116	ka-3	ttfbp_p50_us:ttfb_sched_park	148.0
+145.0.7632.116	ka-3	ttfbp_p50_us:sum_gap	148.0	FAIL
