@@ -156,6 +156,34 @@ static PARK_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 /// the session thread runs after the submit) and rest (poll return -> connection task's first poll: the scheduler + other tasks).
 static CALLER_EXIT_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a: the first RETURN of the session runtime's ROOT (`block_on`) future's poll after the caller's poll
+/// returned (stamped by `RootProbe`). Splits `ttfb_busy_rest` into root (the outer session future's code after the request future
+/// yields) and post (root poll returns -> park entry: scheduler maintenance + any spawned task polled first).
+static ROOT_EXIT_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Wraps the session runtime's root future (mcp session_loop); under MANUK_PHASE_TIMING stamps `ROOT_EXIT_FIRST`.
+pub struct RootProbe<F>(pub F);
+impl<F: std::future::Future> std::future::Future for RootProbe<F> {
+    type Output = F::Output;
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<F::Output> {
+        // SAFETY: structural pin projection of the only field; never moved out.
+        let inner = unsafe { self.map_unchecked_mut(|s| &mut s.0) };
+        let r = inner.poll(cx);
+        if phase_timing_on() && CALLER_EXIT_FIRST.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            let _ = ROOT_EXIT_FIRST.compare_exchange(
+                0,
+                io_now_ns(),
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        r
+    }
+}
+
 /// Wraps the caller's request future; under MANUK_PHASE_TIMING stamps `CALLER_EXIT_FIRST` when a poll returns after the wake.
 struct CallerProbe<F>(F);
 impl<F: std::future::Future + Unpin> std::future::Future for CallerProbe<F> {
@@ -581,6 +609,9 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a: `ttfb_sched_busy` = `ttfb_busy_caller` (wake() -> the request future's poll returns) + `ttfb_busy_rest`.
     pub ttfb_busy_caller: std::time::Duration,
     pub ttfb_busy_rest: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a: `ttfb_busy_rest` = `ttfb_rest_root` (caller poll returns -> root future poll returns) + `ttfb_rest_post`.
+    pub ttfb_rest_root: std::time::Duration,
+    pub ttfb_rest_post: std::time::Duration,
     pub ttfb_sched_runq: std::time::Duration,
     pub ttfb_sched_task: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
@@ -619,6 +650,8 @@ struct SendClock {
     io_sched_idle: std::time::Duration,
     io_busy_caller: std::time::Duration,
     io_busy_rest: std::time::Duration,
+    io_rest_root: std::time::Duration,
+    io_rest_post: std::time::Duration,
     io_sched_runq: std::time::Duration,
     io_sched_task: std::time::Duration,
     io_dispatch: std::time::Duration,
@@ -2245,6 +2278,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_sched_idle += clock.io_sched_idle;
             stages.ttfb_busy_caller += clock.io_busy_caller;
             stages.ttfb_busy_rest += clock.io_busy_rest;
+            stages.ttfb_rest_root += clock.io_rest_root;
+            stages.ttfb_rest_post += clock.io_rest_post;
             stages.ttfb_sched_runq += clock.io_sched_runq;
             stages.ttfb_sched_task += clock.io_sched_task;
             stages.ttfb_dispatch += clock.io_dispatch;
@@ -3456,6 +3491,7 @@ async fn send_raw_timed(
     UNPARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     PARK_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     CALLER_EXIT_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    ROOT_EXIT_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     TASK_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
@@ -3567,8 +3603,21 @@ async fn send_raw_timed(
             // Caller poll return inside the busy span; unstamped (never returned before park/task) = all busy is the caller.
             let ce = at(&CALLER_EXIT_FIRST, w_ns, pk);
             let busy_caller = std::time::Duration::from_nanos(ce - w_ns);
+            // Root-future poll return inside the rest span; unstamped = the whole rest is post.
+            let rx = if ROOT_EXIT_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                ce
+            } else {
+                at(&ROOT_EXIT_FIRST, ce, pk)
+            };
+            let rest_root = std::time::Duration::from_nanos(rx - ce);
+            let rest_total = busy
+                .min(park)
+                .min(sched)
+                .saturating_sub(busy_caller.min(busy));
             let runq = std::time::Duration::from_nanos(pe - un);
             SendClock {
+                io_rest_root: rest_root.min(rest_total),
+                io_rest_post: rest_total.saturating_sub(rest_root.min(rest_total)),
                 io_sched_park: park.min(sched),
                 io_sched_busy: busy.min(park).min(sched),
                 io_sched_idle: park.min(sched).saturating_sub(busy.min(park)),

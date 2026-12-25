@@ -5742,6 +5742,8 @@ impl FetchTiming {
             phase_log("ttfb_sched_idle", ms(st.ttfb_sched_idle));
             phase_log("ttfb_busy_caller", ms(st.ttfb_busy_caller));
             phase_log("ttfb_busy_rest", ms(st.ttfb_busy_rest));
+            phase_log("ttfb_rest_root", ms(st.ttfb_rest_root));
+            phase_log("ttfb_rest_post", ms(st.ttfb_rest_post));
             phase_log("ttfb_sched_runq", ms(st.ttfb_sched_runq));
             phase_log("ttfb_sched_task", ms(st.ttfb_sched_task));
             phase_log("ttfb_sock", ms(st.ttfb_sock));

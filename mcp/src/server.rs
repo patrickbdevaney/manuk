@@ -104,7 +104,7 @@ fn session_loop<B: Backend + 'static>(
     if EAGER_PREWARM.load(std::sync::atomic::Ordering::Relaxed) {
         manuk_js::prewarm();
     }
-    rt.block_on(async move {
+    rt.block_on(manuk_net::RootProbe(async move {
         let mut s = Hub::new(make, log_dir).with_grants(grants);
         // FL.P1.1.b: once the agent has been quiet for SPARE_IDLE_MS, build the next document's JS realm so the
         // next navigate adopts it instead of paying the ~9 ms build. MANUK_SPARE_REALM=0 turns it off.
@@ -145,7 +145,7 @@ fn session_loop<B: Backend + 'static>(
                 .map_err(|e| format!("{e:#}"));
             let _ = job.reply.send(r);
         }
-    });
+    }));
 }
 
 /// Spawn the session thread around any backend built *on that thread* (it need not be `Send`).
