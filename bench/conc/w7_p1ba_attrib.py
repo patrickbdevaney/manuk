@@ -49,13 +49,14 @@ ATTR = ["fetch_scratch", "fetch_pre_send", "fetch_resolve", "fetch_tcp", "fetch_
 ATTR_TOL_MS = 0.05
 NET_TRACE = "--net-trace" in sys.argv
 NAMED = ["fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets", "settled", "nav_fit", "webmcp_poll"]
-def run_once():
+def run_once(pin=None):
     errf = tempfile.NamedTemporaryFile("w+", delete=False)
     # Confinement (landlock) denies a trace file in /tmp, so a traced run passes --no-confine (FL.P1.4.a notes).
     trace = os.path.join(tempfile.mkdtemp(prefix="p1ba-nt-"), "nt.tsv") if NET_TRACE else None
     argv = [os.environ.get("MANUK_MCP_BIN", f"{TARGET}/release/manuk-mcp"), "--backend", "engine", "--agent-profile=full"]
     extra = {"MANUK_NET_TRACE": trace} if trace else {}
     if trace: argv.append("--no-confine")
+    if pin: argv = ["taskset", "-c", pin] + argv
     p = subprocess.Popen(argv,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, env=dict(os.environ, RUST_LOG="off", MANUK_PHASE_TIMING="1", **extra), text=True)
     def w(o):
@@ -88,9 +89,18 @@ def run_once():
 med = statistics.median
 print("chrome_ver\trun\tstage\tp50_ms")
 ok = True
+# FL.P1.4.a.a.b.a.a.a.a.a: --pin=<cpulist> (repeatable, needs --keepalive) adds a control arm next to the default keepalive arm: the same server
+# under `taskset -c <list>` (every runtime thread shares those CPUs, so a worker wake needs no cross-CPU wake-up). Arms run interleaved; the
+# verdict compares ttfb_wake_sched p50 per arm with the unpinned arm and names the arm that removes >= 50%. --mutate-pin runs the
+# "pinned" arms unpinned (red case: nothing removes 50%, the verdict FAILs).
+PINS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--pin=")]
+MUTPIN = "--mutate-pin" in sys.argv
+ARMS = ([(None, "ka")] + [(None if MUTPIN else p, "pin" + p.replace(",", "_")) for p in PINS]) if PINS else [(None, "ka" if KEEPALIVE else "")]
+sched_by_arm = {}
 for r in range(R):
-    walls, calls, kinds = run_once()
-    rl = f"ka-{r+1}" if KEEPALIVE else str(r+1)
+  for pin, armname in ARMS:
+    walls, calls, kinds = run_once(pin)
+    rl = f"{armname}-{r+1}" if armname else str(r+1)
     for c in calls: c["webmcp_poll"] = c["call_total"] - c["call_ask"]
     stages = {k: med(c.get(k, 0.0) for c in calls) for k in NAMED}
     used = [k for k in NAMED if k != mut]
@@ -157,6 +167,7 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfbk_p50_us:ttfb_wake\t{ho_p50['ttfb_wake']*1000:.1f}")
     print(f"{cv}\t{rl}\tttfbk_p50_us:sum_gap\t{wk_gap*1000:.1f}\t{'PASS' if wk_gap <= ATTR_TOL_MS else 'FAIL'}")
     ok &= wk_gap <= ATTR_TOL_MS
+    sched_by_arm.setdefault(armname, []).append(wk_p50["ttfb_wake_sched"] * 1000)
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
         pooled_p50 = attr_p50["fetch_resolve"] + attr_p50["fetch_tcp"]
@@ -169,4 +180,14 @@ for r in range(R):
         for k in ("connect", "req", "body"): print(f"{cv}\t{rl}\tnet_trace_lines:{k}\t{kinds.get(k, 0)}")
         print(f"{cv}\t{rl}\tnet_trace_check\t{'PASS' if traced else 'FAIL'}")
         ok &= traced
+if PINS:
+    base_us = med(sched_by_arm["ka"]); named = []
+    print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:ka(unpinned)\t{base_us:.1f}")
+    for _, an in ARMS[1:]:
+        v = med(sched_by_arm[an]); cut = 1 - v / base_us if base_us else 0
+        print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:{an}\t{v:.1f}\tremoves {cut*100:.0f}%")
+        if cut >= 0.5: named.append(an)
+    verdict = bool(named)
+    print(f"{cv}\tcontrol\tarm_removing_ge50pct\t{','.join(named) or 'none'}\t{'PASS' if verdict else 'FAIL'}")
+    ok &= verdict
 sys.exit(0 if ok else 1)
