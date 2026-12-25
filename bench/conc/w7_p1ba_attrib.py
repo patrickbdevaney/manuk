@@ -149,6 +149,14 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfbh_p50_us:ttfb_handoff\t{wr_p50['ttfb_handoff']*1000:.1f}")
     print(f"{cv}\t{rl}\tttfbh_p50_us:sum_gap\t{ho_gap*1000:.1f}\t{'PASS' if ho_gap <= ATTR_TOL_MS else 'FAIL'}")
     ok &= ho_gap <= ATTR_TOL_MS
+    # FL.P1.4.a.a.b.a.a.a.a: ttfb_wake = ttfb_wake_call (submit -> Waker::wake) + ttfb_wake_sched (wake -> first IO poll).
+    WK = ["ttfb_wake_call", "ttfb_wake_sched"]
+    wk_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in WK}
+    for k in WK: print(f"{cv}\t{rl}\tttfbk_p50_us:{k}\t{wk_p50[k]*1000:.1f}")
+    wk_gap = abs(ho_p50["ttfb_wake"] - sum(wk_p50[k] for k in WK if k != mut))
+    print(f"{cv}\t{rl}\tttfbk_p50_us:ttfb_wake\t{ho_p50['ttfb_wake']*1000:.1f}")
+    print(f"{cv}\t{rl}\tttfbk_p50_us:sum_gap\t{wk_gap*1000:.1f}\t{'PASS' if wk_gap <= ATTR_TOL_MS else 'FAIL'}")
+    ok &= wk_gap <= ATTR_TOL_MS
     if KEEPALIVE:
         # FL.P1.4.a.a.b gate: on the pooled arm the new-connection stages (resolve + tcp) are 0 on measured navigates (p50).
         pooled_p50 = attr_p50["fetch_resolve"] + attr_p50["fetch_tcp"]

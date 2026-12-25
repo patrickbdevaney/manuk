@@ -5735,6 +5735,8 @@ impl FetchTiming {
             phase_log("ttfb_handoff", ms(st.ttfb_handoff));
             phase_log("ttfb_wake", ms(st.ttfb_wake));
             phase_log("ttfb_dispatch", ms(st.ttfb_dispatch));
+            phase_log("ttfb_wake_call", ms(st.ttfb_wake_call));
+            phase_log("ttfb_wake_sched", ms(st.ttfb_wake_sched));
             phase_log("ttfb_sock", ms(st.ttfb_sock));
             phase_log("ttfb_server", ms(st.ttfb_server));
             phase_log("ttfb_read", ms(st.ttfb_read));
