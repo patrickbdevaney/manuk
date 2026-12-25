@@ -1,0 +1,47 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	6	0	pass	1	9	30.301	3.513	24.0	0.98	1.809	29881	402		26399	26399
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	6	0	pass	1	10	98.835	4.025	90.0	1.474	3.335	33458	426		32814	32822
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	9	0	infra	0	4	16.268	1.632	12.0	1.51	1.125	12353	158	http 400: b'{"error":{"message":"Tool call validation failed: tool call validation failed: attempted to call too'	12106	12106
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	9	0	infra	0	7	264.738	2.773	77.0	1.53	183.434	22489	323	rate limited after retries	22070	22078
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	11	0	pass	1	7	4.855	3.134	0.0	0.954	0.767	22609	246		22128	22152
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	11	0	pass	1	7	33.748	2.855	28.0	0.954	1.938	22609	271		22144	22152
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	10	0	infra	0	3	194.477	1.676	9.0	1.395	182.405	9094	104	rate limited after retries	8908	8908
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	10	0	infra	0	0	181.979	0.0	0.0	0.0	181.979	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	6	0	fail	0	2	1.738	0.799	0.0	0.347	0.592	5950	59		5834	5858
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	6	0	pass	1	11	42.98	5.001	34.0	1.562	2.418	36589	615		35938	35946
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	12	0	infra	0	4	219.248	2.096	33.0	1.514	182.638	12353	169	rate limited after retries	12122	12130
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	12	0	infra	0	0	181.857	0.0	0.0	0.0	181.857	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	1	0	pass	1	11	37.75	4.143	30.0	1.554	2.053	36761	646		36104	36112
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	1	0	infra	0	2	183.68	0.837	0.0	0.922	181.922	5950	82	rate limited after retries	5850	5858
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	7	0	pass	1	9	50.505	3.653	43.0	1.544	2.308	29502	496		28966	28974
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	7	0	fail	0	2	1.958	0.928	0.0	0.35	0.681	5950	66		5850	5858
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	8	0	infra	0	9	304.211	4.835	107.0	7.519	184.857	29730	535	rate limited after retries	29148	29173
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	8	0	infra	0	0	181.875	0.0	0.0	0.0	181.875	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	11	0	pass	1	6	5.14	2.013	0.0	1.947	1.18	19152	284		18750	18758
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	11	0	infra	0	0	182.837	0.0	0.0	0.0	182.837	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	1	0	infra	0	1	182.643	0.277	0.0	0.344	182.023	2883	48	rate limited after retries	2867	2883
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	1	0	infra	0	0	181.896	0.0	0.0	0.0	181.896	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	2	0	pass	1	8	51.979	3.384	41.0	4.46	3.135	26432	384		25850	25875
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	2	0	fail	0	8	25.062	2.916	18.0	2.011	2.135	26013	404		25507	25515
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	5	0	pass	1	7	31.927	2.849	25.0	1.538	2.541	22802	254		22313	22337
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	5	0	infra	0	1	15.389	0.586	0.0	0.35	14.453	2885	48	http 400: b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed. Please adj'	2885	2885
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	3	0	pass	1	6	43.829	2.825	37.0	1.956	2.048	19152	299		18733	18758
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	3	0	pass	1	10	113.614	4.069	97.0	8.001	4.544	33852	591		33149	33157
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	10	0	infra	0	1	183.029	0.543	0.0	0.346	182.14	2885	48	rate limited after retries	2869	2885
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	10	0	infra	0	0	182.113	0.0	0.0	0.0	182.113	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	walk	4	0	infra	0	1	2.771	1.164	0.0	0.327	1.281	2885	48	http 400: b'{"error":{"message":"Tool call validation failed: tool call validation failed: attempted to call too'	2885	2885
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	walk	4	0	infra	0	7	274.539	3.012	85.0	1.529	184.999	22489	342	rate limited after retries	22070	22078
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	6	0	pass	1	7	36.163	2.848	29.0	1.954	2.361	22520	331		22054	22079
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	6	0	infra	0	1	183.003	0.516	0.0	0.329	182.159	2885	50	rate limited after retries	2885	2885
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	5	0	fail	0	2	1.991	0.795	0.0	0.342	0.853	5938	60		5822	5846
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	5	0	pass	1	6	4.616	2.044	0.0	0.925	1.646	19178	229		18760	18768
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	5	0	pass	1	11	95.233	4.653	79.0	6.503	5.077	37274	571		36535	36560
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	5	0	infra	0	4	198.66	1.304	12.0	1.928	183.428	12390	186	rate limited after retries	12135	12143
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	12	0	fail	0	2	2.102	0.859	0.0	0.336	0.907	5938	61		5822	5846
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	12	0	infra	0	0	182.342	0.0	0.0	0.0	182.342	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	7	0	fail	0	3	2.717	1.215	0.0	0.353	1.149	9107	94		8925	8933
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	7	0	fail	0	4	17.264	1.283	14.0	0.404	1.577	12340	139		12096	12104
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	late	1	0	infra	0	2	184.667	0.825	0.0	1.396	182.446	5945	89	rate limited after retries	5828	5853
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	late	1	0	infra	0	0	181.922	0.0	0.0	0.0	181.922	0	0	rate limited after retries	0	0
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc	form	9	0	infra	0	3	184.176	1.087	0.0	0.392	182.696	9107	125	rate limited after retries	8909	8933
+145.0.7632.116	3fedc3522	openai/gpt-oss-20b	seq	1	pw-proc+retry	form	9	0	infra	0	0	181.973	0.0	0.0	0.0	181.973	0	0	rate limited after retries	0	0

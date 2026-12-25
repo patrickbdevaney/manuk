@@ -1,0 +1,18 @@
+diff --git a/bench/conc/a6.py b/bench/conc/a6.py
+index 235adcc94..df325e3bb 100644
+--- a/bench/conc/a6.py
++++ b/bench/conc/a6.py
+@@ -30,9 +30,10 @@ MAX_TURNS = 14
+ # FL.A7.b: gpt-oss reasoning_effort. Unset = the provider default (medium), which fails with HTTP 400 "Parsing failed" on the
+ # 26-tool list (4/4 on a replayed failing history); low passes it (4/4). Same value for every arm, so the A/B stays equal.
+ EFFORT = {"reasoning_effort": os.environ["A6_REASONING_EFFORT"]} if os.environ.get("A6_REASONING_EFFORT") else {}
+-# FL.A7.b.a.a.a.a.a: A6_RETRY_400=reorder -> on a provider HTTP 400 the same request is retried ONCE with the tool list in a
+-# seeded new order (4/21 still 400 vs 24/35 for a plain retry, FL.A7.b.a.a.a.a). Applies to every arm; unset = no retry.
+-RETRY_400 = os.environ.get("A6_RETRY_400", "") == "reorder"
++# FL.A7.b.a.a.a.a.a: on a provider HTTP 400 the same request is retried ONCE with the tool list in a seeded new order (4/21 still
++# 400 vs 24/35 for a plain retry, FL.A7.b.a.a.a.a). Applies to every arm. DEFAULT ON since FL.A7.b.a.a.a.a.a.a.a (replicated GREEN,
++# seed 2); opt out with A6_RETRY_400=off (any value other than "reorder" also disables it).
++RETRY_400 = os.environ.get("A6_RETRY_400", "reorder") == "reorder"
+ RETRY_STATS = {"retried": 0, "cleared": 0}
+ ARMS = ["engine-proc-full", "chrome-mcp", "pw-proc"]
+ TURN_COLS = ["chrome_ver", "commit", "model", "mode", "n", "arm", "task", "rep", "agent", "turn", "model_s", "throttle_s", "browser_s", "harness_s", "turn_s", "tool", "tokens_in", "tokens_out", "http", "reuse_pct", "cached_tok_provider", "cached_tok_est", "cached_tok_any", "prefill_s", "decode_s"]
