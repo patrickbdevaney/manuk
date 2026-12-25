@@ -222,7 +222,12 @@ for r in range(R):
     print(f"{cv}\t{rl}\tttfbp_p50_us:sum_gap\t{pz_gap*1000:.1f}\t{'PASS' if pz_gap <= ATTR_TOL_MS else 'FAIL'}")
     pbig = max(PZ, key=lambda k: pz_p50[k]); pshare = pz_p50[pbig] / max(wz_p50["ttfb_root_prewarm"], 1e-9)
     print(f"{cv}\t{rl}\tttfbp_major_segment\t{pbig}\t{pshare*100:.0f}%\t{'PASS' if pshare >= 0.5 else 'FAIL'}")
-    ok &= pz_gap <= ATTR_TOL_MS and pshare >= 0.5
+    # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a: the throwaway global is skipped on pooled navigates, so no segment need dominate any more; the
+    # gate is instead ttfb_pw_global p50 <= 25 us and ttfb_root_prewarm p50 <= 145 - 100 us (baseline 145 us). MANUK_PREWARM_ALWAYS_GLOBAL=1 restores the old
+    # global (red).
+    pw_skip = pz_p50["ttfb_pw_global"] * 1000 <= 25 and wz_p50["ttfb_root_prewarm"] * 1000 <= 45
+    print(f"{cv}\t{rl}\tpw_global_skipped_p50_us\t{pz_p50['ttfb_pw_global']*1000:.1f}\t{wz_p50['ttfb_root_prewarm']*1000:.1f}\t{'PASS' if pw_skip else 'FAIL'}")
+    ok &= pz_gap <= ATTR_TOL_MS and (pshare >= 0.5 or pw_skip) and pw_skip
     # FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a: ttfb_pw_global = JS_NewGlobalObject (gnew) + evaluate_script("0") (geval); --mutate=<one of them> drops it (red). Names the half holding >=50%.
     GZ = ["ttfb_pw_gnew", "ttfb_pw_geval"]
     gz_p50 = {k: med(c.get(k, 0.0) for c in calls) for k in GZ}
