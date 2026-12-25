@@ -48,6 +48,11 @@ NOOP_FLOOR = 0.10; TOL = 1.0
 ATTR = ["fetch_scratch", "fetch_pre_send", "fetch_resolve", "fetch_tcp", "fetch_ttfb", "fetch_body", "fetch_post", "fetch_decode", "fetch_join_wait"]
 ATTR_TOL_MS = 0.05
 NET_TRACE = "--net-trace" in sys.argv
+# FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a: MANUK_P1BA_PHASE_TIMING=off runs the server WITHOUT MANUK_PHASE_TIMING (the variable is
+# removed from the child env, not set to 0: the engine gates on its presence). The stamps then write nothing, so the run reports only the
+# client wall (p50/p95 per run and the median of the per-run p50s); no stage gate applies. Default (unset or "on") is the stamped run.
+TIMING_OFF = os.environ.get("MANUK_P1BA_PHASE_TIMING", "on") == "off"
+if os.environ.get("MANUK_P1BA_PHASE_TIMING", "on") not in ("on", "off"): sys.exit("MANUK_P1BA_PHASE_TIMING must be on|off")
 NAMED = ["fetch_join_total", "pre_load", "load_async", "finish_loading", "service_websockets", "settled", "nav_fit", "webmcp_poll"]
 def run_once(pin=None):
     errf = tempfile.NamedTemporaryFile("w+", delete=False)
@@ -57,8 +62,11 @@ def run_once(pin=None):
     extra = {"MANUK_NET_TRACE": trace} if trace else {}
     if trace: argv.append("--no-confine")
     if pin: argv = ["taskset", "-c", pin] + argv
+    child_env = dict(os.environ, RUST_LOG="off", **extra)
+    if TIMING_OFF: child_env.pop("MANUK_PHASE_TIMING", None)
+    else: child_env["MANUK_PHASE_TIMING"] = "1"
     p = subprocess.Popen(argv,
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, env=dict(os.environ, RUST_LOG="off", MANUK_PHASE_TIMING="1", **extra), text=True)
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf, env=child_env, text=True)
     def w(o):
         p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
         while True:
@@ -73,6 +81,7 @@ def run_once(pin=None):
         walls.append((time.perf_counter() - t0) * 1000)
         assert not r["result"].get("isError"), r
     p.kill(); p.wait(); errf.flush()
+    if TIMING_OFF: return walls[5:], [], {}
     calls, cur = [], {}
     for l in open(errf.name):
         m = re.match(r"phase (\S+) ([\d.]+)", l)
@@ -97,10 +106,17 @@ PINS = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--pin=")]
 MUTPIN = "--mutate-pin" in sys.argv
 ARMS = ([(None, "ka")] + [(None if MUTPIN else p, "pin" + p.replace(",", "_")) for p in PINS]) if PINS else [(None, "ka" if KEEPALIVE else "")]
 sched_by_arm = {}
+wall_off_p50, wall_off_p95 = [], []
 for r in range(R):
   for pin, armname in ARMS:
     walls, calls, kinds = run_once(pin)
     rl = f"{armname}-{r+1}" if armname else str(r+1)
+    if TIMING_OFF:
+        q = statistics.quantiles(walls, n=20)
+        wall_off_p50.append(med(walls)); wall_off_p95.append(q[18])
+        print(f"{cv}\t{rl}\tphase_timing_off_client_wall_p50_ms\t{wall_off_p50[-1]:.3f}")
+        print(f"{cv}\t{rl}\tphase_timing_off_client_wall_p95_ms\t{wall_off_p95[-1]:.3f}")
+        continue
     for c in calls: c["webmcp_poll"] = c["call_total"] - c["call_ask"]
     stages = {k: med(c.get(k, 0.0) for c in calls) for k in NAMED}
     used = [k for k in NAMED if k != mut]
@@ -279,6 +295,10 @@ for r in range(R):
         for k in ("connect", "req", "body"): print(f"{cv}\t{rl}\tnet_trace_lines:{k}\t{kinds.get(k, 0)}")
         print(f"{cv}\t{rl}\tnet_trace_check\t{'PASS' if traced else 'FAIL'}")
         ok &= traced
+if TIMING_OFF:
+    print(f"{cv}\tall\tphase_timing_off_client_wall_p50_ms:median_of_runs\t{med(wall_off_p50):.3f}\truns={len(wall_off_p50)} N={N}")
+    print(f"{cv}\tall\tphase_timing_off_client_wall_p95_ms:median_of_runs\t{med(wall_off_p95):.3f}")
+    sys.exit(0)
 if PINS:
     base_us = med(sched_by_arm["ka"]); named = []
     print(f"{cv}\tcontrol\tttfb_wake_sched_p50_us:ka(unpinned)\t{base_us:.1f}")

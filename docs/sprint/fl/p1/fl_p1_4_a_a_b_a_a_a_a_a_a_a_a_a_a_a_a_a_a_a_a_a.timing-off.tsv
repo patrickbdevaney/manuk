@@ -1,0 +1,9 @@
+chrome_ver	run	stage	p50_ms
+145.0.7632.116	ka-1	phase_timing_off_client_wall_p50_ms	0.817
+145.0.7632.116	ka-1	phase_timing_off_client_wall_p95_ms	1.060
+145.0.7632.116	ka-2	phase_timing_off_client_wall_p50_ms	0.797
+145.0.7632.116	ka-2	phase_timing_off_client_wall_p95_ms	0.883
+145.0.7632.116	ka-3	phase_timing_off_client_wall_p50_ms	0.785
+145.0.7632.116	ka-3	phase_timing_off_client_wall_p95_ms	0.987
+145.0.7632.116	all	phase_timing_off_client_wall_p50_ms:median_of_runs	0.797	runs=3 N=200
+145.0.7632.116	all	phase_timing_off_client_wall_p95_ms:median_of_runs	0.987
