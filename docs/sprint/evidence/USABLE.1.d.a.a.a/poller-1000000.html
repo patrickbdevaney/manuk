@@ -1,0 +1,7 @@
+<!doctype html><html><body><p id=x>poller test</p><script>
+// same shape as bestbuy's React scheduler (chunk 7730): port1.onmessage re-posts through port2 while "work" remains.
+// Each message burns ~100 ms (stands in for the interleaved page work); stop after 1000000 messages.
+var c=new MessageChannel(),n=0;
+c.port1.onmessage=function(){var t=Date.now();while(Date.now()-t<100){} if(++n<1000000) c.port2.postMessage(null);};
+c.port2.postMessage(null);
+</script></body></html>

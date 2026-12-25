@@ -1,0 +1,20 @@
+USABLE.1.d.a.a.a, bestbuy.com (h52), chrome_ver=145.0.7632.116, release manuk at HEAD 03b4cffe7
+Method: bestbuy blocks curl, so manuk's own MANUK_HTTP_CACHE_DIR captured the page's JS; a COPY of the cache had the four
+candidate `port1.onmessage=<fn>` installers wrapped with a call counter / timer (page bytes otherwise unchanged; cache etag kept).
+Candidates: core-js task polyfill (libs/goteam/v26.44.1.js `a.port1.onmessage=O`), asap (chunks/75654 `l.port1.onmessage=c`),
+React scheduler (chunks/84f9ef10 `o.port1.onmessage=E` and chunks/7730 `C.port1.onmessage=A`).
+
+1. INSTALLER of p1: the React scheduler in chunks/7730-21e5692542009c72.js:
+   `var C=new MessageChannel,x=C.port2;C.port1.onmessage=A,l=function(){x.postMessage(null)}` (A = performWorkUntilDeadline).
+   The other three installers never reached 20 calls in 3/3 runs (no MCSTAT line from them). `updatePolling` is Apollo Client's
+   ObservableQuery (chunks/85732), reached via setTimeout(()=>this.updatePolling()) from subscribe().
+2. Per-task cost of the scheduler callback (3 runs): call n=1 5 ms; call n=9 174-179 ms (the one slow scheduler task, ~3.6-4.0 s into the
+   process, i.e. React render work); calls 10-60 cost ~2-3 ms each (20 calls = 262-279 ms, 40 = 311-332, 60 = 364-370 ms cumulative).
+   So the scheduler chain itself is ~7% of the 5 s drain (370 ms for ~60 calls); calls arrive ~55 ms apart, so the other ~90% of
+   the drain is OTHER tasks interleaved between messages (not named by this node -> follow-up).
+3. 5 s preemption reproduced in 3/3 runs (count 57-63, elapsed 5.007-5.073 s; two preemptions per run: deferred drain + load drain).
+4. Mutation (poller-*.html, same shape: port1.onmessage re-posts via port2, 100 ms/message):
+   re-posts forever -> PREEMPTED count=50 elapsed 5.00-5.02 s (2/2); stops after 20 messages -> no PREEMPTED, deferred done 0.2 ms (2/2).
+   The gate is red-capable: removing the re-post removes the preemption.
+Conclusion: the poller chain is a React scheduler that stays busy because work keeps arriving; it is cheap by itself. What eats the
+5 s is the other tasks between its messages.

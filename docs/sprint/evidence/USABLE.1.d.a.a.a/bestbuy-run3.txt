@@ -1,0 +1,9 @@
+2026-12-25T11:13:42.880775Z ERROR page.console: MCSLOW n=1 ms=5 at=2920
+2026-12-25T11:13:43.631410Z ERROR page.console: MCSLOW n=9 ms=178 at=3671
+2026-12-25T11:13:44.345495Z ERROR page.console: MCSTAT {"sched-7730":{"n":20,"ms":279.2999999999993}} t=4385
+2026-12-25T11:13:45.565436Z ERROR page.console: MCSTAT {"sched-7730":{"n":40,"ms":332.3000000000011}} t=5605
+2026-12-25T11:13:46.750257Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=57 elapsed_ms=5073 budget_ms=
+diag deferred done at 5.632127286s
+diag DCL done at 5.745293669s
+2026-12-25T11:14:00.625154Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=57 elapsed_ms=5007 budget_ms=
+diag load done at 19.435395497s
