@@ -140,6 +140,62 @@ static IO_WRITE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU
 /// connection task's first poll (splits the handoff into task wake-up + in-task dispatch).
 static IO_POLL_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// FL.P1.4.a.a.b.a.a.a.a: the first `Waker::wake` call on a hyper-spawned task after the request was submitted (stamped by
+/// `ProbeExec`'s waker wrapper; splits ttfb_wake into submit -> wake() call and wake() -> first IO poll).
+static TASK_WAKE_FIRST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn phase_timing_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some())
+}
+
+struct StampWaker(std::task::Waker);
+impl std::task::Wake for StampWaker {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.wake_by_ref();
+    }
+    fn wake_by_ref(self: &std::sync::Arc<Self>) {
+        let _ = TASK_WAKE_FIRST.compare_exchange(
+            0,
+            io_now_ns(),
+            std::sync::atomic::Ordering::Relaxed,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        self.0.wake_by_ref();
+    }
+}
+
+/// Polls `inner` with a waker that stamps `TASK_WAKE_FIRST` (only when MANUK_PHASE_TIMING is set).
+struct WakeProbe<F>(std::pin::Pin<Box<F>>);
+impl<F: std::future::Future> std::future::Future for WakeProbe<F> {
+    type Output = F::Output;
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<F::Output> {
+        let w = std::task::Waker::from(std::sync::Arc::new(StampWaker(cx.waker().clone())));
+        let mut cx2 = std::task::Context::from_waker(&w);
+        self.0.as_mut().poll(&mut cx2)
+    }
+}
+
+/// `TokioExecutor` that, under MANUK_PHASE_TIMING, wraps each spawned hyper task in a `WakeProbe`.
+#[derive(Clone)]
+struct ProbeExec(TokioExecutor);
+impl<F> hyper::rt::Executor<F> for ProbeExec
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    fn execute(&self, fut: F) {
+        if phase_timing_on() {
+            self.0.execute(WakeProbe(Box::pin(fut)));
+        } else {
+            self.0.execute(fut);
+        }
+    }
+}
+
 fn io_poll_stamp() {
     if IO_POLL_FIRST.load(std::sync::atomic::Ordering::Relaxed) == 0 {
         let _ = IO_POLL_FIRST.compare_exchange(
@@ -391,7 +447,7 @@ pub const HTTP2_MAX_HEADER_LIST_SIZE: u32 = 256 * 1024;
 fn client() -> &'static NetClient {
     static CLIENT: OnceLock<NetClient> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        Client::builder(TokioExecutor::new())
+        Client::builder(ProbeExec(TokioExecutor::new()))
             .http2_max_header_list_size(HTTP2_MAX_HEADER_LIST_SIZE)
             .build(TimedConnector(connector()))
     })
@@ -400,7 +456,7 @@ fn client() -> &'static NetClient {
 fn trusted_client() -> &'static NetClient {
     static CLIENT: OnceLock<NetClient> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        Client::builder(TokioExecutor::new())
+        Client::builder(ProbeExec(TokioExecutor::new()))
             .http2_max_header_list_size(HTTP2_MAX_HEADER_LIST_SIZE)
             .build(TimedConnector(trusted_connector()))
     })
@@ -442,6 +498,10 @@ pub struct DocStages {
     /// FL.P1.4.a.a.b.a.a.a: `ttfb_handoff` = `ttfb_wake + ttfb_dispatch`. Wake: request submitted until the connection task's
     /// first IO poll. Dispatch: that poll until the first request byte write.
     pub ttfb_wake: std::time::Duration,
+    /// FL.P1.4.a.a.b.a.a.a.a: `ttfb_wake` = `ttfb_wake_call + ttfb_wake_sched`. Call: submitted -> first `Waker::wake` on the
+    /// spawned task. Sched: that call -> the task's first IO poll (runtime scheduling + thread wake-up).
+    pub ttfb_wake_call: std::time::Duration,
+    pub ttfb_wake_sched: std::time::Duration,
     pub ttfb_dispatch: std::time::Duration,
     pub ttfb_sock: std::time::Duration,
     pub ttfb_server: std::time::Duration,
@@ -471,6 +531,8 @@ struct SendClock {
     io_write: std::time::Duration,
     io_handoff: std::time::Duration,
     io_wake: std::time::Duration,
+    io_wake_call: std::time::Duration,
+    io_wake_sched: std::time::Duration,
     io_dispatch: std::time::Duration,
     io_sock: std::time::Duration,
     io_server: std::time::Duration,
@@ -2088,6 +2150,8 @@ pub async fn fetch_document_or_download(url: &str, dir: &std::path::Path) -> Res
             stages.ttfb_write += clock.io_write;
             stages.ttfb_handoff += clock.io_handoff;
             stages.ttfb_wake += clock.io_wake;
+            stages.ttfb_wake_call += clock.io_wake_call;
+            stages.ttfb_wake_sched += clock.io_wake_sched;
             stages.ttfb_dispatch += clock.io_dispatch;
             stages.ttfb_sock += clock.io_sock;
             stages.ttfb_server += clock.io_server;
@@ -3293,6 +3357,7 @@ async fn send_raw_timed(
     IO_READ_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_WRITE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     IO_POLL_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
+    TASK_WAKE_FIRST.store(0, std::sync::atomic::Ordering::Relaxed);
     let t_req_ns = io_now_ns();
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
@@ -3375,7 +3440,16 @@ async fn send_raw_timed(
             let wake = std::time::Duration::from_nanos(pf - t_req_ns)
                 .saturating_sub(clock.connect)
                 .min(handoff);
+            // wake() call, clamped into [submit, first task poll]; no stamp (busy task, never woken) puts the whole wake in the sched half.
+            let wc = TASK_WAKE_FIRST
+                .load(std::sync::atomic::Ordering::Relaxed)
+                .clamp(t_req_ns, pf);
+            let wake_call = std::time::Duration::from_nanos(wc - t_req_ns)
+                .saturating_sub(clock.connect)
+                .min(wake);
             SendClock {
+                io_wake_call: wake_call,
+                io_wake_sched: wake.saturating_sub(wake_call),
                 io_wake: wake,
                 io_dispatch: handoff.saturating_sub(wake),
                 io_handoff: handoff,
