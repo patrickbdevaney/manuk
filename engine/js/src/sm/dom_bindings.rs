@@ -18513,7 +18513,13 @@ const CSSOM_PRELUDE: &str = r#"
         var write = function (o) {
             var out = [];
             for (var k in o) out.push(k + ': ' + o[k]);
-            el.setAttribute('style', out.join('; '));
+            var txt = out.join('; ');
+            // Blink's CSSOM setter records nothing when the declaration is unchanged. Rewriting the
+            // attribute anyway queued a MutationObserver record per assignment, so an observer that
+            // re-applies its style (apnews `changeBtnStyle`) re-fired forever in one microtask drain.
+            var cur = el.getAttribute('style');
+            if (cur === txt || (cur === null && txt === '')) return;
+            el.setAttribute('style', txt);
         };
         // A declaration value can carry a trailing `!important`. It is a PRIORITY, not part of the
         // value: `getPropertyValue` returns the value alone, `getPropertyPriority` returns 'important',
