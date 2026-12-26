@@ -311,6 +311,10 @@
   - L28 · Three details that keep it scoped
   - L43 · What it cost to find, which is the reusable part
 
+## An AWS WAF challenge page is a hard wall, not a page
+`docs/wiki/an-aws-waf-challenge-page-is-a-hard-wall.md`
+
+
 ## An element's `load` stops at the document; it never reaches the window
 `docs/wiki/an-element-load-never-reaches-the-window.md`
 
@@ -4139,4 +4143,4 @@
 
 
 ---
-3218 sections across 229 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3218 sections across 230 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -15205,6 +15205,18 @@ pub enum HardWall {
     Forbidden,
     /// `429 Too Many Requests` — rate/bot limiting.
     RateLimited,
+    /// An AWS WAF JS challenge: `202` + the `awsWafCookieDomainList` integration marker + a
+    /// `challenge.js` from an `awswaf.com` host (USABLE.0.b.a: amazon.com's trigger).
+    AwsWafChallenge,
+}
+
+/// Detect the AWS WAF JavaScript challenge from status + body (a `202` page that only exists to
+/// run `challenge.js`). Manuk does not run or solve it; the caller shows the honest interstitial.
+pub fn detect_aws_waf_challenge(status: u16, body: &str) -> bool {
+    status == 202
+        && body.contains("awsWafCookieDomainList")
+        && body.contains("challenge.js")
+        && body.contains(".awswaf.com/")
 }
 
 impl HardWall {
@@ -15213,6 +15225,7 @@ impl HardWall {
             HardWall::Challenge => "the site served a bot-challenge (cf-mitigated)",
             HardWall::Forbidden => "the site refused the request (HTTP 403)",
             HardWall::RateLimited => "the site rate-limited the request (HTTP 429)",
+            HardWall::AwsWafChallenge => "the site served an AWS WAF JavaScript bot challenge",
         }
     }
 }
@@ -15287,7 +15300,14 @@ pub async fn fetch_streaming_page(
 
     let mut sp = manuk_html::StreamParser::new();
     let mut first_paint: Option<LayoutBox> = None;
+    // First 16 KB of the raw body, kept only to recognise a WAF challenge page (status is known
+    // only at the end of the stream).
+    let mut head: Vec<u8> = Vec::new();
     let meta = manuk_net::fetch_streaming(url, |bytes| {
+        if head.len() < 16384 {
+            let n = (16384 - head.len()).min(bytes.len());
+            head.extend_from_slice(&bytes[..n]);
+        }
         sp.feed_bytes(bytes);
         if first_paint.is_none() && sp.body_started() {
             // Lay out the DOM-so-far (inline styles only) — the first paint.
@@ -15300,6 +15320,11 @@ pub async fn fetch_streaming_page(
     .await
     .with_context(|| format!("streaming fetch of {url}"))?;
 
+    if detect_aws_waf_challenge(meta.status, &String::from_utf8_lossy(&head)) {
+        let html = interstitial_html(meta.final_url.as_str(), HardWall::AwsWafChallenge);
+        let page = Page::load(&html, meta.final_url.as_str(), fonts, viewport_width);
+        return Ok((page, None));
+    }
     let page = Page::from_dom(sp.finish(), meta.final_url.as_str(), fonts, viewport_width);
     Ok((page, first_paint))
 }
@@ -16251,11 +16276,19 @@ pub async fn fetch_document(url: &str) -> Result<Loaded> {
                 path,
                 bytes,
             }),
-            manuk_net::DocOrDownload::Document(resp) => Ok(Loaded::Document {
-                csp: Csp::from_headers(&resp.headers, Some(&resp.final_url)),
-                html: resp.decoded_text(),
-                final_url: resp.final_url.to_string(),
-            }),
+            manuk_net::DocOrDownload::Document(resp) => {
+                let mut html = resp.decoded_text();
+                let mut csp = Csp::from_headers(&resp.headers, Some(&resp.final_url));
+                if detect_aws_waf_challenge(resp.status, &html) {
+                    html = interstitial_html(resp.final_url.as_str(), HardWall::AwsWafChallenge);
+                    csp = Csp::none();
+                }
+                Ok(Loaded::Document {
+                    csp,
+                    html,
+                    final_url: resp.final_url.to_string(),
+                })
+            }
         }
     } else {
         // `data:`/`file:`/local paths carry no headers, so no policy — and `'self'` would name
@@ -18756,6 +18789,21 @@ mod tests {
             page.content_height > wide,
             "narrower viewport should wrap taller"
         );
+    }
+
+    #[test]
+    fn aws_waf_challenge_detected_and_interstitial_is_honest() {
+        let waf = "<html><script>window.awsWafCookieDomainList=[];</script>\
+                   <script src=\"https://x.token.awswaf.com/y/challenge.js\"></script></html>";
+        assert!(detect_aws_waf_challenge(202, waf));
+        assert!(!detect_aws_waf_challenge(200, waf), "status gate");
+        assert!(!detect_aws_waf_challenge(202, "<p>Continue shopping</p>"));
+        assert!(!detect_aws_waf_challenge(
+            202,
+            &waf.replace("awsWafCookieDomainList", "x")
+        ));
+        let html = interstitial_html("https://www.amazon.com/", HardWall::AwsWafChallenge);
+        assert!(html.contains("AWS WAF"));
     }
 
     #[test]
