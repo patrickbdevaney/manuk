@@ -53,3 +53,12 @@ float context is empty (and stays empty), and cw/pch/prev_margin/fractional orig
 subtrees of <=400 boxes and >=100 us. Gate `toggle-probe.sh` (LIMIT_MS now 60): median layout total_ms 51.4 and 53.4 over two
 runs (14-15 passes; memo_hits 179, misses 61; memo_prep_ms ~31 is now the larger part), vs ~93 with `MANUK_NO_SOLVE_MEMO=1`
 (red against 60). PNG byte-identical to the memo-off one; `MANUK_SOLVE_MEMO_VERIFY=1` logged no mismatch.
+
+## Peak RSS of the Site::Block entries (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b.b, chrome_ver=145.0.7632.116)
+Gate `bench/apnews-shaped/rss-probe.sh` (same one-class-toggle page as toggle-probe.sh; `/usr/bin/time -v` "Maximum resident set size";
+3 interleaved runs per arm; PSI `some avg10` sampled before/after each run, all 0.00, none invalid; binary built from main HEAD 49a5387ef
+in a clean worktree, so the uncommitted foreign engine/layout/src/taffy_tree.rs edit is not in it). Peak RSS per run, memo ON (default): 513852 / 514752 / 515068 kB; memo OFF (`MANUK_NO_SOLVE_MEMO=1`):
+473716 / 473804 / 472800 kB. Median on 502.7 MB, off 462.6 MB, **delta +40.1 MB** against the 500 MB red line: GREEN, so
+`BLOCK_MAX_BOXES` (400) stays as it is. Mutant `LIMIT_MB=1` on the same runs: delta 42.8 MB, RED. The fixture render is bimodal
+even with the memo off, so the PNGs of the two arms are not compared here (informational only).
+Each run is wrapped in `systemd-run --user --scope -p MemoryMax=16G`; the box had 28 GiB free and no memory pressure.
