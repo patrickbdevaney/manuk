@@ -46,7 +46,7 @@ use mozjs::jsapi::{
     JSPROP_ENUMERATE,
 };
 use mozjs::jsval::{
-    BooleanValue, Int32Value, NullValue, ObjectValue, PrivateValue, UndefinedValue,
+    BooleanValue, DoubleValue, Int32Value, NullValue, ObjectValue, PrivateValue, UndefinedValue,
 };
 use mozjs::rooted;
 use mozjs::rust::wrappers2::{
@@ -8251,6 +8251,23 @@ unsafe fn el_get_children(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> 
     true
 }
 
+/// `__treeSeq(node)` — the node's arena `Dom::tree_seq` (bumped on every child-list link/unlink), or
+/// `-1` for a non-node. The cache key for `collections.js` live-collection snapshots: equal means no
+/// childNodes/children list in that document changed.
+unsafe fn host_tree_seq(_cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    let mut out = -1.0f64;
+    if argc >= 1 {
+        let a = *vp.add(2);
+        if a.is_object() {
+            if let Some((dom, _)) = node_and_dom(a.to_object()) {
+                out = (*dom).tree_seq() as f64;
+            }
+        }
+    }
+    *vp = DoubleValue(out);
+    true
+}
+
 /// `element.childNodes` — all child nodes as a static Array.
 unsafe fn el_get_child_nodes(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
     if let Some((dom, node)) = this_node(vp) {
@@ -14646,6 +14663,14 @@ pub unsafe fn install_inner(
         c"__inlineHandlerNodes".as_ptr(),
         host_fn!(inline_handler_nodes),
         0,
+        0,
+    );
+    JS_DefineFunction(
+        &mut wrap_cx(cx),
+        global.handle(),
+        c"__treeSeq".as_ptr(),
+        host_fn!(host_tree_seq),
+        1,
         0,
     );
     JS_DefineFunction(

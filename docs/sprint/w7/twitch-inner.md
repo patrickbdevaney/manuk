@@ -30,3 +30,15 @@ chrome_ver=145.0.7632.116, same command, 3 sampled runs each, baseline binary (H
 | `asArray` share of microtask | 36.0 / 23.7 / 21.8% | 41.5 / 41.9 / 42.0% (absolute 300-360 ms, unchanged) |
 
 Gate status: the `__splitRules` clause and the >=30% loop-eval clause are met; the "`__splitRules`+`asArray` < 20%" clause is NOT met for the microtask, because `asArray` (collections.js `live()` recomputing `childNodes`/`children` on every `.length`/index) is a separate, unchanged ~300 ms. Follow-up node filed.
+
+## USABLE.0.a.b.b.a.a.a.a.a.a.a — live childNodes/children/getElementsByTagName snapshots cached per child-list epoch
+
+`collections.js` live() rebuilt the whole native child list on every `.length`/`[i]`; it now caches per (element, accessor) keyed on `__treeSeq(el)` (new `Dom::tree_seq`, bumped on every child-list link/unlink). chrome_ver=145.0.7632.116, 3 sampled runs (target/u0a-run/d1-d3) vs n1-n3:
+
+| | before (n1-n3) | after (d1-d3) |
+|---|---|---|
+| event-loop eval | 3097 / 3070 / 2803 ms | 2261 / 2301 / 2343 ms (-24% vs mean) |
+| `asArray` in n5 microtask | 40.7-46.6% (317-385 ms, run c1-c3 on the pre-cache binary) | absent from top-5 inner functions; microtask is 19.3% of loop time (437 ms) |
+| `asArray` in p1.onmessage task | 11-13% | absent from top-5 |
+
+Gate: g_live_collection_snapshot_cache (every mutation kind: append/insertBefore/remove/replace/fragment/move/innerHTML/textContent); red when `snap()` ignores the sequence.
