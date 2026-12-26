@@ -9034,6 +9034,30 @@ fn has_pending_fetch(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> boo
     .is_some()
 }
 
+/// USABLE.1.d.a.c: **a zero-delay chain must not freeze the virtual clock for everyone else.**
+/// Tasks run in `(due, seq)` order and time only jumps when the next task is LATER than now, so a
+/// poller that re-posts itself at the current instant (React scheduler's MessageChannel, a `setTimeout(0)`
+/// loop) keeps `__now` where it is for as long as it runs, and every delayed timer queued behind it
+/// (bestbuy's header menu and utility nav mount from such timers) starves for the whole page. A real
+/// browser's wall clock moves while that chain runs. When a drain gives up on a spinner, move the
+/// virtual clock to the soonest delayed task the budget allows: the next drain then runs the delayed
+/// work ahead of the poller's later re-posts. Deterministic (no wall time is read).
+const SPIN_CLOCK_JUMP: &str = "(function(){ \
+     var soon = Infinity; \
+     for (var i = 0; i < __tasks.length; i++) { \
+       var w = __tasks[i].w; \
+       if (w > __now && w <= __timeBudget && w < soon) { soon = w; } \
+     } \
+     if (soon === Infinity) { return false; } \
+     __now = soon; return true; })()";
+
+fn jump_clock_past_spinner(rt: &mut Runtime, global: mozjs::rust::HandleObject) {
+    if std::env::var_os("MANUK_SPIN_CLOCK_OFF").is_some() {
+        return;
+    }
+    let _ = eval(rt, global, SPIN_CLOCK_JUMP, "event_loop_spin_clock.js");
+}
+
 pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<u32, String> {
     let mut count = 0u32;
     let started = std::time::Instant::now();
@@ -9103,6 +9127,7 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
                          converging. Painting what we have."
                     );
                     note_drain_stopped_short();
+                    jump_clock_past_spinner(rt, global);
                     break;
                 }
                 tracing::debug!(count, "event loop yields to the host: fetches are queued");
@@ -9123,6 +9148,7 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
                      have. The alternative is a frozen tab."
                 );
                 note_drain_stopped_short();
+                jump_clock_past_spinner(rt, global);
                 break;
             }
             // **The same policy, measured in the unit the user actually feels.** Checked only on the
