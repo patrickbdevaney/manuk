@@ -3895,6 +3895,10 @@
   - L43 · The limits, asserted rather than implied
   - L51 · A test that asserts the right thing about a link it cannot follow
 
+## The load trace names every JS eval
+`docs/wiki/the-load-trace-names-every-js-eval.md`
+
+
 ## The numeric font weight was refused
 `docs/wiki/the-numeric-font-weight-was-refused.md`
 
@@ -4143,4 +4147,4 @@
 
 
 ---
-3218 sections across 230 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3218 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

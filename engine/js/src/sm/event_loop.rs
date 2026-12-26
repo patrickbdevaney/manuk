@@ -9831,7 +9831,29 @@ fn eval_cached(
 
 /// Evaluate `src` and return its (unrooted, immediately-consumed) value. Kept local
 /// so callers never touch rooting.
+/// USABLE.0.a.b.b.a.a.a: one `MANUK_NET_TRACE` line `js_eval <dur_us> <file>` per host-driven eval
+/// (timer/task runner, microtask checkpoint, fetch delivery, ...), so the load window's JS time is
+/// named instead of sitting in gaps between other events. Free when tracing is off.
+/// `MANUK_NET_TRACE_NO_JS=1` drops these lines (the coverage check's mutation).
+fn trace_js_span(kind: &str, file: &str, t: std::time::Instant) {
+    if manuk_net::nettrace::enabled() && std::env::var_os("MANUK_NET_TRACE_NO_JS").is_none() {
+        manuk_net::nettrace::emit(kind, &format!("{}\t{file}", t.elapsed().as_micros()));
+    }
+}
+
 fn eval(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    src: &str,
+    file: &str,
+) -> Result<mozjs::jsapi::Value, String> {
+    let t = std::time::Instant::now();
+    let r = eval_untraced(rt, global, src, file);
+    trace_js_span("js_eval", file, t);
+    r
+}
+
+fn eval_untraced(
     rt: &mut Runtime,
     global: mozjs::rust::HandleObject,
     src: &str,
@@ -9876,6 +9898,18 @@ fn spinner_summary(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Strin
 }
 
 fn eval_string(
+    rt: &mut Runtime,
+    global: mozjs::rust::HandleObject,
+    src: &str,
+    file: &str,
+) -> Result<Option<String>, String> {
+    let t = std::time::Instant::now();
+    let r = eval_string_untraced(rt, global, src, file);
+    trace_js_span("js_eval", file, t);
+    r
+}
+
+fn eval_string_untraced(
     rt: &mut Runtime,
     global: mozjs::rust::HandleObject,
     src: &str,

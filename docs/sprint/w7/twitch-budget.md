@@ -109,3 +109,11 @@ Unique URLs per run: 241, 241, 241
 | el:wire_inline.js | 0 | 0 | 0 |
 | el:document_url.js | 0 | 0 | 0 |
 | el:doc_proto.js | 0 | 0 | 0 |
+
+## Coverage follow-up (USABLE.0.a.b.b.a.a.a)
+
+chrome_ver=145.0.7632.116. The ~9 s of untraced time was page JS. New trace lines: `js_eval <dur_us> <file>` on every host-driven eval (`engine/js/src/sm/event_loop.rs`: timer/task runner `event_loop_tick.js`, microtask checkpoint `event_loop_micro.js`, fetch delivery, animation pump) and `js_script <dur_us> <url> inline#N` per page script (`stencil_cache.rs::evaluate_page_script`). `scripts/twitch-budget.py` now takes the union of every named span (JS, waits, cascade/layout, req/body/connect; `phase` aggregates excluded) over 0..last event and fails below 90% (`COVERAGE_MIN`).
+
+Three fresh runs (wall 13.4 / 12.1 / 11.5 s, memory PSI quiet), full tables in `docs/sprint/w7/twitch-coverage.md`: **coverage 92.5% / 93.2% / 92.6%**, largest remaining gap 223 ms. Run 1 JS by label: `event_loop_tick.js` 3.69 s over 2577 tasks, `event_loop_micro.js` 1.77 s over 5562 checkpoints, `k.twitchcdn.net ... /fp` (Kasada) inline script 0.32 s, twitch.tv inline#248 0.30 s. So the unattributed time is mostly timer/task callbacks (3.7 s) and microtasks (1.8 s) of page JS, not engine work.
+
+Red proofs: (a) the same three traces with `js_eval`/`js_script` lines deleted: coverage 52.3 / 53.5 / 53.4%, GATE RED; (b) a live run with `MANUK_NET_TRACE_NO_JS=1`: 0 JS lines, coverage 58.7%.

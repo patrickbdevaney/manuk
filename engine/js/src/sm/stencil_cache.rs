@@ -240,6 +240,13 @@ pub fn evaluate_page_script(
             mozjs::rust::evaluate_script(rt.cx(), global, src, rval.handle_mut(), opts)
         }
     };
+    // USABLE.0.a.b.b.a.a.a: the page script's own run, named in the load trace (see event_loop::trace_js_span).
+    if manuk_net::nettrace::enabled() && std::env::var_os("MANUK_NET_TRACE_NO_JS").is_none() {
+        manuk_net::nettrace::emit(
+            "js_script",
+            &format!("{}\t{}", t0.elapsed().as_micros(), name.to_string_lossy()),
+        );
+    }
     if std::env::var_os("MANUK_SCRIPT_TIMING").is_some() {
         let kind = if cache_dir().is_none() {
             "plain"

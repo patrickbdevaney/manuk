@@ -27,6 +27,8 @@ import statistics
 import sys
 
 SPREAD_MAX = 0.20
+COVERAGE_MIN = 0.90  # USABLE.0.a.b.b.a.a.a: named spans must cover >= 90% of the traced window
+NOT_SPANS = ("phase", "reflow", "epoch")  # `phase` lines are aggregates of other spans; they would cover the window by construction
 TOP_SPANS = ("dynscript_wait", "layout_pass", "dynscript_eval")  # the three named costs (see docs/sprint/w7/twitch-budget.md)
 
 
@@ -34,6 +36,8 @@ def parse_trace(path):
     out = {"phases": collections.Counter(), "spans": collections.Counter(), "span_n": collections.Counter(),
            "forced_n": 0, "forced_ms": 0.0, "reqs": [], "events": 0}
     last_cascade = last_layout = 0
+    out["iv"] = []  # (start_us, end_us, kind): every named span, for the coverage union
+    req_start = {}
     if not os.path.exists(path):
         return None
     for line in open(path, encoding="utf-8", errors="replace"):
@@ -43,6 +47,20 @@ def parse_trace(path):
         out["events"] += 1
         out["last_us"] = int(f[0]) if f[0].isdigit() else out.get("last_us", 0)
         kind = f[1]
+        try:
+            t_us = int(f[0])
+            if kind in ("dns", "connect") and len(f) >= 4:
+                out["iv"].append((t_us - int(f[3]), t_us, kind))
+            elif kind == "req" and len(f) >= 5:
+                st = int(f[3])
+                req_start[f[2]] = st
+                out["iv"].append((st, st + int(f[4]), "req"))
+            elif kind == "body" and f[2] in req_start:
+                out["iv"].append((req_start[f[2]], t_us, "body"))
+            elif kind not in NOT_SPANS + ("q",) and len(f) >= 3 and re.fullmatch(r"\d+", f[2] or ""):
+                out["iv"].append((t_us - int(f[2]), t_us, kind))
+        except ValueError:
+            pass
         if kind == "phase" and len(f) >= 4:
             try:
                 out["phases"][f[2]] += int(f[3]) / 1000.0
@@ -67,6 +85,28 @@ def parse_trace(path):
             elif kind == "layout_pass":
                 last_layout = us
     return out
+
+
+def coverage(tr):
+    """(covered_fraction, window_us, uncovered gaps [(start_us, len_us)] sorted longest first, per-kind exclusive-ish us).
+
+    Window = 0 .. last event. Covered = the union of every named span's [start, end] (JS evals, scripts, waits,
+    cascade/layout, requests, connects). Overlaps are counted once."""
+    end = tr.get("last_us", 0)
+    if end <= 0:
+        return 0.0, 0, [], {}
+    ivs = sorted((max(0, a), min(end, b), k) for a, b, k in tr["iv"] if b > a)
+    gaps, cur, covered = [], 0, 0
+    for a, b, _k in ivs:
+        if a > cur:
+            gaps.append((cur, a - cur))
+        if b > cur:
+            covered += b - max(a, cur)
+            cur = b
+    if cur < end:
+        gaps.append((cur, end - cur))
+    gaps.sort(key=lambda g: -g[1])
+    return covered / end, end, gaps, {}
 
 
 def dup_stats(reqs):
@@ -217,6 +257,21 @@ def main():
         for k in sorted(js_names, key=lambda k: -max(r["js"].get(k, 0) for r in data)):
             lines.append(f"| {k} | " + " | ".join(f"{r['js'].get(k,0):.0f}" for r in data) + " |")
 
+    # coverage: how much of the traced window the named spans explain
+    lines.append("\n### Coverage of the traced window by named spans (union; overlaps counted once)\n")
+    lines.append("| run | window (s) | covered (s) | covered | largest uncovered gaps (ms @ t=s) |")
+    lines.append("|---|---|---|---|---|")
+    covs = []
+    for r in data:
+        frac, win, gaps, _ = coverage(r["tr"])
+        covs.append(frac)
+        g = ", ".join(f"{ln/1000:.0f}@{st/1e6:.1f}" for st, ln in gaps[:4]) or "-"
+        lines.append(f"| {os.path.basename(r['dir'])} | {win/1e6:.2f} | {frac*win/1e6:.2f} | {frac*100:.1f}% | {g} |")
+        tsv.append(f"{os.path.basename(r['dir'])}\tspan_coverage_pct\t{frac*100:.1f}")
+    for label, frac in zip(names, covs):
+        if frac < COVERAGE_MIN:
+            problems.append(f"coverage: {label} named spans cover {frac*100:.1f}% of the traced window < {COVERAGE_MIN*100:.0f}%")
+
     # stability gate
     walls = [r["time"]["wall"] for r in data]
     refl = [r["tr"]["forced_ms"] for r in data]
@@ -246,7 +301,7 @@ def main():
     if problems:
         print("GATE RED:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 1
-    print(f"GATE GREEN: {len(data)} runs, all traces are loads, spread < {SPREAD_MAX*100:.0f}% on wall, forced reflows and the top-3 spans", file=sys.stderr)
+    print(f"GATE GREEN: {len(data)} runs, all traces are loads, spread < {SPREAD_MAX*100:.0f}% on wall, forced reflows and the top-3 spans, span coverage >= {COVERAGE_MIN*100:.0f}% ({', '.join(f'{c*100:.1f}%' for c in covs)})", file=sys.stderr)
     return 0
 
 
