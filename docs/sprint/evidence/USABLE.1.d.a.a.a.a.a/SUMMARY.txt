@@ -1,0 +1,13 @@
+USABLE.1.d.a.a.a.a.a, bestbuy.com (h52), chrome_ver=145.0.7632.116 (MANUK_CHROME_PIN), release manuk, MANUK_TASK_MS=1.
+TRIGGER NAMED (diagnostic REFLOWWHY at forced_reflow's post-early-return point, why-before.txt): 235 forced reflows in a run;
+ 204 mut=false anim_due=true, 15 mut=true anim_due=true, 15 mut=true anim_due=false, 1 needs_sample. rt_running=false in all 235.
+ => NOT any_running_transition. It is animation::is_live() (dom_bindings.rs doc_manuk_transition_tick: `any_running_realtime() || is_live()`)
+ with a never-ending live animation: anim_due = live && any_running_live && clock-laid_out_clock>=4ms, true at every task because the
+ drain's virtual clock jumps ~1 s per task. Every macrotask boundary therefore re-cascades + lays out the whole page (~50-80 ms).
+FIX TRIED (branch wip/USABLE.1.d.a.a.a.a.a, NOT landed): throttle the tick's animation sampling to once per 32 task boundaries unless
+ needs_sample or an animationstart/end is due. A virtual-time throttle (100 ms, 1000 ms) did nothing (clock moves ~1 s/task).
+RESULT fix-t1..t3.txt: tasks run 19458 / 3249 / 19522 (before: ~65 per cut drain); PREEMPTED at 5.0 s: 1 / 0 / 1 (count=1263, 1327 tasks);
+ rows reflow_n>=1 & reflow_ms>=10: 610 / 101 / 612 (before ~60). Reflow still 52% of task ms (39.8 s of 75.6 s over the run): the drain now
+ executes 20x more tasks, so absolute counts are not comparable; per task the reflow rate fell 1/1 -> 1/32.
+GATE (pre-registered): rows <5 per run AND drain not cut in 3/3 -> RED (rows 610/101/612; cut in 2/3). Not landed.
+Residual: remaining reflows are ~65 ms each (page-sized), the other 1/32 of tasks; and the React scheduler chain is now long enough to hit 5 s again.
