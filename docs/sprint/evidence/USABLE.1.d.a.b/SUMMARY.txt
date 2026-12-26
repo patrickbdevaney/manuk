@@ -1,0 +1,5 @@
+USABLE.1.d.a.b bestbuy (h52), chrome_ver=145.0.7632.116, release manuk, 2026-12-26, host load avg ~18 (was ~65 at USABLE.1.d.a).
+No engine change: the USABLE.1.d.a unserved-yield give-up already holds the gate once the host is not saturated.
+GATE: scripts/human-scorecard.py h52 alone x3 --ref-retry: cold 18.5 / 15.2 / 17.8 s (all < 25 s; all noref: Chrome reference capture fails).
+MUTATION: MANUK_YIELD_UNSERVED_OFF=1 -> engine:timeout cold=60.1 s (RED).
+Direct renders: 19.7 s and 16.7 s wall; after the first give-up ~8 drains of 250 tasks at ~0.5 s each remain (possible future cut).
