@@ -18,9 +18,17 @@ A third rule keeps a BLOCKED node from being a dead end once its follow-ups have
 2026-10-29): a BLOCKED node with at least one follow-up, and no follow-up still TODO or IN_PROGRESS, is
 offered for a REVISIT at its own ring and priority. It is offered while the loop log shows fewer than two
 `⛔ node <id>` lines for it, so a node is revisited at most twice and can never cycle.
+
+A fourth rule stops dated waits from burning attempts (owner OK 2026-12-25: four calendar-gated A7 nodes were
+re-dispatched, some on opus, only to re-record "still before the window"). A node whose notes carry
+`not_before=YYYY-MM-DDTHH:MM` (local time) is never offered before that time, and no BLOCKED ancestor of it is
+revisited before then either. Once the time passes, a BLOCKED node carrying it is offered ONCE (if it was last
+blocked before that time), whatever its block count; to wait again, the agent writes a later not_before.
 """
 import csv
+import re
 import sys
+from datetime import datetime
 from pathlib import Path
 
 GRAPH = Path(__file__).resolve().parent.parent / "docs/sprint/GRAPH.tsv"
@@ -34,6 +42,30 @@ def block_count(node_id: str) -> int:
     except OSError:
         return 0
     return sum(1 for line in text.splitlines() if f"\u26d4 node {node_id} " in line)
+
+
+NOT_BEFORE = re.compile(r"not_before=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})")
+
+
+def not_before(r: dict):
+    m = NOT_BEFORE.search(r["notes"])
+    return datetime.fromisoformat(m.group(1)) if m else None
+
+
+def last_block(node_id: str):
+    """Local time of the last `⛔ node <id>` line in the loop log, or None."""
+    try:
+        text = LOG.read_text(errors="replace")
+    except OSError:
+        return None
+    last = None
+    for line in text.splitlines():
+        if f"\u26d4 node {node_id} " in line:
+            try:
+                last = datetime.strptime(line[:19], "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                pass
+    return last
 
 
 def depth(node_id: str) -> int:
@@ -75,17 +107,31 @@ def main() -> int:
             return True
         return status.get(dep) == "BLOCKED" and node_id.startswith(dep + ".")
 
+    now = datetime.now()
+
+    def gated(r: dict) -> bool:
+        nb = not_before(r)
+        return nb is not None and now < nb
+
+    def due(r: dict) -> bool:
+        nb = not_before(r)
+        if nb is None or now < nb:
+            return False
+        lb = last_block(r["id"])
+        return lb is None or lb < nb
+
     def revisit(r: dict) -> bool:
         kids = [x for x in rows if x["id"].startswith(r["id"] + ".")]
         return (bool(kids) and not any(x["status"] in ("TODO", "IN_PROGRESS") for x in kids)
+                and not gated(r) and not any(gated(x) for x in kids)
                 and block_count(r["id"]) < 2)
 
     ready = []
     for i, r in enumerate(rows):
-        if r["status"] == "BLOCKED" and revisit(r):
+        if r["status"] == "BLOCKED" and (due(r) or revisit(r)):
             ready.append((int(r["ring"]), int(r["pri"]), i, r))
             continue
-        if r["status"] != "TODO":
+        if r["status"] != "TODO" or gated(r):
             continue
         if all(met(r["id"], d) for d in deps_of[r["id"]]):
             ring = int(r["ring"])
