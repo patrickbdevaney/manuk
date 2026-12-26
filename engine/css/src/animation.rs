@@ -85,6 +85,8 @@ struct AnimState {
     /// last sample; `INFINITY` when paused or it never ends (an infinite count). Lets a host with no
     /// frame clock jump straight to the next event instead of polling a spinner forever.
     next_ms: f64,
+    /// Running ms (from `last_ms`) until the next start/iteration/end EVENT of this animation.
+    due_ms: f64,
 }
 
 /// Turn live (per-frame) animation on or off. Off = the static clock-0 behaviour every render
@@ -123,6 +125,16 @@ pub fn next_event_in_ms() -> Option<f64> {
             .fold(f64::INFINITY, f64::min)
     });
     m.is_finite().then_some(m)
+}
+/// Would sampling the live animations at `now_ms` queue any event (start, iteration, end)? When not,
+/// a sample changes only painted values, which a task boundary need not pay a whole-page
+/// cascade+relayout for: the frame that is actually shown re-samples. A paused animation never is.
+pub fn event_due_at(now_ms: f64) -> bool {
+    ANIMS.with(|a| {
+        a.borrow()
+            .values()
+            .any(|s| !s.ended && s.last_ms + s.due_ms <= now_ms)
+    })
 }
 /// Live, but no cascade has sampled since going live: the next cascade must run even if no DOM
 /// mutation or running transition would otherwise ask for one.
@@ -535,6 +547,7 @@ fn live_now(
             ended: false,
             seen: true,
             next_ms: f64::INFINITY,
+            due_ms: f64::INFINITY,
         });
         st.seen = true;
         // Running time moves only while the animation is not paused. Resuming continues from the
@@ -547,9 +560,11 @@ fn live_now(
         let dur = dur_s as f64 * 1000.0;
         let elapsed = local - delay_s as f64 * 1000.0;
         st.next_ms = f64::INFINITY;
+        st.due_ms = f64::INFINITY;
         if !st.ended {
             if elapsed < 0.0 && !st.started && !paused {
                 st.next_ms = -elapsed;
+                st.due_ms = -elapsed;
             }
             if elapsed >= 0.0 && !st.started {
                 st.started = true;
@@ -569,6 +584,17 @@ fn live_now(
                 } else if dur > 0.0 {
                     if total.is_finite() && !paused {
                         st.next_ms = total - elapsed;
+                    }
+                    if !paused {
+                        // An infinite animation's iteration events are not a reason to re-cascade
+                        // at a task boundary (they are delivered, coalesced, by the next sample);
+                        // a finite one's are, so its listener sees each lap.
+                        let to_iter = if total.is_finite() {
+                            (st.iteration + 1) as f64 * dur - elapsed
+                        } else {
+                            f64::INFINITY
+                        };
+                        st.due_ms = to_iter.min(total - elapsed).max(0.0);
                     }
                     let it = (elapsed / dur).floor() as u64;
                     if it > st.iteration {

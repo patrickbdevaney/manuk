@@ -1,0 +1,24 @@
+2026-12-26T07:39:56.711358Z DEBUG manuk_js::sm::event_loop: drain complete count=0 elapsed_ms=194
+2026-12-26T07:40:01.767744Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=3903
+2026-12-26T07:40:04.589831Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2401
+2026-12-26T07:40:07.088120Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2495
+2026-12-26T07:40:10.166244Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2546
+2026-12-26T07:40:12.673350Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2506
+2026-12-26T07:40:15.119019Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2445
+2026-12-26T07:40:17.417124Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2297
+2026-12-26T07:40:19.764539Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2347
+2026-12-26T07:40:22.270720Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2505
+2026-12-26T07:40:24.637010Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2365
+2026-12-26T07:40:27.110984Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2473
+2026-12-26T07:40:29.462692Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2351
+2026-12-26T07:40:31.705641Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2242
+2026-12-26T07:40:34.026524Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2320
+2026-12-26T07:40:36.411992Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2385
+2026-12-26T07:40:38.714134Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2301
+2026-12-26T07:40:40.884396Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2170
+2026-12-26T07:40:43.234948Z DEBUG manuk_js::sm::event_loop: drain complete count=1000 elapsed_ms=2350
+2026-12-26T07:40:48.363975Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-b
+2026-12-26T07:40:48.363982Z DEBUG manuk_js::sm::event_loop: drain complete count=2157 elapsed_ms=5001
+TASKMS ms=475.668 reflow_ms=469.126 reflow_n=3 at=493.913 ran name="function(){dq.push(G2);tx[FF()[gb(lm)].apply(null,[bS(Mj),bk])][Oq()[qL(Cj)].apply(null,[Wq,Ub,-MzQ,80,Pj,Bb])](h5Q[FF()[gb(SX)](-rO
+TASKMS ms=833.900 reflow_ms=819.689 reflow_n=20 at=1876.475 ran name="function(){var CKQ=this;var P6Q=arguments;dq.push(xh);var H7Q;return H7Q=new (tx[sY(typeof zH()[J8(Cj)],qj(qU()[ZO(S1)].call(null,
+2026-12-26T07:40:52.541288Z DEBUG manuk_js::sm::event_loop: drain complete count=194 elapsed_ms=3036

@@ -492,15 +492,39 @@ fn cmd_render(args: &[String]) -> Result<()> {
         let attrs = |tag: &str| {
             dom.find_first_in(root, tag)
                 .and_then(|n| dom.element(n))
-                .map(|e| format!("class={:?} style={:?}", e.attr("class").unwrap_or(""), e.attr("style").unwrap_or("")))
+                .map(|e| {
+                    format!(
+                        "class={:?} style={:?}",
+                        e.attr("class").unwrap_or(""),
+                        e.attr("style").unwrap_or("")
+                    )
+                })
                 .unwrap_or_else(|| "none".into())
         };
-        eprintln!("PAINTCOVER-ATTR html {} | body {} | main {}", attrs("html"), attrs("body"), attrs("main"));
-        for n in dom.descendants(root).filter(|&n| dom.tag_name(n) == Some("style")) {
-            let id = dom.element(n).and_then(|e| e.attr("id")).unwrap_or("").to_string();
-            let txt: String = dom.text_content(n).chars().filter(|c| !c.is_whitespace()).collect();
+        eprintln!(
+            "PAINTCOVER-ATTR html {} | body {} | main {}",
+            attrs("html"),
+            attrs("body"),
+            attrs("main")
+        );
+        for n in dom
+            .descendants(root)
+            .filter(|&n| dom.tag_name(n) == Some("style"))
+        {
+            let id = dom
+                .element(n)
+                .and_then(|e| e.attr("id"))
+                .unwrap_or("")
+                .to_string();
+            let txt: String = dom
+                .text_content(n)
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
             for rule in txt.split('}') {
-                let Some((sel, decl)) = rule.rsplit_once('{') else { continue };
+                let Some((sel, decl)) = rule.rsplit_once('{') else {
+                    continue;
+                };
                 let sel = sel.rsplit(['{', ';']).next().unwrap_or(sel);
                 let low = sel.to_ascii_lowercase();
                 let zero = decl.split(';').any(|d| {

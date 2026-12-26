@@ -1,0 +1,5 @@
+USABLE.1.d.a.a.a.a.a.a bestbuy (h52), chrome_ver=145.0.7632.116, release manuk, MANUK_TASK_MS=1.
+FIX: doc_manuk_transition_tick forces the task-boundary reflow for a live CSS animation only if sampling would queue an event
+ (animation::event_due_at: start / end / finite-count iteration) or needs_sample; infinite-iteration events coalesce into the next sample.
+RESULT (first deferred drain = first `drain complete` with count>0): sum reflow_ms 0 / 0 / 0, drain count=1000 (task cap) at 3903/3936/4084 ms, no PREEMPTED in 3/3 (before: 3486-3518 ms, cut at 5.0 s after ~65 tasks).
+MUTANT MANUK_ANIM_TICK_ALWAYS=1 (old behaviour): reflow 3691 ms, PREEMPTED, count=47 at 5059 ms -> gate red.

@@ -235,6 +235,10 @@
   - L32 · Four details that are easy to get subtly wrong
   - L53 · The gate that predicted this tick
 
+## A live animation re-cascades at a task boundary only when an event is due
+`docs/wiki/a-live-animation-samples-at-a-task-boundary-only-when-an-event-is-due.md`
+
+
 ## A loaded page can be forked, if the process has one thread when it forks
 `docs/wiki/a-loaded-page-can-be-forked-if-it-has-one-thread.md`
 
@@ -4118,4 +4122,4 @@
 
 
 ---
-3217 sections across 224 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3217 sections across 225 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

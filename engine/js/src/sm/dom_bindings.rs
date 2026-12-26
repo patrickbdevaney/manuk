@@ -5666,7 +5666,16 @@ unsafe fn doc_manuk_transition_tick(cx: *mut RawJSContext, argc: u32, vp: *mut V
     {
         manuk_css::animation::set_live(true);
     }
-    if manuk_css::transition::any_running_realtime() || manuk_css::animation::is_live() {
+    // A live animation forces the task-boundary reflow only when sampling it would queue an event
+    // (or no cascade has sampled it yet): otherwise the sample moves painted values only and the
+    // whole-page cascade+relayout per task was the bestbuy 3.5 s drain cost.
+    let anim_wants = manuk_css::animation::is_live()
+        && (manuk_css::animation::needs_sample()
+            || std::env::var_os("MANUK_ANIM_TICK_ALWAYS").is_some()
+            || manuk_css::animation::event_due_at(
+                manuk_css::transition::realtime_clock_ms().unwrap_or(0.0),
+            ));
+    if manuk_css::transition::any_running_realtime() || anim_wants {
         force_reflow_if_stale();
     }
     if !manuk_css::transition::has_events() {
