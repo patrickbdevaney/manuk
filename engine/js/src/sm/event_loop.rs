@@ -8672,6 +8672,28 @@ fn ran_a_task(r: &Result<mozjs::jsapi::Value, String>) -> bool {
     r.as_ref().map(|v| v.is_number()).unwrap_or(false)
 }
 
+/// USABLE.0.a.b.b.a.a.a.a: owner tagging. With `MANUK_NET_TRACE` on, each macrotask and microtask also emits
+/// `js_owner <dur_us> <task|micro> <callback source or script url, whitespace-collapsed, <=240 chars>`, so
+/// scripts/twitch-budget.py can name who owns the event-loop time. `MANUK_NET_TRACE_NO_OWNER=1` drops the
+/// tag (the check's mutation). Off (one cached bool) when tracing is off.
+fn owner_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        manuk_net::nettrace::enabled() && std::env::var_os("MANUK_NET_TRACE_NO_OWNER").is_none()
+    })
+}
+
+fn trace_owner(kind: &str, name: &str, t: std::time::Instant) {
+    manuk_net::nettrace::emit(
+        "js_owner",
+        &format!(
+            "{}\t{kind}\t{}",
+            t.elapsed().as_micros(),
+            name.replace(['\t', '\n', '\r'], " ")
+        ),
+    );
+}
+
 /// Run the next macrotask (`NEXT_TASK`), timing it when `MANUK_TASK_MS` is set. Same result as `eval`.
 fn run_next_task(
     rt: &mut Runtime,
@@ -8679,8 +8701,18 @@ fn run_next_task(
     started: std::time::Instant,
 ) -> Result<mozjs::jsapi::Value, String> {
     if !task_ms_on() {
+        let owner = if owner_on() {
+            eval_string(rt, global, PEEK_TASK, "event_loop_task_name.js")
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         let t0 = std::time::Instant::now();
         let r = eval(rt, global, NEXT_TASK, "event_loop_tick.js");
+        if let Some(o) = &owner {
+            trace_owner("task", o, t0);
+        }
         if ran_a_task(&r) {
             charge_slow_task(rt, global, t0.elapsed().as_millis());
         }
@@ -8991,7 +9023,7 @@ pub fn install(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
 /// `DRAIN_MICRO`, except under `MANUK_TASK_TRACE`, where each microtask runs in its own eval after its
 /// source text is recorded as the watchdog's stage — so a microtask that never returns is named.
 fn drain_micro(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<(), String> {
-    if std::env::var("MANUK_TASK_TRACE").is_err() {
+    if std::env::var("MANUK_TASK_TRACE").is_err() && !owner_on() {
         return eval(rt, global, DRAIN_MICRO, "event_loop_micro.js").map(|_| ());
     }
     const PEEK: &str = "(function(){ return __micro.length ? String(__micro[0]).replace(/\\s+/g, ' ').slice(0, 300) : null; })()";
@@ -8999,7 +9031,11 @@ fn drain_micro(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
         "(function(){ var m = __micro.shift(); try { m(); } catch (e) { __reportError(e); } })()";
     while let Some(name) = eval_string(rt, global, PEEK, "event_loop_micro_peek.js")? {
         trace_stage(&format!("microtask {name}"));
+        let t0 = std::time::Instant::now();
         eval(rt, global, ONE, "event_loop_micro_one.js")?;
+        if owner_on() {
+            trace_owner("micro", &name, t0);
+        }
     }
     Ok(())
 }

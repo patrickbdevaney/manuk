@@ -87,6 +87,26 @@ def parse_trace(path):
     return out
 
 
+LOOP_FILES = ("event_loop_tick.js", "event_loop_micro.js", "event_loop_micro_one.js")
+OWNER_MIN = 0.80  # USABLE.0.a.b.b.a.a.a.a: owner-tagged lines must cover >= 80% of event-loop eval time
+
+
+def owner_ledger(path):
+    """(loop_us, {owner: us}, tagged_us). loop_us = js_eval time of the event-loop task/microtask evals;
+    owners come from `js_owner <dur_us> <task|micro> <callback source>` lines (engine/js event_loop.rs)."""
+    loop_us, tagged, own = 0, 0, collections.Counter()
+    if not os.path.exists(path):
+        return 0, own, 0
+    for line in open(path, encoding="utf-8", errors="replace"):
+        f = line.rstrip("\n").split("\t")
+        if len(f) >= 4 and f[1] == "js_eval" and f[3] in LOOP_FILES and f[2].isdigit():
+            loop_us += int(f[2])
+        elif len(f) >= 5 and f[1] == "js_owner" and f[2].isdigit():
+            own[f"{f[3]}: {f[4]}"] += int(f[2])
+            tagged += int(f[2])
+    return loop_us, own, tagged
+
+
 def coverage(tr):
     """(covered_fraction, window_us, uncovered gaps [(start_us, len_us)] sorted longest first, per-kind exclusive-ish us).
 
@@ -156,6 +176,8 @@ def main():
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--out")
     ap.add_argument("--tsv")
+    ap.add_argument("--owners", action="store_true",
+                    help="gate only the event-loop owner ledger (USABLE.0.a.b.b.a.a.a.a); skip coverage/stability gates")
     a = ap.parse_args()
     data = []
     problems = []
@@ -269,8 +291,37 @@ def main():
         lines.append(f"| {os.path.basename(r['dir'])} | {win/1e6:.2f} | {frac*win/1e6:.2f} | {frac*100:.1f}% | {g} |")
         tsv.append(f"{os.path.basename(r['dir'])}\tspan_coverage_pct\t{frac*100:.1f}")
     for label, frac in zip(names, covs):
-        if frac < COVERAGE_MIN:
+        if frac < COVERAGE_MIN and not a.owners:
             problems.append(f"coverage: {label} named spans cover {frac*100:.1f}% of the traced window < {COVERAGE_MIN*100:.0f}%")
+
+    # owners of event-loop time (USABLE.0.a.b.b.a.a.a.a)
+    lines.append("\n### Owners of event_loop_tick.js + event_loop_micro.js time (top 10 per run 1; ms)\n")
+    owner_fracs = []
+    for i, r in enumerate(data):
+        loop_us, own, tagged = owner_ledger(os.path.join(r["dir"], "net.tsv"))
+        frac = (tagged / loop_us) if loop_us else 0.0
+        owner_fracs.append(frac)
+        tsv.append(f"{os.path.basename(r['dir'])}\towner_covered_pct\t{frac*100:.1f}")
+        if i == 0:
+            lines.append("| ms | share of loop time | owner (kind: callback source) |")
+            lines.append("|---|---|---|")
+            for k, us in own.most_common(10):
+                lines.append(f"| {us/1000:.0f} | {us/loop_us*100:.1f}% | {k[:200].replace('|', '/')} |" if loop_us else "")
+        lines.append(f"\n{os.path.basename(r['dir'])}: loop eval {loop_us/1000:.0f} ms, owner-tagged {tagged/1000:.0f} ms = {frac*100:.1f}%, {len(own)} distinct owners")
+        top10 = sum(us for _k, us in own.most_common(10))
+        lines.append(f"{os.path.basename(r['dir'])}: top-10 owners cover {(top10/loop_us*100 if loop_us else 0):.1f}% of loop time")
+        if (top10 / loop_us if loop_us else 0.0) < OWNER_MIN:
+            problems.append(f"owners: {os.path.basename(r['dir'])} top-10 owners cover {(top10/loop_us*100 if loop_us else 0):.1f}% of event-loop time < {OWNER_MIN*100:.0f}%")
+
+    if a.owners:
+        print("\n".join(l for l in lines if l))
+        if len(data) < 3:
+            problems.append(f"only {len(data)} runs; the gate needs 3")
+        if problems:
+            print("GATE RED:\n  " + "\n  ".join(problems), file=sys.stderr)
+            return 1
+        print(f"GATE GREEN (owners): {len(data)} runs, top-10 owners cover >= {OWNER_MIN*100:.0f}% of event-loop time ({', '.join(f'{f*100:.1f}%' for f in owner_fracs)} tagged)", file=sys.stderr)
+        return 0
 
     # stability gate
     walls = [r["time"]["wall"] for r in data]

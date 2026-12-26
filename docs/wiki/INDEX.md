@@ -3899,6 +3899,7 @@
 ## The load trace names every JS eval
 `docs/wiki/the-load-trace-names-every-js-eval.md`
 
+  - L13 · Owner tags: who spends the event-loop time
 
 ## The numeric font weight was refused
 `docs/wiki/the-numeric-font-weight-was-refused.md`
@@ -4148,4 +4149,4 @@
 
 
 ---
-3219 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3220 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
