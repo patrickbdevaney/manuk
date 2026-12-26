@@ -8639,6 +8639,39 @@ fn task_ms_on() -> bool {
     *ON.get_or_init(|| std::env::var_os("MANUK_TASK_MS").is_some())
 }
 
+/// USABLE.1.b.a.a.a.d.b.a.a: a task that ran at least this long has its wall time charged to the virtual
+/// clock (see [`charge_slow_task`]).
+pub const SLOW_TASK_MS: u128 = 50;
+
+/// **Time passes while a slow task runs.** The virtual clock jumps to each task's due time and nowhere
+/// else, so a 50 ms poller whose every run costs a second of forced reflow moved the clock 50 ms per
+/// SECOND of wall: on a loaded machine apnews' drains each ran one such poll before their wall budget
+/// ended them, the clock sat at ~1.25 s at paint, and BlueConic's own `setTimeout(remove anti-flicker
+/// style, 1250)` was never reached — `body{opacity:0}` painted a white viewport (7/25 trap runs). In a
+/// browser that timer is overdue the moment the slow poll returns and runs before the poll's next turn.
+/// So a task that ran >= [`SLOW_TASK_MS`] advances `__now` by its wall time, capped at `__timeBudget`
+/// (the clock never outruns its window). Off under `--deterministic` (wall time is not replayable) and
+/// with `MANUK_TASK_CLOCK_OFF` (the gate's mutation). Gate: `engine/page/tests/u1_slow_task_advances_clock.rs`.
+fn charge_slow_task(rt: &mut Runtime, global: mozjs::rust::HandleObject, ms: u128) {
+    if ms < SLOW_TASK_MS
+        || crate::determinism::enabled()
+        || std::env::var_os("MANUK_TASK_CLOCK_OFF").is_some()
+    {
+        return;
+    }
+    let _ = eval(
+        rt,
+        global,
+        &format!("if (__now + {ms} < __timeBudget) {{ __now += {ms}; }} else if (__timeBudget > __now) {{ __now = __timeBudget; }}"),
+        "event_loop_charge.js",
+    );
+}
+
+/// Whether `NEXT_TASK`'s result says a task ran (a number; `false` = nothing ran).
+fn ran_a_task(r: &Result<mozjs::jsapi::Value, String>) -> bool {
+    r.as_ref().map(|v| v.is_number()).unwrap_or(false)
+}
+
 /// Run the next macrotask (`NEXT_TASK`), timing it when `MANUK_TASK_MS` is set. Same result as `eval`.
 fn run_next_task(
     rt: &mut Runtime,
@@ -8646,7 +8679,12 @@ fn run_next_task(
     started: std::time::Instant,
 ) -> Result<mozjs::jsapi::Value, String> {
     if !task_ms_on() {
-        return eval(rt, global, NEXT_TASK, "event_loop_tick.js");
+        let t0 = std::time::Instant::now();
+        let r = eval(rt, global, NEXT_TASK, "event_loop_tick.js");
+        if ran_a_task(&r) {
+            charge_slow_task(rt, global, t0.elapsed().as_millis());
+        }
+        return r;
     }
     let name = eval_string(rt, global, PEEK_TASK, "event_loop_task_name.js")
         .ok()
@@ -8674,6 +8712,7 @@ fn run_next_task(
         return r;
     }
     eprintln!("TASKMS ms={ms:.3} reflow_ms={reflow_ms:.3} reflow_n={reflow_n} at={at:.3} ran name=\"{name}\"");
+    charge_slow_task(rt, global, ms as u128);
     r
 }
 
