@@ -461,6 +461,33 @@ fn cmd_render(args: &[String]) -> Result<()> {
         imgs
     };
     ph("background_images");
+    // USABLE.1.b.a.a.a.d.b.a.a.a: with MANUK_PAINT_COVER=1 print what hides the page at paint time, read from
+    // the cascade (`Page::styles_of`) and the DOM — no JS, so no forced reflow that a slow run would preempt.
+    if std::env::var_os("MANUK_PAINT_COVER").is_some() {
+        let dom = page.dom();
+        let root = dom.root();
+        let op = |tag: &str| {
+            dom.find_first_in(root, tag)
+                .and_then(|n| page.styles_of(n))
+                .map(|s| format!("{}", s.opacity))
+                .unwrap_or_else(|| "none".into())
+        };
+        let cover: Vec<String> = dom
+            .descendants(root)
+            .filter(|&n| dom.tag_name(n) == Some("style"))
+            .filter_map(|n| {
+                let id = dom.element(n).and_then(|e| e.attr("id")).unwrap_or("");
+                id.starts_with("bc_").then(|| id.to_string())
+            })
+            .collect();
+        eprintln!(
+            "PAINTCOVER body_opacity={} main_opacity={} bc_styles={:?} display_items={}",
+            op("body"),
+            op("main"),
+            cover,
+            page.display_list().items.len()
+        );
+    }
     if imgs > 0 {
         println!("  images: {imgs} decoded");
     }
