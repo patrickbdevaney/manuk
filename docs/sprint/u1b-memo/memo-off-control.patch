@@ -1,0 +1,13 @@
+diff --git a/engine/css/src/stylo_engine.rs b/engine/css/src/stylo_engine.rs
+index fd61bdf56..9a3e9fd65 100644
+--- a/engine/css/src/stylo_engine.rs
++++ b/engine/css/src/stylo_engine.rs
+@@ -2301,7 +2301,7 @@ fn finish_passes(
+     // CSS `opacity` forms a group: it applies to the whole SUBTREE. Fold each element's own opacity
+     // with its ancestors' so every box carries an *effective* opacity and paint needs no ancestor
+     // context. Walk the flat tree (shadow content included) in preorder.
+-    let fold_new = fold_effective_opacity(dom, map, fold_prev);
++    let fold_new = fold_effective_opacity(dom, map, None); let _ = fold_prev; // USABLE.1.b.b.a.b.a.a memo-off control
+     apply_legacy_block_align(dom, map);
+ 
+     // **Shadow trees.** The walk above is over the *node* tree, and a shadow root is deliberately
