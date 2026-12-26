@@ -487,6 +487,51 @@ fn cmd_render(args: &[String]) -> Result<()> {
             cover,
             page.display_list().items.len()
         );
+        // USABLE.1.b.a.a.a.d.b.a.a.a: name the source — the attributes a script could flip, and every
+        // inline <style> rule that zeroes opacity on a selector naming body/main/html.
+        let attrs = |tag: &str| {
+            dom.find_first_in(root, tag)
+                .and_then(|n| dom.element(n))
+                .map(|e| format!("class={:?} style={:?}", e.attr("class").unwrap_or(""), e.attr("style").unwrap_or("")))
+                .unwrap_or_else(|| "none".into())
+        };
+        eprintln!("PAINTCOVER-ATTR html {} | body {} | main {}", attrs("html"), attrs("body"), attrs("main"));
+        for n in dom.descendants(root).filter(|&n| dom.tag_name(n) == Some("style")) {
+            let id = dom.element(n).and_then(|e| e.attr("id")).unwrap_or("").to_string();
+            let txt: String = dom.text_content(n).chars().filter(|c| !c.is_whitespace()).collect();
+            for rule in txt.split('}') {
+                let Some((sel, decl)) = rule.rsplit_once('{') else { continue };
+                let sel = sel.rsplit(['{', ';']).next().unwrap_or(sel);
+                let low = sel.to_ascii_lowercase();
+                let zero = decl.split(';').any(|d| {
+                    d.strip_prefix("opacity:")
+                        .map(|v| v.trim_end_matches("!important").parse::<f32>() == Ok(0.0))
+                        .unwrap_or(false)
+                });
+                if zero && ["body", "main", "html"].iter().any(|t| low.contains(t)) {
+                    eprintln!("PAINTCOVER-RULE style#{id:?} {sel} {{{decl}}}");
+                }
+            }
+        }
+    }
+    // MANUK_PAINT_COVER=2: re-run the stylesheet pass over the DOM as it is NOW (no fetch: every sheet is
+    // cached) and print again. If opacity flips 0 -> 1 the paint-time cascade was stale — the cover was
+    // removed from the DOM after the last restyle and nothing restyled before paint.
+    if std::env::var("MANUK_PAINT_COVER").as_deref() == Ok("2") {
+        rt.block_on(page.fetch_and_apply_stylesheets(&fonts, width as f32));
+        let dom = page.dom();
+        let op = |tag: &str| {
+            dom.find_first_in(dom.root(), tag)
+                .and_then(|n| page.styles_of(n))
+                .map(|s| format!("{}", s.opacity))
+                .unwrap_or_else(|| "none".into())
+        };
+        eprintln!(
+            "PAINTCOVER-RECASCADE body_opacity={} main_opacity={} display_items={}",
+            op("body"),
+            op("main"),
+            page.display_list().items.len()
+        );
     }
     if imgs > 0 {
         println!("  images: {imgs} decoded");
