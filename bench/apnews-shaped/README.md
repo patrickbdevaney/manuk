@@ -62,3 +62,11 @@ in a clean worktree, so the uncommitted foreign engine/layout/src/taffy_tree.rs 
 `BLOCK_MAX_BOXES` (400) stays as it is. Mutant `LIMIT_MB=1` on the same runs: delta 42.8 MB, RED. The fixture render is bimodal
 even with the memo off, so the PNGs of the two arms are not compared here (informational only).
 Each run is wrapped in `systemd-run --user --scope -p MemoryMax=16G`; the box had 28 GiB free and no memory pressure.
+
+## Nondeterminism of index.html (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b.a.a, 2026-12-26)
+`index.html` rendered memo-off (`MANUK_NO_SOLVE_MEMO=1`) 10x gives 5 distinct PNGs (host load avg ~25). Every run logs
+`Script terminated by timeout ... PREEMPTED a blocking <script>`: the fixture's inline script (30 rounds of class toggles,
+each with a forced reflow) is cut by the wall-clock script budget at a timing-dependent round, so the Card-alt toggle
+state left in the DOM differs (diff bboxes start at y 876 or y 5705). Control: the same page with the `<script>` removed gives
+ONE md5 over 10 memo-off renders and zero PREEMPTED lines. Not a layout, memo or paint nondeterminism.
+chrome_ver=145.0.7632.116. toggle-probe.sh keeps accepting any of 4 memo-off PNGs as a workaround.
