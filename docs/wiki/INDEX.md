@@ -229,6 +229,7 @@
   - L48 · relayout reuses the previous layout too (RG.S1.a.a.a.b.a.a.a.a.a)
   - L57 · When the DOM grows, reuse the clean SUBTREES of the last layout (USABLE.1.b.a.a.a.a.a.a)
   - L79 · Block flow too (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b)
+  - L85 · The per-pass fingerprint prep is itself a cost (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b.a)
 
 ## A lean image-size probe must not rasterise, or ladder, an SVG
 `docs/wiki/a-lean-image-size-probe-must-not-rasterise-or-ladder-an-svg.md`
@@ -4149,4 +4150,4 @@
 
 
 ---
-3220 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3221 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

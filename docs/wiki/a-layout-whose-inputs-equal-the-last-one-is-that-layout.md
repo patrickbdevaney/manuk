@@ -81,3 +81,15 @@ The same memo now covers plain block-flow children (`Site::Block`), not only fle
 incoming float context and writes into it, which the key cannot carry, so the memo only serves a block when the context is
 empty on entry and stays empty after (a block that placed a float is never stored). On the flex-free apnews-shaped fixture a
 one-class toggle pass drops from ~93 ms to ~51 ms of layout, ~31 ms of which is the document fingerprint.
+
+## The per-pass fingerprint prep is itself a cost (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b.a)
+
+On the 31.7k-node apnews-shaped fixture a one-toggle pass spent ~31 ms in `solve_memo::begin`, ~25 of it in
+the per-node `same_but_custom` comparison of ~100-field `ComputedStyle`s (measured with
+`MANUK_SOLVE_MEMO_WHY=1`: compare_ms 18-25 vs fingerprint 5, walk 3-4). The incremental restyle hands back the
+SAME `Arc<ComputedStyle>` for a node it did not restyle, so `State.arcs` remembers the Arc and `Arc::ptr_eq`
+answers "unchanged" without the field walk (compare_ms 2.4-4.6). Holding the Arc is sound: it pins the address
+and forces any `Arc::make_mut` writer to copy. `MANUK_NO_STYLE_PTR_EQ=1` is the A/B arm. The local fingerprints
+use an Fx-style hasher instead of SipHash and the edge table is built by counting placement instead of a sort.
+`memo_prep_ms` ~31-49 -> ~14-18 under the same CPU pressure. The fixture's PNG is bimodal even with the memo
+off (two outputs ~50/50), so the probe accepts a memo-on PNG equal to any of four memo-off renders.
