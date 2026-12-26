@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # USABLE.1.b.a.a.a.b.b.a.a.a.a.a.a gate: per-pass layout total_ms of a one-class toggle on the apnews-SHAPED
 # fixture; median must be <= LIMIT_MS (100), and the rendered PNG must equal the MANUK_NO_SOLVE_MEMO=1 one.
-# MANUK_FORCE_SOLVE_MEMO_PREP=1 restores the pre-skip behaviour (the gate's mutant). NOT apnews.
+# USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b tightened the bar to 60: `MANUK_NO_SOLVE_MEMO=1` (median ~93) is the red mutant. NOT apnews.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 touch "$root/.git/sprint-working" 2>/dev/null
-bin="${MANUK_BIN:-$root/target/release/manuk}"; limit="${LIMIT_MS:-100}"; work="${WORK_DIR:-/tmp/apnews-shaped}"
+bin="${MANUK_BIN:-$root/target/release/manuk}"; limit="${LIMIT_MS:-60}"; work="${WORK_DIR:-/tmp/apnews-shaped}"
 python3 -I "$here/gen.py" "$work" >/dev/null || exit 2
 python3 -I - "$work" <<'PY'
 import re,sys

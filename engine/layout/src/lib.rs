@@ -2527,17 +2527,8 @@ pub fn layout_document(
     // The subtree memo fingerprints counter values, so it computes them up front; the same map then
     // serves `Ctx::counter_values` instead of a second walk.
     let t_memo = PhaseClock::now();
-    // A document with no flex/grid container has nothing for the memo to reuse (it keys only
-    // flex/grid solves, their measures and items), so skip its ~35 ms document fingerprint.
-    // `MANUK_FORCE_SOLVE_MEMO_PREP=1` keeps the old behaviour (the gate's mutant).
-    let memo_wanted = solve_memo::active_for(dom)
-        && (std::env::var_os("MANUK_FORCE_SOLVE_MEMO_PREP").is_some()
-            || styles.values().any(|s| {
-                matches!(
-                    s.display,
-                    Display::Flex | Display::Grid | Display::InlineFlex | Display::InlineGrid
-                )
-            }));
+    // Block-flow children are memoized too, so every document of memo size is fingerprinted.
+    let memo_wanted = solve_memo::active_for(dom);
     if !memo_wanted {
         // A skipped pass must not leave an older pass's entries to be matched by a later one.
         solve_memo::forget_solve_memo();
@@ -5982,6 +5973,60 @@ impl Ctx<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// `layout_block` for a block-flow child, reusing last pass's answer when `node`'s subtree is
+    /// unchanged (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b). Only when the incoming float context is empty and
+    /// stays empty: floats are the one input (and output) of a block's layout the key does not carry.
+    fn layout_block_memoized(
+        &self,
+        node: NodeId,
+        cw: f32,
+        pch: Option<f32>,
+        x: f32,
+        y: f32,
+        prev_margin: f32,
+        floats: &mut FloatContext,
+    ) -> BlockResult {
+        if self.memo.is_none()
+            || !floats.floats.is_empty()
+            || self.taffy_item_width.borrow().contains_key(&node)
+            || self.taffy_item_height.borrow().contains_key(&node)
+        {
+            return self.layout_block(node, cw, pch, x, y, prev_margin, floats);
+        }
+        let bits = |v: Option<f32>| v.map_or(u32::MAX, f32::to_bits);
+        let key = solve_memo::MemoKey {
+            site: solve_memo::Site::Block,
+            node,
+            probe: self.intrinsic_probe.get(),
+            a: cw.to_bits(),
+            b: bits(pch),
+            c: prev_margin.to_bits(),
+            d: x.fract().to_bits(),
+            e: ((floats.left_edge - x).to_bits() as u64) << 32
+                | (floats.right_edge - x).to_bits() as u64,
+            f: (y.fract().to_bits() as u64) << 32
+                | bits(self.pct_container_h.borrow().get(&node).copied()) as u64,
+        };
+        let taint = std::cell::Cell::new(false);
+        match self.memoized_tainted(key, x, y, &taint, || {
+            let r = self.layout_block(node, cw, pch, x, y, prev_margin, floats);
+            if !floats.floats.is_empty() {
+                taint.set(true);
+            }
+            solve_memo::MemoVal::Block(r.boxx, r.margin_top, r.margin_bottom, r.flow_bottom)
+        }) {
+            solve_memo::MemoVal::Block(boxx, margin_top, margin_bottom, flow_bottom) => {
+                BlockResult {
+                    boxx,
+                    margin_top,
+                    margin_bottom,
+                    flow_bottom,
+                }
+            }
+            _ => unreachable!("a Block key stores a Block value"),
+        }
+    }
+
     fn layout_block(
         &self,
         node: NodeId,
@@ -8072,7 +8117,15 @@ impl Ctx<'_> {
                 } else {
                     (cx, cw)
                 };
-                let r = self.layout_block(k, kid_cw, pch, kid_cx, child_y, prev_margin, floats);
+                let r = self.layout_block_memoized(
+                    k,
+                    kid_cw,
+                    pch,
+                    kid_cx,
+                    child_y,
+                    prev_margin,
+                    floats,
+                );
                 // Stack against the normal-flow bottom (relative shifts are visual).
                 cur_y = r.flow_bottom;
                 prev_margin = r.margin_bottom;
@@ -9866,6 +9919,7 @@ impl Ctx<'_> {
                 c: 0,
                 d: 0,
                 e: 0,
+                f: 0,
             };
             let v = self.memoized(mk, 0.0, 0.0, || {
                 let (w, h, b) =
@@ -13513,6 +13567,7 @@ impl Ctx<'_> {
             d: cy.fract().to_bits(),
             e: (bits(self.taffy_item_width.borrow().get(&node).copied()) as u64) << 32
                 | bits(self.taffy_item_height.borrow().get(&node).copied()) as u64,
+            f: 0,
         };
         match self.memoized(key, cx, cy, || {
             let (c, h) = self.layout_flex_or_grid_uncached(node, cx, cy, cw, kids);
@@ -14389,6 +14444,7 @@ impl Ctx<'_> {
                 c: abs_x.fract().to_bits(),
                 d: abs_y.fract().to_bits(),
                 e: definite_h as u64,
+                f: 0,
             };
             let r = match self.memoized(item_key, abs_x, abs_y, || {
                 let r = self.layout_block(
@@ -18863,6 +18919,60 @@ mod tests {
         assert_eq!(memoized.1, fresh.1, "grid tracks equal a fresh layout");
         assert_eq!(memoized.2, fresh.2, "relative offsets equal a fresh layout");
         assert_eq!(memoized.3, fresh.3, "used end margins equal a fresh layout");
+    }
+
+    /// USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b — **a block-flow page (no flex, no grid) reuses its clean
+    /// sections on the next pass.** Pass 2 grows a spacer above the sections (every clean section
+    /// moves by an integer delta) and edits one paragraph in section 3 (that section is dirty and is
+    /// laid out again); a float inside section 5 must still come out as in a fresh layout, because a
+    /// block that places a float depends on, and changes, its parent's float context. The tree must
+    /// equal a fresh layout with the memo off. Red when `layout_block_memoized` ignores dirtiness
+    /// (the edit never reaches the tree) or keys without the origin delta (clean sections stay put).
+    #[test]
+    fn usable_1_b_block_flow_memo_reuses_clean_sections_and_relays_the_changed_one() {
+        let mut secs = String::new();
+        for i in 0..8 {
+            secs.push_str(&format!(r#"<div class="sec"><h2>Section {i}</h2>"#));
+            if i == 5 {
+                secs.push_str(r#"<div class="fl">float</div>"#);
+            }
+            for j in 0..25 {
+                secs.push_str(&format!(
+                    r#"<div class="row"><p id="p{i}_{j}">Paragraph {j} of section {i} with enough words to wrap onto a second line in a narrow column.</p></div>"#
+                ));
+            }
+            secs.push_str("</div>");
+        }
+        let html = format!(r#"<div id="top"></div>{secs}"#);
+        let css = "body{margin:0} .sec{width:300px;margin-bottom:9px} .row{margin:3px 0} \
+                   .fl{float:left;width:40px;height:2400px} p{margin:2px 0}";
+        let sheets = vec![Stylesheet::parse(css)];
+        let mut dom = manuk_html::parse(&html);
+        let lay = |dom: &Dom| {
+            let styles = MinimalCascade.cascade(dom, &sheets);
+            let root = TEST_FONTS.with(|fonts| layout_document(dom, &styles, fonts, 800.0));
+            format!("{root:?}")
+        };
+        let force = solve_memo::ForceMemo::on();
+        let _pass1 = lay(&dom);
+        let top = dom.get_element_by_id(dom.root(), "top").expect("#top");
+        dom.set_attr(top, "style", "height:20px");
+        let p = dom.get_element_by_id(dom.root(), "p3_7").expect("#p3_7");
+        let more =
+            dom.create_text(" and now a much longer second sentence that adds a few more lines");
+        dom.append_child(p, more);
+        let memoized = lay(&dom);
+        let ph = layout_phases();
+        drop(force);
+        let fresh = lay(&dom);
+        assert!(
+            ph.memo_hits >= 5,
+            "the clean sections are reused (hits {} misses {})",
+            ph.memo_hits,
+            ph.memo_misses
+        );
+        assert_eq!(ph.memo_bad, 0);
+        assert_eq!(memoized, fresh, "box tree equals a fresh layout");
     }
 
     /// USABLE.1.b.a.a.a.a.a.a — **an entry survives a pass that reused its ancestor instead of

@@ -46,3 +46,10 @@ element + `document.body.offsetHeight`, `MANUK_LAYOUT_PROFILE=1 MANUK_CASCADE_PR
 `layout()` now runs `solve_memo::begin` only when some style is `display:flex|grid|inline-flex|inline-grid`.
 Gate `toggle-probe.sh` (12-toggle probe): median layout total_ms 91.5 (14 passes) vs 129.1 with `MANUK_FORCE_SOLVE_MEMO_PREP=1`
 (the pre-skip behaviour, RED against the 100 bar); PNG byte-identical to `MANUK_NO_SOLVE_MEMO=1`.
+
+## Block-flow subtrees reused across passes (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b, chrome_ver=145.0.7632.116)
+`solve_memo` gained `Site::Block`: a block-flow child's whole `layout_block` is reused when its subtree is clean, the incoming
+float context is empty (and stays empty), and cw/pch/prev_margin/fractional origin/float edges match; entries are kept for
+subtrees of <=400 boxes and >=100 us. Gate `toggle-probe.sh` (LIMIT_MS now 60): median layout total_ms 51.4 and 53.4 over two
+runs (14-15 passes; memo_hits 179, misses 61; memo_prep_ms ~31 is now the larger part), vs ~93 with `MANUK_NO_SOLVE_MEMO=1`
+(red against 60). PNG byte-identical to the memo-off one; `MANUK_SOLVE_MEMO_VERIFY=1` logged no mismatch.

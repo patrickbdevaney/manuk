@@ -75,3 +75,9 @@ the taffy solve of a flex/grid container (`layout_flex_or_grid`), an intrinsic m
 - The memo keys on CONTENT, so laying out an identical document again (a bench's `copies`, its median-of-runs) is served from it.
   `manuk-wpt bench` therefore calls `forget_solve_memo()` before every timed layout; without that, F2 read 12.3x (mid 17.4 -> 9.2 ms
   while large stayed ~110 ms) and F1 0.62 — the instrument measuring its own repetition, not superlinear scaling.
+
+## Block flow too (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b)
+The same memo now covers plain block-flow children (`Site::Block`), not only flex/grid. A block's layout also reads the
+incoming float context and writes into it, which the key cannot carry, so the memo only serves a block when the context is
+empty on entry and stays empty after (a block that placed a float is never stored). On the flex-free apnews-shaped fixture a
+one-class toggle pass drops from ~93 ms to ~51 ms of layout, ~31 ms of which is the document fingerprint.
