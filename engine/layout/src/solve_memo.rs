@@ -1181,7 +1181,7 @@ pub(crate) fn stripped(s: &ComputedStyle) -> ComputedStyle {
         grid_row: s.grid_row.clone(),
         grid_template_areas: s.grid_template_areas.clone(),
         grid_area: s.grid_area.clone(),
-        custom_properties: Vec::new(),
+        custom_properties: manuk_css::CustomProps::from(Vec::new()),
     }
 }
 

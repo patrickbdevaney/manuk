@@ -1459,6 +1459,14 @@ impl ContentPart {
     }
 }
 
+/// A style's computed custom properties, SHARED between clones.
+///
+/// A page with a design-token sheet has hundreds of `--tokens` on every element (apnews: ~500 pairs =
+/// 16 KB). As a `Vec` every `Arc::make_mut` deep copy of a style duplicated that block (the fold / recovery
+/// passes copy every style), so ~8 full style sets cost 3.7 GB. As an `Arc<[_]>` a clone is a refcount bump
+/// and the cascade hands one allocation to every element with the same tokens.
+pub type CustomProps = std::sync::Arc<[(std::sync::Arc<str>, std::sync::Arc<str>)]>;
+
 /// The fully-resolved style of one element, as consumed by layout and paint.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComputedStyle {
@@ -2122,7 +2130,7 @@ pub struct ComputedStyle {
     /// the whole cascade's wall time. The set of distinct strings is tiny; the number of copies is
     /// enormous. Interning collapses the allocations to one per distinct string and makes cloning a
     /// `ComputedStyle` — which the recovery loop does per node — a refcount bump.
-    pub custom_properties: Vec<(std::sync::Arc<str>, std::sync::Arc<str>)>,
+    pub custom_properties: CustomProps,
 }
 
 impl ComputedStyle {
@@ -2333,7 +2341,7 @@ impl ComputedStyle {
             grid_row: (GridLine::Auto, GridLine::Auto),
             grid_template_areas: Vec::new(),
             grid_area: None,
-            custom_properties: Vec::new(),
+            custom_properties: CustomProps::from(Vec::new()),
         }
     }
 

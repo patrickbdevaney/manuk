@@ -25370,7 +25370,7 @@ mod extra_name_stability {
         styled.overflow_x = manuk_css::Overflow::Scroll;
         styled.box_sizing = manuk_css::BoxSizing::BorderBox;
         styled.font_size = 24.0;
-        styled.custom_properties = vec![("--brand".into(), "#f00".into())];
+        styled.custom_properties = vec![("--brand".into(), "#f00".into())].into();
 
         for (label, cs) in [
             ("initial", &manuk_css::ComputedStyle::initial()),

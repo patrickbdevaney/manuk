@@ -1581,7 +1581,8 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
         // invisible because it needs >8 custom properties to form a chain at all, and the old
         // fixture had two.
         let (n_inh, n_non) = (cp.inherited.len(), cp.non_inherited.len());
-        s.custom_properties.reserve(n_inh + n_non);
+        let mut props: Vec<(std::sync::Arc<str>, std::sync::Arc<str>)> =
+            Vec::with_capacity(n_inh + n_non);
         SEEN.with(|seen| {
             let mut seen = seen.borrow_mut();
             seen.clear();
@@ -1597,12 +1598,42 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
                 if !seen.insert(std::sync::Arc::clone(&key)) {
                     continue; // already taken from a more-derived level of the chain
                 }
-                s.custom_properties.push((key, intern(var.css.trim())));
+                props.push((key, intern(var.css.trim())));
             }
         });
+        s.custom_properties = share_custom_props(props);
     }
 
     s
+}
+
+/// One `Arc` per DISTINCT custom-property list: an element whose tokens equal a recent element's (nearly
+/// every descendant of a token-carrying root) shares its allocation instead of owning a copy.
+/// Entries are interned `Arc<str>`s, so the equality test is pointer-fast.
+fn share_custom_props(
+    props: Vec<(std::sync::Arc<str>, std::sync::Arc<str>)>,
+) -> crate::CustomProps {
+    thread_local! {
+        static RECENT: std::cell::RefCell<Vec<crate::CustomProps>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    const KEEP: usize = 32;
+    RECENT.with(|r| {
+        let mut r = r.borrow_mut();
+        if let Some(i) = r
+            .iter()
+            .position(|c| c.len() == props.len() && **c == *props)
+        {
+            let hit = r.remove(i);
+            r.push(hit.clone());
+            return hit;
+        }
+        let a: crate::CustomProps = crate::CustomProps::from(props);
+        if r.len() >= KEEP {
+            r.remove(0);
+        }
+        r.push(a.clone());
+        a
+    })
 }
 
 thread_local! {
