@@ -36,6 +36,8 @@ pub(crate) enum Site {
     Solve,
     Measure,
     Item,
+    /// A block-flow child's whole `layout_block` (USABLE.1.b.a.a.a.b.b.a.a.a.a.a.b).
+    Block,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -48,6 +50,7 @@ pub(crate) struct MemoKey {
     pub c: u32,
     pub d: u32,
     pub e: u64,
+    pub f: u64,
 }
 
 /// A side-output slot a layout call can write. See the module doc.
@@ -80,6 +83,7 @@ pub(crate) enum MemoVal {
     Solve(BoxContent, f32),
     Measure(f32, f32, Option<f32>),
     Item(LayoutBox, f32, f32, f32),
+    Block(LayoutBox, f32, f32, f32),
 }
 
 pub(crate) struct Entry {
@@ -156,6 +160,8 @@ impl Drop for ForceMemo {
 const MIN_NODES: usize = 1000;
 /// Smallest call (µs) whose output is stored for a box-producing site.
 const MIN_STORE_US: u128 = 100;
+/// Largest block subtree (in boxes) a `Site::Block` entry stores.
+const BLOCK_MAX_BOXES: usize = 400;
 
 fn disabled() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -498,7 +504,7 @@ pub(crate) fn end(dom: &Dom, pass: MemoPass) {
                 MemoVal::Solve(BoxContent::Inline(f), _) => {
                     f.len() * std::mem::size_of::<TextFragment>()
                 }
-                MemoVal::Item(b, ..) => bytes(b),
+                MemoVal::Item(b, ..) | MemoVal::Block(b, ..) => bytes(b),
                 MemoVal::Measure(..) => 0,
             })
             .sum();
@@ -601,7 +607,7 @@ fn translate_val(v: &MemoVal, dx: f32, dy: f32) -> MemoVal {
                 }
             }
             MemoVal::Measure(..) => {}
-            MemoVal::Item(b, _, _, flow_bottom) => {
+            MemoVal::Item(b, _, _, flow_bottom) | MemoVal::Block(b, _, _, flow_bottom) => {
                 b.translate(dx, dy);
                 *flow_bottom += dy;
             }
@@ -679,6 +685,19 @@ impl<'a> Ctx<'a> {
         key: MemoKey,
         cx: f32,
         cy: f32,
+        compute: impl FnOnce() -> MemoVal,
+    ) -> MemoVal {
+        self.memoized_tainted(key, cx, cy, &Cell::new(false), compute)
+    }
+
+    /// [`Self::memoized`] where `compute` may set `taint` to say its answer must not be stored (a
+    /// block-flow child that placed a float into its parent's context depends on that context).
+    pub(crate) fn memoized_tainted(
+        &self,
+        key: MemoKey,
+        cx: f32,
+        cy: f32,
+        taint: &Cell<bool>,
         compute: impl FnOnce() -> MemoVal,
     ) -> MemoVal {
         let Some(m) = self.memo.as_ref() else {
@@ -773,6 +792,13 @@ impl<'a> Ctx<'a> {
             // two together were most of the memo's +0.5 GB on apnews). On the next pass the item's
             // own `layout_block` re-runs — cheap — and its content comes from the `Solve` hit.
             MemoVal::Item(..) if m.solved.borrow().contains(&key.node) => false,
+            _ if taint.get() => false,
+            // A block child's entry is a copy of its whole subtree's boxes, and so is every
+            // enclosing block's: only small subtrees are kept, which bounds the copies by the
+            // nesting depth inside the cap rather than by the document's depth.
+            MemoVal::Block(..) => {
+                t.elapsed_ns() >= MIN_STORE_US * 1000 && boxes_in(&out) <= BLOCK_MAX_BOXES
+            }
             _ => t.elapsed_ns() >= MIN_STORE_US * 1000,
         };
         if let MemoVal::Solve(..) = out {
@@ -925,7 +951,7 @@ fn boxes_in(v: &MemoVal) -> usize {
     match v {
         MemoVal::Solve(BoxContent::Block(k), _) => k.iter().map(count).sum::<usize>(),
         MemoVal::Solve(BoxContent::Inline(_), _) | MemoVal::Measure(..) => 0,
-        MemoVal::Item(b, ..) => count(b),
+        MemoVal::Item(b, ..) | MemoVal::Block(b, ..) => count(b),
     }
 }
 
