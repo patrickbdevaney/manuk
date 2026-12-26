@@ -587,6 +587,10 @@
   - L92 · ⚠ And one more gap the gate's own control found
   - L100 · How it was proven red
 
+## A zero-delay task chain must not freeze the virtual clock for delayed timers
+`docs/wiki/a-zero-delay-chain-must-not-freeze-the-virtual-clock.md`
+
+
 ## A zero-delay poller yields to queued fetches
 `docs/wiki/a-zero-delay-poller-yields-to-queued-fetches.md`
 
@@ -4130,4 +4134,4 @@
 
 
 ---
-3217 sections across 227 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3217 sections across 228 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

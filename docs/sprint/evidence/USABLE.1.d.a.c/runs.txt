@@ -1,0 +1,8 @@
+fix cold=.0036s 2026-12-26T09:54:16.550926Z  WARN page.console: EV skip=true diag visible_text_len=2792 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Servic 
+fix cold=.0077s 2026-12-26T09:54:40.664106Z  WARN page.console: EV skip=true diag visible_text_len=2792 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Servic 
+fix cold=.0094s 2026-12-26T09:55:13.044520Z  WARN page.console: EV skip=true diag visible_text_len=2792 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Servic 
+mut cold=.0123s 2026-12-26T09:55:35.915872Z  WARN page.console: EV skip=false diag visible_text_len=931 head="Main Content . YEAR-END SALE Upgrade for less with deals on the brands you lov 
+mut cold=.0033s 2026-12-26T09:55:56.903963Z  WARN page.console: EV skip=false diag visible_text_len=931 head="Main Content . YEAR-END SALE Upgrade for less with deals on the brands you lov 
+fix timed run 1: 21350 ms
+fix timed run 2: 19641 ms
+fix timed run 3: 17922 ms

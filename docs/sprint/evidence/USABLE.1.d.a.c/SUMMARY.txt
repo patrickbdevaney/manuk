@@ -1,0 +1,8 @@
+USABLE.1.d.a.c bestbuy (h52), chrome_ver=145.0.7632.116, release manuk --gui-path, 2026-12-26.
+FINDING: the header nav is not provided by animation or layout. MANUK_NO_ANIM_PUMP=1 gives 931 chars even with MANUK_ANIM_TICK_ALWAYS=1,
+ so what mattered was that the per-task reflow made the React-scheduler MessageChannel chain (p1.onmessage re-posting at the
+ current virtual instant) stop early. Without it that chain ran 3997+ tasks while the virtual clock stayed at 0, so every delayed
+ timer queued behind it (header menu/utility-nav mount, Akamai csE) never became due: DOM held menu-lv-fallback, not menu-container.
+FIX: event_loop.rs run_deferred: when a drain gives up (task ceiling / unserved fetch yield) the virtual clock jumps to the soonest
+ delayed task inside __timeBudget (jump_clock_past_spinner). Deterministic. Mutant MANUK_SPIN_CLOCK_OFF=1.
+GATE: 3/3 fix runs: visible_text_len=2792, 'Skip to content' present, wall 21.4/19.6/17.9 s (<30). Mutant 2/2: 931, skip=false.
