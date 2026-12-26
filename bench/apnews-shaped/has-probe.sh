@@ -57,6 +57,25 @@ v.sort(); print(v[len(v)//2] if v else -1)'; }
 sp=$(sp_med "$work/h_new.log")
 echo "median_setup+post_ms=$sp limit=${SP_MS:-10}"
 awk -v m="$sp" -v l="${SP_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: setup+post $sp > ${SP_MS:-10}"; fail=1; }
+# USABLE.1.b…b.a.a.a.a.b.a.b.a: a warm toggle that changed only the text colour must not re-lay-out the page. Per warm
+# pass (a CASCADE PHASES line opens a pass; the first is the cold one) sum the layout total_ms lines; the median over
+# passes (0 when the pass skipped layout) must be <= LAYOUT_MS (10). Red mutant: MANUK_NO_COLOR_PATCH=1 (~50 ms again).
+lay_med(){ python3 -I -c '
+import re,sys
+passes=[]
+for l in open(sys.argv[1],errors="replace"):
+    if "CASCADE PHASES" in l: passes.append(0.0)
+    else:
+        m=re.search(r"[ ]total_ms=([0-9.]+)",l)
+        if m and passes: passes[-1]+=float(m.group(1))
+v=sorted(passes[1:]); print(len(v), v[len(v)//2] if v else -1)' "$1"; }
+OUT=h_lay run MANUK_LAYOUT_PROFILE=1
+read ln lm < <(lay_med "$work/h_lay.log")
+echo "warm_passes_layout=$ln median_layout_total_ms=$lm limit=${LAYOUT_MS:-10}"
+awk -v m="$lm" -v l="${LAYOUT_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: layout median $lm > ${LAYOUT_MS:-10}"; fail=1; }
+# the patched tree must paint what a real layout paints: compare with the colour patch off (bimodal render: match any of 3)
+same_cp=0; for k in 1 2 3; do OUT=h_nocp$k run MANUK_NO_COLOR_PATCH=1; cmp -s "$work/h_new.png" "$work/h_nocp$k.png" && same_cp=1; done
+[ $same_cp = 1 ] || { echo "RED: PNG differs from MANUK_NO_COLOR_PATCH=1"; fail=1; }
 same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail

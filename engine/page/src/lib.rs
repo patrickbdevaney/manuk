@@ -406,6 +406,40 @@ fn restyle_and_layout(
     viewport_width: f32,
     images: &std::collections::HashMap<manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>>,
 ) -> (StyleMap, LayoutBox) {
+    let (styles, root, _) =
+        restyle_and_layout_after(dom, sheets, fonts, viewport_width, images, None);
+    (styles, root)
+}
+
+/// The layout a caller still holds from its own previous pass: the styles it was laid out from,
+/// the box tree, the [`layout_key`] of its non-style inputs, and `layouts_run()` right after it.
+struct PrevLayout<'a> {
+    styles: &'a StyleMap,
+    root: &'a LayoutBox,
+    key: (u64, u64),
+    epoch: usize,
+}
+
+/// `MANUK_NO_PREV_REUSE=1` turns the previous-layout reuse off (the gate's mutant).
+fn prev_reuse_enabled() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("MANUK_NO_PREV_REUSE").is_none())
+}
+
+/// [`restyle_and_layout`], offered the caller's previous layout. When nothing but the styles moved
+/// (same [`layout_key`], no layout run in between, no `@container`) and the styles differ from the
+/// previous ones only in ways [`manuk_layout::reuse_for_restyle`] can prove geometry-free (a
+/// colour or opacity toggle), the previous tree is patched instead of laying the page out again.
+/// Also returns the layout key so the caller can offer this pass to the next one.
+#[track_caller]
+fn restyle_and_layout_after(
+    dom: &Dom,
+    sheets: &[Stylesheet],
+    fonts: &FontContext,
+    viewport_width: f32,
+    images: &std::collections::HashMap<manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>>,
+    prev: Option<PrevLayout<'_>>,
+) -> (StyleMap, LayoutBox, Option<(u64, u64)>) {
     // ⚠ Phase-split for the same reason `forced_reflow` is: t1237 measured ONE forced reflow at
     // 21,169 ms on `bhramarah.in` and this function is all of it. Reported only when it is slow
     // enough for a human to see, so a normal pass costs two `Instant`s and no log line.
@@ -459,6 +493,29 @@ fn restyle_and_layout(
     } else {
         None
     };
+    let key_out = memo_key;
+    // The caller's own previous layout: same non-style inputs, no layout since, no `@container`
+    // (its pass reads geometry), and styles that differ only where the layout provably does not.
+    if let (Some(p), Some(k)) = (&prev, memo_key) {
+        if prev_reuse_enabled()
+            && p.key.0 == k.0
+            && p.epoch == manuk_layout::layouts_run()
+            && guess.is_none()
+            && !needs_container_pass(dom, sheets)
+        {
+            let reused = if *p.styles == styles {
+                Some(p.root.clone())
+            } else {
+                manuk_layout::reuse_for_restyle(dom, p.styles, &styles, p.root)
+            };
+            if let Some(root) = reused {
+                if manuk_net::nettrace::enabled() {
+                    manuk_net::nettrace::emit("layout", "0");
+                }
+                return (styles, root, key_out);
+            }
+        }
+    }
     if let Some(k) = memo_key {
         let hit = LAST_LAYOUT.with(|c| {
             c.borrow().as_ref().and_then(|m| {
@@ -483,7 +540,7 @@ fn restyle_and_layout(
             if manuk_net::nettrace::enabled() {
                 manuk_net::nettrace::emit("layout", "0");
             }
-            return out;
+            return (out.0, out.1, key_out);
         }
         if std::env::var_os("MANUK_MEMO_WHY").is_some() {
             log_memo_miss(k.0, dom.len(), &styles);
@@ -537,7 +594,7 @@ fn restyle_and_layout(
             "SLOW RESTYLE+LAYOUT"
         );
     }
-    (styles, root_box)
+    (styles, root_box, key_out)
 }
 
 /// `MANUK_MEMO_WHY=1`: say why the layout memo missed — which input moved since the remembered
@@ -2920,6 +2977,9 @@ struct ReflowCtx {
     /// are applied to the reflow's tree in ways `Page` redoes. `None` otherwise. See
     /// [`ReflowScope::into_fresh`] (PERF.1.2.a).
     adoptable: Option<LayoutBox>,
+    /// The [`layout_key`] and `layouts_run()` of the pass `styles`/`adoptable` came from, so the next
+    /// forced reflow can patch that tree instead of laying the page out again (see [`PrevLayout`]).
+    prev_key: Option<((u64, u64), usize)>,
 }
 
 /// **Every stylesheet the document has, inline and external, in cascade order.**
@@ -3126,7 +3186,19 @@ unsafe fn forced_reflow(ctx: *mut std::ffi::c_void, dom: *mut Dom) {
         );
         manuk_css::animation::begin_pass();
     }
-    (c.styles, root_box) = restyle_and_layout(dom, &sheets, fonts, c.viewport_width, &c.images);
+    let prev = match (&c.adoptable, c.prev_key) {
+        (Some(root), Some((key, epoch))) => Some(PrevLayout {
+            styles: &c.styles,
+            root,
+            key,
+            epoch,
+        }),
+        _ => None,
+    };
+    let key;
+    (c.styles, root_box, key) =
+        restyle_and_layout_after(dom, &sheets, fonts, c.viewport_width, &c.images, prev);
+    c.prev_key = key.map(|k| (k, manuk_layout::layouts_run()));
     if anim_live {
         manuk_css::animation::end_pass();
     }
@@ -3309,6 +3381,7 @@ impl ReflowScope {
             external_css: external_css as *const HashMap<String, String>,
             reflow_us_used: 0,
             adoptable: None,
+            prev_key: None,
             // The SAME number the event loop gives a whole drain (`max_drain_ms`), spent on ONE
             // thing. Deliberately not a smaller, invented constant: the drain's budget is the
             // engine's existing statement of *"how long this page is worth"*, and a forced reflow

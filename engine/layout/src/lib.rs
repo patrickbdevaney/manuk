@@ -2465,7 +2465,191 @@ pub fn reuse_for_restyle(
         propagate_body_overflow(dom, old),
         propagate_body_overflow(dom, new),
     );
-    reuse_for_opacity_only(po.as_ref().unwrap_or(old), pn.as_ref().unwrap_or(new), root)
+    let (po, pn) = (po.as_ref().unwrap_or(old), pn.as_ref().unwrap_or(new));
+    reuse_for_opacity_only(po, pn, root).or_else(|| reuse_for_color_only(dom, po, pn, root))
+}
+
+/// `MANUK_NO_COLOR_PATCH=1` turns the colour-only fragment reuse off (the gate's mutant).
+fn color_patch_enabled() -> bool {
+    static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *V.get_or_init(|| std::env::var_os("MANUK_NO_COLOR_PATCH").is_none())
+}
+
+/// **A restyle whose styles differ from the ones `root` was laid out from ONLY in the inherited
+/// text `color` needs no layout: colour moves nothing, and layout copies it into exactly one place,
+/// each text run's (and list marker's) `TextStyle`.** Returns the tree with those runs recoloured, or
+/// `None` whenever anything else differs, or the change could reach a place this patch does not
+/// know (a run whose colour is not its element's, an element with a `::before`/`::after`, a
+/// background/shadow/outline/filter layer that may mention `currentColor`, an `<svg>` or a form
+/// control) — the caller then lays out for real.
+pub fn reuse_for_color_only(
+    dom: &Dom,
+    old: &StyleMap,
+    new: &StyleMap,
+    root: &LayoutBox,
+) -> Option<LayoutBox> {
+    if !color_patch_enabled() || old.len() != new.len() {
+        return None;
+    }
+    // `MANUK_REUSE_WHY=1`: say what made the patch give up.
+    let why = |what: &str| {
+        if std::env::var_os("MANUK_REUSE_WHY").is_some() {
+            eprintln!("COLOR REUSE declined: {what}");
+        }
+    };
+    /// What a colour change reaches on one element. The cascade resolves `currentColor` (and
+    /// `inherit`) into the border and outline colours, so those move with `color` and are patched
+    /// from the style diff itself, per side, onto the box layout copied them into.
+    struct Change {
+        old: Rgba,
+        new: Rgba,
+        border: Option<([Rgba; 4], [Rgba; 4])>,
+        outline: Option<(Rgba, Rgba)>,
+        has_extent: bool,
+        seen: bool,
+    }
+    let mut changed: HashMap<NodeId, Change> = HashMap::new();
+    for (n, v) in new {
+        let o = old.get(n)?;
+        if v == o {
+            continue;
+        }
+        let mut o2: ComputedStyle = (**o).clone();
+        o2.color = v.color;
+        o2.color_css = v.color_css.clone();
+        let sides = |c: &manuk_css::Sides<Rgba>| [c.top, c.right, c.bottom, c.left];
+        let border = (o.border_color != v.border_color)
+            .then(|| (sides(&o.border_color), sides(&v.border_color)));
+        let outline =
+            (o.outline_color != v.outline_color).then_some((o.outline_color, v.outline_color));
+        o2.border_color = v.border_color;
+        o2.outline_color = v.outline_color;
+        if o2 != **v {
+            why(&format!(
+                "{:?} <{:?}> differs beyond colours",
+                n,
+                dom.tag_name(*n)
+            ));
+            return None;
+        }
+        if matches!(
+            dom.tag_name(*n),
+            Some(
+                "svg" | "input" | "select" | "textarea" | "progress" | "meter" | "canvas" | "video"
+            )
+        ) {
+            why("form control/svg recoloured");
+            return None;
+        }
+        let bw = &v.border_width;
+        changed.insert(
+            *n,
+            Change {
+                old: o.color,
+                new: v.color,
+                border,
+                outline,
+                // A text node's style is a copy of its parent's and draws nothing of its own.
+                has_extent: dom.tag_name(*n).is_some()
+                    && (bw.top != 0.0
+                        || bw.right != 0.0
+                        || bw.bottom != 0.0
+                        || bw.left != 0.0
+                        || v.outline_width != 0.0),
+                seen: false,
+            },
+        );
+    }
+    if changed.is_empty() {
+        return None;
+    }
+    fn recolor(f: &mut TextFragment, dom: &Dom, changed: &HashMap<NodeId, Change>) -> bool {
+        // Bare text carries `node: None` and names its text node in `origin`; its style is its
+        // parent element's. A run with neither is synthetic (a spacer) and takes no element colour.
+        let Some(n) = f.node.or_else(|| f.origin.and_then(|t| dom.parent(t))) else {
+            return true;
+        };
+        match changed.get(&n) {
+            Some(c) if c.old == c.new => true,
+            // An empty run with width is a border/padding/margin spacer: it draws nothing and its
+            // `TextStyle` is a fixed one, not the element's (measured: it stays black when the colour
+            // changes), so leave it exactly as a fresh layout would.
+            Some(_) if f.text.is_empty() && f.width != 0.0 => true,
+            Some(c) if f.style.color == c.old => {
+                f.style.color = c.new;
+                true
+            }
+            Some(_) => {
+                if std::env::var_os("MANUK_REUSE_WHY").is_some() {
+                    eprintln!(
+                        "COLOR REUSE declined: run {:?} colour is not its element's",
+                        f.text
+                    );
+                }
+                false
+            }
+            None => true,
+        }
+    }
+    let mut out = root.clone();
+    let mut ok = true;
+    out.walk_mut(&mut |b| {
+        if let Some(c) = b.node.and_then(|n| changed.get_mut(&n)) {
+            c.seen = true;
+            if let Some(e) = &b.ext {
+                if !e.background_images.is_empty() || !e.shadows.is_empty() || !e.filters.is_empty()
+                {
+                    why("recoloured box has background image/shadow/filter");
+                    ok = false;
+                }
+            }
+            if let (Some((from, to)), Some(bd)) = (c.border, &mut b.border) {
+                if bd.colors == from {
+                    bd.colors = to;
+                } else {
+                    why("box border colours are not the style's");
+                    ok = false;
+                }
+            }
+            if let (Some((from, to)), Some(e)) = (c.outline, &mut b.ext) {
+                if let Some((_, k)) = &mut e.outline {
+                    if *k == from {
+                        *k = to;
+                    } else {
+                        why("box outline colour is not the style's");
+                        ok = false;
+                    }
+                }
+            }
+        }
+        if let Some(e) = &mut b.ext {
+            if let Some((owner, _)) = e.generated {
+                if changed.contains_key(&owner) {
+                    why("recoloured element owns ::before/::after");
+                    ok = false;
+                }
+            }
+        }
+        // The list marker is a text run in the box's extension.
+        if let Some(m) = b.ext.as_mut().and_then(|e| e.marker.as_mut()) {
+            ok &= recolor(m, dom, &changed);
+        }
+        if let BoxContent::Inline(frags) = &mut b.content {
+            for f in frags {
+                ok &= recolor(f, dom, &changed);
+            }
+        }
+    });
+    // A border/outline colour that moved on an element with no box of its own (an inline span) is
+    // painted somewhere this patch does not reach: only safe when it draws nothing.
+    let unboxed = changed
+        .values()
+        .all(|c| c.seen || !((c.border.is_some() || c.outline.is_some()) && c.has_extent));
+    if !unboxed {
+        why("inline element with a border/outline colour change has no box");
+    }
+    ok &= unboxed;
+    ok.then_some(out)
 }
 
 /// CSS Overflow §3.3: when `html` is `overflow:visible`, `body`'s `overflow` is propagated to the
@@ -19114,6 +19298,59 @@ mod tests {
         let h0 = cascade("html{overflow:hidden} body{margin:0}");
         let h1 = cascade("html{overflow:hidden} body{margin:0;overflow:hidden}");
         assert!(reuse_for_restyle(&dom, &h0, &h1, &lay(&h0)).is_none());
+    }
+
+    /// USABLE.1.b.a.a.a.b.b.a.a.a.a.b.a.b.a — a restyle that changes only the inherited text colour reuses
+    /// the laid-out tree with the runs recoloured; patched == fresh layout on inline, inline-block and
+    /// list-marker content. Pages the patch cannot prove (`::before`, svg, background layers) lay out.
+    #[test]
+    fn color_only_restyle_patches_text_runs() {
+        let html = r#"<div id="a"><p>hello <b>world</b> <span style="display:inline-block">ib <i>x</i></span></p><ul><li>one</li><li>two</li></ul></div><div id="c">x</div>"#;
+        let dom = manuk_html::parse(html);
+        let cascade = |css: &str| MinimalCascade.cascade(&dom, &vec![Stylesheet::parse(css)]);
+        let lay = |st: &StyleMap| TEST_FONTS.with(|f| layout_document(&dom, st, f, 400.0));
+        let s0 = cascade("body{margin:0}");
+        let s1 = cascade("body{margin:0} #a{color:#c00}");
+        let (r0, r1) = (lay(&s0), lay(&s1));
+        let patched = reuse_for_restyle(&dom, &s0, &s1, &r0).expect("colour-only restyle reuses");
+        assert_eq!(
+            format!("{patched:?}"),
+            format!("{r1:?}"),
+            "patched == fresh"
+        );
+        // `currentColor` borders and outlines follow the colour: patched == fresh there too, and an
+        // inline element that draws a border (no box of its own) lays out for real.
+        let base = "body{margin:0} #a,#c{border:2px solid;outline:1px solid}";
+        let b0 = cascade(base);
+        let b1 = cascade(&format!("{base} #a{{color:#c00}} #c{{color:#00c}}"));
+        let patched =
+            reuse_for_restyle(&dom, &b0, &b1, &lay(&b0)).expect("currentColor borders follow");
+        assert_eq!(
+            format!("{patched:?}"),
+            format!("{:?}", lay(&b1)),
+            "patched == fresh (borders)"
+        );
+        let i0 = cascade("body{margin:0} #a b{border:2px solid}");
+        let i1 = cascade("body{margin:0} #a b{border:2px solid} #a{color:#c00}");
+        // (inline borders are boxes of their own here; whichever way it goes, never a stale tree)
+        if let Some(p) = reuse_for_restyle(&dom, &i0, &i1, &lay(&i0)) {
+            assert_eq!(
+                format!("{p:?}"),
+                format!("{:?}", lay(&i1)),
+                "patched == fresh (inline border)"
+            );
+        }
+        // a geometry change alongside the colour must not reuse
+        let s2 = cascade("body{margin:0} #a{color:#c00;padding:3px}");
+        assert!(reuse_for_restyle(&dom, &s0, &s2, &r0).is_none());
+        // a generated box owned by a recoloured element is not patched
+        let s3 = cascade("body{margin:0} #c::before{content:'q'}");
+        let s4 = cascade("body{margin:0} #c::before{content:'q'} #c{color:#00c}");
+        assert!(reuse_for_restyle(&dom, &s3, &s4, &lay(&s3)).is_none());
+        // a background layer may mention currentColor
+        let s5 = cascade("body{margin:0} #c{box-shadow:0 0 2px currentColor}");
+        let s6 = cascade("body{margin:0} #c{box-shadow:0 0 2px currentColor;color:#00c}");
+        assert!(reuse_for_restyle(&dom, &s5, &s6, &lay(&s5)).is_none());
     }
 
     /// RG.S1.a.a.a.b.a.a — two style maps that differ only in effective opacity reuse the laid-out
