@@ -13063,7 +13063,30 @@ impl Page {
             .dom
             .descendants(self.dom.root())
             .any(|n| !self.styles.contains_key(&n));
-        if tree_grew {
+        // **A removal is a change the cascade has not seen either.** BlueConic's anti-flicker
+        // `<style>html>body{opacity:0}</style>` is removed by a timer AFTER the last stylesheet pass:
+        // the tree did not grow, so the stale cascade (body opacity 0) was painted — a blank page.
+        // When the style sources / tree shape no longer match what the last cascade recorded, restyle.
+        // A removal leaves its PARENT dirty (the DOM's mutation record), so a clean tree skips this
+        // whole check; a dirty one restyles unless the last cascade's fingerprint still matches.
+        let sources_changed = !tree_grew
+            && !self.styles.is_empty()
+            && self
+                .dom
+                .descendants(self.dom.root())
+                .any(|n| self.dom.is_dirty(n))
+            && {
+                let sources = self.cascade_sources(&self.external_css);
+                self.last_cascade
+                    != Some(cascade_fingerprint(
+                        &self.dom,
+                        &sources,
+                        &self.external_css,
+                        viewport_width,
+                        false,
+                    ))
+            };
+        if tree_grew || sources_changed {
             tracing::debug!(
                 nodes,
                 styled = self.styles.len(),
@@ -13144,7 +13167,7 @@ impl Page {
         self.content_height = self.root_box.content_bottom();
         self.dom.clear_all_dirty();
         // CPU.4.a: the tree-grew restyle above IS the full restyle the next `apply_stylesheets` would run.
-        if tree_grew {
+        if tree_grew || sources_changed {
             self.note_cascade_current(viewport_width);
         }
         // Same line and fields as `restyle_and_layout`'s, so the per-caller accounting sees the

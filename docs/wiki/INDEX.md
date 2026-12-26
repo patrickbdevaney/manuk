@@ -452,6 +452,10 @@
   - L303 · A frame is a bitmap, so its pixels need explicit refreshing (tick 232)
   - L331 · The agent's click point IS layout geometry, so a containing-block bug is an actuation bug (I3)
 
+## A removed style source restyles before paint
+`docs/wiki/a-removed-style-source-restyles-before-paint.md`
+
+
 ## A restyle that just ran must leave the cascade fingerprint current
 `docs/wiki/a-restyle-that-just-ran-must-leave-the-cascade-fingerprint-current.md`
 
@@ -4126,4 +4130,4 @@
 
 
 ---
-3217 sections across 226 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3217 sections across 227 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
