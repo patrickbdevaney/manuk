@@ -68,6 +68,11 @@
   - L27 · ⭐ The condition that measurement refused
   - L38 · The half that is measured, better, and REFUSED
 
+## A cover timer keeps the clock open
+`docs/wiki/a-cover-timer-keeps-the-clock-open.md`
+
+  - L3 · An anti-flicker cover whose timer has not run keeps the settle clock open
+
 ## A crate that omits a feature substitutes an engine
 `docs/wiki/a-crate-that-omits-a-feature-substitutes-an-engine.md`
 
@@ -4134,4 +4139,4 @@
 
 
 ---
-3217 sections across 228 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3218 sections across 229 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
