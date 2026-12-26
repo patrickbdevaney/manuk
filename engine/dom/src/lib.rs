@@ -222,6 +222,9 @@ pub struct Dom {
     /// only when it differs, so repeated reads on an unchanged tree are free and the
     /// post-script batch relayout still sees exactly the bits it always saw.
     mutation_seq: u64,
+    /// Bumped on every child-list link/unlink (never rewound, unlike `mutation_seq`): the cache key for
+    /// JS live-collection snapshots.
+    tree_seq: u64,
     /// The URL of the document this tree belongs to (set by the page loader; "" when unknown).
     /// Read by the human-mode cosmetic filter, which is keyed on the page's host.
     document_url: String,
@@ -350,6 +353,7 @@ impl Dom {
             root: NodeId(0),
             structure_changed: false,
             mutation_seq: 0,
+            tree_seq: 0,
             document_url: String::new(),
             // Standards until the parser says otherwise: a `Dom` built programmatically (tests, the
             // layout tree, `createDocument`) has no doctype to be missing, and treating those as
@@ -1364,6 +1368,10 @@ impl Dom {
     ///
     /// Only ever compared for equality against a previously observed value; the absolute number
     /// and its wraparound carry no meaning.
+    pub fn tree_seq(&self) -> u64 {
+        self.tree_seq
+    }
+
     pub fn mutation_seq(&self) -> u64 {
         self.mutation_seq
     }
@@ -1471,6 +1479,7 @@ impl Dom {
             return;
         }
         self.detach(child);
+        self.tree_seq = self.tree_seq.wrapping_add(1);
         self.nodes[child.index()].parent = Some(parent);
         match self.nodes[parent.index()].last_child {
             Some(last) => {
@@ -1495,6 +1504,7 @@ impl Dom {
         if !self.is_alive(child) {
             return;
         }
+        self.tree_seq = self.tree_seq.wrapping_add(1);
         let (parent, prev, next) = {
             let n = &self.nodes[child.index()];
             (n.parent, n.prev_sibling, n.next_sibling)
@@ -1608,6 +1618,7 @@ impl Dom {
 
         self.detach(new_node);
         let prev = self.nodes[sibling.index()].prev_sibling;
+        self.tree_seq = self.tree_seq.wrapping_add(1);
         self.nodes[new_node.index()].parent = Some(parent);
         self.nodes[new_node.index()].prev_sibling = prev;
         self.nodes[new_node.index()].next_sibling = Some(sibling);

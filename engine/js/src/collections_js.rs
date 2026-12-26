@@ -310,9 +310,25 @@ pub const COLLECTIONS_JS: &str = r#"
       enumerable: d.enumerable,
       get: function () {
         var el = this;
-        return live(function () { return asArray(orig.call(el)); }, kind);
+        return live(function () { return snap(el, name, orig); }, kind);
       },
     });
+  }
+
+  // Per-(element, accessor) snapshot of the native list, keyed by the arena's child-list sequence
+  // (`__treeSeq`, bumped on every link/unlink). Every .length / [i] on a live view used to rebuild the
+  // whole array — one native wrapper per child — which was 42% of twitch's microtask. The cached array
+  // is only ever read by the traps (never handed to pages), so sharing it is safe.
+  var snapCache = (typeof WeakMap === 'function' && typeof __treeSeq === 'function') ? new WeakMap() : null;
+  function snap(el, name, orig) {
+    if (!snapCache || (typeof el !== 'object' && typeof el !== 'function') || el === null) return asArray(orig.call(el));
+    var seq = __treeSeq(el);
+    var e = snapCache.get(el);
+    if (e && seq >= 0 && e.seq === seq && e[name]) return e[name];
+    if (!e || e.seq !== seq) { e = { seq: seq }; snapCache.set(el, e); }
+    var a = asArray(orig.call(el));
+    if (seq >= 0) e[name] = a;
+    return a;
   }
 
   function wrapMethod(start, name, kind) {
@@ -321,6 +337,11 @@ pub const COLLECTIONS_JS: &str = r#"
     var orig = obj[name];
     obj[name] = function () {
       var self = this, args = arguments;
+      if (name === 'getElementsByTagName' || name === 'getElementsByTagNameNS') {
+        // Tag/namespace matching depends only on tree structure, so the child-list sequence is a sound key.
+        var key = name + '\u0001' + Array.prototype.join.call(args, '\u0001');
+        return live(function () { return snap(self, key, function () { return orig.apply(self, args); }); }, kind);
+      }
       return live(function () { return asArray(orig.apply(self, args)); }, kind);
     };
   }
