@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# USABLE.1.b.a.a.a.b.b.a.a.a.a.b gate: one-class toggle on the apnews-SHAPED fixture (NOT apnews); median per-pass
+# cascade has_ms+recover_ms must be <= LIMIT_MS (40; was ~255 with MANUK_NO_HAS_MEMO=1, the red mutant), and the PNG
+# must equal the MANUK_NO_HAS_MEMO=1 one. ROUNDS (default 12) toggles of one element, one layout read per round.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
+touch "$root/.git/sprint-working" 2>/dev/null
+bin="${MANUK_BIN:-$root/target/release/manuk}"; limit="${LIMIT_MS:-40}"; work="${WORK_DIR:-/tmp/apnews-shaped}"; rounds="${ROUNDS:-12}"
+python3 -I "$here/gen.py" "$work" >/dev/null || exit 2
+python3 -I - "$work" "$rounds" <<'PY'
+import sys
+p=sys.argv[1]+"/index.html"; s=open(p).read()
+i=s.rfind("<script>"); j=s.rfind("</script>")
+js="<script>var e=document.querySelector('article')||document.body.firstElementChild;for(var i=0;i<%s;i++){e.classList.toggle('pp');document.body.offsetHeight;}</script>"%sys.argv[2]
+s=s[:i]+js+s[j+9:]
+s=s.replace("</head>","<style>.pp{color:#c00}</style></head>",1)
+open(sys.argv[1]+"/toggle.html","w").write(s)
+PY
+run(){ env "$@" MANUK_CASCADE_PROFILE=1 timeout 600 "$bin" render "file://$work/toggle.html" --gui-path -o "$work/$OUT.png" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$work/$OUT.log"; }
+OUT=h_new run X=1
+OUT=h_off run MANUK_NO_HAS_MEMO=1
+# the render is bimodal even with the memo off (see toggle-probe.sh): sample the reference 3x more, match ANY
+for k in 1 2 3; do OUT=h_off$k run MANUK_NO_HAS_MEMO=1; done
+# first line is the cold pass (no memo yet); the bar is the median of the rest
+read n med < <(grep "CASCADE PHASES" "$work/h_new.log" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    a=re.search(r"[ ]has_ms=([0-9.]+)",l); b=re.search(r"[ ]recover_ms=([0-9.]+)",l)
+    if a and b: v.append(float(a.group(1))+float(b.group(1)))
+v.sort(); print(len(v), v[len(v)//2] if v else -1)')
+echo "warm_passes=$n median_has+recover_ms=$med limit=$limit chrome_ver=${MANUK_CHROME_PIN:-unset}"
+fail=0
+[ "$n" -gt 0 ] || { echo "RED: no CASCADE PHASES lines"; fail=1; }
+awk -v m="$med" -v l="$limit" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: median $med > $limit"; fail=1; }
+same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
+[ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
+[ $fail = 0 ] && echo GREEN; exit $fail

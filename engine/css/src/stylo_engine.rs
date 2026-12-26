@@ -702,6 +702,8 @@ struct IncrCache {
     rec: RecMap,
     /// What `fold_effective_opacity` did last pass (see [`FoldMemo`]).
     fold: FoldMemo,
+    /// Which `:has()` rules matched which node last pass (see `RelativeIndex::memo_fingerprint`).
+    has: Option<std::sync::Arc<crate::HasMemo>>,
 }
 
 /// USABLE.1.b.a.a.a.a.a.b — keep at most [`crate::incr::INCR_SLOTS`] caches, newest first. The slots are
@@ -1394,6 +1396,7 @@ pub fn cascade_via_stylo_sized(
     let minimal;
     let mut rec_prev: Option<RecMap> = None;
     let mut fold_prev: Option<FoldMemo> = None;
+    let mut has_prev: Option<std::sync::Arc<crate::HasMemo>> = None;
     let mut map: StyleMap;
     // Preorder walk so a parent's ComputedValues exists before its children's cascade.
     let mut parent_cv: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>;
@@ -1450,10 +1453,12 @@ pub fn cascade_via_stylo_sized(
             volatile: mut was_volatile,
             rec,
             fold,
+            has,
             ..
         } = c;
         rec_prev = Some(rec);
         fold_prev = Some(fold);
+        has_prev = has;
         // Still-live volatile nodes are all in `roots` (or under one), so the walk re-records them.
         was_volatile.clear();
         map = walk;
@@ -1921,7 +1926,7 @@ pub fn cascade_via_stylo_sized(
 
     let mut map = if incr_on {
         let mut out = map.clone();
-        let (rec, fold) = finish_passes(
+        let (rec, fold, has) = finish_passes(
             dom,
             sheets,
             &mut out,
@@ -1929,6 +1934,7 @@ pub fn cascade_via_stylo_sized(
             &mut ph,
             rec_prev.as_ref(),
             fold_prev.as_ref(),
+            has_prev.as_ref(),
         );
         slots.insert(
             0,
@@ -1946,6 +1952,7 @@ pub fn cascade_via_stylo_sized(
                 cq: cq_sizes,
                 rec,
                 fold,
+                has,
             },
         );
         if let Some(sp) = spare {
@@ -1955,7 +1962,7 @@ pub fn cascade_via_stylo_sized(
         slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
-        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None, None);
+        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None, None, None);
         map
     };
     if incr_on {
@@ -2055,7 +2062,8 @@ fn finish_passes(
     ph: &mut Phases,
     rec_prev: Option<&RecMap>,
     fold_prev: Option<&FoldMemo>,
-) -> (RecMap, FoldMemo) {
+    has_prev: Option<&std::sync::Arc<crate::HasMemo>>,
+) -> (RecMap, FoldMemo, Option<std::sync::Arc<crate::HasMemo>>) {
     // ── **`:has()` — the rules Stylo THREW AWAY.**
     //
     // Stylo's *servo* build hardcodes `parse_has() -> false` (Gecko's returns `true`), so a selector
@@ -2068,6 +2076,7 @@ fn finish_passes(
     // the ladder in STATUS.md: *pref → flag delta → **supplement** → module.*
     //
     // Skipped entirely — no walk, no cost — for the ~87% of sheets that contain no `:has()` at all.
+    let mut has_new: Option<std::sync::Arc<crate::HasMemo>> = None;
     let has_sheets: Vec<&Stylesheet> = sheets.iter().filter(|sh| sh.has_relative_rules()).collect();
     if !has_sheets.is_empty() {
         let mut applied = 0usize;
@@ -2089,25 +2098,52 @@ fn finish_passes(
             // The guard is opened HERE, around a loop that does not mutate the DOM, and closed when
             // it ends — which is the entire safety argument. See `manuk_css::HasMemoScope`.
             let _has_memo = crate::HasMemoScope::new();
-            let nodes: Vec<NodeId> = dom.flat_descendants(dom.root());
-            for node in nodes {
-                if !dom.is_element(node) {
-                    continue;
-                }
-                // Ask first, clone only on a hit: `make_mut` on a shared Arc deep-copies the style, and
-                // almost no element on a page is the subject of a `:has()` rule.
-                let winners = has_index.winners(dom, node);
-                if winners.is_empty() {
-                    continue;
-                }
+            // USABLE.1.b.a.a.a.b.b.a.a.a.a.b: same rules, and nothing a `:has()` rule can read has moved
+            // since the last pass (a toggled class no rule names, say) → the same nodes match the same
+            // rules; apply those without asking ~32k nodes again. MANUK_NO_HAS_MEMO=1 turns it off.
+            let memo_on = !crate::incr::env_on("MANUK_NO_HAS_MEMO");
+            let fp = if memo_on {
+                has_index.memo_fingerprint(dom)
+            } else {
+                None
+            };
+            let reuse = match (fp, has_prev) {
+                (Some(f), Some(m)) if m.fp == f && has_index.same_rules(m) => Some(m.clone()),
+                _ => None,
+            };
+            let mut apply_one = |node: NodeId, winners: Vec<crate::RelativeWinner<'_>>| {
                 let parent_fs = dom
                     .parent(node)
                     .and_then(|p| map.get(&p).map(|s| s.font_size))
                     .unwrap_or(16.0);
-                let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) else {
-                    continue;
-                };
-                applied += crate::RelativeIndex::apply(winners, cs, parent_fs);
+                if let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) {
+                    applied += crate::RelativeIndex::apply(winners, cs, parent_fs);
+                }
+            };
+            if let Some(m) = reuse {
+                for (node, idx) in &m.hits {
+                    apply_one(*node, has_index.winners_of(idx));
+                }
+                has_new = Some(m);
+            } else {
+                let mut hits: Vec<(NodeId, Vec<u32>)> = Vec::new();
+                let nodes: Vec<NodeId> = dom.flat_descendants(dom.root());
+                for node in nodes {
+                    if !dom.is_element(node) {
+                        continue;
+                    }
+                    // Ask first, clone only on a hit: `make_mut` on a shared Arc deep-copies the style,
+                    // and almost no element on a page is the subject of a `:has()` rule.
+                    let idx = has_index.matched(dom, node);
+                    if idx.is_empty() {
+                        continue;
+                    }
+                    apply_one(node, has_index.winners_of(&idx));
+                    hits.push((node, idx));
+                }
+                if let Some(f) = fp {
+                    has_new = Some(std::sync::Arc::new(has_index.snapshot(f, hits)));
+                }
             }
         });
         let _ = _t_has;
@@ -2314,7 +2350,7 @@ fn finish_passes(
     for (node, m) in minimal.iter() {
         map.entry(*node).or_insert_with(|| m.clone());
     }
-    (rec_new, fold_new)
+    (rec_new, fold_new, has_new)
 }
 
 /// What `finish_passes`' property recovery did last pass, per node: `(style going in, MinimalCascade

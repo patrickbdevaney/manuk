@@ -70,3 +70,11 @@ each with a forced reflow) is cut by the wall-clock script budget at a timing-de
 state left in the DOM differs (diff bboxes start at y 876 or y 5705). Control: the same page with the `<script>` removed gives
 ONE md5 over 10 memo-off renders and zero PREEMPTED lines. Not a layout, memo or paint nondeterminism.
 chrome_ver=145.0.7632.116. toggle-probe.sh keeps accepting any of 4 memo-off PNGs as a workaround.
+
+## Per-pass `:has()` re-evaluation of a one-class toggle (USABLE.1.b.a.a.a.b.b.a.a.a.a.b, chrome_ver=145.0.7632.116)
+`has-probe.sh`: same one-element toggle as `toggle-probe.sh`, gate = median warm-pass `has_ms+recover_ms` <= 40 and PNG equal to the
+`MANUK_NO_HAS_MEMO=1` one. Mechanism: `RelativeIndex::memo_fingerprint` hashes everything a `:has()` rule can read (class list cut to
+the class names some `:has()` rule names); unchanged fingerprint + same selectors reuses last pass's per-node matched rules.
+Measured on the fixture: memo on 16-32 ms (median 16.3 / 31.7 across two runs; the spread is machine noise), `MANUK_NO_HAS_MEMO=1` (the red
+mutant) ~237-255 ms. ROUNDS=300 still yields only ~20 passes: the script wall-clock budget cuts the loop, and a pass costs ~150 ms
+(cascade total_ms 55-68 of which has+recover ~25, plus ~50 ms layout), so cascade_passes>=150 needs a different cut (see GRAPH follow-up).

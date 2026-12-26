@@ -3709,6 +3709,13 @@ fn apply_relative_winners(
 /// about every element (apnews: ~23 ms a pass over ~300 passes); a rule whose subject names `.card` or
 /// `section` cannot match an element that is neither, so only those candidates are asked. Class and tag
 /// keys are lowercased on both sides, so a quirks-mode case-insensitive match is never skipped.
+/// What the last `:has()` pass concluded, for [`RelativeIndex::memo_fingerprint`] to vouch for.
+pub struct HasMemo {
+    rules: Vec<Selector>,
+    pub fp: u64,
+    pub hits: Vec<(NodeId, Vec<u32>)>,
+}
+
 pub struct RelativeIndex<'a> {
     rules: Vec<RelativeRule<'a>>,
     by_id: std::collections::HashMap<String, Vec<usize>>,
@@ -3790,6 +3797,187 @@ impl<'a> RelativeIndex<'a> {
             }
         }
         out
+    }
+
+    /// Indices of the rules matching `node` (what [`Self::winners`] asks, without the declarations).
+    pub fn matched(&self, dom: &Dom, node: NodeId) -> Vec<u32> {
+        let w = self.winners_idx(dom, node);
+        w
+    }
+
+    fn winners_idx(&self, dom: &Dom, node: NodeId) -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
+        let mut ask = |i: usize| {
+            if selector_matches(self.rules[i].sel, dom, node) {
+                out.push(i as u32);
+            }
+        };
+        for &i in &self.universal {
+            ask(i);
+        }
+        if let Some(el) = dom.element(node) {
+            if !self.by_id.is_empty() {
+                if let Some(id) = el.attr("id") {
+                    if let Some(v) = self.by_id.get(&id.to_ascii_lowercase()) {
+                        v.iter().for_each(|&i| ask(i));
+                    }
+                }
+            }
+            if !self.by_class.is_empty() {
+                for c in el.classes() {
+                    if let Some(v) = self.by_class.get(&c.to_ascii_lowercase()) {
+                        v.iter().for_each(|&i| ask(i));
+                    }
+                }
+            }
+        }
+        if !self.by_tag.is_empty() {
+            if let Some(tag) = dom.tag_name(node) {
+                if let Some(v) = self.by_tag.get(&tag.to_ascii_lowercase()) {
+                    v.iter().for_each(|&i| ask(i));
+                }
+            }
+        }
+        out
+    }
+
+    /// The declarations of the rules at `idx` (from [`Self::matched`]).
+    pub fn winners_of(&self, idx: &[u32]) -> Vec<RelativeWinner<'a>> {
+        let mut out = Vec::new();
+        for &i in idx {
+            let r = &self.rules[i as usize];
+            for d in r.decls {
+                out.push((r.spec, r.order, d));
+            }
+        }
+        out
+    }
+
+    /// ⚠ **USABLE.1.b.a.a.a.b.b.a.a.a.a.b — a fingerprint of everything a `:has()` rule can read.** Every
+    /// element's tag, namespace, attributes (the class list cut down to the class names some `:has()`
+    /// rule mentions — a toggled `.pp` that no rule names cannot move a match), hover/focus state,
+    /// parent, neighbours and whether it has a child; every text node's emptiness. Equal to last pass's
+    /// (with the same selectors, [`Self::same_rules`]) means every node matches the same rules: reuse them.
+    /// `None` when a rule reads state this hash does not cover (`:checked`, `:open`, ...): never memoized.
+    pub fn memo_fingerprint(&self, dom: &Dom) -> Option<u64> {
+        fn fnv(h: &mut u64, b: &[u8]) {
+            for &x in b {
+                *h ^= x as u64;
+                *h = h.wrapping_mul(0x100_0000_01b3);
+            }
+            *h ^= 0xff;
+            *h = h.wrapping_mul(0x100_0000_01b3);
+        }
+        fn walk(
+            s: &Selector,
+            classes: &mut std::collections::HashSet<String>,
+            all_class: &mut bool,
+            bad: &mut bool,
+        ) {
+            if s.slotted {
+                *bad = true;
+            }
+            for c in &s.parts {
+                for k in &c.classes {
+                    classes.insert(k.to_ascii_lowercase());
+                }
+                if c.attrs.iter().any(|a| a.name.eq_ignore_ascii_case("class")) {
+                    *all_class = true;
+                }
+                for p in &c.pseudos {
+                    match p {
+                        Pseudo::Checked
+                        | Pseudo::PopoverOpen
+                        | Pseudo::Open
+                        | Pseudo::Muted
+                        | Pseudo::NeverStatic => *bad = true,
+                        Pseudo::Not(v) | Pseudo::Is(v) => {
+                            v.iter().for_each(|x| walk(x, classes, all_class, bad))
+                        }
+                        Pseudo::Has(v) => {
+                            v.iter().for_each(|(_, x)| walk(x, classes, all_class, bad))
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let mut classes = std::collections::HashSet::new();
+        let (mut all_class, mut bad) = (false, false);
+        for r in &self.rules {
+            walk(r.sel, &mut classes, &mut all_class, &mut bad);
+        }
+        if bad {
+            return None;
+        }
+        let mut total = 0xcbf2_9ce4_8422_2325u64;
+        let mut toks: Vec<String> = Vec::new();
+        for n in dom.flat_descendants(dom.root()) {
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            fnv(&mut h, &n.0.to_le_bytes());
+            fnv(&mut h, &dom.parent(n).map_or(0, |p| p.0).to_le_bytes());
+            fnv(
+                &mut h,
+                &dom.prev_sibling(n).map_or(0, |p| p.0).to_le_bytes(),
+            );
+            fnv(
+                &mut h,
+                &dom.next_sibling(n).map_or(0, |p| p.0).to_le_bytes(),
+            );
+            match dom.data(n) {
+                manuk_dom::NodeData::Element(el) => {
+                    fnv(&mut h, el.name.as_bytes());
+                    if let Some(ns) = &el.namespace {
+                        fnv(&mut h, ns.as_bytes());
+                    }
+                    for a in &el.attrs {
+                        if a.name.eq_ignore_ascii_case("class") && !all_class {
+                            continue;
+                        }
+                        fnv(&mut h, a.name.as_bytes());
+                        fnv(&mut h, a.value.as_bytes());
+                    }
+                    if !all_class {
+                        toks.clear();
+                        toks.extend(
+                            el.classes()
+                                .map(|c| c.to_ascii_lowercase())
+                                .filter(|c| classes.contains(c)),
+                        );
+                        toks.sort();
+                        for t in &toks {
+                            fnv(&mut h, t.as_bytes());
+                        }
+                    }
+                    let st = (dom.is_hovered(n) as u8)
+                        | (dom.is_focused(n) as u8) << 1
+                        | (dom.is_focus_within(n) as u8) << 2
+                        | (dom.is_focus_visible(n) as u8) << 3
+                        | (dom.is_active(n) as u8) << 4;
+                    fnv(&mut h, &[st, dom.first_child(n).is_some() as u8]);
+                }
+                manuk_dom::NodeData::Text(t) => {
+                    fnv(&mut h, &[!t.trim().is_empty() as u8]);
+                }
+                _ => fnv(&mut h, b"O"),
+            }
+            // order-independent fold keeps the result stable without a second Vec
+            total = total.wrapping_add(h.rotate_left((n.0 % 63) as u32));
+        }
+        Some(total)
+    }
+
+    pub fn same_rules(&self, m: &HasMemo) -> bool {
+        m.rules.len() == self.rules.len()
+            && m.rules.iter().zip(&self.rules).all(|(a, b)| a == b.sel)
+    }
+
+    pub fn snapshot(&self, fp: u64, hits: Vec<(NodeId, Vec<u32>)>) -> HasMemo {
+        HasMemo {
+            rules: self.rules.iter().map(|r| r.sel.clone()).collect(),
+            fp,
+            hits,
+        }
     }
 
     /// Apply [`Self::winners`] to `style`; returns how many declarations applied.
@@ -10808,6 +10996,52 @@ pub mod stylo_traits;
 
 #[cfg(test)]
 mod tests {
+    /// USABLE.1.b.a.a.a.b.b.a.a.a.a.b — the `:has()` memo fingerprint moves for everything a rule can read
+    /// and holds still for a class no rule names (the toggle the apnews-shaped probe makes).
+    #[test]
+    fn has_memo_fingerprint_tracks_what_rules_read() {
+        let dom = manuk_html::parse(
+            "<html><body><div class=card id=A><img></div><p id=P class='keep'>t</p></body></html>",
+        );
+        let sheet = Stylesheet::parse(".card:has(img){color:red} p:has(.hit){opacity:.5}");
+        let ix = RelativeIndex::new(collect_relative_rules(&[&sheet]));
+        let at = |d: &Dom, id: &str| {
+            d.flat_descendants(d.root())
+                .into_iter()
+                .find(|&n| d.element(n).is_some_and(|e| e.attr("id") == Some(id)))
+                .unwrap()
+        };
+        let base = ix.memo_fingerprint(&dom).unwrap();
+        assert_eq!(base, ix.memo_fingerprint(&dom).unwrap());
+        let mut d2 = dom.clone();
+        let p = at(&d2, "P");
+        d2.set_attr(p, "class", "keep pp");
+        assert_eq!(
+            base,
+            ix.memo_fingerprint(&d2).unwrap(),
+            "unnamed class must not move it"
+        );
+        d2.set_attr(p, "class", "keep hit");
+        assert_ne!(
+            base,
+            ix.memo_fingerprint(&d2).unwrap(),
+            "a named class must move it"
+        );
+        let mut d3 = dom.clone();
+        let a = at(&d3, "A");
+        d3.set_attr(a, "title", "x");
+        assert_ne!(
+            base,
+            ix.memo_fingerprint(&d3).unwrap(),
+            "another attribute must move it"
+        );
+        let snap = ix.snapshot(base, vec![]);
+        assert!(ix.same_rules(&snap));
+        let sh2 = Stylesheet::parse("p:has(b){color:red}");
+        let other = RelativeIndex::new(collect_relative_rules(&[&sh2]));
+        assert!(!other.same_rules(&snap));
+    }
+
     /// USABLE.1.b.a.a.a.b.b — the subject-keyed `:has()` index asks fewer rules but must answer exactly what
     /// asking every rule answers, for each bucket (id, class, tag, universal) and a case-different class.
     #[test]
