@@ -14,3 +14,19 @@ Finding (3 runs, identical to within 2 points): both generic owners are the same
 Mutation: runs without `MANUK_JS_SAMPLE` (o1-o3) have no `js_stack` lines: 0 samples, gate RED.
 Sampling is a diagnostic: it perturbs timing slightly (wall 12.0-13.4 s vs 12.1-16.1 s unsampled).
 Follow-up: make `__splitRules` incremental (node USABLE.0.a.b.b.a.a.a.a.a.a).
+
+## After: incremental `<style>` sheet (USABLE.0.a.b.b.a.a.a.a.a.a)
+
+chrome_ver=145.0.7632.116, same command, 3 sampled runs each, baseline binary (HEAD 488f42c0f) vs patched, same session.
+`insertRule`/`deleteRule` now reuse a split cached per sheet text and `__syncRules` rebuilds only the tail after the common prefix (an append builds one rule instead of re-splitting and re-binding all of them).
+
+| | baseline (b1/b2/b3) | patched (n1/n2/n3) |
+|---|---|---|
+| event-loop eval | 3760 / 5445 / 5512 ms | 3097 / 3070 / 2803 ms (-39% on the means) |
+| `p1.onmessage` task time | 1726 / 2522 / 2630 ms | 897 / 975 / 796 ms |
+| `n5` microtask time | 837 / 1522 / 1510 ms | 869 / 776 / 719 ms |
+| `__splitRules` share of task | 68.7 / 72.0 / 73.1% | not in top-5 |
+| `__splitRules` share of microtask | 36.6 / 48.5 / 50.8% | not in top-5 |
+| `asArray` share of microtask | 36.0 / 23.7 / 21.8% | 41.5 / 41.9 / 42.0% (absolute 300-360 ms, unchanged) |
+
+Gate status: the `__splitRules` clause and the >=30% loop-eval clause are met; the "`__splitRules`+`asArray` < 20%" clause is NOT met for the microtask, because `asArray` (collections.js `live()` recomputing `childNodes`/`children` on every `.length`/index) is a separate, unchanged ~300 ms. Follow-up node filed.

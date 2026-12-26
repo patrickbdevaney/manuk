@@ -6992,55 +6992,73 @@ const PRELUDE: &str = r#"
           //
           // Kept in the closure rather than as a property on the array so the list stays a clean
           // indexed collection — a `__src` expando would show up in `Object.keys`/`for…in`.
-          var __rules = null, __rulesSrc = null;
+          var __rules = null, __rulesSrc = null, __rulesParts = [];
+          // The split of the LAST text seen, keyed by that text. `insertRule` used to split the
+          // whole sheet, join it, and then `__syncRules` split it AGAIN and rebuilt every rule
+          // object: O(sheet) per rule, O(n^2) for a CSS-in-JS runtime that appends rules one at a
+          // time (twitch: ~2.2 s of event-loop time). Callers must treat the returned array as
+          // read-only; the mutating ones take a `.slice()`.
+          var __pc = null, __pcSrc = null;
+          var __partsOf = function (src) {
+            if (__pc === null || __pcSrc !== src) { __pc = __splitRules(src); __pcSrc = src; }
+            return __pc;
+          };
+          var __srcNow = function () { return el.textContent == null ? '' : String(el.textContent); };
+          // Write a new rule list back and, when the element reads back exactly what was written,
+          // seed the split cache so the next read does not re-split.
+          var __commit = function (list) {
+            var next = list.join('\n');
+            el.textContent = next;
+            if (__srcNow() === next) { __pc = list; __pcSrc = next; }
+          };
+          var __mkRule = function (sheetObj, text, i) {
+            // ⚠ The read/write pair is bound to the rule's INDEX, not to its text, so a rule a
+            // caller is still holding keeps reading and writing the LIVE sheet after this list
+            // has been rebuilt underneath it. Binding the text instead would hand out a rule
+            // whose `.style` silently addresses a sheet that no longer exists.
+            return __ruleOf(text, sheetObj, function () {
+              var cur = __partsOf(__srcNow());
+              return cur[i] === undefined ? '' : cur[i];
+            }, function (block) {
+              var cur = __partsOf(__srcNow()).slice();
+              if (cur[i] === undefined) { return; }
+              var t = cur[i], b = t.indexOf('{');
+              if (b < 0) { return; }
+              cur[i] = t.slice(0, b + 1) + ' ' + block + ' }';
+              __commit(cur);
+              __syncRules(sheetObj);   // a BOUND `cssRules` must see this without a re-read
+            }, function (sel) {
+              // The SELECTOR half of the same write, and it did not exist: `selectorText` was a
+              // plain data property, so assigning to it updated the rule OBJECT and left the
+              // sheet — and therefore the cascade — untouched.
+              var cur = __partsOf(__srcNow()).slice();
+              if (cur[i] === undefined) { return; }
+              var t = cur[i], b = t.indexOf('{');
+              if (b < 0) { return; }
+              cur[i] = sel + ' ' + t.slice(b);
+              __commit(cur);
+              __syncRules(sheetObj);
+            });
+          };
           // Refresh the ONE list in place from the element's text. Called from the `cssRules`
           // getter AND from `insertRule`/`deleteRule` — the getter alone is not enough, because the
           // whole point is a reference someone is holding: `cssRules.length` on a bound list runs
           // no accessor of ours, so a mutation must PUSH the update rather than wait to be asked.
+          // INCREMENTAL: rules in the common prefix (same index, same text) are kept; only the
+          // tail from the first difference is rebuilt, so an append builds exactly one rule.
           var __syncRules = function (sheetObj) {
-            var src = el.textContent == null ? '' : String(el.textContent);
+            var src = __srcNow();
             if (__rules === null) {
               __rules = [];
               __rules.item = function (n) { return this[n] === undefined ? null : this[n]; };
             }
             if (__rulesSrc !== src) {
-              var parts = __splitRules(src);
-              for (var i = 0; i < parts.length; i++) {
-                // ⚠ The read/write pair is bound to the rule's INDEX, not to its text, so a rule a
-                // caller is still holding keeps reading and writing the LIVE sheet after this list
-                // has been rebuilt underneath it. Binding the text instead would hand out a rule
-                // whose `.style` silently addresses a sheet that no longer exists.
-                __rules[i] = __ruleOf(parts[i], sheetObj, (function (idx) {
-                  return function () {
-                    var cur = __splitRules(el.textContent == null ? '' : String(el.textContent));
-                    return cur[idx] === undefined ? '' : cur[idx];
-                  };
-                })(i), (function (idx) {
-                  return function (block) {
-                    var cur = __splitRules(el.textContent == null ? '' : String(el.textContent));
-                    if (cur[idx] === undefined) { return; }
-                    var t = cur[idx], b = t.indexOf('{');
-                    if (b < 0) { return; }
-                    cur[idx] = t.slice(0, b + 1) + ' ' + block + ' }';
-                    el.textContent = cur.join('\n');
-                    __syncRules(sheetObj);   // a BOUND `cssRules` must see this without a re-read
-                  };
-                })(i), (function (idx) {
-                  // The SELECTOR half of the same write, and it did not exist: `selectorText` was a
-                  // plain data property, so assigning to it updated the rule OBJECT and left the
-                  // sheet — and therefore the cascade — untouched.
-                  return function (sel) {
-                    var cur = __splitRules(el.textContent == null ? '' : String(el.textContent));
-                    if (cur[idx] === undefined) { return; }
-                    var t = cur[idx], b = t.indexOf('{');
-                    if (b < 0) { return; }
-                    cur[idx] = sel + ' ' + t.slice(b);
-                    el.textContent = cur.join('\n');
-                    __syncRules(sheetObj);
-                  };
-                })(i));
-              }
+              var parts = __partsOf(src);
+              var k = 0, m = Math.min(parts.length, __rulesParts.length);
+              while (k < m && parts[k] === __rulesParts[k]) { k++; }
+              for (var i = k; i < parts.length; i++) { __rules[i] = __mkRule(sheetObj, parts[i], i); }
               __rules.length = parts.length;   // truncates when rules were deleted
+              __rulesParts = parts;
               __rulesSrc = src;
             }
             return __rules;
@@ -7082,25 +7100,23 @@ const PRELUDE: &str = r#"
             // IN PLACE, so the identity every consumer holds survives the update.
             get cssRules() { return __syncRules(this); },
             insertRule: function (text, index) {
-              var src = el.textContent == null ? '' : String(el.textContent);
-              var list = __splitRules(src);
+              var list = __partsOf(__srcNow()).slice();
               var at = (index === undefined || index === null) ? 0 : Number(index);
               // The spec throws IndexSizeError past the end. A CSS-in-JS runtime relies on that to
               // discover its own bookkeeping is wrong; silently clamping would hide the bug in the
               // library inside a bug in the browser.
               if (!(at >= 0 && at <= list.length)) { throw new Error('IndexSizeError'); }
               list.splice(at, 0, String(text).trim());
-              el.textContent = list.join('\n');
+              __commit(list);
               __syncRules(this);   // a BOUND `cssRules` must see this without being re-read
               return at;
             },
             deleteRule: function (index) {
-              var src = el.textContent == null ? '' : String(el.textContent);
-              var list = __splitRules(src);
+              var list = __partsOf(__srcNow()).slice();
               var at = Number(index);
               if (!(at >= 0 && at < list.length)) { throw new Error('IndexSizeError'); }
               list.splice(at, 1);
-              el.textContent = list.join('\n');
+              __commit(list);
               __syncRules(this);   // same reason as `insertRule`
             },
             // Legacy IE aliases. styled-components and emotion both still probe for them on old
