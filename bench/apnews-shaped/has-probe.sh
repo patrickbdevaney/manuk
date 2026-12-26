@@ -45,6 +45,18 @@ for l in sys.stdin:
 v.sort(); print(v[len(v)//2] if v else -1, miss)')
 echo "median_unattributed_ms=$un lines_missing_fields=$miss limit=${UNATTR_MS:-5}"
 { awk -v m="$un" -v l="${UNATTR_MS:-5}" 'BEGIN{exit !(m>=0 && m<=l)}' && [ "$miss" = 0 ]; } || { echo "RED: unattributed $un / missing fields $miss"; fail=1; }
+# USABLE.1.b…b.a.a.a: warm-pass setup_ms+post_ms (per-pass sheet re-parse + StyleMap/fold walks) median <= SP_MS (10).
+# Red mutant: MANUK_NO_SHEET_CACHE=1 (setup ~11 ms again).
+sp_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    a=re.search(r"[ ]setup_ms=([0-9.]+)",l); b=re.search(r"[ ]post_ms=([0-9.]+)",l)
+    if a and b: v.append(float(a.group(1))+float(b.group(1)))
+v.sort(); print(v[len(v)//2] if v else -1)'; }
+sp=$(sp_med "$work/h_new.log")
+echo "median_setup+post_ms=$sp limit=${SP_MS:-10}"
+awk -v m="$sp" -v l="${SP_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: setup+post $sp > ${SP_MS:-10}"; fail=1; }
 same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail

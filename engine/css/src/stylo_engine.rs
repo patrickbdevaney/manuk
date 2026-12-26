@@ -732,6 +732,10 @@ fn evict_slots(slots: &mut Vec<IncrCache>) {
     }
 }
 
+type SheetCache = Option<(u64, SharedRwLock, Vec<ServoArc<StyloStylesheet>>)>;
+thread_local! {
+    static SHEET_CACHE: std::cell::RefCell<SheetCache> = const { std::cell::RefCell::new(None) };
+}
 thread_local! {
     static INCR: std::cell::RefCell<Vec<IncrCache>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The sized `@container` re-pass keeps its own slots: it matches rules the unsized pass holds off,
@@ -1253,7 +1257,33 @@ pub fn cascade_via_stylo_sized(
     };
     let mut cq_sizes = std::collections::HashMap::new();
     let mut walked = 0u64;
-    let lock = SharedRwLock::new();
+    // USABLE.1.b…b.a.a.a: a warm pass re-parsed every sheet (~12 ms on the apnews-shaped page) although
+    // the sources are byte-identical. The parsed sheets and the lock they were wrapped with are kept
+    // keyed on (sources, quirks); MANUK_NO_SHEET_CACHE=1 bypasses it (the gate's red mutant).
+    let sheet_key: Option<u64> = if crate::incr::env_on("MANUK_NO_SHEET_CACHE") {
+        None
+    } else {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        UA_CSS.hash(&mut h);
+        format!("{:?}", qm).hash(&mut h);
+        for sh in sheets {
+            sh.source().hash(&mut h);
+        }
+        Some(h.finish())
+    };
+    let cached_sheets = sheet_key.and_then(|k| {
+        SHEET_CACHE.with(|c| {
+            c.borrow()
+                .as_ref()
+                .filter(|(ck, _, _)| *ck == k)
+                .map(|(_, l, v)| (l.clone(), v.clone()))
+        })
+    });
+    let lock = match &cached_sheets {
+        Some((l, _)) => l.clone(),
+        None => SharedRwLock::new(),
+    };
     let Ok(url) = ::url::Url::parse("about:manuk") else {
         return MinimalCascade.cascade(dom, sheets);
     };
@@ -1300,6 +1330,12 @@ pub fn cascade_via_stylo_sized(
     {
         let guard = lock.read();
         for (i, sheet) in all_sheets.iter().enumerate() {
+            if let Some((_, v)) = &cached_sheets {
+                let arc = v[i].clone();
+                stylist.append_stylesheet(DocumentStyleSheet(arc.clone()), &guard);
+                stylo_sheets.push(arc);
+                continue;
+            }
             let media = ServoArc::new(lock.wrap(MediaList::empty()));
             let origin = if i == 0 {
                 Origin::UserAgent
@@ -1327,6 +1363,9 @@ pub fn cascade_via_stylo_sized(
         timed(&mut ph.flush_ns, || {
             stylist.flush(&StylesheetGuards::same(&guard))
         });
+    }
+    if let (Some(k), None) = (sheet_key, &cached_sheets) {
+        SHEET_CACHE.with(|c| *c.borrow_mut() = Some((k, lock.clone(), stylo_sheets.clone())));
     }
 
     CASCADES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -2428,6 +2467,31 @@ pub fn fold_copies_for_test() -> usize {
 /// Under a translucent ancestor EVERY style changes, so without a memo each pass deep-copies the whole
 /// subtree's styles (apnews: ~15% of main-thread samples). A node whose input `Arc` and parent opacity
 /// are unchanged gets last pass's output `Arc` back.
+/// USABLE.1.b…b.a.a.a: the flat children of `node` without the per-node `Vec` `Dom::flat_children`
+/// allocates. With no shadow root anywhere in the document the flat tree IS the node tree (an
+/// unassigned `<slot>` falls back to its own children), so the plain sibling iterator is exact; the
+/// `Vec` path stays for documents that have shadow content.
+enum FlatKids<'a> {
+    Plain(manuk_dom::Children<'a>),
+    Flat(std::vec::IntoIter<NodeId>),
+}
+impl Iterator for FlatKids<'_> {
+    type Item = NodeId;
+    fn next(&mut self) -> Option<NodeId> {
+        match self {
+            FlatKids::Plain(c) => c.next(),
+            FlatKids::Flat(v) => v.next(),
+        }
+    }
+}
+fn flat_kids(dom: &Dom, node: NodeId, plain: bool) -> FlatKids<'_> {
+    if plain {
+        FlatKids::Plain(dom.children(node))
+    } else {
+        FlatKids::Flat(dom.flat_children(node).into_iter())
+    }
+}
+
 fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>) -> FoldMemo {
     fn walk(
         dom: &Dom,
@@ -2436,6 +2500,7 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>
         map: &mut StyleMap,
         prev: Option<&FoldMemo>,
         new: &mut FoldMemo,
+        plain: bool,
     ) {
         // Clone the (shared) style only when the fold changes something: with `parent == 1.0` and an
         // opacity already in 0..=1 it is the identity, which is nearly every element of a page.
@@ -2460,12 +2525,19 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>
             }
             None => parent,
         };
-        for k in dom.flat_children(node) {
-            walk(dom, k, eff, map, prev, new);
+        for k in flat_kids(dom, node, plain) {
+            walk(dom, k, eff, map, prev, new, plain);
         }
     }
     let mut new = FoldMemo::new();
-    walk(dom, dom.root(), 1.0, map, prev, &mut new);
+    // Identity unless some style has an opacity other than exactly 1 (NaN included): the walk only
+    // ever rewrites a slot where `slot.opacity * parent` differs from `slot.opacity`, and `parent` is
+    // 1.0 until an opacity != 1 is met.
+    if !map.values().any(|c| c.opacity != 1.0) {
+        return new;
+    }
+    let plain = dom.all_shadow_roots().is_empty();
+    walk(dom, dom.root(), 1.0, map, prev, &mut new, plain);
     new
 }
 
@@ -2501,7 +2573,13 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>
 /// exactly the `<center>`-tag-sniffing hack this replaces (and which could only ever see one of
 /// the four ways HTML spells the legacy alignment).
 fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
-    fn walk(dom: &Dom, node: NodeId, parent_align: Option<crate::TextAlign>, map: &mut StyleMap) {
+    fn walk(
+        dom: &Dom,
+        node: NodeId,
+        parent_align: Option<crate::TextAlign>,
+        map: &mut StyleMap,
+        plain: bool,
+    ) {
         let mut own = None;
         // Only a parent with a legacy alignment can change this node, so clone the (shared) style
         // for writing only then; every other node is read through the shared Arc.
@@ -2512,8 +2590,8 @@ fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
         if let Some(slot) = map.get_mut(&node) {
             own = slot.text_align.legacy_block_align();
             if !writes {
-                for k in dom.flat_children(node) {
-                    walk(dom, k, own, map);
+                for k in flat_kids(dom, node, plain) {
+                    walk(dom, k, own, map, plain);
                 }
                 return;
             }
@@ -2556,11 +2634,19 @@ fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
                 }
             }
         }
-        for k in dom.flat_children(node) {
-            walk(dom, k, own, map);
+        for k in flat_kids(dom, node, plain) {
+            walk(dom, k, own, map, plain);
         }
     }
-    walk(dom, dom.root(), None, map);
+    // Only a parent with a legacy alignment changes a child, so with none in the map the walk is a no-op.
+    if !map
+        .values()
+        .any(|c| c.text_align.legacy_block_align().is_some())
+    {
+        return;
+    }
+    let plain = dom.all_shadow_roots().is_empty();
+    walk(dom, dom.root(), None, map, plain);
 }
 
 /// Apply HTML presentational hints that Stylo's cascade doesn't see (our `TElement` wall
