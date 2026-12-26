@@ -33,6 +33,18 @@ echo "warm_passes=$n median_has+recover_ms=$med limit=$limit chrome_ver=${MANUK_
 fail=0
 [ "$n" -gt 0 ] || { echo "RED: no CASCADE PHASES lines"; fail=1; }
 awk -v m="$med" -v l="$limit" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: median $med > $limit"; fail=1; }
+# USABLE.1.b…b.a.a: the warm-pass stage fields must be present and leave unattributed_ms <= UNATTR_MS (5)
+read un miss < <(grep "CASCADE PHASES" "$work/h_new.log" | tail -n +2 | python3 -I -c '
+import re,sys
+need=["setup_ms","index_ms","plan_ms","walk_other_ms","post_ms","minimal_ms","element_ms"]
+v=[];miss=0
+for l in sys.stdin:
+    u=re.search(r"[ ]unattributed_ms=([0-9.]+)",l)
+    if not u or any(not re.search(r"[ ]"+f+"=",l) for f in need): miss+=1; continue
+    v.append(float(u.group(1)))
+v.sort(); print(v[len(v)//2] if v else -1, miss)')
+echo "median_unattributed_ms=$un lines_missing_fields=$miss limit=${UNATTR_MS:-5}"
+{ awk -v m="$un" -v l="${UNATTR_MS:-5}" 'BEGIN{exit !(m>=0 && m<=l)}' && [ "$miss" = 0 ]; } || { echo "RED: unattributed $un / missing fields $miss"; fail=1; }
 same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail

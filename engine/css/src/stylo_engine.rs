@@ -1264,6 +1264,15 @@ pub fn cascade_via_stylo_sized(
     let t_all = std::time::Instant::now();
     // Snapshot, not reset — the counter is monotonic (see `pseudo_tail`).
     let tail0 = pseudo_tail();
+    // USABLE.1.b…b.a.a: stage clock for the phases the per-call timers never covered. Reads 0 off
+    // profiling and on wasm, where there is no clock.
+    let at = || -> u128 {
+        #[cfg(not(target_arch = "wasm32"))]
+        if profiling() {
+            return t_all.elapsed().as_nanos();
+        }
+        0
+    };
     // Parse each sheet's raw source with Stylo's own parser; keep the Arcs so we can
     // iterate their compiled rules for matching.
     let mut stylo_sheets: Vec<ServoArc<StyloStylesheet>> = Vec::new();
@@ -1365,6 +1374,7 @@ pub fn cascade_via_stylo_sized(
     // A measurement must never be able to break the thing it measures.
     #[cfg(not(target_arch = "wasm32"))]
     let _ti = std::time::Instant::now();
+    let t_index0 = at();
     let mut index = RuleIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
     {
         // The `@container` supplement — author sheets only (the UA sheet has none).
@@ -1385,6 +1395,7 @@ pub fn cascade_via_stylo_sized(
     // The ::before/::after rules, hoisted out of the sheet tree ONCE — the same trick `RuleIndex`
     // plays for element rules, applied to the path that never got it. See `PseudoIndex`.
     let pseudo_index = PseudoIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
+    let t_index1 = at();
     let mut candidates: Vec<u32> = Vec::new();
     let mut caches = SelectorCaches::default();
     let mut pseudo_caches = SelectorCaches::default();
@@ -1521,6 +1532,7 @@ pub fn cascade_via_stylo_sized(
         std::collections::HashSet<NodeId>,
         std::collections::HashSet<NodeId>,
     ) = Default::default();
+    let t_walk0 = at();
     for walk_root in walk_roots {
         let walked_before_root = walked;
         // USABLE.1.b.a.a.a — a SELECTIVE walk: below an element whose style came out unchanged only the
@@ -1896,6 +1908,7 @@ pub fn cascade_via_stylo_sized(
             );
         }
     }
+    let t_walk1 = at();
     if sized {
         CONTAINERS.with(|c| {
             *c.borrow_mut() = parent_cv
@@ -2019,7 +2032,26 @@ pub fn cascade_via_stylo_sized(
         // spread across them. An instrument whose parts silently sum to the whole is one that
         // cannot tell you it is missing something.
         let (tail_n, tail_m, tail_c, tail_t) = pseudo_tail();
-        let named = ph.flush_ns
+        let t_end = total_ns;
+        // Stage segments are disjoint wall-clock intervals; each subtracts the per-call timers that
+        // fall inside it so nothing is counted twice.
+        let setup_ns = t_index0.saturating_sub(ph.flush_ns);
+        let index_ns = t_index1.saturating_sub(t_index0);
+        let plan_ns = t_walk0
+            .saturating_sub(t_index1)
+            .saturating_sub(ph.minimal_ns);
+        let walk_other_ns = t_walk1
+            .saturating_sub(t_walk0)
+            .saturating_sub(ph.element_ns + ph.computed_ns + ph.hints_ns + ph.pseudo_ns);
+        let post_ns = t_end
+            .saturating_sub(t_walk1)
+            .saturating_sub(ph.has_ns + ph.recover_ns);
+        let named = setup_ns
+            + index_ns
+            + plan_ns
+            + walk_other_ns
+            + post_ns
+            + ph.flush_ns
             + ph.minimal_ns
             + ph.element_ns
             + ph.pseudo_ns
@@ -2038,6 +2070,11 @@ pub fn cascade_via_stylo_sized(
             element_ms = ms(ph.element_ns),
             pseudo_ms = ms(ph.pseudo_ns),
             has_ms = ms(ph.has_ns),
+            setup_ms = ms(setup_ns),
+            index_ms = ms(index_ns),
+            plan_ms = ms(plan_ns),
+            walk_other_ms = ms(walk_other_ns),
+            post_ms = ms(post_ns),
             unattributed_ms = ms(total_ns.saturating_sub(named)),
             // The split of `pseudo_ms` that bucketing could never reach — see `PSEUDO_TAIL`.
             pseudo_tail_n = tail_n.saturating_sub(tail0.0),
