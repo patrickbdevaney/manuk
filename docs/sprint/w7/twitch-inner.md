@@ -42,3 +42,16 @@ Gate status: the `__splitRules` clause and the >=30% loop-eval clause are met; t
 | `asArray` in p1.onmessage task | 11-13% | absent from top-5 |
 
 Gate: g_live_collection_snapshot_cache (every mutation kind: append/insertBefore/remove/replace/fragment/move/innerHTML/textContent); red when `snap()` ignores the sequence.
+
+## Re-check of USABLE.0.a.b.b.a.a.a.a.a.a's blocked clause (after .a landed)
+
+chrome_ver=145.0.7632.116, HEAD 5685a7345 (no engine change since 6ed8eae6b), 3 fresh sampled runs target/u0a-run/e1-e3, same command.
+Gate: `python3 -I scripts/twitch-rule-share.py target/u0a-run/e1 e2 e3` (innermost frame `__splitRules`/`asArray`, share of each owner's samples; RED at >=20%).
+
+| runs | `__splitRules`+`asArray` in `p1.onmessage` task | in `n5` microtask | event-loop eval (js_owner) |
+|---|---|---|---|
+| baseline b1-b3 | 74% (b1) | 73% (b1) | 3760 / 5445 / 5512 ms |
+| incremental sheet only n1-n3 | 11.8-14.7% | 41.5-42.0% (RED) | 3097 / 3070 / 2803 ms |
+| + live-collection cache e1-e3 | 0.0-0.4% | 0.0-0.5% | 2212 / 2139 / 2170 ms (-55% vs baseline mean) |
+
+Mutation: the same script on n1-n3 (old per-access recompute) and b1-b3 (old re-split path) exits 1.
