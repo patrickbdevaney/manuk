@@ -1,0 +1,77 @@
+[2m2026-12-26T08:19:46.054072Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1572:1:677254: unreachable code after return statement
+
+[2m2026-12-26T08:19:46.974136Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a page <script> threw [3merror[0m[2m=[0mTypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#833:18:742
+L@https://www.bestbuy.com/ inline#833:18:742
+X@https://www.bestbuy.com/ inline#833:18:2147
+n@https://www.bestbuy.com/ inline#833:18:3181
+ft@https://www.bestbuy.com/ inline#833:18:16178
+it<@https://www.bestbuy.com/ inline#833:18:16321
+@https://www.bestbuy.com/ inline#833:18:30048
+@https://www.bestbuy.com/ inline#833:18:30068
+[2m2026-12-26T08:19:47.480095Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1573:1:459933: unreachable code after return statement
+
+[2m2026-12-26T08:19:47.523679Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1573:1:459933: unreachable code after return statement
+
+[2m2026-12-26T08:19:47.523744Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1573:1:476436: unreachable code after return statement
+
+[2m2026-12-26T08:19:47.732028Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m @bestbuy/upa-customer is deprecated. Use customer warming link instead for customer data retrieval needs. Migration steps are in the README.md file.
+[2m2026-12-26T08:19:48.392545Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name BuyingOptions already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:19:48.503643Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:19:48.649054Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name CustomerInfo already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:19:48.653900Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:19:48.655108Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+diag deferred done at 5.097797315s
+diag DCL done at 7.551719049s
+[2m2026-12-26T08:20:35.176631Z[0m [33m WARN[0m [2mmanuk_net[0m[2m:[0m DUPLICATE NETWORK REQUEST — the same URL went to the wire twice [3murl[0m[2m=[0mhttps://nexus.ensighten.com/bestbuy/privacy_init/Bootstrap.js
+[2m2026-12-26T08:20:35.377834Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d) [3mran[0m[2m=[0m0
+[2m2026-12-26T08:20:35.379465Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetches exceeded the load budget — settling with what arrived [3mround[0m[2m=[0m0
+diag settle done at 48.774992407s
+[2m2026-12-26T08:20:40.389259Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop hit its TIME budget — the page is not converging fast enough to be worth more of the user's clock. Painting what we have. [3mcount[0m[2m=[0m2132 [3melapsed_ms[0m[2m=[0m5001 [3mbudget_ms[0m[2m=[0m5000 [3mreflow_n[0m[2m=[0m0 [3mreflow_ms[0m[2m=[0m0
+diag load done at 53.784926935s
+boot-error [script] TypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#833:18:742
+L@https://www.bestbuy.com/ inline#833:18:742
+X@https://www.bestbuy.com/ inline#833:18:2147
+n@https://www.bestbuy.com/ inline#833:18:3181
+ft@https://www.bestbuy.com/ inline#833:18:16178
+it<@https://www.bestbuy.c
+diag visible_text_len=931 head="Main Content . YEAR-END SALE Upgrade for less with deals on the brands you love Limited quantities. No rainchecks. Exclusions apply. See below for full details."
+  styles: 15 external stylesheet(s) applied
+[2m2026-12-26T08:20:44.051058Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop hit its task ceiling — the page is not converging. Painting what we have. The alternative is a frozen tab. [3mcount[0m[2m=[0m250 [3melapsed_ms[0m[2m=[0m620 [3mreflow_n[0m[2m=[0m0 [3mreflow_ms[0m[2m=[0m0 [3mspinning[0m[2m=[0mqueued=33 due_now=1 next_in_ms=0 vclock_ms=0 distinct=22 | 10x function() { [native code] } | 2x function () { cb(Date.now()); } | 2x ()=>{"function"==typeof window.requestIdleCallback?window.requestIdleCallback(p,{timeout:1
+  images: 50 decoded
+[2m2026-12-26T08:20:44.096117Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.096431Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.096664Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.096901Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.096955Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.097183Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.097405Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.097594Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.097826Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.098055Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.098339Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.098415Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.098637Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.098849Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.099081Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.099292Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.099435Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.099625Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.099755Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:20:44.100029Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+Rendered: Best Buy | Official Online Store | Shop Now & Save
+  url:    https://www.bestbuy.com/
+  size:   1280x720px  (content height 11005px)
+  visible_words=168
+  frame:  49.2 ms (CPU raster; GPU present needs a display)
+  rss:    689.9 MB (process resident)
+  wrote:  /tmp/u1da.fix.png

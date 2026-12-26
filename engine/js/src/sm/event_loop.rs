@@ -100,6 +100,9 @@ thread_local! {
     /// that experiment. A retraction is a verdict on the evidence, not on the hypothesis.
     static DRAIN_STOPPED_SHORT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static DRAIN_CEILING_HITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// USABLE.1.d.a: fetch-yields (see `YIELD_FOR_FETCH_EVERY`) since the host last took the queued
+    /// fetches with [`drain_pending`]. Reset there and by [`clear_convergence_state`].
+    static YIELDS_UNSERVED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// Set the give-up flag from a gate, so `G_DRAIN_CEILING_SHORTENS` can assert the flag's whole
@@ -133,6 +136,7 @@ pub fn drain_ceiling_hits() -> usize {
 pub fn clear_convergence_state() {
     DRAIN_STOPPED_SHORT.with(|c| c.set(false));
     DRAIN_CEILING_HITS.with(|c| c.set(0));
+    YIELDS_UNSERVED.with(|c| c.set(0));
 }
 
 /// **The drain's other bound, and the one that matches the harm.**
@@ -9084,6 +9088,23 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
                 && count < ceiling
                 && has_pending_fetch(rt, global)
             {
+                // USABLE.1.d.a: a yield is only worth its 1000 tasks if the host then TAKES the queued
+                // fetch. bestbuy (h52) re-entered JS from settle 16 times (stylesheet link events,
+                // budget evals) before the pump took its fetch, and a React-scheduler chain that never
+                // ends ran each entry to exactly 1000 tasks (~2.8 s): settle took 41 s of an 8 s
+                // budget. The second yield in a row the host did not serve is a give-up like any other.
+                let unserved = YIELDS_UNSERVED.with(|c| c.replace(c.get() + 1));
+                if unserved >= 1 && std::env::var_os("MANUK_YIELD_UNSERVED_OFF").is_none() {
+                    tracing::warn!(
+                        count,
+                        unserved,
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "event loop yielded for a fetch the host never took — the page is not \
+                         converging. Painting what we have."
+                    );
+                    note_drain_stopped_short();
+                    break;
+                }
                 tracing::debug!(count, "event loop yields to the host: fetches are queued");
                 break;
             }
@@ -9202,6 +9223,9 @@ pub fn drain_pending(
         let headers = parse_headers(parts.get(4).copied().unwrap_or(""));
         let body = parts.get(5).map(|s| s.to_string()).unwrap_or_default();
         out.push((id, url, method, headers, body));
+    }
+    if !out.is_empty() {
+        YIELDS_UNSERVED.with(|c| c.set(0));
     }
     Ok(out)
 }

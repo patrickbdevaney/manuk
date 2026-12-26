@@ -220,6 +220,8 @@ _launch gs cargo test -q -p manuk-page --features stylo,spidermonkey --test g_si
 _launch gd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_dedup
 _launch gra cargo test -q -p manuk-page --features stylo,spidermonkey --test g_runaway
 _launch gdbp cargo test -q -p manuk-page --features stylo,spidermonkey --test g_drain_bounds_the_page
+_launch guy cargo test -q -p manuk-page --features stylo,spidermonkey --test g_unserved_fetch_yield_gives_up
+_launch gpy cargo test -q -p manuk-page --features stylo,spidermonkey --test g_poller_yields_to_fetch
 _launch gc cargo test -q -p manuk-page --features stylo,spidermonkey --test g_contain
 _launch grn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_get_root_node_is_the_topmost_node
 # (G_RUNTIME_COUNT + G_INTERACT are part of the single `_launch shell` above — observer tick 118)

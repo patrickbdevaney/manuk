@@ -1,0 +1,103 @@
+[2m2026-12-26T08:20:47.726795Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1556:1:47738: unreachable code after return statement
+
+[2m2026-12-26T08:20:47.916914Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1556:1:47738: unreachable code after return statement
+
+[2m2026-12-26T08:20:47.916953Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1556:1:698348: unreachable code after return statement
+
+[2m2026-12-26T08:20:49.526574Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m a page <script> threw [3merror[0m[2m=[0mTypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#833:18:742
+L@https://www.bestbuy.com/ inline#833:18:742
+X@https://www.bestbuy.com/ inline#833:18:2147
+n@https://www.bestbuy.com/ inline#833:18:3181
+ft@https://www.bestbuy.com/ inline#833:18:16178
+it<@https://www.bestbuy.com/ inline#833:18:16321
+@https://www.bestbuy.com/ inline#833:18:30048
+@https://www.bestbuy.com/ inline#833:18:30068
+[2m2026-12-26T08:20:50.380818Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1557:1:432151: unreachable code after return statement
+
+[2m2026-12-26T08:20:50.434027Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1557:1:432151: unreachable code after return statement
+
+[2m2026-12-26T08:20:50.434062Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at https://www.bestbuy.com/ inline#1557:1:494727: unreachable code after return statement
+
+[2m2026-12-26T08:20:50.689585Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m @bestbuy/upa-customer is deprecated. Use customer warming link instead for customer data retrieval needs. Migration steps are in the README.md file.
+[2m2026-12-26T08:20:51.831803Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name BuyingOptions already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:20:51.949436Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:20:52.997050Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name CustomerInfo already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:20:53.014719Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:20:53.015785Z[0m [33m WARN[0m [2mpage.console[0m[2m:[0m Warning: fragment with name Customer_Fragment already exists.
+graphql-tag enforces all fragment names across your application to be unique; read more about
+this in the docs: http://dev.apollodata.com/core/fragments.html#unique-names
+[2m2026-12-26T08:20:55.466088Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop hit its TIME budget — the page is not converging fast enough to be worth more of the user's clock. Painting what we have. [3mcount[0m[2m=[0m23 [3melapsed_ms[0m[2m=[0m5031 [3mbudget_ms[0m[2m=[0m5000 [3mreflow_n[0m[2m=[0m23 [3mreflow_ms[0m[2m=[0m2773
+diag deferred done at 6.728866523s
+[2m2026-12-26T08:21:00.620778Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at event_loop_prelude.js:5203:67: Script terminated by timeout at:
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:67
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+
+[2m2026-12-26T08:21:00.620840Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. [3mcount[0m[2m=[0m50 [3melapsed_ms[0m[2m=[0m5030 [3mbudget_ms[0m[2m=[0m5000
+diag DCL done at 11.779563834s
+[2m2026-12-26T08:21:02.150900Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: request to https://www.bestbuy.com/gateway/graphql failed [3murl[0m[2m=[0mhttps://www.bestbuy.com/gateway/graphql
+[2m2026-12-26T08:21:02.205932Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetch failed: request to https://www.bestbuy.com/gateway/graphql failed [3murl[0m[2m=[0mhttps://www.bestbuy.com/gateway/graphql
+[2m2026-12-26T08:21:02.572929Z[0m [33m WARN[0m [2mmanuk_js::sm::dom_bindings[0m[2m:[0m UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. [3merror[0m[2m=[0mJSON.parse: unexpected character at line 1 column 2 of the JSON data
+json@event_loop_prelude.js:451:65
+48555/_fetchConfig/<@https://www.bestbuy.com/ inline#57:24:831
+s@https://www.bestbuy.com/ inline#57:16:166
+
+[2m2026-12-26T08:21:02.573844Z[0m [31mERROR[0m [2mpage.console[0m[2m:[0m 2026-12-26T08:21:02.003Z logLevel=ERROR, runtime=Browser, renderer=client, referrer=, requestPath=/, global-home-page=26.43.45, pers-home-lib=2.25.0, pers-home-catalog=2.30.4, sid=96d4cb8d-e0d9-445c-bb29-9fdf617a2a6d, vt=01a2b170-1dfa-740f-bc79-7237e381df06, deviceClass=l, logger=browser-logger, forceLog=true, errorDetails={"name":"SyntaxError","message":"JSON.parse: unexpected character at line 1 column 2 of the JSON data","stack":"json@event_loop_prelude.js:451:65\n48555/_fetchConfig/<@https://www.bestbuy.com/ inline#57:24:831\ns@https://www.bestbuy.com/ inline#57:16:166"}, logMessage="Unhandled rejection"
+[2m2026-12-26T08:21:08.623129Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m page fetches exceeded the load budget — settling with what arrived [3mround[0m[2m=[0m0
+diag settle done at 19.782171881s
+[2m2026-12-26T08:21:09.788465Z[0m [33m WARN[0m [2mtiny_skia::painter[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:13.899889Z[0m [33m WARN[0m [2mmozjs::rust[0m[2m:[0m Warning at event_loop_prelude.js:72:17: Script terminated by timeout at:
+tick@event_loop_prelude.js:72:17
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+
+[2m2026-12-26T08:21:13.899949Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. [3mcount[0m[2m=[0m18 [3melapsed_ms[0m[2m=[0m5056 [3mbudget_ms[0m[2m=[0m5000
+diag load done at 25.059842431s
+boot-error [script] TypeError: n.pop().toJSON is not a function at https://www.bestbuy.com/ inline#833:18:742
+L@https://www.bestbuy.com/ inline#833:18:742
+X@https://www.bestbuy.com/ inline#833:18:2147
+n@https://www.bestbuy.com/ inline#833:18:3181
+ft@https://www.bestbuy.com/ inline#833:18:16178
+it<@https://www.bestbuy.c
+diag visible_text_len=2791 head="Skip to content Go to Product Search Go to Footer Shop Deals Support & Services DiscoverGift Ideas Outlet Deal of the Day Top Deals My Best Buy Memberships Cred"
+  styles: 15 external stylesheet(s) applied
+[2m2026-12-26T08:21:20.955158Z[0m [33m WARN[0m [2mmanuk_page[0m[2m:[0m FORCED-REFLOW BUDGET EXHAUSTED — this script round has re-laid-out the whole document for longer than its whole budget, so further geometry reads are answered from the layout already published. The alternative measured 125s in ONE task. [3mused_ms[0m[2m=[0m5004 [3mbudget_ms[0m[2m=[0m5000 [3mnodes[0m[2m=[0m2035
+[2m2026-12-26T08:21:21.098823Z[0m [33m WARN[0m [2mmanuk_js::sm::event_loop[0m[2m:[0m event loop hit its TIME budget — the page is not converging fast enough to be worth more of the user's clock. Painting what we have. [3mcount[0m[2m=[0m64 [3melapsed_ms[0m[2m=[0m5005 [3mbudget_ms[0m[2m=[0m5000 [3mreflow_n[0m[2m=[0m64 [3mreflow_ms[0m[2m=[0m4833
+  images: 50 decoded
+[2m2026-12-26T08:21:21.380042Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380188Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380278Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380377Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380405Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380499Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380609Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380696Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380798Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380887Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.380988Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381022Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381122Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381213Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381311Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381400Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381462Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381547Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381613Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+[2m2026-12-26T08:21:21.381742Z[0m [33m WARN[0m [2mtiny_skia::mask[0m[2m:[0m empty paths and horizontal/vertical lines cannot be filled
+Rendered: Best Buy | Official Online Store | Shop Now & Save
+  url:    https://www.bestbuy.com/
+  size:   1280x720px  (content height 11498px)
+  visible_words=463
+  frame:  51.7 ms (CPU raster; GPU present needs a display)
+  rss:    622.4 MB (process resident)
+  wrote:  /tmp/u1da.mut.png

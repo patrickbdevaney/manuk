@@ -1,0 +1,17 @@
+USABLE.1.d.a bestbuy (h52), chrome_ver=145.0.7632.116, release manuk, 2026-12-26 (host load avg ~65, shared).
+FINDING: after 4b73e511d (no per-task animation reflow) the first drains are no longer TIME-cut, so h52 regressed to
+ 60 s timeouts (scorecard fix.log: 60.1/60.1/58.3 s; MANUK_ANIM_TICK_ALWAYS=1 arm mut.log: 24.2/42.1/40.4 s).
+ diag.fix.log: DCL 7.6 s -> settle done 48.8 s (8 s budget). MANUK_TASK_MS: 16 drains of exactly 1000 React-scheduler
+ tasks (~2.4-3.3 s each) inside settle, before its dynamic-script deadline check (ran=0): every JS entry
+ (link events, clock evals) yielded to the host for a queued fetch (USABLE.0.a) that the host had not taken,
+ and a yield never counted as a give-up, so no later drain was shortened.
+FIX: event_loop.rs run_deferred: a second fetch-yield in a row with no drain_pending (host take) in between is a
+ give-up (note_drain_stopped_short -> later drains 250 tasks). Mutant MANUK_YIELD_UNSERVED_OFF=1.
+GATE (pre-registered): scorecard h52 x3 cold < 25 s, usable/degraded; revert -> cold >= 40 s.
+ fix2.log:  25.5 / 20.2 / 23.1 s, all noref (Chrome reference capture fails even with --ref-retry)   -> 2/3 under 25 s
+ mut2.log:  60.3 / 60.1 / 60.2 s engine:timeout (broken)                                            -> mutation RED
+ direct render with fix: deferred 5.6, DCL 8.0, settle 14.8 (6.7 s, in budget), load 15.5 s; first unserved yield at
+ DCL then 250-task drains (~0.6 s each).
+ Gate test: engine/page/tests/g_unserved_fetch_yield_gives_up.rs green; red with MANUK_YIELD_UNSERVED_OFF=1.
+OPEN: visible_text_len 931 (hero only) with 4b73e511d vs 2791 (header nav) with MANUK_ANIM_TICK_ALWAYS=1, same
+ before and after this fix -> follow-up.

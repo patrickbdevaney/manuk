@@ -108,6 +108,10 @@
   - L5 · Mechanism (engine/text/src/lib.rs, FaceMetrics)
   - L14 · Measured (5 runs, quotes.toscrape.com/js, trace)
 
+## A fetch-yield the host never takes is a give-up
+`docs/wiki/a-fetch-yield-the-host-never-takes-is-a-give-up.md`
+
+
 ## A `@font-face` declares its own weight
 `docs/wiki/a-font-face-declares-its-own-weight.md`
 
@@ -4122,4 +4126,4 @@
 
 
 ---
-3217 sections across 225 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3217 sections across 226 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

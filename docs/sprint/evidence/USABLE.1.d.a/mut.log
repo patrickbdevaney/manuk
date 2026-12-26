@@ -1,0 +1,21 @@
+h52 ref-retry: failed (no reference after first capture)
+h52 r1 shopping       noref    no usable Chrome reference cold=24.2s rss=651.2 p95=3.7
+h52 r2 shopping       noref    no usable Chrome reference cold=42.1s rss=629.7 p95=5.13
+h52 r3 shopping       noref    no usable Chrome reference cold=40.4s rss=647.2 p95=3.67
+
+chrome_ver=145.0.7632.116 runs=3 sites=1
+
+overall usable%: 0.0-0.0
+overall degraded%: 0.0-0.0
+overall broken%: 0.0-0.0
+scored sites per run: [0, 0, 0]; no-reference sites: [1, 1, 1]
+
+category usable% (min-max over runs) | n
+shopping       n/a | 0
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 3.67-5.13
+cold start s, process->PNG (median site): 24.18-42.12
+MB per tab (median site): 629.7-651.2
+scroll frame p95 ms (worst site, all runs): 5.13
+reference retries: 1 attempted, 0 recovered; h52=failed
