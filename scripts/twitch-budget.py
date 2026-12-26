@@ -107,6 +107,30 @@ def owner_ledger(path):
     return loop_us, own, tagged
 
 
+INNER_MIN = 0.70  # USABLE.0.a.b.b.a.a.a.a.a: the top-5 inner functions must cover >= 70% of each generic owner's samples
+INNER_N = 5
+
+
+def inner_ledger(path, own):
+    """For the two largest owners in `own` (the generic ones), {owner key: (owner_us, samples, [(function, samples)])}.
+    Reads `js_stack <count> <task|micro> <samples in window> <owner[:100]> <stack, innermost first>` lines (written
+    with MANUK_JS_SAMPLE=1); the inner function is the stack's innermost frame, line:col stripped."""
+    out = {}
+    if not os.path.exists(path):
+        return out
+    top = {k[:len("task: ") + 100] if k.startswith("task") else k[:len("micro: ") + 100]: us for k, us in own.most_common(2)}
+    fn = collections.defaultdict(collections.Counter)
+    for line in open(path, encoding="utf-8", errors="replace"):
+        f = line.rstrip("\n").split("\t")
+        if len(f) >= 7 and f[1] == "js_stack" and f[2].isdigit():
+            key = f"{f[3]}: {f[5]}"
+            if key in top:
+                fn[key][re.sub(r":\d+:\d+$", "", f[6].split(" < ")[0])] += int(f[2])
+    for key, us in top.items():
+        out[key] = (us, sum(fn[key].values()), fn[key].most_common(INNER_N))
+    return out
+
+
 def coverage(tr):
     """(covered_fraction, window_us, uncovered gaps [(start_us, len_us)] sorted longest first, per-kind exclusive-ish us).
 
@@ -312,6 +336,23 @@ def main():
         lines.append(f"{os.path.basename(r['dir'])}: top-10 owners cover {(top10/loop_us*100 if loop_us else 0):.1f}% of loop time")
         if (top10 / loop_us if loop_us else 0.0) < OWNER_MIN:
             problems.append(f"owners: {os.path.basename(r['dir'])} top-10 owners cover {(top10/loop_us*100 if loop_us else 0):.1f}% of event-loop time < {OWNER_MIN*100:.0f}%")
+
+    # inner work behind the two generic owners (USABLE.0.a.b.b.a.a.a.a.a)
+    lines.append("\n### Inner functions behind the two largest owners (stack samples, 1 ms; share of the owner's time)\n")
+    for r in data:
+        name = os.path.basename(r["dir"])
+        _lu, own, _tg = owner_ledger(os.path.join(r["dir"], "net.tsv"))
+        inner = inner_ledger(os.path.join(r["dir"], "net.tsv"), own)
+        if not inner:
+            problems.append(f"inner: {name} has no owners")
+        for key, (us, n, topf) in inner.items():
+            cov = sum(c for _f, c in topf) / n if n else 0.0
+            lines.append(f"{name}: {key[:70]!r} {us/1000:.0f} ms, {n} samples, top-{INNER_N} inner functions cover {cov*100:.1f}%")
+            for f_, c in topf:
+                lines.append(f"  {c/n*100 if n else 0:5.1f}% ({us*c/n/1000:.0f} ms) {f_[:120]}")
+            tsv.append(f"{name}\tinner_cover_pct\t{key[:40]}\t{cov*100:.1f}")
+            if cov < INNER_MIN:
+                problems.append(f"inner: {name} top-{INNER_N} inner functions of {key[:50]!r} cover {cov*100:.1f}% (< {INNER_MIN*100:.0f}%; {n} samples)")
 
     if a.owners:
         print("\n".join(l for l in lines if l))

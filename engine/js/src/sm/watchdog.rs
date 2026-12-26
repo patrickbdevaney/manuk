@@ -111,7 +111,10 @@ pub fn fired() -> bool {
 /// It re-checks the deadline rather than trusting the request: the watchdog may have asked at the
 /// last instant of a drain whose guard has since disarmed, and a spurious termination of the *next*
 /// page's script would be a capability regression wearing a performance fix's clothes.
-unsafe extern "C" fn interrupt_cb(_cx: *mut JSContext) -> bool {
+unsafe extern "C" fn interrupt_cb(cx: *mut JSContext) -> bool {
+    if SAMPLING.load(Ordering::Relaxed) {
+        take_sample(cx);
+    }
     let deadline = DEADLINE.load(Ordering::SeqCst);
     if deadline != 0 && now_ms() >= deadline {
         FIRED.store(true, Ordering::SeqCst);
@@ -251,4 +254,86 @@ impl Drop for ScriptDeadline {
             *slot = None;
         }
     }
+}
+
+// ---- USABLE.0.a.b.b.a.a.a.a.a: stack sampler -------------------------------------------------------
+//
+// Diagnostic only (`MANUK_NET_TRACE` + `MANUK_JS_SAMPLE=1`). While a sample window is open a helper
+// thread asks for an interrupt every [`SAMPLE_MS`]; [`interrupt_cb`] then records the running JS stack.
+// The event loop wraps each owner task/microtask in a window and traces the stacks, so the generic
+// owners (a scheduler wrapper, a React flush) are named by what they call.
+
+static SAMPLING: AtomicBool = AtomicBool::new(false);
+static SAMPLE_CX: Mutex<Option<CxSlot>> = Mutex::new(None);
+static SAMPLES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static SAMPLER: OnceLock<()> = OnceLock::new();
+const SAMPLE_MS: u64 = 1;
+const SAMPLE_CAP: usize = 50_000;
+
+/// Whether stack sampling was asked for.
+pub fn sample_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_JS_SAMPLE").is_some())
+}
+
+unsafe fn take_sample(cx: *mut JSContext) {
+    let Some(nn) = std::ptr::NonNull::new(cx) else {
+        return;
+    };
+    let mut c = mozjs::context::JSContext::from_ptr(nn);
+    let cxr = &mut c;
+    use mozjs::rooted;
+    mozjs::capture_stack!(&in(cxr) let cap);
+    let Some(mut cap) = cap else { return };
+    let Some(text) = cap.as_string(None, mozjs::jsapi::StackFormat::SpiderMonkey) else {
+        return;
+    };
+    if let Ok(mut v) = SAMPLES.try_lock() {
+        if v.len() < SAMPLE_CAP {
+            v.push(text);
+        }
+    }
+}
+
+/// Open a sample window on `cx` (the JS thread's own context).
+pub fn sample_begin(cx: *mut JSContext) {
+    if cx.is_null() {
+        return;
+    }
+    register_once(cx);
+    if let Ok(mut v) = SAMPLES.lock() {
+        v.clear();
+    }
+    if let Ok(mut s) = SAMPLE_CX.lock() {
+        *s = Some(CxSlot(cx));
+    }
+    SAMPLER.get_or_init(|| {
+        let _ = std::thread::Builder::new()
+            .name("manuk-js-sampler".to_string())
+            .spawn(|| loop {
+                std::thread::sleep(Duration::from_millis(SAMPLE_MS));
+                if !SAMPLING.load(Ordering::Relaxed) {
+                    continue;
+                }
+                if let Ok(s) = SAMPLE_CX.lock() {
+                    if let Some(CxSlot(cx)) = s.as_ref() {
+                        // SAFETY: as `watchdog_loop`; the lock is held so `sample_end` cannot retire the cx.
+                        unsafe { JS_RequestInterruptCallback(*cx) };
+                    }
+                }
+            });
+    });
+    SAMPLING.store(true, Ordering::Relaxed);
+}
+
+/// Close the window and return the recorded stacks (SpiderMonkey format, innermost frame first).
+pub fn sample_end() -> Vec<String> {
+    SAMPLING.store(false, Ordering::Relaxed);
+    if let Ok(mut s) = SAMPLE_CX.lock() {
+        *s = None;
+    }
+    SAMPLES
+        .lock()
+        .map(|mut v| std::mem::take(&mut *v))
+        .unwrap_or_default()
 }

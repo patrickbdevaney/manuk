@@ -8694,6 +8694,49 @@ fn trace_owner(kind: &str, name: &str, t: std::time::Instant) {
     );
 }
 
+/// USABLE.0.a.b.b.a.a.a.a.a: open a stack-sample window around an owner (needs `MANUK_JS_SAMPLE=1`).
+fn sample_open(rt: &mut Runtime) -> bool {
+    if owner_on() && crate::watchdog::sample_enabled() {
+        crate::watchdog::sample_begin(unsafe { rt.cx().raw_cx() });
+        true
+    } else {
+        false
+    }
+}
+
+/// Close the window and trace what ran under the owner: one `js_stack` line per distinct stack,
+/// `js_stack <count> <task|micro> <samples in window> <owner, <=100 chars> <stack, innermost first, " < ">`.
+fn sample_close(open: bool, kind: &str, owner: &str) {
+    if !open {
+        return;
+    }
+    let all = crate::watchdog::sample_end();
+    let total = all.len();
+    let mut agg: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for st in all {
+        let mut frames: Vec<&str> = st
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        frames.truncate(24);
+        *agg.entry(frames.join(" < ")).or_default() += 1;
+    }
+    let own: String = owner
+        .chars()
+        .take(100)
+        .collect::<String>()
+        .replace(['\t', '\n', '\r'], " ");
+    for (stack, n) in agg {
+        let stack: String = stack
+            .chars()
+            .take(2400)
+            .collect::<String>()
+            .replace(['\t', '\n', '\r'], " ");
+        manuk_net::nettrace::emit("js_stack", &format!("{n}\t{kind}\t{total}\t{own}\t{stack}"));
+    }
+}
+
 /// Run the next macrotask (`NEXT_TASK`), timing it when `MANUK_TASK_MS` is set. Same result as `eval`.
 fn run_next_task(
     rt: &mut Runtime,
@@ -8708,10 +8751,12 @@ fn run_next_task(
         } else {
             None
         };
+        let sampling = owner.is_some() && sample_open(rt);
         let t0 = std::time::Instant::now();
         let r = eval(rt, global, NEXT_TASK, "event_loop_tick.js");
         if let Some(o) = &owner {
             trace_owner("task", o, t0);
+            sample_close(sampling, "task", o);
         }
         if ran_a_task(&r) {
             charge_slow_task(rt, global, t0.elapsed().as_millis());
@@ -9031,11 +9076,14 @@ fn drain_micro(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<()
         "(function(){ var m = __micro.shift(); try { m(); } catch (e) { __reportError(e); } })()";
     while let Some(name) = eval_string(rt, global, PEEK, "event_loop_micro_peek.js")? {
         trace_stage(&format!("microtask {name}"));
+        let sampling = sample_open(rt);
         let t0 = std::time::Instant::now();
-        eval(rt, global, ONE, "event_loop_micro_one.js")?;
+        let r = eval(rt, global, ONE, "event_loop_micro_one.js");
         if owner_on() {
             trace_owner("micro", &name, t0);
         }
+        sample_close(sampling, "micro", &name);
+        r?;
     }
     Ok(())
 }
