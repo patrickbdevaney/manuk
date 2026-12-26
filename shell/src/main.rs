@@ -461,6 +461,19 @@ fn cmd_render(args: &[String]) -> Result<()> {
         imgs
     };
     ph("background_images");
+    // Diagnostic: MANUK_RENDER_EVAL_PAINT=<js> runs at render time (after settle, images and
+    // masks, immediately before the raster) and the display-list item count is printed beside it,
+    // so the state that hides the page is sampled where it matters rather than at load.
+    if let Ok(js) = std::env::var("MANUK_RENDER_EVAL_PAINT") {
+        page.eval_for_test(&js);
+        eprintln!(
+            "PAINTSTATE display_items={} anim_live={} anim_saw_pending={} anim_time_ms={}",
+            page.display_list().items.len(),
+            manuk_css::animation::is_live(),
+            manuk_css::animation::saw_animation_pending(),
+            manuk_css::animation::time_ms()
+        );
+    }
     if imgs > 0 {
         println!("  images: {imgs} decoded");
     }
