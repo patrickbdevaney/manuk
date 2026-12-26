@@ -6540,6 +6540,29 @@ impl Page {
                 break;
             }
         }
+        // USABLE.1.b.a.a.a.d.b.a.a.a.a.a: an anti-flicker cover (BlueConic's `html>body{opacity:0}`) is
+        // removed by a timer of the page's own. A drain that was cut short (a stressed run's wall bound) or
+        // a timer past the slices above leaves the cover in place and the page paints blank. While the
+        // whole page is hidden by opacity 0 and a timer is still armed, open the clock a further slice
+        // (bounded: COVER_SLICES virtual seconds and COVER_GRACE of wall time, independent of `budget`).
+        {
+            const COVER_SLICES: u32 = 10;
+            const COVER_GRACE: std::time::Duration = std::time::Duration::from_millis(2500);
+            let grace_start = std::time::Instant::now();
+            for _ in 0..COVER_SLICES {
+                if !self.page_hidden_by_opacity()
+                    || !self.has_live_timers()
+                    || grace_start.elapsed() >= COVER_GRACE
+                {
+                    break;
+                }
+                self.eval_for_test("__timeBudget = Math.max(__timeBudget, __now) + 1000;");
+                let root = self.dom.root();
+                if self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root) {
+                    self.relayout(fonts, viewport_width);
+                }
+            }
+        }
         let root = self.dom.root();
         if self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root) {
             self.relayout(fonts, viewport_width);
@@ -6551,6 +6574,18 @@ impl Page {
         if started.elapsed() < budget {
             self.fetch_and_apply_images(fonts, viewport_width).await;
         }
+    }
+
+    /// Is the whole page hidden by a zero `opacity` on `<html>` or `<body>`? (An anti-flicker cover.)
+    #[cfg(feature = "spidermonkey")]
+    fn page_hidden_by_opacity(&self) -> bool {
+        let root = self.dom.root();
+        ["html", "body"].iter().any(|t| {
+            self.dom
+                .find_first_in(root, t)
+                .and_then(|n| self.styles_of(n))
+                .is_some_and(|s| s.opacity == 0.0)
+        })
     }
 
     /// W7.H1.b.a.b: a frame has an event loop too. Advance each child document's virtual clock, perform
