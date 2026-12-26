@@ -123,6 +123,11 @@ struct State {
     local: Vec<(u64, u64)>,
     /// By node index: the node's style, [`stripped`].
     styles: Vec<Option<Box<ComputedStyle>>>,
+    /// By node index: the `Arc` the stripped copy above was taken from. The incremental restyle hands
+    /// the SAME `Arc` back for a node it did not restyle, so `Arc::ptr_eq` answers "unchanged" without
+    /// the 100-field comparison (the per-pass cost on a 31.7k-node page). Holding the `Arc` also keeps
+    /// its address from being reused, and makes any `Arc::make_mut` writer copy instead of mutating it.
+    arcs: Vec<Option<std::sync::Arc<ComputedStyle>>>,
     entries: HashMap<MemoKey, Rc<Entry>>,
 }
 
@@ -289,8 +294,10 @@ pub(crate) fn begin(
     // `<slot>` only, the one place the flat tree leaves the light tree — the nodes assigned to it.
     // Flat (CSR) so the two walks below allocate nothing per node.
     let mut edge_start = vec![0u32; cap + 1];
-    let mut edges: Vec<NodeId> = Vec::with_capacity(nodes.len() + 16);
+    let mut edges: Vec<NodeId> = Vec::new();
     {
+        // Counting placement by node index (no sort): count, prefix-sum, fill in `nodes` order, so a
+        // node's edges keep their document order.
         let mut per: Vec<(usize, NodeId)> = Vec::with_capacity(nodes.len() + 16);
         for &n in &nodes {
             for k in dom.children(n) {
@@ -305,16 +312,18 @@ pub(crate) fn begin(
                 }
             }
         }
-        per.sort_by_key(|&(i, _)| i);
-        let mut cur = 0;
-        for i in 0..cap {
-            edge_start[i] = edges.len() as u32;
-            while cur < per.len() && per[cur].0 == i {
-                edges.push(per[cur].1);
-                cur += 1;
-            }
+        for &(i, _) in &per {
+            edge_start[i + 1] += 1;
         }
-        edge_start[cap] = edges.len() as u32;
+        for i in 0..cap {
+            edge_start[i + 1] += edge_start[i];
+        }
+        edges.resize(per.len(), NodeId(0));
+        let mut fill: Vec<u32> = edge_start[..cap].to_vec();
+        for &(i, k) in &per {
+            edges[fill[i] as usize] = k;
+            fill[i] += 1;
+        }
     }
     let kids = |i: usize| &edges[edge_start[i] as usize..edge_start[i + 1] as usize];
     let t_walk = t0.elapsed_ns();
@@ -335,7 +344,13 @@ pub(crate) fn begin(
         .as_mut()
         .map(|p| std::mem::take(&mut p.styles))
         .unwrap_or_default();
+    let mut kept_arcs: Vec<Option<std::sync::Arc<ComputedStyle>>> = prev_state
+        .as_mut()
+        .map(|p| std::mem::take(&mut p.arcs))
+        .unwrap_or_default();
+    let ptr_fast = std::env::var_os("MANUK_NO_STYLE_PTR_EQ").is_none();
     let had_prev = prev_state.is_some();
+    kept_arcs.resize_with(cap.max(kept_arcs.len()), || None);
     kept.resize_with(cap.max(kept.len()), || None);
     let mut style_same = vec![false; cap];
     for &n in &nodes {
@@ -344,19 +359,37 @@ pub(crate) fn begin(
             .as_ref()
             .is_some_and(|p| p.local.get(i).is_some_and(|&(id, _)| id == n.0));
         match (kept[i].as_deref_mut(), styles.get(&n)) {
-            (None, None) => style_same[i] = had_prev && id_same,
+            (None, None) => {
+                style_same[i] = had_prev && id_same;
+                kept_arcs[i] = None;
+            }
             (Some(old), Some(new)) => {
-                if id_same && same_but_custom(old, new) {
+                let ptr_same = ptr_fast
+                    && id_same
+                    && kept_arcs[i]
+                        .as_ref()
+                        .is_some_and(|a| std::sync::Arc::ptr_eq(a, new));
+                if ptr_same || (id_same && same_but_custom(old, new)) {
                     style_same[i] = true;
                 } else {
                     *old = stripped(new);
                 }
+                if !ptr_same {
+                    kept_arcs[i] = Some(new.clone());
+                }
             }
-            (None, Some(new)) => kept[i] = Some(Box::new(stripped(new))),
-            (Some(_), None) => kept[i] = None,
+            (None, Some(new)) => {
+                kept[i] = Some(Box::new(stripped(new)));
+                kept_arcs[i] = Some(new.clone());
+            }
+            (Some(_), None) => {
+                kept[i] = None;
+                kept_arcs[i] = None;
+            }
         }
     }
     kept.truncate(cap);
+    kept_arcs.truncate(cap);
     let mut local_clean = vec![false; cap];
     let mut deep = 0usize;
     if let Some(p) = &prev_state {
@@ -419,6 +452,7 @@ pub(crate) fn begin(
             env,
             local,
             styles: kept,
+            arcs: kept_arcs,
             entries: HashMap::new(),
         })
     });
@@ -527,13 +561,43 @@ pub(crate) fn end(dom: &Dom, pass: MemoPass) {
     });
 }
 
+/// A multiply-rotate hasher (the rustc `FxHasher` recipe) for the per-node fingerprints: they live one
+/// process and are only compared with each other, and SipHash over 31.7k nodes cost ~5 ms a pass.
+#[derive(Default)]
+struct FxLite(u64);
+
+impl std::hash::Hasher for FxLite {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for c in bytes.chunks(8) {
+            let mut b = [0u8; 8];
+            b[..c.len()].copy_from_slice(c);
+            self.write_u64(u64::from_le_bytes(b) ^ ((c.len() as u64) << 56));
+        }
+    }
+    fn write_u8(&mut self, i: u8) {
+        self.write_u64(i as u64);
+    }
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(i as u64);
+    }
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+}
+
 fn local_fingerprint(
     dom: &Dom,
     n: NodeId,
     edges: &[NodeId],
     counters: &HashMap<NodeId, HashMap<String, i32>>,
 ) -> u64 {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mut h = FxLite::default();
     n.hash(&mut h);
     dom.parent(n).hash(&mut h);
     // Children, shadow root and slot assignment, in order.
