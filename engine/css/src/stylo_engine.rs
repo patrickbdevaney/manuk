@@ -733,6 +733,18 @@ fn evict_slots(slots: &mut Vec<IncrCache>) {
 }
 
 type SheetCache = Option<(u64, SharedRwLock, Vec<ServoArc<StyloStylesheet>>)>;
+// USABLE.1.b…b.a.a.a.a.b.a.b.b: the RuleIndex/PseudoIndex built from the cached sheets, kept with the sheet key and
+// the viewport (media queries read it). MANUK_NO_INDEX_CACHE=1 bypasses it (the gate's red mutant).
+type IndexCache = Option<(
+    u64,
+    u64,
+    u64,
+    std::rc::Rc<RuleIndex>,
+    std::rc::Rc<PseudoIndex>,
+)>;
+thread_local! {
+    static INDEX_CACHE: std::cell::RefCell<IndexCache> = const { std::cell::RefCell::new(None) };
+}
 thread_local! {
     static SHEET_CACHE: std::cell::RefCell<SheetCache> = const { std::cell::RefCell::new(None) };
 }
@@ -1414,26 +1426,59 @@ pub fn cascade_via_stylo_sized(
     #[cfg(not(target_arch = "wasm32"))]
     let _ti = std::time::Instant::now();
     let t_index0 = at();
-    let mut index = RuleIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
-    {
-        // The `@container` supplement — author sheets only (the UA sheet has none).
-        let author: Vec<&Stylesheet> = sheets.iter().collect();
-        index.add_container_supplement(&author, &lock, &url_data, &guard, stylist.device(), qm);
-    }
-    let index = index;
-    #[cfg(not(target_arch = "wasm32"))]
-    tracing::debug!(
-        ms = _ti.elapsed().as_millis(),
-        rules = index.rules.len(),
-        universal = index.universal.len(),
-        by_class = index.by_class.len(),
-        by_tag = index.by_tag.len(),
-        by_id = index.by_id.len(),
-        "RULEINDEX"
-    );
-    // The ::before/::after rules, hoisted out of the sheet tree ONCE — the same trick `RuleIndex`
-    // plays for element rules, applied to the path that never got it. See `PseudoIndex`.
-    let pseudo_index = PseudoIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
+    let vwh = (format!("{:?}", vw), format!("{:?}", vh));
+    let vp_key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        vwh.hash(&mut h);
+        h.finish()
+    };
+    let cached_index = match (sheet_key, &cached_sheets) {
+        (Some(k), Some(_)) if !crate::incr::env_on("MANUK_NO_INDEX_CACHE") => {
+            INDEX_CACHE.with(|c| {
+                c.borrow()
+                    .as_ref()
+                    .filter(|(ck, cv, _, _, _)| *ck == k && *cv == vp_key)
+                    .map(|(_, _, _, i, p)| (i.clone(), p.clone()))
+            })
+        }
+        _ => None,
+    };
+    let (index, pseudo_index) = if let Some(hit) = cached_index {
+        hit
+    } else {
+        let mut index = RuleIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
+        {
+            // The `@container` supplement — author sheets only (the UA sheet has none).
+            let author: Vec<&Stylesheet> = sheets.iter().collect();
+            index.add_container_supplement(&author, &lock, &url_data, &guard, stylist.device(), qm);
+        }
+        let index = std::rc::Rc::new(index);
+        #[cfg(not(target_arch = "wasm32"))]
+        tracing::debug!(
+            ms = _ti.elapsed().as_millis(),
+            rules = index.rules.len(),
+            universal = index.universal.len(),
+            by_class = index.by_class.len(),
+            by_tag = index.by_tag.len(),
+            by_id = index.by_id.len(),
+            "RULEINDEX"
+        );
+        // The ::before/::after rules, hoisted out of the sheet tree ONCE — the same trick `RuleIndex`
+        // plays for element rules, applied to the path that never got it. See `PseudoIndex`.
+        let pseudo_index = std::rc::Rc::new(PseudoIndex::build(
+            &stylo_sheets,
+            &guard,
+            stylist.device(),
+            qm,
+        ));
+        if let (Some(k), false) = (sheet_key, crate::incr::env_on("MANUK_NO_INDEX_CACHE")) {
+            INDEX_CACHE.with(|c| {
+                *c.borrow_mut() = Some((k, vp_key, 0, index.clone(), pseudo_index.clone()))
+            });
+        }
+        (index, pseudo_index)
+    };
     let t_index1 = at();
     let mut candidates: Vec<u32> = Vec::new();
     let mut caches = SelectorCaches::default();

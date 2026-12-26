@@ -77,5 +77,21 @@ awk -v m="$lm" -v l="${LAYOUT_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "
 same_cp=0; for k in 1 2 3; do OUT=h_nocp$k run MANUK_NO_COLOR_PATCH=1; cmp -s "$work/h_new.png" "$work/h_nocp$k.png" && same_cp=1; done
 [ $same_cp = 1 ] || { echo "RED: PNG differs from MANUK_NO_COLOR_PATCH=1"; fail=1; }
 same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
+# USABLE.1.b…b.a.a.a.a.b.a.b.b: warm-pass setup_ms+index_ms (RuleIndex/PseudoIndex rebuilt per pass) median <= SI_MS (0.5; the bypass costs ~1.2).
+# Red mutant: MANUK_NO_INDEX_CACHE=1 (index rebuilt every pass).
+si_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    a=re.search(r"[ ]setup_ms=([0-9.]+)",l); b=re.search(r"[ ]index_ms=([0-9.]+)",l)
+    if a and b: v.append(float(a.group(1))+float(b.group(1)))
+v.sort(); print(v[len(v)//2] if v else -1)'; }
+si=$(si_med "$work/h_new.log")
+echo "median_setup+index_ms=$si limit=${SI_MS:-0.5}"
+awk -v m="$si" -v l="${SI_MS:-0.5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: setup+index $si > ${SI_MS:-0.5}"; fail=1; }
+OUT=h_noidx run MANUK_NO_INDEX_CACHE=1
+echo "nocache_median_setup+index_ms=$(si_med "$work/h_noidx.log") (red mutant, informational)"
+same_ix=0; for k in 1 2 3; do cmp -s "$work/h_new.png" "$work/h_off$k.png" && same_ix=1; done; cmp -s "$work/h_new.png" "$work/h_noidx.png" && same_ix=1
+[ $same_ix = 1 ] || { echo "RED: PNG differs from index-cache-off/NO_HAS_MEMO"; fail=1; }
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail
