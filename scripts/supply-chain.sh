@@ -60,5 +60,12 @@ if [ -n "$BASE_LOCK" ]; then
   if [ $rc -ne 0 ]; then say "FAIL publish-age/yanked (rc=$rc)"; FAIL=1; fi
 fi
 
+# 4. PQC.2: crypto inventory (every crypto crate listed) + negotiated-group policy over the fixed host matrix.
+#    Skipped for fixture manifests (tests of this script), which have no real lock/handshake context.
+if [ "$LOCK" = "$ROOT/Cargo.lock" ]; then
+  say "4/4 crypto inventory and handshake policy (scripts/crypto-inventory.sh)"
+  if ! "$ROOT/scripts/crypto-inventory.sh"; then say "FAIL crypto inventory"; FAIL=1; fi
+fi
+
 if [ $FAIL -eq 0 ]; then say "PASS"; else say "FAILED"; fi
 exit $FAIL
