@@ -387,7 +387,7 @@ mod tests {
             std::fs::read(d.join("leaf.key.der")).unwrap(),
         )
         .unwrap();
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        crate::pq::install_default();
         let scfg = Arc::new(
             rustls::ServerConfig::builder()
                 .with_no_client_auth()

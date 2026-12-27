@@ -117,7 +117,7 @@ pub(crate) async fn tls_connect<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    crate::pq::install_default();
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };

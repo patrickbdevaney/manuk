@@ -36,6 +36,7 @@ use url::Url;
 pub mod aia;
 pub mod botauth;
 pub mod cookies;
+pub mod pq;
 
 pub mod cors;
 pub mod egress;
@@ -513,7 +514,7 @@ fn trusted_connector() -> NetConnector {
 
 fn build_connector(guarded: bool) -> NetConnector {
     // Install a rustls crypto provider once (idempotent).
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    pq::install_default();
     let mut http = HttpConnector::new_with_resolver(egress::GuardResolver { guarded });
     http.enforce_http(false);
     hyper_rustls::HttpsConnectorBuilder::new()

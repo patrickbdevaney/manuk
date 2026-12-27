@@ -12,6 +12,14 @@ ignore = [
   # W7.H2: RUSTSEC-2026-0370 / -0372 are the same class (zvariant, zvariant_derive merged into zbus 6), same sole path.
   "RUSTSEC-2026-0370",
   "RUSTSEC-2026-0372",
+  # PQC.1: RUSTSEC-2026-0173 is an 'unmaintained' notice for proc-macro-error2, a BUILD-TIME proc-macro only, pulled by
+  # hax-lib-macros <- libcrux-ml-kem (the verified ML-KEM behind the X25519MLKEM768 hybrid). No safe upgrade exists.
+  # Revisit when libcrux drops hax-lib 0.3/0.4.
+  "RUSTSEC-2026-0173",
+  # PQC.1 (found by its supply-chain run, NOT caused by it): RUSTSEC-2026-0724 zbus 5.19 D-Bus unknown-header-field hang,
+  # pulled only by accesskit_unix (screen-reader bridge). Fix needs zbus >=6.9, which accesskit_unix does not accept yet
+  # (same sole path as the 2026-0370/0371/0372 entries above). Revisit together with them.
+  "RUSTSEC-2026-0724",
 ]
 
 # ── W7.S2 (Track F supply chain). `scripts/supply-chain.sh` runs this file plus two checks cargo-deny

@@ -2155,3 +2155,12 @@ FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a (phase-timing only): `RootProbe` on the sessio
 - FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a: pooled prewarm_js (~145 us p50) = global_eval 123 us (85%), engine_handle 11, precompile 10 (see docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a_a_a_a_a_a_a_a_a_a.md)
 - FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a (phase-timing only): the pooled prewarm's ttfb_pw_global ~126 us = JS_NewGlobalObject 80 us (63%) + evaluate_script("0") ~46 us (see docs/sprint/fl/p1/fl_p1_4_a_a_b_a_a_a_a_a_a_a_a_a_a_a_a_a.md)
 - FL.P1.4.a.a.b.a.a.a.a.a.a.a.a.a.a.a.a.a.a: pooled prewarm_js skips the throwaway global after the first per thread (MANUK_PREWARM_ALWAYS_GLOBAL=1 restores it): ttfb_pw_global 125 -> 9 us, ttfb_root_prewarm 147 -> 31 us p50.
+
+## TLS key exchange is hybrid post-quantum (PQC.1)
+
+`engine/net/src/pq.rs` is the one place a rustls crypto provider is installed (`pq::install_default()`; lib.rs connector,
+proxy.rs tunnel, aia tests). It is ring's provider with `X25519MLKEM768` prepended (libcrux-ml-kem + ring X25519, RFC 10024
+layout: ML-KEM part first). Group order X25519MLKEM768, x25519, secp256r1, secp384r1 matches Chrome. rustls offers only the
+first group's key_share, so a classical-only server costs one HelloRetryRequest (Chrome also sends an x25519 share). Never
+PQ-only. Gate: `pq::tests` (loopback: hybrid / HRR / red mutant) and `examples/kex_trace` against a Cloudflare trace.
+Capture + JA4 notes: docs/sprint/pqc1/README.md.

@@ -3218,6 +3218,7 @@
   - L2102 · TLS chain completion via AIA (R0.1.a.a)
   - L2114 · Gate-mutation seam is a cargo feature, not an env var (REVIEW.1.a)
   - L2122 · A settled fetch body needs BOTH channels — the wire bytes and the decoded text
+  - L2159 · TLS key exchange is hybrid post-quantum (PQC.1)
 
 ## Nineteen of five hundred and sixty-seven
 `docs/wiki/nineteen-of-five-hundred-and-sixty-seven.md`
@@ -4152,4 +4153,4 @@
 
 
 ---
-3223 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3224 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
