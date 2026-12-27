@@ -2065,7 +2065,7 @@ pub fn cascade_via_stylo_sized(
             &mut out,
             &minimal,
             &mut ph,
-            rec_prev.as_ref(),
+            rec_prev.take(),
             fold_prev.as_ref(),
             has_prev.as_ref(),
             fill_prev.as_ref(),
@@ -2223,7 +2223,7 @@ fn finish_passes(
     map: &mut StyleMap,
     minimal: &StyleMap,
     ph: &mut Phases,
-    rec_prev: Option<&RecMap>,
+    rec_prev: Option<RecMap>,
     fold_prev: Option<&FoldMemo>,
     has_prev: Option<&std::sync::Arc<crate::HasMemo>>,
     fill_prev: Option<&(Vec<NodeId>, u32)>,
@@ -2271,28 +2271,60 @@ fn finish_passes(
             // since the last pass (a toggled class no rule names, say) → the same nodes match the same
             // rules; apply those without asking ~32k nodes again. MANUK_NO_HAS_MEMO=1 turns it off.
             let memo_on = !crate::incr::env_on("MANUK_NO_HAS_MEMO");
+            let src_key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                for sh in &has_sheets {
+                    sh.source().hash(&mut h);
+                }
+                h.finish()
+            };
             let fp = if memo_on {
                 has_index.memo_fingerprint(dom)
             } else {
                 None
             };
             let reuse = match (fp, has_prev) {
-                (Some(f), Some(m)) if m.fp == f && has_index.same_rules(m) => Some(m.clone()),
+                (Some(f), Some(m)) if m.fp == f && has_index.same_rules(m, src_key) => {
+                    Some(m.clone())
+                }
                 _ => None,
             };
-            let mut apply_one = |node: NodeId, winners: Vec<crate::RelativeWinner<'_>>| {
-                let parent_fs = dom
-                    .parent(node)
-                    .and_then(|p| map.get(&p).map(|s| s.font_size))
-                    .unwrap_or(16.0);
-                if let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) {
-                    applied += crate::RelativeIndex::apply(winners, cs, parent_fs);
-                }
-            };
+
+            let mut apply_one =
+                |map: &mut StyleMap, node: NodeId, winners: Vec<crate::RelativeWinner<'_>>| {
+                    let parent_fs = dom
+                        .parent(node)
+                        .and_then(|p| map.get(&p).map(|s| s.font_size))
+                        .unwrap_or(16.0);
+                    if let Some(cs) = map.get_mut(&node).map(std::sync::Arc::make_mut) {
+                        applied += crate::RelativeIndex::apply(winners, cs, parent_fs);
+                    }
+                };
             if let Some(m) = reuse {
+                let mut applied_memo = m.applied.lock().unwrap_or_else(|e| e.into_inner());
                 for (node, idx) in &m.hits {
-                    apply_one(*node, has_index.winners_of(idx));
+                    let parent_fs = dom
+                        .parent(*node)
+                        .and_then(|p| map.get(&p).map(|s| s.font_size))
+                        .unwrap_or(16.0);
+                    let Some(slot) = map.get_mut(node) else {
+                        continue;
+                    };
+                    if let Some((pre, fs, post)) = applied_memo.get(node) {
+                        if std::sync::Arc::ptr_eq(pre, slot) && fs.to_bits() == parent_fs.to_bits()
+                        {
+                            *slot = post.clone();
+                            continue;
+                        }
+                    }
+                    let pre = slot.clone();
+                    apply_one(map, *node, has_index.winners_of(idx));
+                    if let Some(post) = map.get(node) {
+                        applied_memo.insert(*node, (pre, parent_fs, post.clone()));
+                    }
                 }
+                drop(applied_memo);
                 has_new = Some(m);
             } else {
                 let mut hits: Vec<(NodeId, Vec<u32>)> = Vec::new();
@@ -2307,11 +2339,11 @@ fn finish_passes(
                     if idx.is_empty() {
                         continue;
                     }
-                    apply_one(node, has_index.winners_of(&idx));
+                    apply_one(map, node, has_index.winners_of(&idx));
                     hits.push((node, idx));
                 }
                 if let Some(f) = fp {
-                    has_new = Some(std::sync::Arc::new(has_index.snapshot(f, hits)));
+                    has_new = Some(std::sync::Arc::new(has_index.snapshot(f, src_key, hits)));
                 }
             }
         });
@@ -2331,7 +2363,10 @@ fn finish_passes(
     // narrowed to a vertical-align-only scan to avoid the second cascade.
     // (`minimal` was computed before the walk — `field-sizing` is recovered in-walk, the rest here.)
     let _recover_guard = ();
-    let mut rec_new: RecMap = RecMap::with_capacity(map.len());
+    // Last pass's map, updated IN PLACE: a node that did not move keeps its entry untouched (rebuilding a
+    // 32k-entry HashMap, three Arc clones per node, was most of this stage on a one-class toggle).
+    let mut rec_new: RecMap =
+        rec_prev.unwrap_or_else(|| RecMap::with_capacity_and_hasher(map.len(), Default::default()));
     timed(&mut ph.recover_ns, || {
         for (node, slot) in map.iter_mut() {
             // USABLE.1.b.a.a.a.b.b: the recovery is a pure function of (this node's style going in,
@@ -2339,7 +2374,7 @@ fn finish_passes(
             // answer, with no deep copy. A node a `:has()` rule touched holds a fresh Arc, so it never
             // matches here.
             let m_arc = minimal.get(node);
-            if let Some(p) = rec_prev.and_then(|r| r.get(node)) {
+            if let Some(p) = rec_new.get(node) {
                 let same_min = match (&p.1, m_arc) {
                     (None, None) => true,
                     (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
@@ -2347,7 +2382,6 @@ fn finish_passes(
                 };
                 if same_min && std::sync::Arc::ptr_eq(&p.0, slot) {
                     *slot = p.2.clone();
-                    rec_new.insert(*node, p.clone());
                     continue;
                 }
             }
@@ -2501,6 +2535,10 @@ fn finish_passes(
             rec_new.insert(*node, (src, m_arc.cloned(), slot.clone()));
         }
     });
+    // Nodes gone since last pass: drop their entries (ids carry a generation, so a stale one never matches).
+    if rec_new.len() > map.len() {
+        rec_new.retain(|k, _| map.contains_key(k));
+    }
     let _ = _recover_guard;
 
     // CSS `opacity` forms a group: it applies to the whole SUBTREE. Fold each element's own opacity
@@ -2557,7 +2595,25 @@ type RecMap = std::collections::HashMap<
         Option<std::sync::Arc<crate::ComputedStyle>>,
         std::sync::Arc<crate::ComputedStyle>,
     ),
+    std::hash::BuildHasherDefault<IdHasher>,
 >;
+
+/// A `NodeId` is already a well-spread integer; SipHash on a 32k-entry per-pass map was a third of the recovery stage.
+#[derive(Default)]
+struct IdHasher(u64);
+impl std::hash::Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, b: &[u8]) {
+        for &x in b {
+            self.0 = (self.0 ^ x as u64).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (v ^ (v >> 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
 
 /// What the opacity fold did last pass, per node whose style it had to change: `(style going in,
 /// parent's effective opacity, style coming out)`. Holding the `Arc`s keeps their addresses from being

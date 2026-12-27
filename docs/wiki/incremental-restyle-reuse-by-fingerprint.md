@@ -169,3 +169,12 @@ in `post_ms`, both ∝ the page. Measured pieces (release, `MANUK_CASCADE_PROFIL
 
 Not done: `selective_need` is still one pass over the document (~1.9 ms of pure traversal, ~1.5 ms of subject
 matching); getting `plan_ms` under 3 ms needs a candidate list kept in the cache instead of a traversal.
+
+## The `:has()` memo and recovery stage on a warm one-class toggle (USABLE.1.b…b.a.a.a.a.a)
+- `HasMemo::memo_fingerprint` walks the whole tree each pass; it now hashes a word at a time, tests class tokens against a 4096-bit
+  hash filter (a false positive only costs a memo miss) instead of SipHash over a lowercased `String`, and `flat_descendants` no
+  longer allocates a `Vec` per node. Measured in isolation (`has_fp_bench`, ignored test): ~2 ms for ~32k nodes.
+- `same_rules` compares a hash of the `:has()` sheets' sources first; the deep `Selector` compare is only the fallback.
+- A reused memo also keeps, per hit node, (style in, parent font size, style out) in `HasMemo::applied`: the same input `Arc` gets
+  last pass's output back, with no deep copy and an unmoved `Arc` for the recovery stage to recognise.
+- `RecMap` is updated in place (it used to be rebuilt, three `Arc` clones per node) and keyed with an identity-style hasher.

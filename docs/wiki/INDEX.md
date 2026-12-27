@@ -2395,6 +2395,7 @@
   - L135 · <html> class flip with nested CSS rules (W7.H6.1.a.a.a.a.a.a)
   - L144 · The opacity fold is memoized per node (USABLE.1.b.b)
   - L152 · What a warm pass still paid per node of the PAGE (USABLE.1.b…c.c)
+  - L173 · The :has() memo and recovery stage on a warm one-class toggle (USABLE.1.b…b.a.a.a.a.a)
 
 ## A document whose only JavaScript is an attribute got no JavaScript at all
 `docs/wiki/inline-handler-needs-no-script.md`
@@ -4151,4 +4152,4 @@
 
 
 ---
-3222 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3223 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

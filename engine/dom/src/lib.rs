@@ -1664,6 +1664,16 @@ impl Dom {
         let mut stack = vec![id];
         while let Some(n) = stack.pop() {
             out.push(n);
+            if self.shadow_root(n).is_none() && !self.is_slot(n) {
+                // The common node: push its children last-to-first straight off the sibling links, no
+                // per-node Vec (32k allocations a pass on a big page).
+                let mut c = self.last_child(n);
+                while let Some(k) = c {
+                    stack.push(k);
+                    c = self.prev_sibling(k);
+                }
+                continue;
+            }
             let kids = self.flat_children(n);
             for &k in kids.iter().rev() {
                 stack.push(k);

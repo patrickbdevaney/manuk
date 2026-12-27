@@ -3712,8 +3712,23 @@ fn apply_relative_winners(
 /// What the last `:has()` pass concluded, for [`RelativeIndex::memo_fingerprint`] to vouch for.
 pub struct HasMemo {
     rules: Vec<Selector>,
+    /// Hash of the `:has()`-carrying sheets' sources the rules were lifted from (a cheap "same rules").
+    pub src: u64,
     pub fp: u64,
     pub hits: Vec<(NodeId, Vec<u32>)>,
+    /// Per hit node: (style going into the `:has()` apply, parent font size, style coming out). The apply
+    /// deep-copies the style and the recovery stage then redoes the node from scratch; a pass whose input
+    /// `Arc` is the same one hands back last pass's output instead.
+    pub applied: std::sync::Mutex<
+        std::collections::HashMap<
+            NodeId,
+            (
+                std::sync::Arc<ComputedStyle>,
+                f32,
+                std::sync::Arc<ComputedStyle>,
+            ),
+        >,
+    >,
 }
 
 pub struct RelativeIndex<'a> {
@@ -3868,13 +3883,21 @@ impl<'a> RelativeIndex<'a> {
     /// (with the same selectors, [`Self::same_rules`]) means every node matches the same rules: reuse them.
     /// `None` when a rule reads state this hash does not cover (`:checked`, `:open`, ...): never memoized.
     pub fn memo_fingerprint(&self, dom: &Dom) -> Option<u64> {
+        // Word-at-a-time (this walk visits every node every pass; the byte loop was ~40% of it).
         fn fnv(h: &mut u64, b: &[u8]) {
-            for &x in b {
-                *h ^= x as u64;
-                *h = h.wrapping_mul(0x100_0000_01b3);
+            const K: u64 = 0x9e37_79b9_7f4a_7c15;
+            let mut it = b.chunks_exact(8);
+            for c in &mut it {
+                let w = u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]);
+                *h = (*h ^ w).wrapping_mul(K).rotate_left(29);
             }
-            *h ^= 0xff;
-            *h = h.wrapping_mul(0x100_0000_01b3);
+            let mut w = 0u64;
+            for (i, &x) in it.remainder().iter().enumerate() {
+                w |= (x as u64) << (8 * i);
+            }
+            *h = (*h ^ w ^ ((b.len() as u64) << 56))
+                .wrapping_mul(K)
+                .rotate_left(29);
         }
         fn walk(
             s: &Selector,
@@ -3918,8 +3941,20 @@ impl<'a> RelativeIndex<'a> {
         if bad {
             return None;
         }
+        let tok_hash = |c: &str| -> u64 {
+            let mut t = 0xcbf2_9ce4_8422_2325u64;
+            for &x in c.as_bytes() {
+                t = (t ^ x.to_ascii_lowercase() as u64).wrapping_mul(0x100_0000_01b3);
+            }
+            t ^ (t >> 29)
+        };
+        let mut class_bits = [0u64; 64];
+        for k in &classes {
+            let t = tok_hash(k);
+            class_bits[(t >> 6 & 63) as usize] |= 1 << (t & 63);
+        }
+        let has_classes = !classes.is_empty();
         let mut total = 0xcbf2_9ce4_8422_2325u64;
-        let mut toks: Vec<String> = Vec::new();
         for n in dom.flat_descendants(dom.root()) {
             let mut h = 0xcbf2_9ce4_8422_2325u64;
             fnv(&mut h, &n.0.to_le_bytes());
@@ -3946,16 +3981,20 @@ impl<'a> RelativeIndex<'a> {
                         fnv(&mut h, a.value.as_bytes());
                     }
                     if !all_class {
-                        toks.clear();
-                        toks.extend(
-                            el.classes()
-                                .map(|c| c.to_ascii_lowercase())
-                                .filter(|c| classes.contains(c)),
-                        );
-                        toks.sort();
-                        for t in &toks {
-                            fnv(&mut h, t.as_bytes());
+                        // Order-independent over the class tokens a `:has()` rule names: a sum of per-token
+                        // hashes (no sort, no allocation, no SipHash). `class_bits` is a 4096-bit filter of
+                        // the named tokens' hashes; a false positive only makes the fingerprint MORE
+                        // sensitive (a spurious memo miss), never less.
+                        let mut acc = 0u64;
+                        if has_classes {
+                            for c in el.classes() {
+                                let t = tok_hash(c);
+                                if class_bits[(t >> 6 & 63) as usize] >> (t & 63) & 1 == 1 {
+                                    acc = acc.wrapping_add(t);
+                                }
+                            }
                         }
+                        fnv(&mut h, &acc.to_le_bytes());
                     }
                     let st = (dom.is_hovered(n) as u8)
                         | (dom.is_focused(n) as u8) << 1
@@ -3975,16 +4014,18 @@ impl<'a> RelativeIndex<'a> {
         Some(total)
     }
 
-    pub fn same_rules(&self, m: &HasMemo) -> bool {
+    pub fn same_rules(&self, m: &HasMemo, src: u64) -> bool {
         m.rules.len() == self.rules.len()
-            && m.rules.iter().zip(&self.rules).all(|(a, b)| a == b.sel)
+            && (m.src == src || m.rules.iter().zip(&self.rules).all(|(a, b)| a == b.sel))
     }
 
-    pub fn snapshot(&self, fp: u64, hits: Vec<(NodeId, Vec<u32>)>) -> HasMemo {
+    pub fn snapshot(&self, fp: u64, src: u64, hits: Vec<(NodeId, Vec<u32>)>) -> HasMemo {
         HasMemo {
             rules: self.rules.iter().map(|r| r.sel.clone()).collect(),
+            src,
             fp,
             hits,
+            applied: Default::default(),
         }
     }
 
@@ -11199,6 +11240,38 @@ pub mod stylo_traits;
 
 #[cfg(test)]
 mod tests {
+    /// Timing probe (ignored): `cargo test --release -p manuk-css --lib has_fp_bench -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn has_fp_bench() {
+        let mut html = String::from("<html><body>");
+        for i in 0..4000 {
+            html.push_str(&format!(
+                "<div class='a{i} card c d' id=i{i} style='color:red;margin:{i}px' data-x='{i}'><span class='t u'>x</span><a href='/p/{i}' class='l m n'>y</a><img src=z{i}.png><p class=q>t</p><b>z</b><i>w</i></div>"
+            ));
+        }
+        html.push_str("</body></html>");
+        let dom = manuk_html::parse(&html);
+        let sheet = Stylesheet::parse(".card:has(img){color:red} p:has(.hit){opacity:.5}");
+        let ix = RelativeIndex::new(collect_relative_rules(&[&sheet]));
+        let mut best_fp = u128::MAX;
+        let mut best_walk = u128::MAX;
+        for _ in 0..30 {
+            let t = std::time::Instant::now();
+            let n = dom.flat_descendants(dom.root()).len();
+            best_walk = best_walk.min(t.elapsed().as_nanos());
+            let t = std::time::Instant::now();
+            let f = ix.memo_fingerprint(&dom);
+            best_fp = best_fp.min(t.elapsed().as_nanos());
+            assert!(f.is_some() && n > 30000);
+        }
+        eprintln!(
+            "HASFP nodes~32k walk_min={}us fp_min={}us",
+            best_walk / 1000,
+            best_fp / 1000
+        );
+    }
+
     /// USABLE.1.b.a.a.a.b.b.a.a.a.a.b — the `:has()` memo fingerprint moves for everything a rule can read
     /// and holds still for a class no rule names (the toggle the apnews-shaped probe makes).
     #[test]
@@ -11238,11 +11311,11 @@ mod tests {
             ix.memo_fingerprint(&d3).unwrap(),
             "another attribute must move it"
         );
-        let snap = ix.snapshot(base, vec![]);
-        assert!(ix.same_rules(&snap));
+        let snap = ix.snapshot(base, 1, vec![]);
+        assert!(ix.same_rules(&snap, 1));
         let sh2 = Stylesheet::parse("p:has(b){color:red}");
         let other = RelativeIndex::new(collect_relative_rules(&[&sh2]));
-        assert!(!other.same_rules(&snap));
+        assert!(!other.same_rules(&snap, 2));
     }
 
     /// USABLE.1.b.a.a.a.b.b — the subject-keyed `:has()` index asks fewer rules but must answer exactly what
