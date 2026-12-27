@@ -1,0 +1,57 @@
+# PQC.2 crypto inventory: EVERY crypto crate in Cargo.lock, with what manuk uses it for. scripts/crypto-inventory.sh
+# fails when a Cargo.lock crate matches its crypto pattern and is not listed here (add it WITH a role: that is the review),
+# or when a listed crate has left the lock (delete the row).
+#
+# Agility: the TLS key-exchange and every suite choice live in ONE file, engine/net/src/pq.rs (provider_with()).
+# Swapping a broken group/suite/signature set is an edit there; lib.rs, proxy.rs and aia.rs all call pq::install_default().
+#
+# Symmetric-strength trade-off (measured by the probe, not asserted): rustls' ring provider offers
+# TLS13_AES_256_GCM_SHA384 first, then TLS13_AES_128_GCM_SHA256, TLS13_CHACHA20_POLY1305_SHA256, and the live matrix
+# negotiates AES-256-GCM/SHA-384 with Cloudflare and Google. manuk does NOT reorder suites to Chrome's AES-128-first order:
+# the 256-bit symmetric default is kept, and the ClientHello-order difference to Chrome is accepted (TLS suite order is
+# not part of the HTTP/2 fingerprint manuk matches). Key exchange group order DOES follow Chrome (X25519MLKEM768 first).
+# Policy: every handshake to a PQ-capable host must negotiate the hybrid X25519MLKEM768 (never classical-only, never PQ-only).
+crate	role	where
+ring	classical primitives: X25519, ECDSA/RSA verification, AES-GCM, ChaCha20-Poly1305, HKDF, SHA-2 inside rustls	engine/net via rustls ring provider (pq.rs)
+rustls	TLS 1.2/1.3 client, kx group negotiation	engine/net
+rustls-pki-types	certificate/key types	engine/net
+rustls-webpki	server certificate path validation	engine/net
+webpki-roots	trust anchors (Mozilla root list)	engine/net
+libcrux-ml-kem	formally verified ML-KEM-768 half of X25519MLKEM768	engine/net/src/pq.rs
+libcrux-intrinsics	SIMD intrinsics for libcrux-ml-kem	transitive of libcrux-ml-kem
+libcrux-platform	CPU feature detection for libcrux	transitive of libcrux-ml-kem
+libcrux-secrets	secret-independent-time integer wrappers	transitive of libcrux-ml-kem
+libcrux-sha3	SHA-3 for ML-KEM	transitive of libcrux-ml-kem
+libcrux-traits	shared KEM traits	transitive of libcrux-ml-kem
+sha2	SHA-256/384/512 hashing (non-TLS: content hashes, digests)	various
+sha1	SHA-1 for the WebSocket accept key and legacy web APIs only (not a security boundary)	engine/js, net websocket
+blake3	content-addressed page store hashing	pagestore
+blake2	hashing inside argon2	transitive of argon2
+argon2	password-hash KDF for the local credential store	store
+hmac	HMAC for web crypto and signing	various
+hkdf	HKDF for key derivation	various
+digest	hash trait plumbing	transitive
+crypto-common	RustCrypto trait plumbing	transitive
+cipher	RustCrypto block/stream cipher traits	transitive
+aead	RustCrypto AEAD traits	transitive
+universal-hash	RustCrypto MAC trait	transitive
+aes	AES block cipher (secret-service session encryption, CBC)	transitive of keyring/secret-service
+cbc	CBC mode for secret-service sessions	transitive of secret-service
+chacha20	ChaCha20 stream cipher	transitive of chacha20poly1305 and rand_chacha
+chacha20poly1305	AEAD for local encrypted stores	store/secrets
+poly1305	one-time MAC for chacha20poly1305	transitive
+subtle	constant-time comparisons	transitive
+zeroize	wiping secrets from memory	transitive
+zeroize_derive	derive for zeroize	transitive
+rand	randomness API	various
+rand_core	RNG traits	transitive
+rand_chacha	ChaCha-based seeded RNG	transitive
+getrandom	OS entropy source	transitive
+base64ct	constant-time base64 for key material	transitive
+keyring	OS keyring access for stored secrets	engine/net secrets.rs
+secret-service	freedesktop secret-service client	transitive of keyring
+dbus-secret-service	D-Bus secret-service client	transitive of keyring
+openssl	present in Cargo.lock but not in the normal build graph (cargo tree -i openssl-sys prints nothing); listed so its appearance in the graph is a reviewed event	lock-only
+openssl-sys	as openssl	lock-only
+openssl-src	as openssl	lock-only
+openssl-macros	as openssl	lock-only
