@@ -689,7 +689,7 @@ struct IncrCache {
     sheets: Vec<Stylesheet>,
     sib: u8,
     empty: bool,
-    fp: std::collections::HashMap<NodeId, u64>,
+    fp: crate::incr::FpMap,
     /// The style map right after the walk, BEFORE `finish_passes` — what the next pass reuses.
     walk: StyleMap,
     minimal: StyleMap,
@@ -704,6 +704,13 @@ struct IncrCache {
     fold: FoldMemo,
     /// Which `:has()` rules matched which node last pass (see `RelativeIndex::memo_fingerprint`).
     has: Option<std::sync::Arc<crate::HasMemo>>,
+    /// The `transition::PREV` generation this pass published, and the nodes it published an override
+    /// for (a transition's before-change style) — what the next pass needs to publish only a delta.
+    prev_gen: u64,
+    prev_over: Vec<NodeId>,
+    /// The nodes the shadow-content fill added last pass (see `finish_passes`), and the document's
+    /// shadow-root count then.
+    fill: (Vec<NodeId>, u32),
 }
 
 /// USABLE.1.b.a.a.a.a.a.b — keep at most [`crate::incr::INCR_SLOTS`] caches, newest first. The slots are
@@ -1492,6 +1499,11 @@ pub fn cascade_via_stylo_sized(
     let mut rec_prev: Option<RecMap> = None;
     let mut fold_prev: Option<FoldMemo> = None;
     let mut has_prev: Option<std::sync::Arc<crate::HasMemo>> = None;
+    // (PREV generation the last pass published, nodes it overrode, nodes removed since) of the cache this
+    // pass continues: the delta `publish_pass_delta` needs.
+    let mut prev_delta_from: Option<(u64, Vec<NodeId>, Vec<NodeId>)> = None;
+    let mut walked_nodes: Vec<NodeId> = Vec::new();
+    let mut fill_prev: Option<(Vec<NodeId>, u32)> = None;
     let mut map: StyleMap;
     // Preorder walk so a parent's ComputedValues exists before its children's cascade.
     let mut parent_cv: std::collections::HashMap<NodeId, ServoArc<ComputedValues>>;
@@ -1533,13 +1545,8 @@ pub fn cascade_via_stylo_sized(
         }
     }
     // selective roots -> (need, full) sets, built once per pass for both walks
-    let mut needs: std::collections::HashMap<
-        NodeId,
-        (
-            std::collections::HashSet<NodeId>,
-            std::collections::HashSet<NodeId>,
-        ),
-    > = std::collections::HashMap::new();
+    let mut needs: std::collections::HashMap<NodeId, (crate::incr::FastSet, crate::incr::FastSet)> =
+        std::collections::HashMap::new();
     if let Some((c, mut roots, removed)) = plan.take() {
         let IncrCache {
             walk,
@@ -1549,8 +1556,13 @@ pub fn cascade_via_stylo_sized(
             rec,
             fold,
             has,
+            prev_gen,
+            prev_over,
+            fill,
             ..
         } = c;
+        fill_prev = Some(fill);
+        prev_delta_from = Some((prev_gen, prev_over, removed.clone()));
         rec_prev = Some(rec);
         fold_prev = Some(fold);
         has_prev = has;
@@ -1585,10 +1597,11 @@ pub fn cascade_via_stylo_sized(
                 sheets
             }))
         };
+        let plan_changed_fast: crate::incr::FastSet = plan_changed.iter().copied().collect();
         for &r in &roots {
             if deep_roots.contains(&r) || prune_roots.contains(&r) {
                 let need = match (&sib_keys, deep_roots.contains(&r)) {
-                    (Some(k), true) => crate::incr::selective_need(k, dom, r, &plan_changed),
+                    (Some(k), true) => crate::incr::selective_need(k, dom, r, &plan_changed_fast),
                     _ => Default::default(),
                 };
                 needs.insert(r, need);
@@ -1612,10 +1625,7 @@ pub fn cascade_via_stylo_sized(
     // stops being remembered in the same instant it stops being cascaded.
     let mut next_prev: std::collections::HashMap<NodeId, ServoArc<ComputedValues>> =
         std::collections::HashMap::new();
-    let no_need: (
-        std::collections::HashSet<NodeId>,
-        std::collections::HashSet<NodeId>,
-    ) = Default::default();
+    let no_need: (crate::incr::FastSet, crate::incr::FastSet) = Default::default();
     let t_walk0 = at();
     for walk_root in walk_roots {
         let walked_before_root = walked;
@@ -1972,6 +1982,7 @@ pub fn cascade_via_stylo_sized(
                     d.styles.primary = Some(cv.clone());
                 }
             }
+            walked_nodes.push(node);
             parent_cv.insert(node, cv);
         }
         if incr && walked - walked_before_root > 1000 && crate::incr::env_on("MANUK_INCR_TRACE") {
@@ -2009,21 +2020,46 @@ pub fn cascade_via_stylo_sized(
         });
     }
     // The walk is over: this pass's styles become the next pass's before-change values.
+    let (prev_gen, prev_over): (u64, Vec<NodeId>);
     if pre_pass {
+        prev_gen = 0;
+        prev_over = Vec::new();
         // The sized pass that follows is the style change event; `PREV` stays what it was.
     } else if incr {
         // Clean nodes keep their before-change style (== their cv); a walked node's is what the walk
         // recorded (a transitioning one still holds the value it is moving from).
-        let mut prev = parent_cv.clone();
-        prev.extend(next_prev);
-        crate::transition::publish_pass(prev);
+        // USABLE.1.b…c.c: only the walked nodes, the ones the last pass overrode and the removed ones can
+        // differ from what is already published, so say just those (the table is 31k entries).
+        let over: Vec<NodeId> = next_prev.keys().copied().collect();
+        let applied = prev_delta_from.take().and_then(|(g, old_over, removed)| {
+            if crate::incr::env_on("MANUK_NO_PREV_DELTA") {
+                return None;
+            }
+            let upd = walked_nodes.iter().chain(old_over.iter()).filter_map(|n| {
+                next_prev
+                    .get(n)
+                    .or_else(|| parent_cv.get(n))
+                    .map(|cv| (*n, cv.clone()))
+            });
+            crate::transition::publish_pass_delta(g, &removed, upd)
+        });
+        prev_over = over;
+        prev_gen = match applied {
+            Some(g) => g,
+            None => {
+                let mut prev = parent_cv.clone();
+                prev.extend(next_prev);
+                crate::transition::publish_pass(prev)
+            }
+        };
     } else {
-        crate::transition::publish_pass(next_prev);
+        prev_over = next_prev.keys().copied().collect();
+        prev_gen = crate::transition::publish_pass(next_prev);
     }
 
     let mut map = if incr_on {
         let mut out = map.clone();
-        let (rec, fold, has) = finish_passes(
+        let (rec, fold, has, fill) = finish_passes(
             dom,
             sheets,
             &mut out,
@@ -2032,6 +2068,7 @@ pub fn cascade_via_stylo_sized(
             rec_prev.as_ref(),
             fold_prev.as_ref(),
             has_prev.as_ref(),
+            fill_prev.as_ref(),
         );
         slots.insert(
             0,
@@ -2041,7 +2078,7 @@ pub fn cascade_via_stylo_sized(
                 sheets: incr_sheets,
                 sib: incr_sib,
                 empty: incr_empty,
-                fp: new_fp.into_iter().collect(),
+                fp: crate::incr::fp_map(new_fp),
                 walk: map,
                 minimal,
                 cvs: parent_cv,
@@ -2050,6 +2087,9 @@ pub fn cascade_via_stylo_sized(
                 rec,
                 fold,
                 has,
+                prev_gen,
+                prev_over,
+                fill,
             },
         );
         if let Some(sp) = spare {
@@ -2059,7 +2099,9 @@ pub fn cascade_via_stylo_sized(
         slot_tl.with(|c| *c.borrow_mut() = slots);
         out
     } else {
-        let _ = finish_passes(dom, sheets, &mut map, &minimal, &mut ph, None, None, None);
+        let _ = finish_passes(
+            dom, sheets, &mut map, &minimal, &mut ph, None, None, None, None,
+        );
         map
     };
     if incr_on {
@@ -2184,7 +2226,13 @@ fn finish_passes(
     rec_prev: Option<&RecMap>,
     fold_prev: Option<&FoldMemo>,
     has_prev: Option<&std::sync::Arc<crate::HasMemo>>,
-) -> (RecMap, FoldMemo, Option<std::sync::Arc<crate::HasMemo>>) {
+    fill_prev: Option<&(Vec<NodeId>, u32)>,
+) -> (
+    RecMap,
+    FoldMemo,
+    Option<std::sync::Arc<crate::HasMemo>>,
+    (Vec<NodeId>, u32),
+) {
     // ── **`:has()` — the rules Stylo THREW AWAY.**
     //
     // Stylo's *servo* build hardcodes `parse_has() -> false` (Gecko's returns `true`), so a selector
@@ -2468,10 +2516,35 @@ fn finish_passes(
     // tree-scoped matching (a shadow root's own `<style>` applies only inside it), so adopt its
     // result for every node Stylo's walk missed. Document nodes keep Stylo's (richer) cascade;
     // only shadow content falls back. Giving Stylo a scoped flat-tree walk is the follow-on.
-    for (node, m) in minimal.iter() {
-        map.entry(*node).or_insert_with(|| m.clone());
+    // USABLE.1.b…c.c: in a document that has never had a shadow root the only node this adds is the
+    // handful the walk skips (the document node), so the last pass's list is the whole answer — walking
+    // all 31k `minimal` entries and hashing each was ~0.7 ms of every warm pass.
+    // MANUK_NO_FILL_MEMO=1 turns it off (the red mutant).
+    let shadow_now = dom.shadow_attaches();
+    let mut filled: Vec<NodeId> = Vec::new();
+    match fill_prev {
+        Some((nodes, was))
+            if *was == 0 && shadow_now == 0 && !crate::incr::env_on("MANUK_NO_FILL_MEMO") =>
+        {
+            for n in nodes {
+                if let Some(m) = minimal.get(n) {
+                    if let std::collections::hash_map::Entry::Vacant(e) = map.entry(*n) {
+                        e.insert(m.clone());
+                    }
+                    filled.push(*n);
+                }
+            }
+        }
+        _ => {
+            for (node, m) in minimal.iter() {
+                if let std::collections::hash_map::Entry::Vacant(e) = map.entry(*node) {
+                    e.insert(m.clone());
+                    filled.push(*node);
+                }
+            }
+        }
     }
-    (rec_new, fold_new, has_new)
+    (rec_new, fold_new, has_new, (filled, shadow_now))
 }
 
 /// What `finish_passes`' property recovery did last pass, per node: `(style going in, MinimalCascade

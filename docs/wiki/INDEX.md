@@ -2394,6 +2394,7 @@
   - L106 · Transition time and history (W7.H6.1.a.a.a.a.b.b)
   - L135 · <html> class flip with nested CSS rules (W7.H6.1.a.a.a.a.a.a)
   - L144 · The opacity fold is memoized per node (USABLE.1.b.b)
+  - L152 · What a warm pass still paid per node of the PAGE (USABLE.1.b…c.c)
 
 ## A document whose only JavaScript is an attribute got no JavaScript at all
 `docs/wiki/inline-handler-needs-no-script.md`
@@ -4150,4 +4151,4 @@
 
 
 ---
-3221 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3222 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

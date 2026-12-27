@@ -701,6 +701,40 @@ pub(crate) fn incr_fingerprints(
 /// (`*`, `:nth-child(odd)`) is position-sensitive, so every element is a candidate.
 type Key = (Option<String>, Option<String>, Vec<String>);
 
+/// The per-node fingerprint table kept between passes. A multiply-shift hash instead of SipHash: it is
+/// rebuilt for all ~32k elements every pass, which was ~1 ms of the post-walk stage.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct FastId(u64);
+impl std::hash::Hasher for FastId {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+}
+pub(crate) type FpMap =
+    std::collections::HashMap<NodeId, u64, std::hash::BuildHasherDefault<FastId>>;
+
+pub(crate) type FastSet = std::collections::HashSet<NodeId, std::hash::BuildHasherDefault<FastId>>;
+
+pub(crate) fn fp_map(v: Vec<(NodeId, u64)>) -> FpMap {
+    let mut m = FpMap::with_capacity_and_hasher(v.len(), Default::default());
+    m.extend(v);
+    m
+}
+
 #[derive(Default)]
 pub(crate) struct SibKeys {
     all: bool,
@@ -1076,7 +1110,7 @@ impl SibKeys {
 /// their style alone and re-walks them only if it moved. (The Stylo path re-runs `:has` over the whole map.)
 pub(crate) fn incr_has_checks(
     dom: &Dom,
-    cache_fp: &std::collections::HashMap<NodeId, u64>,
+    cache_fp: &FpMap,
     new_fp: &[(NodeId, u64)],
     sib: u8,
     sheets: &[Stylesheet],
@@ -1119,13 +1153,10 @@ pub(crate) fn selective_need(
     keys: &SibKeys,
     dom: &Dom,
     r: NodeId,
-    changed: &std::collections::HashSet<NodeId>,
-) -> (
-    std::collections::HashSet<NodeId>,
-    std::collections::HashSet<NodeId>,
-) {
-    let mut need = std::collections::HashSet::new();
-    let mut full = std::collections::HashSet::new();
+    changed: &FastSet,
+) -> (FastSet, FastSet) {
+    let mut need = FastSet::default();
+    let mut full = FastSet::default();
     let Some(rel) = dom.element(r) else {
         return (need, full);
     };
@@ -1136,40 +1167,56 @@ pub(crate) fn selective_need(
             SibKeys::key_matches(k, rel) && SibKeys::ancestors_match(dom, r, anc)
         })
         .map(|(_, subj, _, _, down)| (subj, down))
-        .collect();
-    let is_subject = |d: NodeId| {
-        subjects
-            .iter()
-            .any(|(subj, down)| SibKeys::down_fits(dom, r, d, down, subj))
-    };
-    // flat-tree parents (a shadow root's children hang off the host there)
-    let mut par: std::collections::HashMap<NodeId, NodeId> = std::collections::HashMap::new();
-    let mut stack = vec![r];
-    let mut order = Vec::new();
-    while let Some(n) = stack.pop() {
-        for k in dom.flat_children(n) {
-            par.insert(k, n);
-            stack.push(k);
-        }
-        if n != r {
-            order.push(n);
-        }
-    }
-    for d in order {
-        let hit = changed.contains(&d) || is_subject(d);
-        if !hit {
-            continue;
-        }
-        if changed.contains(&d) {
-            full.insert(d);
-        }
-        let mut cur = Some(d);
-        while let Some(x) = cur {
-            if x == r || !need.insert(x) {
-                break;
+        .fold(Vec::new(), |mut v, s| {
+            // the same (subject, down) from two deep compounds asks the same question of every node
+            if !v.contains(&s) {
+                v.push(s);
             }
-            cur = par.get(&x).copied();
+            v
+        });
+    let is_subject = |d: NodeId| {
+        !subjects.is_empty()
+            && dom.element(d).is_some()
+            && subjects
+                .iter()
+                .any(|(subj, down)| SibKeys::down_fits(dom, r, d, down, subj))
+    };
+    // Preorder over the flat tree below `r`, carrying the path from `r` instead of a parent map
+    // (USABLE.1.b…c.c: a 31k-node page paid ~5 ms in per-node HashMap inserts and child Vecs). A hit
+    // marks the nodes on the path between it and `r`; a node already marked has its ancestors marked.
+    let mut path: Vec<NodeId> = Vec::new();
+    let mut stack: Vec<(NodeId, usize)> = Vec::new();
+    // a document that never had a shadow root has no slot assignment either: flat tree == node tree
+    let flat = dom.shadow_attaches() != 0;
+    let push_kids = |n: NodeId, depth: usize, stack: &mut Vec<(NodeId, usize)>| {
+        if flat && (dom.shadow_root(n).is_some() || dom.tag_name(n) == Some("slot")) {
+            for k in dom.flat_children(n) {
+                stack.push((k, depth));
+            }
+        } else {
+            for k in dom.children(n) {
+                stack.push((k, depth));
+            }
         }
+    };
+    push_kids(r, 0, &mut stack);
+    while let Some((d, depth)) = stack.pop() {
+        path.truncate(depth);
+        let is_changed = !changed.is_empty() && changed.contains(&d);
+        if is_changed || is_subject(d) {
+            if is_changed {
+                full.insert(d);
+            }
+            if need.insert(d) {
+                for &x in path.iter().rev() {
+                    if !need.insert(x) {
+                        break;
+                    }
+                }
+            }
+        }
+        path.push(d);
+        push_kids(d, depth + 1, &mut stack);
     }
     if env_on("MANUK_INCR_TRACE") && need.len() > 200 {
         let subj_hits = need.iter().filter(|&&d| is_subject(d)).count();
@@ -1190,7 +1237,7 @@ fn keys_deep_for(sheets: &[Stylesheet], dom: &Dom, n: NodeId) -> bool {
 
 /// The subtree roots to re-walk and the nodes that left the document, or `None` = do the full cascade.
 pub(crate) fn incr_plan(
-    cache_fp: &std::collections::HashMap<NodeId, u64>,
+    cache_fp: &FpMap,
     cache_sib: u8,
     dom: &Dom,
     new_fp: &[(NodeId, u64)],
@@ -1220,7 +1267,7 @@ pub(crate) fn incr_plan(
 /// that style came out unchanged. A root that is `changed` for any other reason is never listed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn incr_plan_ex(
-    cache_fp: &std::collections::HashMap<NodeId, u64>,
+    cache_fp: &FpMap,
     cache_sib: u8,
     dom: &Dom,
     new_fp: &[(NodeId, u64)],

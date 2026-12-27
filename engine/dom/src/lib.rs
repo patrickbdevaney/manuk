@@ -212,6 +212,9 @@ pub struct Dom {
     /// pass — a box was added or removed, so incremental relayout must reflow (an
     /// attribute-only change, by contrast, is classified by the style diff).
     structure_changed: bool,
+    /// Shadow roots ever attached to this document (never decremented): 0 means the flat tree is the
+    /// node tree, which lets the style pass skip work that only shadow content needs.
+    shadow_attaches: u32,
     /// Monotonic count of mutations, bumped by every [`mark_dirty`](Self::mark_dirty).
     ///
     /// The dirty *bits* answer "must the next batch pass do work?" and are cleared by that
@@ -352,6 +355,7 @@ impl Dom {
             free: Vec::new(),
             root: NodeId(0),
             structure_changed: false,
+            shadow_attaches: 0,
             mutation_seq: 0,
             tree_seq: 0,
             document_url: String::new(),
@@ -954,9 +958,15 @@ impl Dom {
         let sr = self.alloc(NodeData::ShadowRoot { mode });
         self.nodes[sr.index()].parent = Some(host);
         self.nodes[host.index()].shadow_root = Some(sr);
+        self.shadow_attaches += 1;
         self.structure_changed = true;
         self.mark_dirty(host);
         sr
+    }
+
+    /// How many shadow roots this document has ever had attached (0: no shadow content, ever).
+    pub fn shadow_attaches(&self) -> u32 {
+        self.shadow_attaches
     }
 
     pub fn shadow_root(&self, host: NodeId) -> Option<NodeId> {

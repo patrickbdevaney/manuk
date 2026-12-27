@@ -110,6 +110,10 @@ thread_local! {
     ///
     /// Separate from [`crate::animation::time_ms`] on purpose: setting it must not move a single
     /// `@keyframes` sample.
+    /// Which publication [`PREV`] holds (0 = none known): fresh on every wholesale replacement, so a delta
+    /// built against an older table is refused. See [`publish_pass_delta`].
+    static PREV_GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+
     static RT_CLOCK: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
 
     /// **Running real-time transitions: node -> clock value (ms) at which its style change was
@@ -169,7 +173,10 @@ pub fn enter_document(doc: u64) {
             .unwrap_or_default()
     });
     let outgoing = DocState {
-        prev: PREV.with(|c| c.replace(incoming.prev)),
+        prev: PREV.with(|c| {
+            PREV_GEN.with(|g| g.set(fresh_gen()));
+            c.replace(incoming.prev)
+        }),
         running: RUNNING.with(|c| c.replace(incoming.running)),
         running_props: RUNNING_PROPS.with(|c| c.replace(incoming.running_props)),
         events: EVENTS.with(|c| c.replace(incoming.events)),
@@ -394,9 +401,49 @@ pub fn prev_style(node: NodeId) -> Option<ServoArc<ComputedValues>> {
 /// The sample memo is pruned to the same key set here, for the same reason and in the same instant:
 /// a node the document no longer contains must stop being remembered by BOTH tables, or the memo
 /// becomes the leak the `PREV` note was written to avoid.
-pub fn publish_pass(next: HashMap<NodeId, ServoArc<ComputedValues>>) {
+pub fn publish_pass(next: HashMap<NodeId, ServoArc<ComputedValues>>) -> u64 {
     MEMO.with(|m| m.borrow_mut().retain(|k, _| next.contains_key(k)));
     PREV.with(|p| *p.borrow_mut() = next);
+    let g = fresh_gen();
+    PREV_GEN.with(|c| c.set(g));
+    g
+}
+
+fn fresh_gen() -> u64 {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// [`publish_pass`] for a pass that continues the one which published generation `from`: only `removed`
+/// leave and `updates` are (over)written, everything else in the table is by construction what the full
+/// table would hold. `None` (nothing touched) when the table is no longer that publication — another
+/// document was entered, or another pass published since — and the caller must publish the whole table.
+pub fn publish_pass_delta(
+    from: u64,
+    removed: &[NodeId],
+    updates: impl Iterator<Item = (NodeId, ServoArc<ComputedValues>)>,
+) -> Option<u64> {
+    if from == 0 || PREV_GEN.with(|g| g.get()) != from {
+        return None;
+    }
+    MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        for n in removed {
+            m.remove(n);
+        }
+    });
+    PREV.with(|p| {
+        let mut p = p.borrow_mut();
+        for n in removed {
+            p.remove(n);
+        }
+        for (n, cv) in updates {
+            p.insert(n, cv);
+        }
+    });
+    let g = fresh_gen();
+    PREV_GEN.with(|c| c.set(g));
+    Some(g)
 }
 
 /// Do these two styles agree on every longhand? **Twenty struct comparisons — every style struct

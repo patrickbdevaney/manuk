@@ -3718,6 +3718,12 @@ pub struct HasMemo {
 
 pub struct RelativeIndex<'a> {
     rules: Vec<RelativeRule<'a>>,
+    // built on first `winners`/`matched`: a pass that reuses the last pass's matches never asks
+    b: std::cell::OnceCell<RelativeBuckets>,
+}
+
+#[derive(Default)]
+struct RelativeBuckets {
     by_id: std::collections::HashMap<String, Vec<usize>>,
     by_class: std::collections::HashMap<String, Vec<usize>>,
     by_tag: std::collections::HashMap<String, Vec<usize>>,
@@ -3726,37 +3732,39 @@ pub struct RelativeIndex<'a> {
 
 impl<'a> RelativeIndex<'a> {
     pub fn new(rules: Vec<RelativeRule<'a>>) -> Self {
-        let mut ix = RelativeIndex {
-            rules: Vec::new(),
-            by_id: Default::default(),
-            by_class: Default::default(),
-            by_tag: Default::default(),
-            universal: Vec::new(),
-        };
-        for (i, r) in rules.iter().enumerate() {
-            let key = r.sel.parts.last();
-            match key {
-                _ if r.sel.slotted => ix.universal.push(i),
-                Some(c) if c.id.is_some() => ix
-                    .by_id
-                    .entry(c.id.clone().unwrap().to_ascii_lowercase())
-                    .or_default()
-                    .push(i),
-                Some(c) if !c.classes.is_empty() => ix
-                    .by_class
-                    .entry(c.classes[0].to_ascii_lowercase())
-                    .or_default()
-                    .push(i),
-                Some(c) if c.tag.as_deref().is_some_and(|t| t != "*") => ix
-                    .by_tag
-                    .entry(c.tag.clone().unwrap().to_ascii_lowercase())
-                    .or_default()
-                    .push(i),
-                _ => ix.universal.push(i),
-            }
+        RelativeIndex {
+            rules,
+            b: std::cell::OnceCell::new(),
         }
-        ix.rules = rules;
-        ix
+    }
+
+    fn b(&self) -> &RelativeBuckets {
+        self.b.get_or_init(|| {
+            let mut ix = RelativeBuckets::default();
+            for (i, r) in self.rules.iter().enumerate() {
+                let key = r.sel.parts.last();
+                match key {
+                    _ if r.sel.slotted => ix.universal.push(i),
+                    Some(c) if c.id.is_some() => ix
+                        .by_id
+                        .entry(c.id.clone().unwrap().to_ascii_lowercase())
+                        .or_default()
+                        .push(i),
+                    Some(c) if !c.classes.is_empty() => ix
+                        .by_class
+                        .entry(c.classes[0].to_ascii_lowercase())
+                        .or_default()
+                        .push(i),
+                    Some(c) if c.tag.as_deref().is_some_and(|t| t != "*") => ix
+                        .by_tag
+                        .entry(c.tag.clone().unwrap().to_ascii_lowercase())
+                        .or_default()
+                        .push(i),
+                    _ => ix.universal.push(i),
+                }
+            }
+            ix
+        })
     }
 
     /// The declarations of every `:has()` rule that matches `node`.
@@ -3770,28 +3778,28 @@ impl<'a> RelativeIndex<'a> {
                 }
             }
         };
-        for &i in &self.universal {
+        for &i in &self.b().universal {
             ask(i);
         }
         if let Some(el) = dom.element(node) {
-            if !self.by_id.is_empty() {
+            if !self.b().by_id.is_empty() {
                 if let Some(id) = el.attr("id") {
-                    if let Some(v) = self.by_id.get(&id.to_ascii_lowercase()) {
+                    if let Some(v) = self.b().by_id.get(&id.to_ascii_lowercase()) {
                         v.iter().for_each(|&i| ask(i));
                     }
                 }
             }
-            if !self.by_class.is_empty() {
+            if !self.b().by_class.is_empty() {
                 for c in el.classes() {
-                    if let Some(v) = self.by_class.get(&c.to_ascii_lowercase()) {
+                    if let Some(v) = self.b().by_class.get(&c.to_ascii_lowercase()) {
                         v.iter().for_each(|&i| ask(i));
                     }
                 }
             }
         }
-        if !self.by_tag.is_empty() {
+        if !self.b().by_tag.is_empty() {
             if let Some(tag) = dom.tag_name(node) {
-                if let Some(v) = self.by_tag.get(&tag.to_ascii_lowercase()) {
+                if let Some(v) = self.b().by_tag.get(&tag.to_ascii_lowercase()) {
                     v.iter().for_each(|&i| ask(i));
                 }
             }
@@ -3812,28 +3820,28 @@ impl<'a> RelativeIndex<'a> {
                 out.push(i as u32);
             }
         };
-        for &i in &self.universal {
+        for &i in &self.b().universal {
             ask(i);
         }
         if let Some(el) = dom.element(node) {
-            if !self.by_id.is_empty() {
+            if !self.b().by_id.is_empty() {
                 if let Some(id) = el.attr("id") {
-                    if let Some(v) = self.by_id.get(&id.to_ascii_lowercase()) {
+                    if let Some(v) = self.b().by_id.get(&id.to_ascii_lowercase()) {
                         v.iter().for_each(|&i| ask(i));
                     }
                 }
             }
-            if !self.by_class.is_empty() {
+            if !self.b().by_class.is_empty() {
                 for c in el.classes() {
-                    if let Some(v) = self.by_class.get(&c.to_ascii_lowercase()) {
+                    if let Some(v) = self.b().by_class.get(&c.to_ascii_lowercase()) {
                         v.iter().for_each(|&i| ask(i));
                     }
                 }
             }
         }
-        if !self.by_tag.is_empty() {
+        if !self.b().by_tag.is_empty() {
             if let Some(tag) = dom.tag_name(node) {
-                if let Some(v) = self.by_tag.get(&tag.to_ascii_lowercase()) {
+                if let Some(v) = self.b().by_tag.get(&tag.to_ascii_lowercase()) {
                     v.iter().for_each(|&i| ask(i));
                 }
             }
@@ -4190,6 +4198,9 @@ pub struct Stylesheet {
     source_hash: u64,
     /// The custom-property declarations of `source`, scanned on first use (see `var_depth`).
     var_decls: std::sync::Arc<std::sync::OnceLock<Vec<var_depth::VarDecl>>>,
+    /// `(rule, selector)` positions of the `:has()`-carrying selectors, found on first use: both the
+    /// "has any" test and the rule lift ran over every rule of every sheet on every cascade pass.
+    relative_pos: std::sync::Arc<std::sync::OnceLock<Vec<(u32, u32, u32)>>>,
     /// `source` with its cq units rewritten, if it has any (see `cq_units`); found on first use.
     #[cfg(feature = "stylo")]
     cq: std::sync::Arc<std::sync::OnceLock<Option<std::sync::Arc<str>>>>,
@@ -4290,29 +4301,39 @@ impl Stylesheet {
     /// Whether this sheet contains any `:has()` rule at all — the cheap check that keeps the supplement
     /// off the hot path for the 87% of sheets that do not use it.
     pub fn has_relative_rules(&self) -> bool {
-        self.rules
-            .iter()
-            .any(|r| r.selectors.iter().any(|s| s.has_relative()))
+        !self.relative_positions().is_empty()
+    }
+
+    fn relative_positions(&self) -> &[(u32, u32, u32)] {
+        self.relative_pos.get_or_init(|| {
+            let mut v = Vec::new();
+            for (i, rule) in self.rules.iter().enumerate() {
+                for (j, sel) in rule.selectors.iter().enumerate() {
+                    if sel.has_relative() {
+                        v.push((i as u32, j as u32, sel.specificity()));
+                    }
+                }
+            }
+            v
+        })
     }
 
     /// The sheet's `:has()` selectors, with the declarations they carry — the per-sheet half of
     /// [`collect_relative_rules`]. `order` is offset by `base` so source order stays global across
     /// sheets, which is what the cascade tie-break needs.
     fn relative_rules<'a>(&'a self, base: usize, out: &mut Vec<RelativeRule<'a>>) {
-        for (i, rule) in self.rules.iter().enumerate() {
+        for &(i, j, spec) in self.relative_positions() {
+            let rule = &self.rules[i as usize];
             if !rule.media_applies() {
                 continue;
             }
-            for sel in &rule.selectors {
-                if sel.has_relative() {
-                    out.push(RelativeRule {
-                        sel,
-                        spec: sel.specificity(),
-                        order: base + i,
-                        decls: &rule.declarations,
-                    });
-                }
-            }
+            let sel = &rule.selectors[j as usize];
+            out.push(RelativeRule {
+                sel,
+                spec,
+                order: base + i as usize,
+                decls: &rule.declarations,
+            });
         }
     }
 
@@ -4636,6 +4657,7 @@ impl Stylesheet {
             font_faces: std::sync::Arc::new(font_faces),
             source_hash,
             var_decls: Default::default(),
+            relative_pos: Default::default(),
             #[cfg(feature = "stylo")]
             cq: Default::default(),
         }
@@ -6390,7 +6412,7 @@ impl MinimalCascade {
             sheets: Vec<Stylesheet>,
             sib: u8,
             empty: bool,
-            fp: std::collections::HashMap<NodeId, u64>,
+            fp: crate::incr::FpMap,
             map: StyleMap,
         }
         if env_on("MANUK_FULL_RESTYLE") || !dom.all_shadow_roots().is_empty() {
@@ -6727,7 +6749,7 @@ impl MinimalCascade {
                 sheets: prep.sheets,
                 sib,
                 empty,
-                fp: new_fp.into_iter().collect(),
+                fp: crate::incr::fp_map(new_fp),
                 map: map.clone(),
             },
         );
@@ -6909,13 +6931,7 @@ impl MinimalCascade {
         dom: &Dom,
         sheets: &[Stylesheet],
         roots: &[NodeId],
-        needs: &std::collections::HashMap<
-            NodeId,
-            (
-                std::collections::HashSet<NodeId>,
-                std::collections::HashSet<NodeId>,
-            ),
-        >,
+        needs: &std::collections::HashMap<NodeId, (incr::FastSet, incr::FastSet)>,
         map: &mut StyleMap,
     ) {
         let _has_memo = HasMemoScope::new();

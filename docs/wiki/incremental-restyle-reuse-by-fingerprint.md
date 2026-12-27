@@ -148,3 +148,24 @@ text-vs-parsed check passed and `.m` stayed stale. `incr::has_nested_rules` now 
 `(input Arc, parent opacity bits, output Arc)` per changed node. A node whose input `Arc` is `ptr_eq` and whose parent
 opacity is bit-equal gets last pass's output `Arc` back; the memo holds the `Arc`s so addresses cannot be reused.
 Gate: `opacity_fold_is_memoized_across_passes` (0 deep copies on an unchanged second pass; red when the hit is disabled).
+
+## What a warm pass still paid per node of the PAGE (USABLE.1.b…c.c)
+
+A one-class toggle on the 31.7k-node apnews-shaped fixture walked 1.2k nodes but spent ~6.7 ms in `plan_ms` and ~5.9 ms
+in `post_ms`, both ∝ the page. Measured pieces (release, `MANUK_CASCADE_PROFILE=1`, chrome_ver=145.0.7632.116):
+
+- `selective_need` walked every root's whole subtree with a parent `HashMap` insert and a child `Vec` per node (~5 ms
+  over 178 roots = the whole document once). It now carries the path on the DFS stack, skips the flat-tree checks when
+  `Dom::shadow_attaches() == 0`, dedupes identical subject keys and uses `incr::FastSet`.
+- `transition::publish_pass` replaced the 31k-entry before-change table every pass (+ a `MEMO.retain` over it).
+  `publish_pass_delta` rewrites only the walked nodes, last pass's overrides and the removed ones, and is refused (full
+  publish) unless the table is still the generation the cache published (`PREV_GEN`; `enter_document` bumps it).
+  `MANUK_NO_PREV_DELTA=1` is the red mutant.
+- `finish_passes` re-lifted 3977 `:has()` rules (`has_relative_rules`, `relative_rules`, bucket maps) every pass:
+  positions + specificity are now a `OnceLock` on the `Stylesheet`, the id/class/tag buckets are built on first match.
+- The shadow-content fill hashed all 31k `minimal` entries to add one node (the document). With no shadow root ever
+  attached it replays last pass's list; `MANUK_NO_FILL_MEMO=1` is the red mutant.
+- The fingerprint table is a `FpMap` (multiply hash), not SipHash.
+
+Not done: `selective_need` is still one pass over the document (~1.9 ms of pure traversal, ~1.5 ms of subject
+matching); getting `plan_ms` under 3 ms needs a candidate list kept in the cache instead of a traversal.
