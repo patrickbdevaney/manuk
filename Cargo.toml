@@ -39,7 +39,7 @@ members = [
 version = "1.0.0"
 edition = "2021"
 rust-version = "1.80"
-license = "MPL-2.0"
+license = "FSL-1.1-ALv2"
 repository = "https://example.invalid/manuk"
 
 # Central version pinning so every crate agrees. Reuse mature components per the

@@ -281,5 +281,10 @@ in [`SECURITY.md`](SECURITY.md); do not report vulnerabilities in public issues.
 
 ## License
 
-Mozilla Public License 2.0, as declared in the workspace manifest. Vendored and linked components remain under their
-own licenses, as listed in [Architecture](#architecture).
+Manuk's own code is licensed under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE)
+(FSL-1.1-ALv2). You may use, modify and redistribute it for any purpose other than offering a competing commercial
+product or service. Each version becomes available under the Apache License 2.0 two years after it is released.
+
+Code published before this change remains available under the Mozilla Public License 2.0, under which it was released.
+Vendored and linked components (including `stylo/`, `mozjs/`, `taffy/`, `parley/`, `blitz/`, `engine/html5ever/` and
+`third_party/`) remain under their own licenses, as listed in [Architecture](#architecture).
