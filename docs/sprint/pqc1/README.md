@@ -12,3 +12,9 @@ dropped: [X25519MLKEM768, x25519, secp256r1, secp384r1]. DIFFERENCES (not closed
 GREASE + hybrid(1216) + x25519(32); rustls sends only the hybrid share (a classical-only server costs one HRR round trip).
 JA4 manuk t13d1011h2_61a7ad8aa9b6_3fcd1a44f3e3 vs Chrome t13d1517h2_8daaf6152771_dcad5a053991 (cipher/extension sets differ
 independently of PQ; JA4 was already different before this node).
+
+## PQC.1.b — x25519 key_share alongside the hybrid
+`ActiveHybrid::hybrid_component` returns the X25519 half of the hybrid share (rustls 0.23.46 already supports this; no fork).
+ClientHello (manuk-b.txt): key_share=[0x11ec 1216, 0x001d 32], matching Chrome minus GREASE. Classical-only loopback server now
+connects with no HelloRetryRequest (pq::tests asserts handshake_kind != FullWithHelloRetryRequest; red mutant with
+hybrid_component=None fails it). Live cdn-cgi/trace kex=X25519MLKEM768 3/3. chrome_ver=145.0.7632.116.

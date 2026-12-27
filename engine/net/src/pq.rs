@@ -134,6 +134,14 @@ impl ActiveKeyExchange for ActiveHybrid {
         secret.extend_from_slice(&x_ss);
         Ok(SharedSecret::from(secret))
     }
+    /// Chrome sends the hybrid share AND a plain x25519 share (the same X25519 key as the hybrid's
+    /// second half), so a classical-only server answers in one round trip instead of a HelloRetryRequest.
+    fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
+        Some((NamedGroup::X25519, &self.share[EK_LEN..]))
+    }
+    fn complete_hybrid_component(self: Box<Self>, peer: &[u8]) -> Result<SharedSecret, Error> {
+        Ok(SharedSecret::from(x25519_agree(self.x_sk, peer)?))
+    }
     fn pub_key(&self) -> &[u8] {
         &self.share
     }
@@ -323,6 +331,12 @@ mod tests {
         cc.complete_io(&mut cs).unwrap();
         let g = cc.negotiated_key_exchange_group().unwrap().name();
         assert_eq!(t.join().unwrap(), g);
+        // Hybrid-first client + classical server must NOT cost a HelloRetryRequest round trip.
+        let hrr = cc.handshake_kind() == Some(rustls::HandshakeKind::FullWithHelloRetryRequest);
+        assert!(
+            !hrr || !client_hybrid,
+            "HelloRetryRequest used: x25519 share missing"
+        );
         g
     }
 
@@ -332,8 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn classical_only_server_connects_via_hello_retry_request() {
-        // The client's single key_share is the hybrid; a server without it must HRR to x25519.
+    fn classical_only_server_connects_without_hello_retry_request() {
+        // The client also sends an x25519 share, so a classical-only server answers in one round trip (handshake() asserts no HRR).
         assert_eq!(handshake(true, false), NamedGroup::X25519);
     }
 
