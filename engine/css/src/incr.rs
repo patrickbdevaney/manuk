@@ -763,6 +763,16 @@ pub(crate) struct SibKeys {
     /// compounds carrying a `:has(...)`: the elements whose style reads what is below/after them
     has_all: bool,
     has_loose: Vec<(Option<String>, Option<String>, Vec<String>)>,
+    /// USABLE.1.b…b.a.a: every sibling-sensitive compound of the sheets is the right side of a `+`/`~`
+    /// whose left compound is plain (tag/id/classes), and no `:nth-*`/`-of-type` appears: then a later
+    /// sibling's match can only move when the set of LEFT compounds an earlier sibling matches moved
+    /// (or a sibling appeared/vanished/moved), so a node whose own content changed without changing
+    /// that set needs no sibling expansion. `left` are those left compounds.
+    rel_ok: bool,
+    left: Vec<Key>,
+    /// `left` indexed by the first class of each key (the rest: `left_plain`, checked on every element)
+    left_by_class: std::collections::HashMap<String, Vec<usize>>,
+    left_plain: Vec<usize>,
 }
 
 impl SibKeys {
@@ -827,9 +837,18 @@ impl SibKeys {
                 _ => false,
             }
         }
-        let mut k = SibKeys::default();
+        let mut k = SibKeys {
+            rel_ok: true,
+            ..SibKeys::default()
+        };
         let mut seen = std::collections::HashSet::new();
         for sh in sheets {
+            if std::env::var_os("MANUK_NO_LEFT_REL").is_some() || {
+                let src = sh.source().to_ascii_lowercase();
+                src.contains(":nth-") || src.contains("-of-type")
+            } {
+                k.rel_ok = false;
+            }
             for sel in sh.rules().iter().flat_map(|r| r.selectors.iter()) {
                 for part in &sel.parts {
                     if part.pseudos.iter().any(has_pseudo) {
@@ -845,6 +864,34 @@ impl SibKeys {
                     }
                 }
                 for (i, part) in sel.parts.iter().enumerate() {
+                    if i > 0
+                        && matches!(
+                            sel.combinators.get(i - 1),
+                            Some(Combinator::NextSibling | Combinator::SubsequentSibling)
+                        )
+                    {
+                        let l = &sel.parts[i - 1];
+                        if l.pseudos.is_empty() && l.attrs.is_empty() {
+                            let lk = (
+                                l.tag.as_ref().map(|t| t.to_ascii_lowercase()),
+                                l.id.clone(),
+                                l.classes.clone(),
+                            );
+                            if !k.left.contains(&lk) {
+                                k.left.push(lk);
+                            }
+                        } else {
+                            k.rel_ok = false;
+                        }
+                    }
+                    if part.pseudos.iter().any(|p| {
+                        !matches!(
+                            p,
+                            Pseudo::FirstChild | Pseudo::LastChild | Pseudo::OnlyChild
+                        ) && position_pseudo(p)
+                    }) {
+                        k.rel_ok = false;
+                    }
                     let sensitive = (i > 0
                         && matches!(
                             sel.combinators.get(i - 1),
@@ -901,7 +948,67 @@ impl SibKeys {
                 }
             }
         }
+        for (i, (_, _, classes)) in k.left.iter().enumerate() {
+            match classes.first() {
+                Some(c) => k.left_by_class.entry(c.clone()).or_default().push(i),
+                None => k.left_plain.push(i),
+            }
+        }
         k
+    }
+
+    /// The left-compound relevance of every element: a hash of the `left` keys it matches (absent =
+    /// 0), with a signature of the key list. `None` = the shortcut does not apply to these sheets.
+    pub(crate) fn left_relevance(&self, dom: &Dom) -> Option<(u64, FpMap)> {
+        if !self.rel_ok || self.left.is_empty() {
+            if env_on("MANUK_INCR_TRACE") {
+                eprintln!(
+                    "INCR left_rel: off rel_ok={} left={}",
+                    self.rel_ok,
+                    self.left.len()
+                );
+            }
+            return None;
+        }
+        let mut sig = 0xcbf2_9ce4_8422_2325u64;
+        for (t, i, c) in &self.left {
+            fnv(&mut sig, t.as_deref().unwrap_or("*").as_bytes());
+            fnv(&mut sig, i.as_deref().unwrap_or("*").as_bytes());
+            for x in c {
+                fnv(&mut sig, x.as_bytes());
+            }
+            fnv(&mut sig, b"|");
+        }
+        let mut m = FpMap::default();
+        let mut hit: Vec<usize> = Vec::new();
+        for n in dom.flat_descendants(dom.root()) {
+            let Some(el) = dom.element(n) else { continue };
+            hit.clear();
+            for &i in &self.left_plain {
+                if Self::key_matches(&self.left[i], el) {
+                    hit.push(i);
+                }
+            }
+            for c in el.classes() {
+                if let Some(v) = self.left_by_class.get(c) {
+                    for &i in v {
+                        if Self::key_matches(&self.left[i], el) {
+                            hit.push(i);
+                        }
+                    }
+                }
+            }
+            if !hit.is_empty() {
+                hit.sort_unstable();
+                hit.dedup();
+                let mut h = 0xcbf2_9ce4_8422_2325u64;
+                for &i in &hit {
+                    fnv(&mut h, &(i as u32).to_le_bytes());
+                }
+                m.insert(n, h | 1);
+            }
+        }
+        Some((sig, m))
     }
 
     fn has_candidate(&self, dom: &Dom, n: NodeId) -> bool {
@@ -1258,6 +1365,7 @@ pub(crate) fn incr_plan(
         &[],
         None,
         None,
+        None,
     )
 }
 
@@ -1287,12 +1395,18 @@ pub(crate) fn incr_plan_ex(
     // the `changed` nodes and the children of an element whose style moved can move (see
     // [`selective_need`]); the caller walks it selectively instead of whole.
     selective: Option<&mut std::collections::HashSet<NodeId>>,
+    // USABLE.1.b…b.a.a: (old, new) [`SibKeys::left_relevance`] of the same key list. A changed node
+    // whose own content moved, whose neighbours did not, and whose left-compound mask is unchanged
+    // cannot move any later sibling's match: it is left out of the sibling expansion.
+    left_rel: Option<(&FpMap, &FpMap)>,
 ) -> Option<(Vec<NodeId>, Vec<NodeId>, std::collections::HashSet<NodeId>)> {
     let mut sib_only: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     // Nodes in `changed` only through a sibling move that a deep compound might see.
     let mut deep_sib: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     let mut changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     let mut fp_changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
+    // own content moved, neighbours did not (the candidates of the `left_rel` shortcut)
+    let mut own_only: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     for (n, h) in new_fp {
         match cache_fp.get(n) {
             Some(o) if o == h => {}
@@ -1307,6 +1421,13 @@ pub(crate) fn incr_plan_ex(
                 changed.insert(*n);
                 fp_changed.insert(*n);
                 deep_sib.insert(*n);
+            }
+            Some(&o) => {
+                changed.insert(*n);
+                fp_changed.insert(*n);
+                if (o as u32) == (*h as u32) {
+                    own_only.insert(*n);
+                }
             }
             _ => {
                 changed.insert(*n);
@@ -1327,12 +1448,29 @@ pub(crate) fn incr_plan_ex(
     if cache_sib & (SIB_LATER | SIB_EARLIER) != 0 {
         let keys = SibKeys::of(sheets);
         let snapshot = changed.clone();
-        let parents: std::collections::HashSet<NodeId> =
-            snapshot.iter().filter_map(|&c| dom.parent(c)).collect();
+        // nodes that need no expansion on their own account (see `left_rel`); only when no earlier
+        // sibling matters (`:nth-last-*` etc. would have cleared `rel_ok`, but the flag says so too)
+        let quiet: std::collections::HashSet<NodeId> = match left_rel {
+            Some((old, new)) if cache_sib & SIB_EARLIER == 0 && keys.rel_ok => snapshot
+                .iter()
+                .copied()
+                .filter(|n| own_only.contains(n) && old.get(n) == new.get(n))
+                .collect(),
+            _ => std::collections::HashSet::new(),
+        };
+        let parents: std::collections::HashSet<NodeId> = snapshot
+            .iter()
+            .filter(|c| !quiet.contains(c))
+            .filter_map(|&c| dom.parent(c))
+            .collect();
         for p in parents {
             let kids: Vec<NodeId> = dom.children(p).collect();
-            let first = kids.iter().position(|k| snapshot.contains(k));
-            let last = kids.iter().rposition(|k| snapshot.contains(k));
+            let first = kids
+                .iter()
+                .position(|k| snapshot.contains(k) && !quiet.contains(k));
+            let last = kids
+                .iter()
+                .rposition(|k| snapshot.contains(k) && !quiet.contains(k));
             let (Some(first), Some(last)) = (first, last) else {
                 continue;
             };

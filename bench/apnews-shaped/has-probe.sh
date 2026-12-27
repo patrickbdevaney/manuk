@@ -117,5 +117,21 @@ OUT=h_nomin run MANUK_NO_MIN_INDEX_CACHE=1
 echo "nocache_median_minimal+element_ms=$(me_med "$work/h_nomin.log") (red mutant, informational)"
 same_mi=0; for f in $refs; do cmp -s "$work/h_new.png" "$work/$f.png" && same_mi=1; done; cmp -s "$work/h_new.png" "$work/h_nomin.png" && same_mi=1
 [ $same_mi = 1 ] || { echo "RED: PNG differs from min-index-cache-off/NO_HAS_MEMO"; fail=1; }
+# USABLE.1.b…b.a.a.a.a.b.a.b.b.a.a: a class toggle of one element must not make every later sibling a restyle root
+# (expansion gated on the changed node's left-compound relevance). Median MINTRACE roots over warm passes <= ROOTS_MAX (5;
+# 179 before). Red mutant: MANUK_NO_LEFT_REL=1 (every later sibling a candidate again).
+roots_med(){ grep "MINTRACE" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    a=re.search(r"[ ]roots=([0-9]+)",l)
+    if a: v.append(int(a.group(1)))
+v.sort(); print(v[len(v)//2] if v else -1)'; }
+OUT=h_roots run MANUK_INCR_TRACE=1
+rm_=$(roots_med "$work/h_roots.log")
+echo "median_mintrace_roots=$rm_ limit=${ROOTS_MAX:-5}"
+awk -v m="$rm_" -v l="${ROOTS_MAX:-5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: roots $rm_ > ${ROOTS_MAX:-5}"; fail=1; }
+OUT=h_noleft run MANUK_INCR_TRACE=1 MANUK_NO_LEFT_REL=1
+echo "noleftrel_median_mintrace_roots=$(roots_med "$work/h_noleft.log") (red mutant, informational)"
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail

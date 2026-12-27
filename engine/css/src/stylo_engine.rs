@@ -690,6 +690,8 @@ struct IncrCache {
     sib: u8,
     empty: bool,
     fp: crate::incr::FpMap,
+    /// USABLE.1.b…b.a.a: [`crate::incr::SibKeys::left_relevance`] of this pass (signature, masks).
+    lrel: Option<(u64, crate::incr::FpMap)>,
     /// The style map right after the walk, BEFORE `finish_passes` — what the next pass reuses.
     walk: StyleMap,
     minimal: StyleMap,
@@ -1146,6 +1148,7 @@ pub fn cascade_via_stylo_sized(
     let mut incr_sheets: Vec<Stylesheet> = Vec::new();
     let (mut incr_sib, mut incr_empty) = (0u8, false);
     let mut new_fp: Vec<(NodeId, u64)> = Vec::new();
+    let mut incr_lrel: Option<(u64, crate::incr::FpMap)> = None;
     let mut plan: Option<(IncrCache, Vec<NodeId>, Vec<NodeId>)> = None;
     let mut slots: Vec<IncrCache> = Vec::new();
     let mut spare: Option<IncrCache> = None;
@@ -1198,6 +1201,9 @@ pub fn cascade_via_stylo_sized(
         incr_html = prep.html.clone();
         (incr_sib, incr_empty) = (prep.sib, prep.empty);
         new_fp = crate::incr::incr_fingerprints(dom, incr_sib, incr_empty, true);
+        if incr_sib & crate::incr::SIB_LATER != 0 {
+            incr_lrel = crate::incr::SibKeys::of(sheets_seen).left_relevance(dom);
+        }
         if let Some(c) = cached {
             html_flipped = prep.ignore_html && c.html != prep.html;
             let planned = if prep.usable {
@@ -1241,6 +1247,10 @@ pub fn cascade_via_stylo_sized(
                     &prep.extra,
                     Some(&mut prune_roots),
                     Some(&mut deep_roots),
+                    match (&c.lrel, &incr_lrel) {
+                        (Some((a, old)), Some((b, new))) if a == b => Some((old, new)),
+                        _ => None,
+                    },
                 )
             } else {
                 None
@@ -2079,6 +2089,7 @@ pub fn cascade_via_stylo_sized(
                 sib: incr_sib,
                 empty: incr_empty,
                 fp: crate::incr::fp_map(new_fp),
+                lrel: incr_lrel,
                 walk: map,
                 minimal,
                 cvs: parent_cv,
