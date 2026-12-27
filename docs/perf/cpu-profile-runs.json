@@ -1,0 +1,8530 @@
+[
+ {
+  "url": "https://comix.to/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 1.4831554889678955,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 16.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02064824104309082,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 178.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02064824104309082,
+      "t1": 0.19868016242980957,
+      "cores": 0.056169702164131134
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 81.8,
+      "cpu": 80.0,
+      "cascade": 3.315991,
+      "layout": 0.347304,
+      "t0": 0.19868016242980957,
+      "t1": 0.28046536445617676,
+      "cores": 0.7336290491849157
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.28046536445617676,
+      "t1": 0.2809321880340576,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2809321880340576,
+      "t1": 0.2821388244628906,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1003.1,
+      "cpu": 620.0,
+      "cascade": 8.449947,
+      "layout": 4.506759000000001,
+      "t0": 0.2821388244628906,
+      "t1": 1.2852373123168945,
+      "cores": 0.6280539823639865
+     },
+     {
+      "name": "load_event",
+      "ms": 112.5,
+      "cpu": 120.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2852373123168945,
+      "t1": 1.3977172374725342,
+      "cores": 0.8001427799268719
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3977172374725342,
+      "t1": 1.3977360725402832,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 3.7,
+      "cpu": 10.0,
+      "cascade": 1.895184,
+      "layout": 1.387884,
+      "t0": 1.3977360725402832,
+      "t1": 1.401710033416748,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.401710033416748,
+      "t1": 1.4017105102539062,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4017105102539062,
+      "t1": 1.4017114639282227,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4017114639282227,
+      "t1": 1.4017117023468018,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 33.0,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4017117023468018,
+      "t1": 1.434720516204834,
+      "cores": 1.5147469465290468
+     },
+     {
+      "name": "png_write",
+      "ms": 13.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.434720516204834,
+      "t1": 1.4485313892364502,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4485313892364502,
+      "t1": 1.4485690593719482,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4485690593719482,
+      "t1": 1.4489703178405762,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 13.661122,
+     "layout": 6.241947000000001,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 10.0,
+     "script+other (blocking/deferred/settle/load)": 813.3799990000001,
+     "images/css fetch+decode": 6.716932,
+     "paint/raster": 30.0
+    },
+    "thread_cpu": {
+     "manuk": 870.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.3450758457183838,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 17.4,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.022309541702270508,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 148.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.022309541702270508,
+      "t1": 0.1705327033996582,
+      "cores": 0.13493167849726473
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 81.4,
+      "cpu": 80.0,
+      "cascade": 2.795446,
+      "layout": 0.343617,
+      "t0": 0.1705327033996582,
+      "t1": 0.2519559860229492,
+      "cores": 0.7368899664435425
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2519559860229492,
+      "t1": 0.25230908393859863,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.25230908393859863,
+      "t1": 0.25336718559265137,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 940.1,
+      "cpu": 570.0,
+      "cascade": 8.410841,
+      "layout": 3.789426,
+      "t0": 0.25336718559265137,
+      "t1": 1.1935224533081055,
+      "cores": 0.5956462929371032
+     },
+     {
+      "name": "load_event",
+      "ms": 83.9,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.1935224533081055,
+      "t1": 1.2774813175201416,
+      "cores": 0.8337416264138192
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2774813175201416,
+      "t1": 1.2775068283081055,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.5,
+      "cpu": 10.0,
+      "cascade": 1.116294,
+      "layout": 0.953523,
+      "t0": 1.2775068283081055,
+      "t1": 1.2799630165100098,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2799630165100098,
+      "t1": 1.2800049781799316,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2800049781799316,
+      "t1": 1.280026912689209,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.280026912689209,
+      "t1": 1.280059814453125,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 26.5,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.280059814453125,
+      "t1": 1.3065881729125977,
+      "cores": 1.130865298198943
+     },
+     {
+      "name": "png_write",
+      "ms": 10.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3065881729125977,
+      "t1": 1.316521406173706,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.316521406173706,
+      "t1": 1.3165831565856934,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3165831565856934,
+      "t1": 1.3169231414794922,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 12.322581,
+     "layout": 5.0865659999999995,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 724.66067,
+     "images/css fetch+decode": 7.930183,
+     "paint/raster": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 770.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.483661413192749,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 18.5,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02281498908996582,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 154.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02281498908996582,
+      "t1": 0.17696309089660645,
+      "cores": 0.06487267687891311
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 83.7,
+      "cpu": 80.0,
+      "cascade": 3.50916,
+      "layout": 0.37655000000000005,
+      "t0": 0.17696309089660645,
+      "t1": 0.26066160202026367,
+      "cores": 0.7168586297951615
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.26066160202026367,
+      "t1": 0.26106691360473633,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.26106691360473633,
+      "t1": 0.262528657913208,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1059.0,
+      "cpu": 680.0,
+      "cascade": 7.799924000000001,
+      "layout": 3.440658,
+      "t0": 0.262528657913208,
+      "t1": 1.321537971496582,
+      "cores": 0.6515523434494114
+     },
+     {
+      "name": "load_event",
+      "ms": 88.0,
+      "cpu": 90.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.321537971496582,
+      "t1": 1.4095654487609863,
+      "cores": 1.022408034364894
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4095654487609863,
+      "t1": 1.4096055030822754,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.3,
+      "cpu": 0.0,
+      "cascade": 1.076899,
+      "layout": 0.929257,
+      "t0": 1.4096055030822754,
+      "t1": 1.411931037902832,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.411931037902832,
+      "t1": 1.4119701385498047,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4119701385498047,
+      "t1": 1.4119913578033447,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4119913578033447,
+      "t1": 1.4120244979858398,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 26.8,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4120244979858398,
+      "t1": 1.4388346672058105,
+      "cores": 0.7459855935971543
+     },
+     {
+      "name": "png_write",
+      "ms": 10.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4388346672058105,
+      "t1": 1.4490396976470947,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4490396976470947,
+      "t1": 1.4491138458251953,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4491138458251953,
+      "t1": 1.4495229721069336,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 12.385983,
+     "layout": 4.746465,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 844.873708,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 30.0
+    },
+    "thread_cpu": {
+     "manuk": 900.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 1793,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     967
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<char16_t, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::FullParseHandler, char16_t> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     70
+    ],
+    [
+     "js::InternalCallOrConstruct(JSContext*, JS::CallArgs const&, js::MaybeConstruct, js::CallReason)",
+     50
+    ],
+    [
+     "encoding_rs::ascii::unpack_stride",
+     42
+    ],
+    [
+     "js::jit::DoCallFallback(JSContext*, js::jit::BaselineFrame*, js::jit::ICFallbackStub*, unsigned int, JS::Value*, JS::MutableHandle<JS::Value>)",
+     27
+    ],
+    [
+     "EnterJit(JSContext*, js::RunState&, unsigned char*)",
+     22
+    ],
+    [
+     "<skrifa::outline::glyf::hint::engine::Engine>::run",
+     18
+    ],
+    [
+     "js::jit::JitActivation::~JitActivation()",
+     17
+    ],
+    [
+     "js::Interpret(JSContext*, js::RunState&)",
+     14
+    ],
+    [
+     "js::jit::JitActivation::JitActivation(JSContext*)",
+     13
+    ],
+    [
+     "js::RunScript(JSContext*, js::RunState&)",
+     12
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     11
+    ],
+    [
+     "js::unicode::CountUTF16CodeUnits(mozilla::Utf8Unit const*, mozilla::Utf8Unit const*)",
+     11
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     10
+    ],
+    [
+     "js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::assignExpr(js::frontend::InHandling, js::frontend::YieldHandling, js::frontend::TripledotHandling, js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::PossibleError*, js::frontend::ParserBase::InvokedPrediction) [clone .localalias]",
+     10
+    ],
+    [
+     "js::jit::MaybeTransition(JSContext*, js::jit::BaselineFrame*, js::jit::ICFallbackStub*)",
+     10
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit> > >::identifierName(js::frontend::TokenStart, mozilla::Utf8Unit const*, js::frontend::IdentifierEscapes, js::frontend::Token::Modifier, js::frontend::NameVisibility, js::frontend::TokenKind*)",
+     8
+    ],
+    [
+     "js::jit::JitHintsMap::shouldTransitionMegamorphic(JSScript*, js::jit::ICScript*, js::jit::ICFallbackStub*)",
+     8
+    ],
+    [
+     "(anonymous namespace)::NameResolver::visit(js::frontend::ParseNode*)",
+     7
+    ],
+    [
+     "js::gc::ArenaLists::refillFreeListAndAllocate(js::gc::AllocKind, js::gc::ShouldCheckThresholds, js::gc::StallAndRetry)",
+     6
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     1081
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     624
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     34
+    ],
+    [
+     "style (stylo/selectors/css)",
+     19
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     16
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     11
+    ],
+    [
+     "html parse/tokenize",
+     7
+    ],
+    [
+     "net/tls/crypto",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://client.dkitrxmdwoqruvsi.net/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 0.40521788597106934,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 19.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.024842500686645508,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 263.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.024842500686645508,
+      "t1": 0.28783464431762695,
+      "cores": 0.07604789908881493
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 88.2,
+      "cpu": 90.0,
+      "cascade": 3.250298,
+      "layout": 0.187077,
+      "t0": 0.28783464431762695,
+      "t1": 0.3760206699371338,
+      "cores": 0.5669832566866462
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3760206699371338,
+      "t1": 0.3764638900756836,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3764638900756836,
+      "t1": 0.3782315254211426,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 2.2,
+      "cpu": 0.0,
+      "cascade": 0.541324,
+      "layout": 0.029746,
+      "t0": 0.3782315254211426,
+      "t1": 0.38032031059265137,
+      "cores": 14.362415249400753
+     },
+     {
+      "name": "load_event",
+      "ms": 10.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.38032031059265137,
+      "t1": 0.39037108421325684,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.39037108421325684,
+      "t1": 0.3904256820678711,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3904256820678711,
+      "t1": 0.39049339294433594,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.39049339294433594,
+      "t1": 0.3905315399169922,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3905315399169922,
+      "t1": 0.39056897163391113,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.39056897163391113,
+      "t1": 0.3906118869781494,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3906118869781494,
+      "t1": 0.39070963859558105,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.39070963859558105,
+      "t1": 0.3909475803375244,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.3909475803375244,
+      "t1": 0.39102768898010254,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.39102768898010254,
+      "t1": 0.3910801410675049,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 3.791622,
+     "layout": 0.216823,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 96.562625,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 0.0
+    },
+    "thread_cpu": {
+     "manuk": 100.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 0.2417285442352295,
+    "rc": 0,
+    "peak_threads": 35,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 21.4,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02655339241027832,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 93.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02655339241027832,
+      "t1": 0.12036919593811035,
+      "cores": 0.21318369877913657
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 81.5,
+      "cpu": 90.0,
+      "cascade": 1.913385,
+      "layout": 0.134346,
+      "t0": 0.12036919593811035,
+      "t1": 0.20162177085876465,
+      "cores": 0.6153651136450332
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.20162177085876465,
+      "t1": 0.2019350528717041,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2019350528717041,
+      "t1": 0.2032923698425293,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1.7,
+      "cpu": 0.0,
+      "cascade": 0.430112,
+      "layout": 0.026741,
+      "t0": 0.2032923698425293,
+      "t1": 0.20496296882629395,
+      "cores": 0.0
+     },
+     {
+      "name": "load_event",
+      "ms": 8.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.20496296882629395,
+      "t1": 0.21364641189575195,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21364641189575195,
+      "t1": 0.21369051933288574,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21369051933288574,
+      "t1": 0.21374058723449707,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21374058723449707,
+      "t1": 0.21377038955688477,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21377038955688477,
+      "t1": 0.21379971504211426,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21379971504211426,
+      "t1": 0.2138347625732422,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2138347625732422,
+      "t1": 0.21390128135681152,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21390128135681152,
+      "t1": 0.21408581733703613,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21408581733703613,
+      "t1": 0.21415066719055176,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.21415066719055176,
+      "t1": 0.2142026424407959,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 2.3434969999999997,
+     "layout": 0.16108699999999998,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 97.952269,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 0.0
+    },
+    "thread_cpu": {
+     "manuk": 100.0,
+     "tokio-rt-worker": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 0.27036309242248535,
+    "rc": 0,
+    "peak_threads": 35,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 21.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02702164649963379,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 100.8,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02702164649963379,
+      "t1": 0.12779951095581055,
+      "cores": 0.19845627914349184
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 100.4,
+      "cpu": 100.0,
+      "cascade": 3.20399,
+      "layout": 0.168713,
+      "t0": 0.12779951095581055,
+      "t1": 0.22820091247558594,
+      "cores": 0.7968016261629868
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.22820091247558594,
+      "t1": 0.22864389419555664,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.22864389419555664,
+      "t1": 0.2302567958831787,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 2.0,
+      "cpu": 0.0,
+      "cascade": 0.544119,
+      "layout": 0.029136,
+      "t0": 0.2302567958831787,
+      "t1": 0.2322983741760254,
+      "cores": 0.0
+     },
+     {
+      "name": "load_event",
+      "ms": 9.6,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2322983741760254,
+      "t1": 0.24193286895751953,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24193286895751953,
+      "t1": 0.24199438095092773,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24199438095092773,
+      "t1": 0.24205470085144043,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24205470085144043,
+      "t1": 0.2420940399169922,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2420940399169922,
+      "t1": 0.24212646484375,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24212646484375,
+      "t1": 0.2421715259552002,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2421715259552002,
+      "t1": 0.24225687980651855,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24225687980651855,
+      "t1": 0.2424635887145996,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2424635887145996,
+      "t1": 0.24255037307739258,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24255037307739258,
+      "t1": 0.2425985336303711,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 3.7481090000000004,
+     "layout": 0.197849,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 116.627297,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 0.0
+    },
+    "thread_cpu": {
+     "manuk": 130.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   }
+  ],
+  "hot": null
+ },
+ {
+  "url": "https://www.mobile.bg/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 11.874944686889648,
+    "rc": 0,
+    "peak_threads": 48,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 21.5,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.026510000228881836,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 2359.7,
+      "cpu": 110.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.026510000228881836,
+      "t1": 2.3861892223358154,
+      "cores": 0.038140777422975274
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 260.8,
+      "cpu": 260.0,
+      "cascade": 67.102984,
+      "layout": 32.384393,
+      "t0": 2.3861892223358154,
+      "t1": 2.6469333171844482,
+      "cores": 1.0354980432317764
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 133.5,
+      "cpu": 130.0,
+      "cascade": 3.899578,
+      "layout": 2.010741,
+      "t0": 2.6469333171844482,
+      "t1": 2.7804412841796875,
+      "cores": 1.0486265587805128
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 58.6,
+      "cpu": 60.0,
+      "cascade": 22.621545,
+      "layout": 12.879107999999999,
+      "t0": 2.7804412841796875,
+      "t1": 2.839043140411377,
+      "cores": 0.8532152941080743
+     },
+     {
+      "name": "settle_async",
+      "ms": 8196.6,
+      "cpu": 1080.0,
+      "cascade": 216.267604,
+      "layout": 111.13112699999999,
+      "t0": 2.839043140411377,
+      "t1": 11.035651922225952,
+      "cores": 0.1195616414161768
+     },
+     {
+      "name": "load_event",
+      "ms": 8.8,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.035651922225952,
+      "t1": 11.044389724731445,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.044389724731445,
+      "t1": 11.044435739517212,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.044435739517212,
+      "t1": 11.04552936553955,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.04552936553955,
+      "t1": 11.0457284450531,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.0457284450531,
+      "t1": 11.045925855636597,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 556.5,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.045925855636597,
+      "t1": 11.602480173110962,
+      "cores": 0.05390309455533384
+     },
+     {
+      "name": "paint_raster",
+      "ms": 131.2,
+      "cpu": 130.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.602480173110962,
+      "t1": 11.733674049377441,
+      "cores": 0.8384537688067792
+     },
+     {
+      "name": "png_write",
+      "ms": 90.6,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.733674049377441,
+      "t1": 11.824294805526733,
+      "cores": 1.2138499464601897
+     },
+     {
+      "name": "report",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.824294805526733,
+      "t1": 11.824730157852173,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 2.1,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.824730157852173,
+      "t1": 11.826820611953735,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 309.891711,
+     "layout": 158.405369,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 110.0,
+     "script+other (blocking/deferred/settle/load)": 1161.70292,
+     "images/css fetch+decode": 30.0,
+     "paint/raster": 130.0
+    },
+    "thread_cpu": {
+     "manuk": 1760.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 10.467868089675903,
+    "rc": 0,
+    "peak_threads": 48,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.017287731170654297,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1499.1,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.017287731170654297,
+      "t1": 1.5164706707000732,
+      "cores": 0.03335150012825959
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 237.2,
+      "cpu": 240.0,
+      "cascade": 64.322582,
+      "layout": 25.404328,
+      "t0": 1.5164706707000732,
+      "t1": 1.7535490989685059,
+      "cores": 0.9701430943332472
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 132.5,
+      "cpu": 130.0,
+      "cascade": 3.595777,
+      "layout": 2.077577,
+      "t0": 1.7535490989685059,
+      "t1": 1.8860838413238525,
+      "cores": 1.0563267978794404
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 49.6,
+      "cpu": 50.0,
+      "cascade": 18.907508999999997,
+      "layout": 11.195571000000001,
+      "t0": 1.8860838413238525,
+      "t1": 1.9357273578643799,
+      "cores": 0.8057446931130535
+     },
+     {
+      "name": "settle_async",
+      "ms": 7927.4,
+      "cpu": 900.0,
+      "cascade": 177.800123,
+      "layout": 99.535706,
+      "t0": 1.9357273578643799,
+      "t1": 9.863114356994629,
+      "cores": 0.10596177531034631
+     },
+     {
+      "name": "load_event",
+      "ms": 8.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.863114356994629,
+      "t1": 9.87128758430481,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.87128758430481,
+      "t1": 9.87135910987854,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.87135910987854,
+      "t1": 9.872404336929321,
+      "cores": 28.701897810218977
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.872404336929321,
+      "t1": 9.872586727142334,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.872586727142334,
+      "t1": 9.872739315032959,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 331.2,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 9.872739315032959,
+      "t1": 10.203981161117554,
+      "cores": 0.030189422375837546
+     },
+     {
+      "name": "paint_raster",
+      "ms": 127.7,
+      "cpu": 130.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 10.203981161117554,
+      "t1": 10.33177638053894,
+      "cores": 0.8607520727147899
+     },
+     {
+      "name": "png_write",
+      "ms": 91.8,
+      "cpu": 90.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 10.33177638053894,
+      "t1": 10.423573732376099,
+      "cores": 1.1982916478367696
+     },
+     {
+      "name": "report",
+      "ms": 0.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 10.423573732376099,
+      "t1": 10.42406439781189,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 2.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 10.42406439781189,
+      "t1": 10.426125049591064,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 264.625991,
+     "layout": 138.21318200000002,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 80.0,
+     "script+other (blocking/deferred/settle/load)": 1017.160827,
+     "images/css fetch+decode": 30.0,
+     "paint/raster": 130.0
+    },
+    "thread_cpu": {
+     "manuk": 1560.0,
+     "tokio-rt-worker": 30.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 12.339789628982544,
+    "rc": 0,
+    "peak_threads": 48,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.016945362091064453,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1801.1,
+      "cpu": 100.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.016945362091064453,
+      "t1": 1.8181498050689697,
+      "cores": 0.044414724997978106
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 308.3,
+      "cpu": 310.0,
+      "cascade": 83.99818400000001,
+      "layout": 39.866078,
+      "t0": 1.8181498050689697,
+      "t1": 2.126560926437378,
+      "cores": 1.0051518201566207
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 180.6,
+      "cpu": 180.0,
+      "cascade": 4.657303,
+      "layout": 2.014246,
+      "t0": 2.126560926437378,
+      "t1": 2.3069801330566406,
+      "cores": 0.9422500142058031
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 76.8,
+      "cpu": 80.0,
+      "cascade": 31.426462,
+      "layout": 18.018047,
+      "t0": 2.3069801330566406,
+      "t1": 2.3837907314300537,
+      "cores": 1.041522936861938
+     },
+     {
+      "name": "settle_async",
+      "ms": 9170.6,
+      "cpu": 1060.0,
+      "cascade": 239.50039100000004,
+      "layout": 130.777048,
+      "t0": 2.3837907314300537,
+      "t1": 11.554389238357544,
+      "cores": 0.10686325426412527
+     },
+     {
+      "name": "load_event",
+      "ms": 144.0,
+      "cpu": 140.0,
+      "cascade": 64.393102,
+      "layout": 2.697501,
+      "t0": 11.554389238357544,
+      "t1": 11.698378324508667,
+      "cores": 0.9722959131295805
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.698378324508667,
+      "t1": 11.698406219482422,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.698406219482422,
+      "t1": 11.699882984161377,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.699882984161377,
+      "t1": 11.700155973434448,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.700155973434448,
+      "t1": 11.7002694606781,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 241.0,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.7002694606781,
+      "t1": 11.942282438278198,
+      "cores": 0.16528039279817472
+     },
+     {
+      "name": "paint_raster",
+      "ms": 180.2,
+      "cpu": 170.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.942282438278198,
+      "t1": 12.121543169021606,
+      "cores": 0.8925546567642982
+     },
+     {
+      "name": "png_write",
+      "ms": 153.4,
+      "cpu": 160.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.121543169021606,
+      "t1": 12.274943113327026,
+      "cores": 1.043025150527039
+     },
+     {
+      "name": "report",
+      "ms": 0.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.274943113327026,
+      "t1": 12.27560043334961,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 2.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.27560043334961,
+      "t1": 12.278346538543701,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 423.97544200000004,
+     "layout": 193.37292,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 100.0,
+     "script+other (blocking/deferred/settle/load)": 1312.6516379999998,
+     "images/css fetch+decode": 40.0,
+     "paint/raster": 170.0
+    },
+    "thread_cpu": {
+     "manuk": 2100.0,
+     "tokio-rt-worker": 0.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 3872,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     777
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     71
+    ],
+    [
+     "png::filter::filter_internal",
+     66
+    ],
+    [
+     "filter_paeth_fpnge",
+     56
+    ],
+    [
+     "<chardetng::LatinCandidate>::feed",
+     51
+    ],
+    [
+     "<skrifa::outline::glyf::hint::engine::Engine>::run",
+     48
+    ],
+    [
+     "sum_buffer",
+     43
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit> > >::getStringOrTemplateToken(char, js::frontend::Token::Modifier, js::frontend::TokenKind*)",
+     39
+    ],
+    [
+     "classify",
+     35
+    ],
+    [
+     "js::unicode::CountUTF16CodeUnits(mozilla::Utf8Unit const*, mozilla::Utf8Unit const*)",
+     35
+    ],
+    [
+     "serde_json::ser::format_escaped_str::<&mut alloc::vec::Vec<u8>, serde_json::ser::PrettyFormatter>",
+     34
+    ],
+    [
+     "<read_fonts::tables::glyf::bytecode::decode::Decoder>::decode",
+     32
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&manuk_dom::NodeId>",
+     30
+    ],
+    [
+     "<style::stylist::CascadeData>::add_styles",
+     29
+    ],
+    [
+     "<manuk_css::ComputedStyle as core::cmp::PartialEq>::eq",
+     28
+    ],
+    [
+     "<chardetng::NonLatinCasedCandidate>::feed",
+     27
+    ],
+    [
+     "manuk_css::stylo_engine::finish_passes::{closure#3}",
+     26
+    ],
+    [
+     "<manuk_dom::Dom>::flat_descendants",
+     26
+    ],
+    [
+     "<style::selector_map::MaybeCaseInsensitiveHashMap<string_cache::atom::Atom<stylo_atoms::AtomStaticSet>, smallvec::SmallVec<[style::invalidation::element::invalidation_map::Dependency; 1]>>>::try_entry",
+     24
+    ],
+    [
+     "manuk_layout::solve_memo::begin",
+     23
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     1671
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     806
+    ],
+    [
+     "style (stylo/selectors/css)",
+     631
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     296
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     216
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     187
+    ],
+    [
+     "html parse/tokenize",
+     53
+    ],
+    [
+     "net/tls/crypto",
+     12
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://mkp.gem.gov.in/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": false,
+    "wall": 22.25046730041504,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 14.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.018332242965698242,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": false,
+    "wall": 30.044743537902832,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.016899824142456055,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": false,
+    "wall": 30.044731616973877,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.017449617385864258,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   }
+  ],
+  "hot": null
+ },
+ {
+  "url": "https://app.ordertime.com/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 2.496490240097046,
+    "rc": 0,
+    "peak_threads": 39,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.017130136489868164,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 780.8,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.017130136489868164,
+      "t1": 0.7979485988616943,
+      "cores": 0.06403537110036978
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 219.7,
+      "cpu": 220.0,
+      "cascade": 61.82091,
+      "layout": 1.202433,
+      "t0": 0.7979485988616943,
+      "t1": 1.0175483226776123,
+      "cores": 0.9562853556957792
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 7.3,
+      "cpu": 10.0,
+      "cascade": 4.154843,
+      "layout": 0.298549,
+      "t0": 1.0175483226776123,
+      "t1": 1.024895191192627,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 4.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.024895191192627,
+      "t1": 1.0297784805297852,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1387.2,
+      "cpu": 440.0,
+      "cascade": 70.098002,
+      "layout": 5.4941070000000005,
+      "t0": 1.0297784805297852,
+      "t1": 2.416935443878174,
+      "cores": 0.309986549007435
+     },
+     {
+      "name": "load_event",
+      "ms": 8.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.416935443878174,
+      "t1": 2.425772190093994,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.425772190093994,
+      "t1": 2.425818681716919,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 21.3,
+      "cpu": 20.0,
+      "cascade": 17.454782,
+      "layout": 0.183741,
+      "t0": 2.425818681716919,
+      "t1": 2.4471161365509033,
+      "cores": 0.9390793480207774
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.4471161365509033,
+      "t1": 2.44714617729187,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.44714617729187,
+      "t1": 2.4471688270568848,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.4471688270568848,
+      "t1": 2.4472203254699707,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 8.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.4472203254699707,
+      "t1": 2.4558017253875732,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 7.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.4558017253875732,
+      "t1": 2.463527202606201,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.463527202606201,
+      "t1": 2.4636077880859375,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.4636077880859375,
+      "t1": 2.4640378952026367,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 153.528537,
+     "layout": 7.1788300000000005,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 536.931156,
+     "images/css fetch+decode": 2.3614769999999985,
+     "paint/raster": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 740.0,
+     "tokio-rt-worker": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 2.289240837097168,
+    "rc": 0,
+    "peak_threads": 39,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.017466306686401367,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 731.7,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.017466306686401367,
+      "t1": 0.7492001056671143,
+      "cores": 0.05466468824553275
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 193.5,
+      "cpu": 200.0,
+      "cascade": 48.44579400000001,
+      "layout": 0.8156950000000001,
+      "t0": 0.7492001056671143,
+      "t1": 0.9426617622375488,
+      "cores": 0.8787270977290905
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 5.0,
+      "cpu": 10.0,
+      "cascade": 2.693636,
+      "layout": 0.178911,
+      "t0": 0.9426617622375488,
+      "t1": 0.9476850032806396,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 3.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.9476850032806396,
+      "t1": 0.9512875080108643,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1250.1,
+      "cpu": 390.0,
+      "cascade": 60.624676,
+      "layout": 4.667910999999999,
+      "t0": 0.9512875080108643,
+      "t1": 2.2013437747955322,
+      "cores": 0.32798523626026965
+     },
+     {
+      "name": "load_event",
+      "ms": 8.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2013437747955322,
+      "t1": 2.2096364498138428,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2096364498138428,
+      "t1": 2.2096786499023438,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 19.1,
+      "cpu": 20.0,
+      "cascade": 16.017432,
+      "layout": 0.178431,
+      "t0": 2.2096786499023438,
+      "t1": 2.228825807571411,
+      "cores": 0.5222707293080476
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.228825807571411,
+      "t1": 2.2288689613342285,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2288689613342285,
+      "t1": 2.2288920879364014,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2288920879364014,
+      "t1": 2.228938341140747,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 8.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.228938341140747,
+      "t1": 2.236999034881592,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 7.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.236999034881592,
+      "t1": 2.24406361579895,
+      "cores": 4.246536397691607
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.24406361579895,
+      "t1": 2.2441351413726807,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2441351413726807,
+      "t1": 2.244431972503662,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 127.781538,
+     "layout": 5.840947999999999,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 492.57337699999994,
+     "images/css fetch+decode": 3.8041370000000008,
+     "paint/raster": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 660.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 2.313429355621338,
+    "rc": 0,
+    "peak_threads": 39,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.01709437370300293,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 766.7,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.01709437370300293,
+      "t1": 0.7837460041046143,
+      "cores": 0.0652186704068019
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 191.7,
+      "cpu": 190.0,
+      "cascade": 47.686726,
+      "layout": 0.7672119999999999,
+      "t0": 0.7837460041046143,
+      "t1": 0.9753866195678711,
+      "cores": 0.730534076305146
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 4.3,
+      "cpu": 10.0,
+      "cascade": 2.245742,
+      "layout": 0.142542,
+      "t0": 0.9753866195678711,
+      "t1": 0.9796857833862305,
+      "cores": 6.97810115350488
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 3.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.9796857833862305,
+      "t1": 0.9830210208892822,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 1249.1,
+      "cpu": 390.0,
+      "cascade": 60.907394999999994,
+      "layout": 4.7712900000000005,
+      "t0": 0.9830210208892822,
+      "t1": 2.2321739196777344,
+      "cores": 0.32021700497029487
+     },
+     {
+      "name": "load_event",
+      "ms": 8.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2321739196777344,
+      "t1": 2.2404730319976807,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2404730319976807,
+      "t1": 2.240518093109131,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 19.4,
+      "cpu": 20.0,
+      "cascade": 16.100981,
+      "layout": 0.177288,
+      "t0": 2.240518093109131,
+      "t1": 2.259979248046875,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.259979248046875,
+      "t1": 2.2600066661834717,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2600066661834717,
+      "t1": 2.2600505352020264,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2600505352020264,
+      "t1": 2.2600760459899902,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 9.2,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2600760459899902,
+      "t1": 2.2693698406219482,
+      "cores": 2.1519735255637364
+     },
+     {
+      "name": "png_write",
+      "ms": 7.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2693698406219482,
+      "t1": 2.277000665664673,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.277000665664673,
+      "t1": 2.277069091796875,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.277069091796875,
+      "t1": 2.2774102687835693,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 126.940844,
+     "layout": 5.858332,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 483.479093,
+     "images/css fetch+decode": 3.7217309999999992,
+     "paint/raster": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 670.0,
+     "tokio-rt-worker": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 1599,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     281
+    ],
+    [
+     "<chardetng::LatinCandidate>::feed",
+     94
+    ],
+    [
+     "classify",
+     60
+    ],
+    [
+     "<chardetng::NonLatinCasedCandidate>::feed",
+     57
+    ],
+    [
+     "encoding_rs::variant::decode_to_utf16_raw_impl",
+     48
+    ],
+    [
+     "feed",
+     38
+    ],
+    [
+     "<encoding_rs::Decoder>::decode_to_utf16_without_replacement",
+     24
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     22
+    ],
+    [
+     "<cssparser::parser::Parser>::next_including_whitespace_and_comments",
+     20
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     18
+    ],
+    [
+     "js::Interpret(JSContext*, js::RunState&)",
+     18
+    ],
+    [
+     "cssparser::tokenizer::consume_name",
+     17
+    ],
+    [
+     "js::unicode::CountUTF16CodeUnits(mozilla::Utf8Unit const*, mozilla::Utf8Unit const*)",
+     16
+    ],
+    [
+     "selectors::parser::parse_selector::<style::selector_parser::SelectorParser, style::servo::selector_parser::SelectorImpl>",
+     14
+    ],
+    [
+     "<chardetng::EncodingDetector>::feed_impl",
+     13
+    ],
+    [
+     "<manuk_css::MinimalCascade>::build_index_filtered",
+     13
+    ],
+    [
+     "js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit>::assignExpr(js::frontend::InHandling, js::frontend::YieldHandling, js::frontend::TripledotHandling, js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit>::PossibleError*, js::frontend::ParserBase::InvokedPrediction) [clone .localalias]",
+     12
+    ],
+    [
+     "manuk_css::parse_selector",
+     11
+    ],
+    [
+     "js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::assignExpr(js::frontend::InHandling, js::frontend::YieldHandling, js::frontend::TripledotHandling, js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::PossibleError*, js::frontend::ParserBase::InvokedPrediction) [clone .localalias]",
+     11
+    ],
+    [
+     "<serde_json::read::SliceRead>::skip_to_escape",
+     11
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     794
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     402
+    ],
+    [
+     "style (stylo/selectors/css)",
+     277
+    ],
+    [
+     "html parse/tokenize",
+     51
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     28
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     23
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     15
+    ],
+    [
+     "net/tls/crypto",
+     9
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://www.puentedemando.com/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 15.435789108276367,
+    "rc": 0,
+    "peak_threads": 41,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 12.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.016262292861938477,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 390.8,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.016262292861938477,
+      "t1": 0.4070861339569092,
+      "cores": 0.10234790151985623
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1142.5,
+      "cpu": 1140.0,
+      "cascade": 689.9230319999999,
+      "layout": 194.751398,
+      "t0": 0.4070861339569092,
+      "t1": 1.5495643615722656,
+      "cores": 0.980325027582999
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 129.3,
+      "cpu": 130.0,
+      "cascade": 79.123071,
+      "layout": 5.01908,
+      "t0": 1.5495643615722656,
+      "t1": 1.6788370609283447,
+      "cores": 1.0829819497647588
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 102.3,
+      "cpu": 100.0,
+      "cascade": 74.158436,
+      "layout": 4.555396,
+      "t0": 1.6788370609283447,
+      "t1": 1.781146764755249,
+      "cores": 0.9774243914261346
+     },
+     {
+      "name": "settle_async",
+      "ms": 6881.3,
+      "cpu": 3240.0,
+      "cascade": 1651.898658,
+      "layout": 307.989502,
+      "t0": 1.781146764755249,
+      "t1": 8.662635564804077,
+      "cores": 0.4562966083702294
+     },
+     {
+      "name": "load_event",
+      "ms": 5046.1,
+      "cpu": 5040.0,
+      "cascade": 3583.3027399999996,
+      "layout": 711.8544019999998,
+      "t0": 8.662635564804077,
+      "t1": 13.70852780342102,
+      "cores": 1.0008140802832886
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.70852780342102,
+      "t1": 13.708639860153198,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.708639860153198,
+      "t1": 13.71152400970459,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.71152400970459,
+      "t1": 13.711782455444336,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.711782455444336,
+      "t1": 13.711915493011475,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.711915493011475,
+      "t1": 13.712529420852661,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 1278.5,
+      "cpu": 1270.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.712529420852661,
+      "t1": 14.991179704666138,
+      "cores": 1.001055578842479
+     },
+     {
+      "name": "png_write",
+      "ms": 308.1,
+      "cpu": 310.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.991179704666138,
+      "t1": 15.299244165420532,
+      "cores": 0.9738221645734593
+     },
+     {
+      "name": "report",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.299244165420532,
+      "t1": 15.300374984741211,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 6.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.300374984741211,
+      "t1": 15.307027101516724,
+      "cores": 3.006561771979499
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 6078.4059369999995,
+     "layout": 1224.169778,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 2667.4242850000005,
+     "images/css fetch+decode": 10.0,
+     "paint/raster": 1270.0
+    },
+    "thread_cpu": {
+     "manuk": 10820.0,
+     "tokio-rt-worker": 90.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 15.59750509262085,
+    "rc": 0,
+    "peak_threads": 47,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 14.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.018756628036499023,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 370.0,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.018756628036499023,
+      "t1": 0.38869404792785645,
+      "cores": 0.08109479708435645
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1379.1,
+      "cpu": 1370.0,
+      "cascade": 835.775451,
+      "layout": 235.68638600000003,
+      "t0": 0.38869404792785645,
+      "t1": 1.767812728881836,
+      "cores": 0.9861370299612254
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 138.1,
+      "cpu": 140.0,
+      "cascade": 83.905147,
+      "layout": 5.513302,
+      "t0": 1.767812728881836,
+      "t1": 1.9058303833007812,
+      "cores": 1.159271983527038
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 153.4,
+      "cpu": 150.0,
+      "cascade": 105.802745,
+      "layout": 13.713284,
+      "t0": 1.9058303833007812,
+      "t1": 2.059549331665039,
+      "cores": 0.8456992542776668
+     },
+     {
+      "name": "settle_async",
+      "ms": 7125.4,
+      "cpu": 4570.0,
+      "cascade": 2525.745296,
+      "layout": 413.07044299999995,
+      "t0": 2.059549331665039,
+      "t1": 9.185036659240723,
+      "cores": 0.6132913861327169
+     },
+     {
+      "name": "load_event",
+      "ms": 5063.6,
+      "cpu": 5060.0,
+      "cascade": 3734.8685379999997,
+      "layout": 637.5843030000001,
+      "t0": 9.185036659240723,
+      "t1": 14.248290061950684,
+      "cores": 1.0013324628955818
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.248290061950684,
+      "t1": 14.24840760231018,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 3.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.24840760231018,
+      "t1": 14.25148630142212,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.25148630142212,
+      "t1": 14.251763105392456,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.251763105392456,
+      "t1": 14.251960277557373,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.8,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.251960277557373,
+      "t1": 14.25281834602356,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 953.2,
+      "cpu": 950.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.25281834602356,
+      "t1": 15.206094980239868,
+      "cores": 1.0175430354457808
+     },
+     {
+      "name": "png_write",
+      "ms": 280.4,
+      "cpu": 280.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.206094980239868,
+      "t1": 15.486466646194458,
+      "cores": 0.9630074390032348
+     },
+     {
+      "name": "report",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.486466646194458,
+      "t1": 15.487578630447388,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 5.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.487578630447388,
+      "t1": 15.493088483810425,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 7286.097177,
+     "layout": 1305.567718,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 2988.335105,
+     "images/css fetch+decode": 10.0,
+     "paint/raster": 950.0
+    },
+    "thread_cpu": {
+     "manuk": 12060.0,
+     "tokio-rt-worker": 70.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 15.085238218307495,
+    "rc": 0,
+    "peak_threads": 48,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.01696610450744629,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1630.3,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.01696610450744629,
+      "t1": 1.6472632884979248,
+      "cores": 0.0245354039697793
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1171.3,
+      "cpu": 1170.0,
+      "cascade": 706.275657,
+      "layout": 202.86184100000003,
+      "t0": 1.6472632884979248,
+      "t1": 2.8185579776763916,
+      "cores": 0.9818195289578212
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 138.6,
+      "cpu": 130.0,
+      "cascade": 87.392122,
+      "layout": 5.908794,
+      "t0": 2.8185579776763916,
+      "t1": 2.9570882320404053,
+      "cores": 0.9384231668152514
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 110.7,
+      "cpu": 110.0,
+      "cascade": 78.931422,
+      "layout": 5.590168,
+      "t0": 2.9570882320404053,
+      "t1": 3.067770004272461,
+      "cores": 1.1745384752915025
+     },
+     {
+      "name": "settle_async",
+      "ms": 5539.3,
+      "cpu": 2820.0,
+      "cascade": 1479.9816759999999,
+      "layout": 265.385497,
+      "t0": 3.067770004272461,
+      "t1": 8.607222080230713,
+      "cores": 0.4801918968745398
+     },
+     {
+      "name": "load_event",
+      "ms": 4718.5,
+      "cpu": 4710.0,
+      "cascade": 3515.287221,
+      "layout": 589.894456,
+      "t0": 8.607222080230713,
+      "t1": 13.325594663619995,
+      "cores": 0.998225535766557
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.325594663619995,
+      "t1": 13.325694799423218,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 3.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.325694799423218,
+      "t1": 13.329644441604614,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.329644441604614,
+      "t1": 13.330054759979248,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.330054759979248,
+      "t1": 13.330308198928833,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 1.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.330308198928833,
+      "t1": 13.331440687179565,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 1299.4,
+      "cpu": 1310.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.331440687179565,
+      "t1": 14.630934953689575,
+      "cores": 1.008084478524253
+     },
+     {
+      "name": "png_write",
+      "ms": 318.6,
+      "cpu": 310.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.630934953689575,
+      "t1": 14.949455738067627,
+      "cores": 0.941853765008724
+     },
+     {
+      "name": "report",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.949455738067627,
+      "t1": 14.950562953948975,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 7.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 14.950562953948975,
+      "t1": 14.95861268043518,
+      "cores": 3.7268347007078755
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 5867.868098,
+     "layout": 1069.640756,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 2312.4911460000003,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 1310.0
+    },
+    "thread_cpu": {
+     "manuk": 10220.0,
+     "tokio-rt-worker": 20.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 19699,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     3410
+    ],
+    [
+     "manuk_css::stylo_map::to_computed_style",
+     885
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     768
+    ],
+    [
+     "premultiply_u8",
+     595
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_one_element",
+     589
+    ],
+    [
+     "<tiny_skia::mask::Mask>::intersect_path",
+     560
+    ],
+    [
+     "manuk_css::compound_matches",
+     450
+    ],
+    [
+     "selectors::matching::matches_complex_selector_internal::<manuk_css::stylo_dom::StyloElement>",
+     445
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&str>",
+     284
+    ],
+    [
+     "core::slice::sort::unstable::quicksort::quicksort::<u32, <u32 as core::cmp::PartialOrd>::lt>",
+     249
+    ],
+    [
+     "<manuk_css::MinimalCascade>::cascade_node_inner::{closure#2}",
+     242
+    ],
+    [
+     "png::filter::filter_internal",
+     186
+    ],
+    [
+     "filter_paeth_fpnge",
+     177
+    ],
+    [
+     "finish<core::hash::sip::Sip13Rounds>",
+     172
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::sync::Arc<str>>",
+     170
+    ],
+    [
+     "u8to64_le",
+     168
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_via_stylo_sized",
+     160
+    ],
+    [
+     "<style::stylist::CascadeData>::add_styles",
+     138
+    ],
+    [
+     "<manuk_css::stylo_dom::StyloElement as selectors::tree::Element>::attr_matches",
+     128
+    ],
+    [
+     "<hashbrown::map::HashMap<alloc::sync::Arc<str>, (), std::hash::random::RandomState>>::insert",
+     125
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     8437
+    ],
+    [
+     "style (stylo/selectors/css)",
+     6934
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     1394
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     1205
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     759
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     703
+    ],
+    [
+     "html parse/tokenize",
+     186
+    ],
+    [
+     "net/tls/crypto",
+     81
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://basescan.org/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 1.3909821510314941,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.016941308975219727,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 197.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.016941308975219727,
+      "t1": 0.214094877243042,
+      "cores": 0.05072188187035778
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 65.6,
+      "cpu": 70.0,
+      "cascade": 2.4154020000000003,
+      "layout": 0.249746,
+      "t0": 0.214094877243042,
+      "t1": 0.27972984313964844,
+      "cores": 0.6094312605115277
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.27972984313964844,
+      "t1": 0.2800164222717285,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 0.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.2800164222717285,
+      "t1": 0.2809607982635498,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 966.4,
+      "cpu": 590.0,
+      "cascade": 7.149873000000001,
+      "layout": 4.273734,
+      "t0": 0.2809607982635498,
+      "t1": 1.2473442554473877,
+      "cores": 0.6208715552193691
+     },
+     {
+      "name": "load_event",
+      "ms": 85.8,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2473442554473877,
+      "t1": 1.3331692218780518,
+      "cores": 0.6990972731515435
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3331692218780518,
+      "t1": 1.3331949710845947,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.4,
+      "cpu": 0.0,
+      "cascade": 1.129161,
+      "layout": 0.904544,
+      "t0": 1.3331949710845947,
+      "t1": 1.3356311321258545,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3356311321258545,
+      "t1": 1.3356680870056152,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3356680870056152,
+      "t1": 1.335688591003418,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.335688591003418,
+      "t1": 1.335723876953125,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 26.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.335723876953125,
+      "t1": 1.3618168830871582,
+      "cores": 1.1497333747555782
+     },
+     {
+      "name": "png_write",
+      "ms": 10.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3618168830871582,
+      "t1": 1.372776985168457,
+      "cores": 2.737200783119426
+     },
+     {
+      "name": "report",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.372776985168457,
+      "t1": 1.3728306293487549,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3728306293487549,
+      "t1": 1.3731935024261475,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 10.694436000000001,
+     "layout": 5.428024000000001,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 745.911245,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 770.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.2595117092132568,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 15.4,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.019167184829711914,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 148.8,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.019167184829711914,
+      "t1": 0.16797447204589844,
+      "cores": 0.0672010100249462
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 66.1,
+      "cpu": 80.0,
+      "cascade": 2.524371,
+      "layout": 0.287408,
+      "t0": 0.16797447204589844,
+      "t1": 0.23401498794555664,
+      "cores": 0.454266590612071
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.23401498794555664,
+      "t1": 0.23438715934753418,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.23438715934753418,
+      "t1": 0.23566699028015137,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 882.3,
+      "cpu": 510.0,
+      "cascade": 6.953839,
+      "layout": 4.156128,
+      "t0": 0.23566699028015137,
+      "t1": 1.1179728507995605,
+      "cores": 0.6006987187957604
+     },
+     {
+      "name": "load_event",
+      "ms": 85.8,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.1179728507995605,
+      "t1": 1.2037718296051025,
+      "cores": 0.6993090224999792
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2037718296051025,
+      "t1": 1.2037980556488037,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.3,
+      "cpu": 10.0,
+      "cascade": 1.026906,
+      "layout": 0.935763,
+      "t0": 1.2037980556488037,
+      "t1": 1.2060868740081787,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2060868740081787,
+      "t1": 1.2061371803283691,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2061371803283691,
+      "t1": 1.2061467170715332,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2061467170715332,
+      "t1": 1.2061848640441895,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 26.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2061848640441895,
+      "t1": 1.2322156429290771,
+      "cores": 1.15248184207875
+     },
+     {
+      "name": "png_write",
+      "ms": 10.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2322156429290771,
+      "t1": 1.2431507110595703,
+      "cores": 2.7434671317998474
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2431507110595703,
+      "t1": 1.2432119846343994,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2432119846343994,
+      "t1": 1.243560791015625,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 10.505116000000001,
+     "layout": 5.379299,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 676.078254,
+     "images/css fetch+decode": 8.037331,
+     "paint/raster": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 690.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.3912668228149414,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.01768040657043457,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 156.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.01768040657043457,
+      "t1": 0.17389297485351562,
+      "cores": 0.06401533570511735
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 65.9,
+      "cpu": 70.0,
+      "cascade": 2.538656,
+      "layout": 0.313728,
+      "t0": 0.17389297485351562,
+      "t1": 0.23983120918273926,
+      "cores": 0.45497123641820186
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.23983120918273926,
+      "t1": 0.24015092849731445,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 1.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.24015092849731445,
+      "t1": 0.2411496639251709,
+      "cores": 30.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 991.5,
+      "cpu": 550.0,
+      "cascade": 7.024474,
+      "layout": 4.612157,
+      "t0": 0.2411496639251709,
+      "t1": 1.2326416969299316,
+      "cores": 0.5446337257632883
+     },
+     {
+      "name": "load_event",
+      "ms": 77.4,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.2326416969299316,
+      "t1": 1.3100690841674805,
+      "cores": 0.7749196006823627
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3100690841674805,
+      "t1": 1.310089111328125,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.2,
+      "cpu": 0.0,
+      "cascade": 1.005796,
+      "layout": 0.915995,
+      "t0": 1.310089111328125,
+      "t1": 1.3123512268066406,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3123512268066406,
+      "t1": 1.3123514652252197,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3123514652252197,
+      "t1": 1.3123695850372314,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3123695850372314,
+      "t1": 1.3124046325683594,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 27.4,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3124046325683594,
+      "t1": 1.3399863243103027,
+      "cores": 1.0876780249987033
+     },
+     {
+      "name": "png_write",
+      "ms": 10.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3399863243103027,
+      "t1": 1.3499562740325928,
+      "cores": 2.0060281703613363
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3499562740325928,
+      "t1": 1.350027322769165,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.350027322769165,
+      "t1": 1.3504602909088135,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 10.568926,
+     "layout": 5.84188,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 0.0,
+     "script+other (blocking/deferred/settle/load)": 695.5109849999999,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 30.0
+    },
+    "thread_cpu": {
+     "manuk": 720.0,
+     "tokio-rt-worker": 0.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 1721,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     873
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<char16_t, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::FullParseHandler, char16_t> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     67
+    ],
+    [
+     "encoding_rs::ascii::unpack_stride",
+     44
+    ],
+    [
+     "js::InternalCallOrConstruct(JSContext*, JS::CallArgs const&, js::MaybeConstruct, js::CallReason)",
+     35
+    ],
+    [
+     "js::jit::DoCallFallback(JSContext*, js::jit::BaselineFrame*, js::jit::ICFallbackStub*, unsigned int, JS::Value*, JS::MutableHandle<JS::Value>)",
+     27
+    ],
+    [
+     "EnterJit(JSContext*, js::RunState&, unsigned char*)",
+     20
+    ],
+    [
+     "js::frontend::TokenStreamSpecific<mozilla::Utf8Unit, js::frontend::ParserAnyCharsAccess<js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit> > >::getTokenInternal(js::frontend::TokenKind*, js::frontend::Token::Modifier)",
+     18
+    ],
+    [
+     "js::Interpret(JSContext*, js::RunState&)",
+     18
+    ],
+    [
+     "<skrifa::outline::glyf::hint::engine::Engine>::run",
+     16
+    ],
+    [
+     "js::unicode::CountUTF16CodeUnits(mozilla::Utf8Unit const*, mozilla::Utf8Unit const*)",
+     13
+    ],
+    [
+     "js::jit::JitActivation::~JitActivation()",
+     13
+    ],
+    [
+     "js::jit::JitActivation::JitActivation(JSContext*)",
+     10
+    ],
+    [
+     "js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::assignExpr(js::frontend::InHandling, js::frontend::YieldHandling, js::frontend::TripledotHandling, js::frontend::GeneralParser<js::frontend::FullParseHandler, mozilla::Utf8Unit>::PossibleError*, js::frontend::ParserBase::InvokedPrediction) [clone .localalias]",
+     8
+    ],
+    [
+     "js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit>::assignExpr(js::frontend::InHandling, js::frontend::YieldHandling, js::frontend::TripledotHandling, js::frontend::GeneralParser<js::frontend::SyntaxParseHandler, mozilla::Utf8Unit>::PossibleError*, js::frontend::ParserBase::InvokedPrediction) [clone .localalias]",
+     8
+    ],
+    [
+     "js::gc::ArenaLists::refillFreeListAndAllocate(js::gc::AllocKind, js::gc::ShouldCheckThresholds, js::gc::StallAndRetry)",
+     7
+    ],
+    [
+     "js::jit::JitHintsMap::shouldTransitionMegamorphic(JSScript*, js::jit::ICScript*, js::jit::ICFallbackStub*)",
+     7
+    ],
+    [
+     "js::jit::MaybeTransition(JSContext*, js::jit::BaselineFrame*, js::jit::ICFallbackStub*)",
+     7
+    ],
+    [
+     "ring_core_0_17_14__bn_mul_mont_nohw",
+     6
+    ],
+    [
+     "js::frontend::ParserAtomsTable::internLatin1(js::FrontendContext*, unsigned char const*, unsigned int)",
+     6
+    ],
+    [
+     "js::frontend::RewritingParseNodeVisitor<FoldVisitor>::visit(js::frontend::ParseNode*&)",
+     6
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     996
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     632
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     37
+    ],
+    [
+     "style (stylo/selectors/css)",
+     25
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     18
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     8
+    ],
+    [
+     "html parse/tokenize",
+     4
+    ],
+    [
+     "net/tls/crypto",
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://ebanking.bdm-sa.com/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 7.491641283035278,
+    "rc": 0,
+    "peak_threads": 40,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 20.8,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.026816129684448242,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 4276.2,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.026816129684448242,
+      "t1": 4.302874565124512,
+      "cores": 0.009354409113888422
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 307.8,
+      "cpu": 300.0,
+      "cascade": 68.09429899999999,
+      "layout": 2.186895,
+      "t0": 4.302874565124512,
+      "t1": 4.610533714294434,
+      "cores": 0.9426015796456336
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 14.9,
+      "cpu": 20.0,
+      "cascade": 7.570819,
+      "layout": 0.49878,
+      "t0": 4.610533714294434,
+      "t1": 4.625366926193237,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 101.4,
+      "cpu": 110.0,
+      "cascade": 55.727726,
+      "layout": 4.094208,
+      "t0": 4.625366926193237,
+      "t1": 4.727445840835571,
+      "cores": 1.0775976643699638
+     },
+     {
+      "name": "settle_async",
+      "ms": 1817.8,
+      "cpu": 110.0,
+      "cascade": 14.418512,
+      "layout": 2.003845,
+      "t0": 4.727445840835571,
+      "t1": 6.544420480728149,
+      "cores": 0.060540195545328766
+     },
+     {
+      "name": "load_event",
+      "ms": 2.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.544420480728149,
+      "t1": 6.547253131866455,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.547253131866455,
+      "t1": 6.547433137893677,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.547433137893677,
+      "t1": 6.548879146575928,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.548879146575928,
+      "t1": 6.548976182937622,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.548976182937622,
+      "t1": 6.549051761627197,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 814.0,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.549051761627197,
+      "t1": 7.363114595413208,
+      "cores": 0.03685219218334438
+     },
+     {
+      "name": "paint_raster",
+      "ms": 34.5,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.363114595413208,
+      "t1": 7.397804498672485,
+      "cores": 0.8648049484536082
+     },
+     {
+      "name": "png_write",
+      "ms": 36.1,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.397804498672485,
+      "t1": 7.433947324752808,
+      "cores": 0.5533601593730623
+     },
+     {
+      "name": "report",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.433947324752808,
+      "t1": 7.4341065883636475,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 1.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.4341065883636475,
+      "t1": 7.435097932815552,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 145.811356,
+     "layout": 8.783728,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 415.404916,
+     "images/css fetch+decode": 30.0,
+     "paint/raster": 40.0
+    },
+    "thread_cpu": {
+     "manuk": 630.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 7.091166734695435,
+    "rc": 0,
+    "peak_threads": 40,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 15.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.020143508911132812,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 4004.6,
+      "cpu": 60.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.020143508911132812,
+      "t1": 4.024772644042969,
+      "cores": 0.007491330404809726
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 235.0,
+      "cpu": 230.0,
+      "cascade": 49.84597300000001,
+      "layout": 1.549721,
+      "t0": 4.024772644042969,
+      "t1": 4.259676456451416,
+      "cores": 0.8939829364491331
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 7.1,
+      "cpu": 10.0,
+      "cascade": 3.103441,
+      "layout": 0.217565,
+      "t0": 4.259676456451416,
+      "t1": 4.266808271408081,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 55.5,
+      "cpu": 50.0,
+      "cascade": 31.313798,
+      "layout": 2.023275,
+      "t0": 4.266808271408081,
+      "t1": 4.3222808837890625,
+      "cores": 0.9013456885102872
+     },
+     {
+      "name": "settle_async",
+      "ms": 1849.5,
+      "cpu": 100.0,
+      "cascade": 11.242622,
+      "layout": 1.298724,
+      "t0": 4.3222808837890625,
+      "t1": 6.171812057495117,
+      "cores": 0.06488130706093821
+     },
+     {
+      "name": "load_event",
+      "ms": 2.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.171812057495117,
+      "t1": 6.17388653755188,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.17388653755188,
+      "t1": 6.1739342212677,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.1739342212677,
+      "t1": 6.175354480743408,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.175354480743408,
+      "t1": 6.175409317016602,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.175409317016602,
+      "t1": 6.175463914871216,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 805.9,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.175463914871216,
+      "t1": 6.981466054916382,
+      "cores": 0.012406914948686898
+     },
+     {
+      "name": "paint_raster",
+      "ms": 25.6,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.981466054916382,
+      "t1": 7.007076740264893,
+      "cores": 0.3904620225472216
+     },
+     {
+      "name": "png_write",
+      "ms": 29.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.007076740264893,
+      "t1": 7.037174463272095,
+      "cores": 0.6645020952320598
+     },
+     {
+      "name": "report",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.037174463272095,
+      "t1": 7.0371809005737305,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.0371809005737305,
+      "t1": 7.03815770149231,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 95.50583400000001,
+     "layout": 5.089285,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 60.0,
+     "script+other (blocking/deferred/settle/load)": 309.40488099999993,
+     "images/css fetch+decode": 30.0,
+     "paint/raster": 30.0
+    },
+    "thread_cpu": {
+     "manuk": 460.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 7.656993627548218,
+    "rc": 0,
+    "peak_threads": 40,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 15.4,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.020390033721923828,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 4159.1,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.020390033721923828,
+      "t1": 4.179512977600098,
+      "cores": 0.007213059196568616
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 236.7,
+      "cpu": 240.0,
+      "cascade": 45.667410000000004,
+      "layout": 1.3586870000000002,
+      "t0": 4.179512977600098,
+      "t1": 4.4161200523376465,
+      "cores": 0.9298115884490358
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 5.4,
+      "cpu": 0.0,
+      "cascade": 2.270724,
+      "layout": 0.166848,
+      "t0": 4.4161200523376465,
+      "t1": 4.421491861343384,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 41.6,
+      "cpu": 50.0,
+      "cascade": 22.929357999999997,
+      "layout": 1.488453,
+      "t0": 4.421491861343384,
+      "t1": 4.463126182556152,
+      "cores": 1.2009322727871408
+     },
+     {
+      "name": "settle_async",
+      "ms": 2378.2,
+      "cpu": 90.0,
+      "cascade": 8.727741,
+      "layout": 1.3842459999999999,
+      "t0": 4.463126182556152,
+      "t1": 6.841336488723755,
+      "cores": 0.029433898179006046
+     },
+     {
+      "name": "load_event",
+      "ms": 2.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.841336488723755,
+      "t1": 6.8432557582855225,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.8432557582855225,
+      "t1": 6.84331488609314,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.84331488609314,
+      "t1": 6.844591379165649,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.844591379165649,
+      "t1": 6.844660997390747,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.844660997390747,
+      "t1": 6.844720363616943,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 741.3,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.844720363616943,
+      "t1": 7.586016654968262,
+      "cores": 0.026979765356092297
+     },
+     {
+      "name": "paint_raster",
+      "ms": 24.6,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.586016654968262,
+      "t1": 7.610634088516235,
+      "cores": 0.8124323748462514
+     },
+     {
+      "name": "png_write",
+      "ms": 25.6,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.610634088516235,
+      "t1": 7.636234760284424,
+      "cores": 1.1718442496996564
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.636234760284424,
+      "t1": 7.636322736740112,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.636322736740112,
+      "t1": 7.637038707733154,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 79.595233,
+     "layout": 4.398234,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 328.444105,
+     "images/css fetch+decode": 30.0,
+     "paint/raster": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 440.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   }
+  ],
+  "hot": null
+ },
+ {
+  "url": "https://admin.zoomph.com/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 1.9453678131103516,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 23.7,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.03418087959289551,
+      "cores": 0.29256122484567365
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1229.4,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.03418087959289551,
+      "t1": 1.2634227275848389,
+      "cores": 0.040675478207708816
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 172.8,
+      "cpu": 170.0,
+      "cascade": 26.0199,
+      "layout": 1.277512,
+      "t0": 1.2634227275848389,
+      "t1": 1.4361791610717773,
+      "cores": 0.8682744658035614
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.4361791610717773,
+      "t1": 1.436819076538086,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 9.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.436819076538086,
+      "t1": 1.4460453987121582,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 458.9,
+      "cpu": 40.0,
+      "cascade": 2.682086,
+      "layout": 0.693711,
+      "t0": 1.4460453987121582,
+      "t1": 1.9051074981689453,
+      "cores": 0.10891772607489382
+     },
+     {
+      "name": "load_event",
+      "ms": 0.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9051074981689453,
+      "t1": 1.9058887958526611,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9058887958526611,
+      "t1": 1.9059441089630127,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9059441089630127,
+      "t1": 1.9063892364501953,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9063892364501953,
+      "t1": 1.9064433574676514,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9064433574676514,
+      "t1": 1.9064819812774658,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9064819812774658,
+      "t1": 1.906553030014038,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 7.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.906553030014038,
+      "t1": 1.9141793251037598,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 9.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9141793251037598,
+      "t1": 1.9240753650665283,
+      "cores": 1.0105052159876649
+     },
+     {
+      "name": "report",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9240753650665283,
+      "t1": 1.9241604804992676,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9241604804992676,
+      "t1": 1.9243547916412354,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 28.701985999999998,
+     "layout": 1.971223,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 209.326791,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 270.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.0960822105407715,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.01727008819580078,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 656.3,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.01727008819580078,
+      "t1": 0.6736037731170654,
+      "cores": 0.060944609303114614
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 133.7,
+      "cpu": 140.0,
+      "cascade": 18.564936,
+      "layout": 0.8545170000000001,
+      "t0": 0.6736037731170654,
+      "t1": 0.8072328567504883,
+      "cores": 0.8980081037537401
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.8072328567504883,
+      "t1": 0.8076729774475098,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 7.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.8076729774475098,
+      "t1": 0.8156216144561768,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 221.6,
+      "cpu": 30.0,
+      "cascade": 1.757917,
+      "layout": 0.64088,
+      "t0": 0.8156216144561768,
+      "t1": 1.037264108657837,
+      "cores": 0.13535310594684372
+     },
+     {
+      "name": "load_event",
+      "ms": 0.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.037264108657837,
+      "t1": 1.0381224155426025,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0381224155426025,
+      "t1": 1.0381672382354736,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0381672382354736,
+      "t1": 1.0388014316558838,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0388014316558838,
+      "t1": 1.0388031005859375,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0388031005859375,
+      "t1": 1.0388038158416748,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0388038158416748,
+      "t1": 1.0389213562011719,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 10.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0389213562011719,
+      "t1": 1.051147222518921,
+      "cores": 0.8179379473078648
+     },
+     {
+      "name": "png_write",
+      "ms": 8.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.051147222518921,
+      "t1": 1.057643175125122,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.057643175125122,
+      "t1": 1.0576972961425781,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.0576972961425781,
+      "t1": 1.057814598083496,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 20.322853,
+     "layout": 1.495397,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 158.18175,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 220.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 1.3749608993530273,
+    "rc": 0,
+    "peak_threads": 36,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.017167329788208008,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 755.0,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.017167329788208008,
+      "t1": 0.7721455097198486,
+      "cores": 0.05298166366029518
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 165.1,
+      "cpu": 150.0,
+      "cascade": 25.255722999999996,
+      "layout": 1.274555,
+      "t0": 0.7721455097198486,
+      "t1": 0.9372553825378418,
+      "cores": 0.7873544917771447
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.9372553825378418,
+      "t1": 0.9377295970916748,
+      "cores": 0.0
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 8.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.9377295970916748,
+      "t1": 0.9466948509216309,
+      "cores": 3.3462521607318565
+     },
+     {
+      "name": "settle_async",
+      "ms": 387.1,
+      "cpu": 40.0,
+      "cascade": 1.779528,
+      "layout": 0.45553699999999997,
+      "t0": 0.9466948509216309,
+      "t1": 1.333810806274414,
+      "cores": 0.10332821328314289
+     },
+     {
+      "name": "load_event",
+      "ms": 0.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.333810806274414,
+      "t1": 1.3344299793243408,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3344299793243408,
+      "t1": 1.334470510482788,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.334470510482788,
+      "t1": 1.3348321914672852,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3348321914672852,
+      "t1": 1.3348631858825684,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3348631858825684,
+      "t1": 1.3348870277404785,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3348870277404785,
+      "t1": 1.334935188293457,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 6.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.334935188293457,
+      "t1": 1.3416736125946045,
+      "cores": 0.0
+     },
+     {
+      "name": "png_write",
+      "ms": 7.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3416736125946045,
+      "t1": 1.3486313819885254,
+      "cores": 0.0
+     },
+     {
+      "name": "report",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.3486313819885254,
+      "t1": 1.348733901977539,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.348733901977539,
+      "t1": 1.3488497734069824,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 27.035250999999995,
+     "layout": 1.730092,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 181.234657,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 0.0
+    },
+    "thread_cpu": {
+     "manuk": 250.0,
+     "tokio-rt-worker": 0.0,
+     "JS Helper": 0.0,
+     "manuk-js-watchd": 0.0
+    }
+   }
+  ],
+  "hot": null
+ },
+ {
+  "url": "https://virtual.lapampa.edu.ar/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": false,
+    "wall": 30.03293514251709,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 20.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.025922536849975586,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": false,
+    "wall": 30.042309522628784,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 21.1,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.026851892471313477,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 20.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   },
+   {
+    "ok": false,
+    "wall": 30.0374538898468,
+    "rc": 1,
+    "peak_threads": 26,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 13.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.0174868106842041,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 0.0,
+     "layout": 0.0,
+     "startup/fonts": 10.0
+    },
+    "thread_cpu": {
+     "manuk": 10.0,
+     "tokio-rt-worker": 0.0
+    }
+   }
+  ],
+  "hot": null
+ },
+ {
+  "url": "https://en.wikipedia.org/wiki/World_War_II",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 13.609539985656738,
+    "rc": 0,
+    "peak_threads": 43,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 75.8,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.08565282821655273,
+      "cores": 0.11675037717046992
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 800.1,
+      "cpu": 160.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.08565282821655273,
+      "t1": 0.8830153942108154,
+      "cores": 0.17557884702729745
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 4117.6,
+      "cpu": 3940.0,
+      "cascade": 2615.166178,
+      "layout": 1056.111238,
+      "t0": 0.8830153942108154,
+      "t1": 5.000779151916504,
+      "cores": 0.949544517381092
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 392.9,
+      "cpu": 340.0,
+      "cascade": 54.881252,
+      "layout": 167.341311,
+      "t0": 5.000779151916504,
+      "t1": 5.393645763397217,
+      "cores": 0.8908876187794407
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 67.1,
+      "cpu": 60.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.393645763397217,
+      "t1": 5.460739612579346,
+      "cores": 0.745224794962546
+     },
+     {
+      "name": "settle_async",
+      "ms": 6240.8,
+      "cpu": 5710.0,
+      "cascade": 3226.632834,
+      "layout": 849.0354989999998,
+      "t0": 5.460739612579346,
+      "t1": 11.701440572738647,
+      "cores": 0.9069494013787069
+     },
+     {
+      "name": "load_event",
+      "ms": 64.9,
+      "cpu": 60.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.701440572738647,
+      "t1": 11.769550561904907,
+      "cores": 0.8809280508551706
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.769550561904907,
+      "t1": 11.769551038742065,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 8.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.769551038742065,
+      "t1": 11.774609327316284,
+      "cores": 5.930859728506787
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.774609327316284,
+      "t1": 11.776036024093628,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 2.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.776036024093628,
+      "t1": 11.778273820877075,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 338.0,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.778273820877075,
+      "t1": 12.123443603515625,
+      "cores": 0.11588499924365238
+     },
+     {
+      "name": "paint_raster",
+      "ms": 397.8,
+      "cpu": 360.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.123443603515625,
+      "t1": 12.514234781265259,
+      "cores": 0.8700298762062283
+     },
+     {
+      "name": "png_write",
+      "ms": 785.2,
+      "cpu": 770.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.514234781265259,
+      "t1": 13.299258470535278,
+      "cores": 0.9681236507737893
+     },
+     {
+      "name": "report",
+      "ms": 11.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.299258470535278,
+      "t1": 13.314494132995605,
+      "cores": 2.6254191509005835
+     },
+     {
+      "name": "teardown",
+      "ms": 19.6,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.314494132995605,
+      "t1": 13.330917596817017,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 5896.6802640000005,
+     "layout": 2072.4880479999997,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 160.0,
+     "script+other (blocking/deferred/settle/load)": 2940.831688,
+     "images/css fetch+decode": 50.0,
+     "paint/raster": 360.0
+    },
+    "thread_cpu": {
+     "manuk": 11470.0,
+     "tokio-rt-worker": 60.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 13.029677391052246,
+    "rc": 0,
+    "peak_threads": 44,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 44.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.0495297908782959,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 795.4,
+      "cpu": 140.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0495297908782959,
+      "t1": 0.87137770652771,
+      "cores": 0.1703478190236374
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 3590.0,
+      "cpu": 3500.0,
+      "cascade": 2480.1859200000004,
+      "layout": 767.042815,
+      "t0": 0.87137770652771,
+      "t1": 4.434589385986328,
+      "cores": 0.968227630114914
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 234.0,
+      "cpu": 230.0,
+      "cascade": 27.864327,
+      "layout": 87.38093,
+      "t0": 4.434589385986328,
+      "t1": 4.668658256530762,
+      "cores": 1.1107841867021948
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 47.4,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.668658256530762,
+      "t1": 4.716004371643066,
+      "cores": 0.42242114168311645
+     },
+     {
+      "name": "settle_async",
+      "ms": 6727.3,
+      "cpu": 6160.0,
+      "cascade": 3792.250661,
+      "layout": 778.72576,
+      "t0": 4.716004371643066,
+      "t1": 11.443268299102783,
+      "cores": 0.9037849660071045
+     },
+     {
+      "name": "load_event",
+      "ms": 47.9,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.443268299102783,
+      "t1": 11.491209030151367,
+      "cores": 1.2515453704532569
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.491209030151367,
+      "t1": 11.49124550819397,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 4.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.49124550819397,
+      "t1": 11.495370864868164,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.495370864868164,
+      "t1": 11.496434926986694,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 2.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.496434926986694,
+      "t1": 11.498834371566772,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 273.6,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.498834371566772,
+      "t1": 11.772469520568848,
+      "cores": 0.10963503814991431
+     },
+     {
+      "name": "paint_raster",
+      "ms": 371.1,
+      "cpu": 370.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.772469520568848,
+      "t1": 12.143649339675903,
+      "cores": 0.9968214352011541
+     },
+     {
+      "name": "png_write",
+      "ms": 660.4,
+      "cpu": 660.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.143649339675903,
+      "t1": 12.804073810577393,
+      "cores": 0.984215498727266
+     },
+     {
+      "name": "report",
+      "ms": 13.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.804073810577393,
+      "t1": 12.81704831123352,
+      "cores": 2.312227714584979
+     },
+     {
+      "name": "teardown",
+      "ms": 15.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.81704831123352,
+      "t1": 12.832266569137573,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 6300.300908,
+     "layout": 1633.149505,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 140.0,
+     "script+other (blocking/deferred/settle/load)": 2736.5495869999995,
+     "images/css fetch+decode": 40.0,
+     "paint/raster": 370.0
+    },
+    "thread_cpu": {
+     "manuk": 11190.0,
+     "tokio-rt-worker": 40.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 12.867445468902588,
+    "rc": 0,
+    "peak_threads": 54,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 15.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.01944875717163086,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 775.8,
+      "cpu": 140.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.01944875717163086,
+      "t1": 0.7952511310577393,
+      "cores": 0.15467856768586866
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 3677.4,
+      "cpu": 3500.0,
+      "cascade": 2617.920697,
+      "layout": 707.041462,
+      "t0": 0.7952511310577393,
+      "t1": 4.472747087478638,
+      "cores": 0.9462960778852602
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 226.5,
+      "cpu": 220.0,
+      "cascade": 27.04189,
+      "layout": 86.788377,
+      "t0": 4.472747087478638,
+      "t1": 4.699281692504883,
+      "cores": 0.9270106877298967
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 41.0,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.699281692504883,
+      "t1": 4.740234851837158,
+      "cores": 1.220907026838214
+     },
+     {
+      "name": "settle_async",
+      "ms": 6418.7,
+      "cpu": 5830.0,
+      "cascade": 3423.4966550000004,
+      "layout": 804.073506,
+      "t0": 4.740234851837158,
+      "t1": 11.158953428268433,
+      "cores": 0.8942594899045048
+     },
+     {
+      "name": "load_event",
+      "ms": 54.9,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.158953428268433,
+      "t1": 11.213813304901123,
+      "cores": 1.093695496286381
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.213813304901123,
+      "t1": 11.214000463485718,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 4.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.214000463485718,
+      "t1": 11.218451976776123,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.218451976776123,
+      "t1": 11.21992826461792,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 2.4,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.21992826461792,
+      "t1": 11.22231650352478,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 280.5,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.22231650352478,
+      "t1": 11.50285005569458,
+      "cores": 0.1425854401037528
+     },
+     {
+      "name": "paint_raster",
+      "ms": 366.6,
+      "cpu": 360.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.50285005569458,
+      "t1": 11.869389295578003,
+      "cores": 1.0094417179390611
+     },
+     {
+      "name": "png_write",
+      "ms": 746.8,
+      "cpu": 750.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.869389295578003,
+      "t1": 12.616116285324097,
+      "cores": 0.9642078160919539
+     },
+     {
+      "name": "report",
+      "ms": 10.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.616116285324097,
+      "t1": 12.626595258712769,
+      "cores": 2.862875864579541
+     },
+     {
+      "name": "teardown",
+      "ms": 15.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.626595258712769,
+      "t1": 12.642456769943237,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 6068.459242000001,
+     "layout": 1597.903345,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 140.0,
+     "script+other (blocking/deferred/settle/load)": 2743.6374129999995,
+     "images/css fetch+decode": 40.0,
+     "paint/raster": 370.0
+    },
+    "thread_cpu": {
+     "manuk": 10930.0,
+     "manuk-js-watchd": 60.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 22659,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     3203
+    ],
+    [
+     "manuk_css::stylo_map::to_computed_style",
+     1642
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     1063
+    ],
+    [
+     "selectors::matching::matches_complex_selector_internal::<manuk_css::stylo_dom::StyloElement>",
+     733
+    ],
+    [
+     "<manuk_css::AncBloom>::of_ancestors",
+     591
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&str>",
+     479
+    ],
+    [
+     "<manuk_dom::ElementData>::has_class",
+     473
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::sync::Arc<str>>",
+     353
+    ],
+    [
+     "png::filter::filter_internal",
+     350
+    ],
+    [
+     "finish<core::hash::sip::Sip13Rounds>",
+     334
+    ],
+    [
+     "u8to64_le",
+     294
+    ],
+    [
+     "position<u8, core::slice::iter::{impl#17}::next::{closure_env#0}<u8, core::str::IsAsciiWhitespace>>",
+     286
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_one_element",
+     283
+    ],
+    [
+     "filter_paeth_fpnge",
+     283
+    ],
+    [
+     "<hashbrown::map::HashMap<alloc::sync::Arc<str>, (), std::hash::random::RandomState>>::insert",
+     247
+    ],
+    [
+     "manuk_layout::solve_memo::begin",
+     244
+    ],
+    [
+     "<manuk_css::ComputedStyle as core::clone::Clone>::clone",
+     228
+    ],
+    [
+     "<manuk_dom::Dom>::flat_descendants",
+     223
+    ],
+    [
+     "<str>::trim_matches::<<char>::is_whitespace>",
+     221
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_via_stylo_sized",
+     214
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     10291
+    ],
+    [
+     "style (stylo/selectors/css)",
+     6746
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     2474
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     1262
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     998
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     760
+    ],
+    [
+     "html parse/tokenize",
+     118
+    ],
+    [
+     "net/tls/crypto",
+     10
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://www.bbc.com/news",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 12.830960988998413,
+    "rc": 0,
+    "peak_threads": 44,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 16.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.020096302032470703,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1055.0,
+      "cpu": 110.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.020096302032470703,
+      "t1": 1.0750651359558105,
+      "cores": 0.07583162405138241
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 296.7,
+      "cpu": 300.0,
+      "cascade": 57.18437500000001,
+      "layout": 128.740363,
+      "t0": 1.0750651359558105,
+      "t1": 1.3718500137329102,
+      "cores": 0.9097498566041616
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 570.9,
+      "cpu": 560.0,
+      "cascade": 49.324755,
+      "layout": 4.418087,
+      "t0": 1.3718500137329102,
+      "t1": 1.9427413940429688,
+      "cores": 0.9984386166251547
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 5.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.9427413940429688,
+      "t1": 1.9476981163024902,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 8002.0,
+      "cpu": 3700.0,
+      "cascade": 180.18095399999996,
+      "layout": 402.233449,
+      "t0": 1.9476981163024902,
+      "t1": 9.95198392868042,
+      "cores": 0.46100302843930646
+     },
+     {
+      "name": "load_event",
+      "ms": 581.7,
+      "cpu": 520.0,
+      "cascade": 36.094496,
+      "layout": 10.081664,
+      "t0": 9.95198392868042,
+      "t1": 10.531366109848022,
+      "cores": 0.8629882247886408
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 10.531366109848022,
+      "t1": 10.531411170959473,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 89.8,
+      "cpu": 90.0,
+      "cascade": 7.233104,
+      "layout": 78.371459,
+      "t0": 10.531411170959473,
+      "t1": 10.621269226074219,
+      "cores": 0.8902930282415121
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1712.0,
+      "cpu": 1360.0,
+      "cascade": 166.54682300000002,
+      "layout": 370.34026899999964,
+      "t0": 10.621269226074219,
+      "t1": 12.333412885665894,
+      "cores": 0.7592820805177259
+     },
+     {
+      "name": "masks",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.333412885665894,
+      "t1": 12.333620548248291,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.333620548248291,
+      "t1": 12.335962533950806,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 162.1,
+      "cpu": 160.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.335962533950806,
+      "t1": 12.49636721611023,
+      "cores": 1.1221617572303824
+     },
+     {
+      "name": "png_write",
+      "ms": 202.8,
+      "cpu": 200.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.49636721611023,
+      "t1": 12.699081420898438,
+      "cores": 0.8879496145228728
+     },
+     {
+      "name": "report",
+      "ms": 1.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.699081420898438,
+      "t1": 12.700281143188477,
+      "cores": 25.005786963434023
+     },
+     {
+      "name": "teardown",
+      "ms": 2.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.700281143188477,
+      "t1": 12.70331072807312,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 496.564507,
+     "layout": 994.1852909999996,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 110.0,
+     "script+other (blocking/deferred/settle/load)": 4421.741857,
+     "images/css fetch+decode": 827.5083450000003,
+     "paint/raster": 160.0
+    },
+    "thread_cpu": {
+     "manuk": 6780.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 13.373072862625122,
+    "rc": 0,
+    "peak_threads": 42,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 14.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.019321680068969727,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1525.6,
+      "cpu": 120.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.019321680068969727,
+      "t1": 1.546323299407959,
+      "cores": 0.05893903376406328
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 292.5,
+      "cpu": 290.0,
+      "cascade": 56.95808999999999,
+      "layout": 128.15829100000002,
+      "t0": 1.546323299407959,
+      "t1": 1.8374302387237549,
+      "cores": 0.9961974822091235
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 513.6,
+      "cpu": 510.0,
+      "cascade": 48.386538,
+      "layout": 4.337895,
+      "t0": 1.8374302387237549,
+      "t1": 2.3509674072265625,
+      "cores": 1.0125849342434832
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 4.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.3509674072265625,
+      "t1": 2.3555901050567627,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 8741.1,
+      "cpu": 4780.0,
+      "cascade": 247.6291439999999,
+      "layout": 790.1385829999997,
+      "t0": 2.3555901050567627,
+      "t1": 11.096770763397217,
+      "cores": 0.5399728234076001
+     },
+     {
+      "name": "load_event",
+      "ms": 810.4,
+      "cpu": 770.0,
+      "cascade": 52.773906,
+      "layout": 63.437729000000004,
+      "t0": 11.096770763397217,
+      "t1": 11.907125234603882,
+      "cores": 0.9378611792791317
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.907125234603882,
+      "t1": 11.907165050506592,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 9.0,
+      "cpu": 10.0,
+      "cascade": 1.954039,
+      "layout": 3.710481,
+      "t0": 11.907165050506592,
+      "t1": 11.916328430175781,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 930.0,
+      "cpu": 330.0,
+      "cascade": 6.98435,
+      "layout": 120.63734600000001,
+      "t0": 11.916328430175781,
+      "t1": 12.846182823181152,
+      "cores": 0.3118767864963185
+     },
+     {
+      "name": "masks",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.846182823181152,
+      "t1": 12.84751844406128,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.84751844406128,
+      "t1": 12.847519874572754,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 161.1,
+      "cpu": 160.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.847519874572754,
+      "t1": 13.010298252105713,
+      "cores": 1.1057979734658188
+     },
+     {
+      "name": "png_write",
+      "ms": 198.3,
+      "cpu": 200.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.010298252105713,
+      "t1": 13.206420421600342,
+      "cores": 0.9177952725274618
+     },
+     {
+      "name": "report",
+      "ms": 1.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.206420421600342,
+      "t1": 13.207649946212769,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 3.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.207649946212769,
+      "t1": 13.211289167404175,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 414.686067,
+     "layout": 1110.4203249999998,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 120.0,
+     "script+other (blocking/deferred/settle/load)": 5158.179824000001,
+     "images/css fetch+decode": 206.71378399999998,
+     "paint/raster": 160.0
+    },
+    "thread_cpu": {
+     "manuk": 6920.0,
+     "tokio-rt-worker": 50.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 13.329290866851807,
+    "rc": 0,
+    "peak_threads": 43,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 53.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.05814075469970703,
+      "cores": 0.17199639137209874
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1627.9,
+      "cpu": 130.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.05814075469970703,
+      "t1": 1.6860477924346924,
+      "cores": 0.07371428295252284
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 334.2,
+      "cpu": 320.0,
+      "cascade": 64.457909,
+      "layout": 150.826152,
+      "t0": 1.6860477924346924,
+      "t1": 2.02011775970459,
+      "cores": 0.8680816248462914
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 555.9,
+      "cpu": 530.0,
+      "cascade": 50.707804,
+      "layout": 5.584817,
+      "t0": 2.02011775970459,
+      "t1": 2.5760416984558105,
+      "cores": 1.0073320484416186
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 4.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.5760416984558105,
+      "t1": 2.5808794498443604,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 8107.2,
+      "cpu": 3660.0,
+      "cascade": 212.545406,
+      "layout": 452.696653,
+      "t0": 2.5808794498443604,
+      "t1": 10.68795371055603,
+      "cores": 0.4440566207030128
+     },
+     {
+      "name": "load_event",
+      "ms": 520.4,
+      "cpu": 490.0,
+      "cascade": 32.945875,
+      "layout": 15.511295,
+      "t0": 10.68795371055603,
+      "t1": 11.208377361297607,
+      "cores": 0.9223254925405955
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 11.208377361297607,
+      "t1": 11.208423852920532,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 57.1,
+      "cpu": 50.0,
+      "cascade": 5.127197,
+      "layout": 48.971228,
+      "t0": 11.208423852920532,
+      "t1": 11.265567541122437,
+      "cores": 0.8749872745934129
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1670.4,
+      "cpu": 1290.0,
+      "cascade": 167.17682799999992,
+      "layout": 328.8384019999996,
+      "t0": 11.265567541122437,
+      "t1": 12.935981273651123,
+      "cores": 0.7363445211492697
+     },
+     {
+      "name": "masks",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.935981273651123,
+      "t1": 12.936017036437988,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.936017036437988,
+      "t1": 12.936310052871704,
+      "cores": 0.0
+     },
+     {
+      "name": "paint_raster",
+      "ms": 142.2,
+      "cpu": 140.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 12.936310052871704,
+      "t1": 13.080997705459595,
+      "cores": 0.9676015713570092
+     },
+     {
+      "name": "png_write",
+      "ms": 139.7,
+      "cpu": 150.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.080997705459595,
+      "t1": 13.218310117721558,
+      "cores": 1.0195727953049851
+     },
+     {
+      "name": "report",
+      "ms": 1.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.218310117721558,
+      "t1": 13.219311714172363,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 3.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 13.219311714172363,
+      "t1": 13.223048448562622,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 532.961019,
+     "layout": 1002.4285469999995,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 130.0,
+     "script+other (blocking/deferred/settle/load)": 4174.724088999999,
+     "images/css fetch+decode": 793.9847700000005,
+     "paint/raster": 140.0
+    },
+    "thread_cpu": {
+     "manuk": 6520.0,
+     "tokio-rt-worker": 10.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 11845,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     3373
+    ],
+    [
+     "format_escaped_str_contents<&mut alloc::vec::Vec<u8, alloc::alloc::Global>, serde_json::ser::PrettyFormatter>",
+     316
+    ],
+    [
+     "encoding_rs::ascii::is_ascii",
+     297
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     159
+    ],
+    [
+     "png::filter::filter_internal",
+     103
+    ],
+    [
+     "js::Interpret(JSContext*, js::RunState&)",
+     99
+    ],
+    [
+     "classify",
+     97
+    ],
+    [
+     "manuk_css::compound_matches",
+     97
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&manuk_dom::NodeId>",
+     82
+    ],
+    [
+     "<chardetng::LatinCandidate>::feed",
+     79
+    ],
+    [
+     "<manuk_css::ComputedStyle as core::clone::Clone>::clone",
+     79
+    ],
+    [
+     "filter_paeth_fpnge",
+     78
+    ],
+    [
+     "<chardetng::NonLatinCasedCandidate>::feed",
+     76
+    ],
+    [
+     "js::unicode::CountUTF16CodeUnits(mozilla::Utf8Unit const*, mozilla::Utf8Unit const*)",
+     76
+    ],
+    [
+     "js::frontend::ParserAtomsTable::internLatin1(js::FrontendContext*, unsigned char const*, unsigned int)",
+     68
+    ],
+    [
+     "js::gc::ArenaLists::refillFreeListAndAllocate(js::gc::AllocKind, js::gc::ShouldCheckThresholds, js::gc::StallAndRetry)",
+     61
+    ],
+    [
+     "manuk_css::incr::incr_sheet_flags",
+     60
+    ],
+    [
+     "<alloc::vec::Vec<u8> as core::iter::traits::collect::Extend<&u8>>::extend::<&[u8]>",
+     59
+    ],
+    [
+     "(anonymous namespace)::NameResolver::visit(js::frontend::ParseNode*)",
+     52
+    ],
+    [
+     "sum_buffer",
+     50
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     5483
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     3254
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     1146
+    ],
+    [
+     "style (stylo/selectors/css)",
+     1038
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     645
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     231
+    ],
+    [
+     "html parse/tokenize",
+     35
+    ],
+    [
+     "net/tls/crypto",
+     13
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://react.dev/",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 4.886115550994873,
+    "rc": 0,
+    "peak_threads": 47,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 41.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.050286293029785156,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 483.2,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.050286293029785156,
+      "t1": 0.5296924114227295,
+      "cores": 0.0834365655033507
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 894.9,
+      "cpu": 860.0,
+      "cascade": 535.318962,
+      "layout": 194.69956200000001,
+      "t0": 0.5296924114227295,
+      "t1": 1.4246792793273926,
+      "cores": 0.9385612572915198
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 675.6,
+      "cpu": 670.0,
+      "cascade": 244.23312900000002,
+      "layout": 46.849001,
+      "t0": 1.4246792793273926,
+      "t1": 2.1002228260040283,
+      "cores": 0.9769910514975639
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 11.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.1002228260040283,
+      "t1": 2.112474203109741,
+      "cores": 1.632469544233838
+     },
+     {
+      "name": "settle_async",
+      "ms": 1537.0,
+      "cpu": 1170.0,
+      "cascade": 84.990916,
+      "layout": 551.740467,
+      "t0": 2.112474203109741,
+      "t1": 3.648556709289551,
+      "cores": 0.6965771667181195
+     },
+     {
+      "name": "load_event",
+      "ms": 78.9,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.648556709289551,
+      "t1": 3.7273685932159424,
+      "cores": 1.0150753416162221
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.7273685932159424,
+      "t1": 3.7275478839874268,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.7275478839874268,
+      "t1": 3.728771209716797,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.728771209716797,
+      "t1": 3.7291390895843506,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.7291390895843506,
+      "t1": 3.7294247150421143,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 115.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.7294247150421143,
+      "t1": 3.8446664810180664,
+      "cores": 0.2603222863337602
+     },
+     {
+      "name": "paint_raster",
+      "ms": 618.5,
+      "cpu": 610.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.8446664810180664,
+      "t1": 4.4630513191223145,
+      "cores": 0.97026958461561
+     },
+     {
+      "name": "png_write",
+      "ms": 293.4,
+      "cpu": 290.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.4630513191223145,
+      "t1": 4.759265184402466,
+      "cores": 1.012781760625107
+     },
+     {
+      "name": "report",
+      "ms": 0.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.759265184402466,
+      "t1": 4.759267330169678,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 4.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.759267330169678,
+      "t1": 4.7623209953308105,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 864.543007,
+     "layout": 793.2890299999999,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 30.0,
+     "script+other (blocking/deferred/settle/load)": 1422.1679629999999,
+     "images/css fetch+decode": 10.0,
+     "paint/raster": 610.0
+    },
+    "thread_cpu": {
+     "manuk": 3510.0,
+     "tokio-rt-worker": 20.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 4.668837308883667,
+    "rc": 0,
+    "peak_threads": 47,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 51.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.0561983585357666,
+      "cores": 0.17794114028500763
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 498.7,
+      "cpu": 50.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0561983585357666,
+      "t1": 0.5549817085266113,
+      "cores": 0.06014635412459268
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 878.4,
+      "cpu": 840.0,
+      "cascade": 523.563092,
+      "layout": 189.238576,
+      "t0": 0.5549817085266113,
+      "t1": 1.4334187507629395,
+      "cores": 0.9334761178927986
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 632.5,
+      "cpu": 620.0,
+      "cascade": 220.04417,
+      "layout": 41.29393400000001,
+      "t0": 1.4334187507629395,
+      "t1": 2.0659220218658447,
+      "cores": 1.0118524745081912
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 46.1,
+      "cpu": 50.0,
+      "cascade": 25.148413,
+      "layout": 4.567792,
+      "t0": 2.0659220218658447,
+      "t1": 2.1120259761810303,
+      "cores": 0.6507034037667938
+     },
+     {
+      "name": "settle_async",
+      "ms": 1281.3,
+      "cpu": 1150.0,
+      "cascade": 81.54491200000001,
+      "layout": 516.540511,
+      "t0": 2.1120259761810303,
+      "t1": 3.3933663368225098,
+      "cores": 0.8584760410179426
+     },
+     {
+      "name": "load_event",
+      "ms": 82.0,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.3933663368225098,
+      "t1": 3.4753897190093994,
+      "cores": 0.9753316416253187
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4753897190093994,
+      "t1": 3.4755654335021973,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4755654335021973,
+      "t1": 3.476738691329956,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.476738691329956,
+      "t1": 3.4771065711975098,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4771065711975098,
+      "t1": 3.477370262145996,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 134.7,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.477370262145996,
+      "t1": 3.612095594406128,
+      "cores": 0.14845018130208343
+     },
+     {
+      "name": "paint_raster",
+      "ms": 610.9,
+      "cpu": 610.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.612095594406128,
+      "t1": 4.222888946533203,
+      "cores": 0.9659568132910046
+     },
+     {
+      "name": "png_write",
+      "ms": 342.3,
+      "cpu": 300.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.222888946533203,
+      "t1": 4.566138982772827,
+      "cores": 0.9322650144648693
+     },
+     {
+      "name": "report",
+      "ms": 0.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.566138982772827,
+      "t1": 4.566267967224121,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 5.5,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.566267967224121,
+      "t1": 4.571768283843994,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 850.300587,
+     "layout": 751.640813,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 50.0,
+     "script+other (blocking/deferred/settle/load)": 1438.0585999999998,
+     "images/css fetch+decode": 10.0,
+     "paint/raster": 610.0
+    },
+    "thread_cpu": {
+     "manuk": 3480.0,
+     "tokio-rt-worker": 10.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 4.5769407749176025,
+    "rc": 0,
+    "peak_threads": 52,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 27.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.03174257278442383,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 433.9,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.03174257278442383,
+      "t1": 0.4656028747558594,
+      "cores": 0.09219557497711214
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 880.4,
+      "cpu": 850.0,
+      "cascade": 541.670292,
+      "layout": 192.26124599999997,
+      "t0": 0.4656028747558594,
+      "t1": 1.3461673259735107,
+      "cores": 0.9539335807145536
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 623.3,
+      "cpu": 620.0,
+      "cascade": 218.253711,
+      "layout": 41.144594999999995,
+      "t0": 1.3461673259735107,
+      "t1": 1.9694371223449707,
+      "cores": 0.9787093864507572
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 50.4,
+      "cpu": 50.0,
+      "cascade": 28.341987,
+      "layout": 5.151302,
+      "t0": 1.9694371223449707,
+      "t1": 2.019843101501465,
+      "cores": 0.9919458135068916
+     },
+     {
+      "name": "settle_async",
+      "ms": 1338.7,
+      "cpu": 1180.0,
+      "cascade": 83.565413,
+      "layout": 535.4424649999999,
+      "t0": 2.019843101501465,
+      "t1": 3.358520269393921,
+      "cores": 0.821706701498303
+     },
+     {
+      "name": "load_event",
+      "ms": 80.4,
+      "cpu": 90.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.358520269393921,
+      "t1": 3.4389331340789795,
+      "cores": 1.1192238997141806
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4389331340789795,
+      "t1": 3.4391322135925293,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4391322135925293,
+      "t1": 3.4403645992279053,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 0.4,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4403645992279053,
+      "t1": 3.4407620429992676,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4407620429992676,
+      "t1": 3.4410839080810547,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 57.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.4410839080810547,
+      "t1": 3.498286008834839,
+      "cores": 0.17481875435035407
+     },
+     {
+      "name": "paint_raster",
+      "ms": 664.6,
+      "cpu": 650.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 3.498286008834839,
+      "t1": 4.162835597991943,
+      "cores": 0.9931538756003521
+     },
+     {
+      "name": "png_write",
+      "ms": 303.6,
+      "cpu": 310.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.162835597991943,
+      "t1": 4.4664671421051025,
+      "cores": 0.8892356714405629
+     },
+     {
+      "name": "report",
+      "ms": 1.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.4664671421051025,
+      "t1": 4.467588663101196,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 5.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.467588663101196,
+      "t1": 4.472881078720093,
+      "cores": 7.557985404090458
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 871.8314030000001,
+     "layout": 773.9996079999999,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 40.0,
+     "script+other (blocking/deferred/settle/load)": 1464.1689890000002,
+     "images/css fetch+decode": 0.0,
+     "paint/raster": 650.0
+    },
+    "thread_cpu": {
+     "manuk": 3560.0,
+     "tokio-rt-worker": 10.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 6350,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     1286
+    ],
+    [
+     "<tiny_skia::mask::Mask>::intersect_path",
+     300
+    ],
+    [
+     "premultiply_u8",
+     201
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     175
+    ],
+    [
+     "png::filter::filter_internal",
+     125
+    ],
+    [
+     "selectors::matching::matches_complex_selector_internal::<manuk_css::stylo_dom::StyloElement>",
+     95
+    ],
+    [
+     "filter_paeth_fpnge",
+     92
+    ],
+    [
+     "sum_buffer",
+     84
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&manuk_dom::NodeId>",
+     73
+    ],
+    [
+     "taffy::compute::flexbox::compute_flexbox_layout::<manuk_layout::taffy_tree::TaffyDom>",
+     69
+    ],
+    [
+     "manuk::cmd_render",
+     62
+    ],
+    [
+     "manuk_css::compound_matches",
+     61
+    ],
+    [
+     "manuk_css::stylo_map::to_computed_style",
+     58
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_one_element",
+     57
+    ],
+    [
+     "<tiny_skia::pixmap::Pixmap>::fill",
+     56
+    ],
+    [
+     "<indexmap::map::IndexMap<string_cache::atom::Atom<stylo_atoms::AtomStaticSet>, core::option::Option<style::properties_and_values::value::Value<style::properties_and_values::value::GenericValueComponent<style::values::computed::length::CSSPixelLength, f32, style::values::computed::percentage::Percentage, style::values::computed::length_percentage::LengthPercentage, style::values::generics::color::GenericColor<style::values::computed::percentage::Percentage>, style::values::generics::image::GenericImage<style::values::generics::image::GenericGradient<style::values::computed::image::LineDirection, style::values::computed::length::CSSPixelLength, style::values::computed::length_percentage::LengthPercentage, style::values::generics::position::GenericPosition<style::values::computed::length_percentage::LengthPercentage, style::values::computed::length_percentage::LengthPercentage>, style::values::computed::angle::Angle, style::values::computed::AngleOrPercentage, style::values::generics::color::GenericColor<style::values::computed::percentage::Percentage>>, style::url::servo::ComputedUrl, style::values::generics::color::GenericColor<style::values::computed::percentage::Percentage>, style::values::computed::percentage::Percentage, style::values::computed::resolution::Resolution>, style::url::servo::ComputedUrl, i32, style::values::computed::angle::Angle, style::values::computed::time::Time, style::values::computed::resolution::Resolution, style::values::generics::transform::GenericTransform<style::values::generics::transform::GenericTransformOperation<style::values::computed::angle::Angle, f32, style::values::computed::length::CSSPixelLength, i32, style::values::computed::length_percentage::LengthPercentage>>>>>, core::hash::BuildHasherDefault<style::selector_map::PrecomputedHasher>>>::get_index_of::<string_cache::atom::Atom<stylo_atoms::AtomStaticSet>>",
+     49
+    ],
+    [
+     "manuk_page::scroll_geometry_of::{closure#0}",
+     48
+    ],
+    [
+     "u8to64_le",
+     39
+    ],
+    [
+     "core::ptr::drop_glue::<[manuk_layout::LayoutBox]>",
+     39
+    ],
+    [
+     "<tiny_skia::color::PremultipliedColorU8>::demultiply",
+     39
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     2713
+    ],
+    [
+     "style (stylo/selectors/css)",
+     1088
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     838
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     781
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     761
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     137
+    ],
+    [
+     "html parse/tokenize",
+     28
+    ],
+    [
+     "net/tls/crypto",
+     4
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 21.84264898300171,
+    "rc": 0,
+    "peak_threads": 54,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 28.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.03438544273376465,
+      "cores": 0.29082074287734966
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 1056.7,
+      "cpu": 170.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.03438544273376465,
+      "t1": 1.090348482131958,
+      "cores": 0.14205042639133172
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 5752.1,
+      "cpu": 5370.0,
+      "cascade": 3060.971911,
+      "layout": 2251.091621,
+      "t0": 1.090348482131958,
+      "t1": 6.846261262893677,
+      "cores": 0.9242669586275365
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 283.6,
+      "cpu": 270.0,
+      "cascade": 41.435288,
+      "layout": 130.16352,
+      "t0": 6.846261262893677,
+      "t1": 7.127252101898193,
+      "cores": 1.0676504652707837
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 71.4,
+      "cpu": 70.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 7.127252101898193,
+      "t1": 7.200728416442871,
+      "cores": 0.8165896775282138
+     },
+     {
+      "name": "settle_async",
+      "ms": 9977.1,
+      "cpu": 8460.0,
+      "cascade": 4865.74266,
+      "layout": 1458.900919,
+      "t0": 7.200728416442871,
+      "t1": 17.174551010131836,
+      "cores": 0.8452125472267941
+     },
+     {
+      "name": "load_event",
+      "ms": 93.2,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.174551010131836,
+      "t1": 17.267728090286255,
+      "cores": 1.0732253021265925
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.267728090286255,
+      "t1": 17.267903327941895,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 5.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.267903327941895,
+      "t1": 17.27385950088501,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 2332.0,
+      "cpu": 500.0,
+      "cascade": 0.0,
+      "layout": 204.766242,
+      "t0": 17.27385950088501,
+      "t1": 19.607255697250366,
+      "cores": 0.17570955187063456
+     },
+     {
+      "name": "masks",
+      "ms": 73.3,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 19.607255697250366,
+      "t1": 19.67930579185486,
+      "cores": 0.2775846459298478
+     },
+     {
+      "name": "background_images",
+      "ms": 89.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 19.67930579185486,
+      "t1": 19.769323587417603,
+      "cores": 0.22217829124753022
+     },
+     {
+      "name": "paint_raster",
+      "ms": 803.6,
+      "cpu": 770.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 19.769323587417603,
+      "t1": 20.573034286499023,
+      "cores": 0.9580561772787776
+     },
+     {
+      "name": "png_write",
+      "ms": 905.0,
+      "cpu": 870.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 20.573034286499023,
+      "t1": 21.477821111679077,
+      "cores": 0.9726047898905678
+     },
+     {
+      "name": "report",
+      "ms": 18.6,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 21.477821111679077,
+      "t1": 21.496387004852295,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 23.3,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 21.496387004852295,
+      "t1": 21.520073175430298,
+      "cores": 1.2665618488731416
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 7968.149859,
+     "layout": 4044.9223020000004,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 170.0,
+     "script+other (blocking/deferred/settle/load)": 3351.694081,
+     "images/css fetch+decode": 325.23375799999997,
+     "paint/raster": 780.0
+    },
+    "thread_cpu": {
+     "manuk": 16600.0,
+     "tokio-rt-worker": 70.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 19.28232741355896,
+    "rc": 0,
+    "peak_threads": 50,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 35.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.03968930244445801,
+      "cores": 0.2519570610744343
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 824.2,
+      "cpu": 160.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.03968930244445801,
+      "t1": 0.863844633102417,
+      "cores": 0.1577372555440676
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 5766.8,
+      "cpu": 5260.0,
+      "cascade": 3044.212439,
+      "layout": 2260.721917,
+      "t0": 0.863844633102417,
+      "t1": 6.630758762359619,
+      "cores": 0.9086315285008292
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 291.0,
+      "cpu": 280.0,
+      "cascade": 29.977315,
+      "layout": 112.160791,
+      "t0": 6.630758762359619,
+      "t1": 6.921758651733398,
+      "cores": 0.9621996785034846
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 61.5,
+      "cpu": 60.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.921758651733398,
+      "t1": 6.983259201049805,
+      "cores": 0.8130008683786131
+     },
+     {
+      "name": "settle_async",
+      "ms": 8978.4,
+      "cpu": 8280.0,
+      "cascade": 4427.210134999999,
+      "layout": 1364.1042229999998,
+      "t0": 6.983259201049805,
+      "t1": 15.962148427963257,
+      "cores": 0.9210493404029735
+     },
+     {
+      "name": "load_event",
+      "ms": 67.2,
+      "cpu": 70.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.962148427963257,
+      "t1": 16.028868675231934,
+      "cores": 0.8992772427593846
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.028868675231934,
+      "t1": 16.029048204421997,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 5.2,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.029048204421997,
+      "t1": 16.034271001815796,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 942.7,
+      "cpu": 530.0,
+      "cascade": 0.0,
+      "layout": 233.03989,
+      "t0": 16.034271001815796,
+      "t1": 16.977088451385498,
+      "cores": 0.5091123421814795
+     },
+     {
+      "name": "masks",
+      "ms": 69.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.977088451385498,
+      "t1": 17.046635150909424,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 92.2,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.046635150909424,
+      "t1": 17.139178037643433,
+      "cores": 0.21611601610705058
+     },
+     {
+      "name": "paint_raster",
+      "ms": 871.2,
+      "cpu": 810.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.139178037643433,
+      "t1": 18.010308027267456,
+      "cores": 0.9298267877904113
+     },
+     {
+      "name": "png_write",
+      "ms": 972.6,
+      "cpu": 910.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 18.010308027267456,
+      "t1": 18.982640027999878,
+      "cores": 0.9256097704508987
+     },
+     {
+      "name": "report",
+      "ms": 23.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 18.982640027999878,
+      "t1": 19.006174087524414,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 32.9,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 19.006174087524414,
+      "t1": 19.03854727745056,
+      "cores": 2.162283054579734
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 7501.399888999999,
+     "layout": 3970.0268209999995,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 160.0,
+     "script+other (blocking/deferred/settle/load)": 3706.547536000001,
+     "images/css fetch+decode": 336.96011,
+     "paint/raster": 810.0
+    },
+    "thread_cpu": {
+     "manuk": 16460.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 18.922322511672974,
+    "rc": 0,
+    "peak_threads": 51,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 119.3,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.13419675827026367,
+      "cores": 0.07451744832658805
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 778.4,
+      "cpu": 150.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.13419675827026367,
+      "t1": 0.9121005535125732,
+      "cores": 0.17997084068267252
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 5125.5,
+      "cpu": 5010.0,
+      "cascade": 2676.017014,
+      "layout": 2031.662396,
+      "t0": 0.9121005535125732,
+      "t1": 6.037604331970215,
+      "cores": 0.9716118093465876
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 299.4,
+      "cpu": 290.0,
+      "cascade": 35.248566,
+      "layout": 115.446586,
+      "t0": 6.037604331970215,
+      "t1": 6.337138414382935,
+      "cores": 0.9347851094093385
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 61.6,
+      "cpu": 60.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.337138414382935,
+      "t1": 6.398741722106934,
+      "cores": 1.1363026205284406
+     },
+     {
+      "name": "settle_async",
+      "ms": 9407.3,
+      "cpu": 8460.0,
+      "cascade": 4532.730699,
+      "layout": 1371.1675329999998,
+      "t0": 6.398741722106934,
+      "t1": 15.80600619316101,
+      "cores": 0.8982419943651465
+     },
+     {
+      "name": "load_event",
+      "ms": 67.1,
+      "cpu": 70.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.80600619316101,
+      "t1": 15.87315058708191,
+      "cores": 0.8935965684742777
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.87315058708191,
+      "t1": 15.873328447341919,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 5.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 15.873328447341919,
+      "t1": 15.878427267074585,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 882.5,
+      "cpu": 490.0,
+      "cascade": 0.0,
+      "layout": 198.021899,
+      "t0": 15.878427267074585,
+      "t1": 16.760972499847412,
+      "cores": 0.4872271516883087
+     },
+     {
+      "name": "masks",
+      "ms": 68.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.760972499847412,
+      "t1": 16.82961916923523,
+      "cores": 0.14567349136059737
+     },
+     {
+      "name": "background_images",
+      "ms": 87.1,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.82961916923523,
+      "t1": 16.91676926612854,
+      "cores": 0.11474456548501645
+     },
+     {
+      "name": "paint_raster",
+      "ms": 778.1,
+      "cpu": 780.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 16.91676926612854,
+      "t1": 17.69507098197937,
+      "cores": 0.9893335506247025
+     },
+     {
+      "name": "png_write",
+      "ms": 913.3,
+      "cpu": 890.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 17.69507098197937,
+      "t1": 18.608124494552612,
+      "cores": 0.9857034528716135
+     },
+     {
+      "name": "report",
+      "ms": 19.2,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 18.608124494552612,
+      "t1": 18.627299070358276,
+      "cores": 1.5645717696210086
+     },
+     {
+      "name": "teardown",
+      "ms": 28.9,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 18.627299070358276,
+      "t1": 18.656646251678467,
+      "cores": 1.0222446807646375
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 7243.996279,
+     "layout": 3716.2984139999994,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 150.0,
+     "script+other (blocking/deferred/settle/load)": 4077.7272060000005,
+     "images/css fetch+decode": 311.97810100000004,
+     "paint/raster": 790.0
+    },
+    "thread_cpu": {
+     "manuk": 16260.0,
+     "tokio-rt-worker": 70.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 27035,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     3600
+    ],
+    [
+     "manuk_css::stylo_map::to_computed_style",
+     1631
+    ],
+    [
+     "<alloc::vec::Vec<u16>>::extend_with",
+     1290
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     1106
+    ],
+    [
+     "selectors::matching::matches_complex_selector_internal::<manuk_css::stylo_dom::StyloElement>",
+     1032
+    ],
+    [
+     "<swash::shape::at::CoverageBuilder>::add",
+     887
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&str>",
+     600
+    ],
+    [
+     "<manuk_dom::ElementData>::has_class",
+     598
+    ],
+    [
+     "<manuk_css::AncBloom>::of_ancestors",
+     587
+    ],
+    [
+     "<swash::shape::at::FeatureStoreBuilder>::build_stage",
+     468
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::sync::Arc<str>>",
+     399
+    ],
+    [
+     "png::filter::filter_internal",
+     363
+    ],
+    [
+     "filter_paeth_fpnge",
+     346
+    ],
+    [
+     "finish<core::hash::sip::Sip13Rounds>",
+     327
+    ],
+    [
+     "u8to64_le",
+     301
+    ],
+    [
+     "<hashbrown::map::HashMap<alloc::sync::Arc<str>, (), std::hash::random::RandomState>>::insert",
+     278
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_one_element",
+     265
+    ],
+    [
+     "<manuk_css::ComputedStyle as core::clone::Clone>::clone",
+     244
+    ],
+    [
+     "manuk_css::compound_matches",
+     243
+    ],
+    [
+     "<manuk_dom::Descendants as core::iter::traits::iterator::Iterator>::next",
+     240
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     11391
+    ],
+    [
+     "style (stylo/selectors/css)",
+     7187
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     3762
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     2864
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     842
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     825
+    ],
+    [
+     "html parse/tokenize",
+     151
+    ],
+    [
+     "net/tls/crypto",
+     13
+    ]
+   ]
+  }
+ },
+ {
+  "url": "https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal)",
+  "chrome_ver": "145.0.7632.116",
+  "runs": [
+   {
+    "ok": true,
+    "wall": 5.940185546875,
+    "rc": 0,
+    "peak_threads": 44,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 23.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.03035569190979004,
+      "cores": 0.32942750999442355
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 634.5,
+      "cpu": 80.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.03035569190979004,
+      "t1": 0.6648280620574951,
+      "cores": 0.09456676574589372
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1079.1,
+      "cpu": 1080.0,
+      "cascade": 713.984328,
+      "layout": 182.323702,
+      "t0": 0.6648280620574951,
+      "t1": 1.7439303398132324,
+      "cores": 0.9730310292586327
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 121.2,
+      "cpu": 120.0,
+      "cascade": 11.957271,
+      "layout": 45.873136,
+      "t0": 1.7439303398132324,
+      "t1": 1.8651387691497803,
+      "cores": 0.9075276414528359
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 15.7,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 1.8651387691497803,
+      "t1": 1.8843326568603516,
+      "cores": 2.0839967703869324
+     },
+     {
+      "name": "settle_async",
+      "ms": 3093.4,
+      "cpu": 2190.0,
+      "cascade": 1201.150551,
+      "layout": 285.89924199999996,
+      "t0": 1.8843326568603516,
+      "t1": 4.974324703216553,
+      "cores": 0.6925584169459412
+     },
+     {
+      "name": "load_event",
+      "ms": 40.3,
+      "cpu": 40.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 4.974324703216553,
+      "t1": 5.014591217041016,
+      "cores": 0.7450359405530227
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.014591217041016,
+      "t1": 5.01461124420166,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.01461124420166,
+      "t1": 5.016704797744751,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.016704797744751,
+      "t1": 5.018048048019409,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 1.0,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.018048048019409,
+      "t1": 5.019080877304077,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 72.0,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.019080877304077,
+      "t1": 5.091138124465942,
+      "cores": 0.41633563842107
+     },
+     {
+      "name": "paint_raster",
+      "ms": 318.3,
+      "cpu": 320.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.091138124465942,
+      "t1": 5.409735679626465,
+      "cores": 0.910239251063575
+     },
+     {
+      "name": "png_write",
+      "ms": 423.8,
+      "cpu": 420.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.409735679626465,
+      "t1": 5.833281517028809,
+      "cores": 0.9916282085922723
+     },
+     {
+      "name": "report",
+      "ms": 3.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.833281517028809,
+      "t1": 5.836692571640015,
+      "cores": 8.794933948416858
+     },
+     {
+      "name": "teardown",
+      "ms": 8.7,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.836692571640015,
+      "t1": 5.84562349319458,
+      "cores": 0.0
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 1927.09215,
+     "layout": 514.09608,
+     "startup/fonts": 20.0,
+     "network/prefetch+parse": 80.0,
+     "script+other (blocking/deferred/settle/load)": 1448.81177,
+     "images/css fetch+decode": 10.0,
+     "paint/raster": 320.0
+    },
+    "thread_cpu": {
+     "manuk": 4230.0,
+     "tokio-rt-worker": 10.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 6.293864965438843,
+    "rc": 0,
+    "peak_threads": 41,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 18.9,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02396249771118164,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 667.0,
+      "cpu": 70.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02396249771118164,
+      "t1": 0.691077470779419,
+      "cores": 0.08993951930661098
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1398.4,
+      "cpu": 1400.0,
+      "cascade": 972.0383230000001,
+      "layout": 222.531914,
+      "t0": 0.691077470779419,
+      "t1": 2.0892748832702637,
+      "cores": 0.9869850907115993
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 108.9,
+      "cpu": 110.0,
+      "cascade": 8.457917,
+      "layout": 38.58241,
+      "t0": 2.0892748832702637,
+      "t1": 2.1994690895080566,
+      "cores": 0.9074887275307884
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 21.0,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.1994690895080566,
+      "t1": 2.2192115783691406,
+      "cores": 0.0
+     },
+     {
+      "name": "settle_async",
+      "ms": 3097.0,
+      "cpu": 2510.0,
+      "cascade": 1413.112091,
+      "layout": 337.040909,
+      "t0": 2.2192115783691406,
+      "t1": 5.31612753868103,
+      "cores": 0.8040256926278467
+     },
+     {
+      "name": "load_event",
+      "ms": 30.9,
+      "cpu": 30.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.31612753868103,
+      "t1": 5.346999168395996,
+      "cores": 0.9717659960613199
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.346999168395996,
+      "t1": 5.3470494747161865,
+      "cores": 0.0
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.3470494747161865,
+      "t1": 5.349932670593262,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.349932670593262,
+      "t1": 5.351510524749756,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 1.2,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.351510524749756,
+      "t1": 5.3526833057403564,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 75.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.3526833057403564,
+      "t1": 5.427801609039307,
+      "cores": 0.26624669516835997
+     },
+     {
+      "name": "paint_raster",
+      "ms": 285.8,
+      "cpu": 280.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.427801609039307,
+      "t1": 5.713645935058594,
+      "cores": 0.9795541646718126
+     },
+     {
+      "name": "png_write",
+      "ms": 429.0,
+      "cpu": 430.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.713645935058594,
+      "t1": 6.1455018520355225,
+      "cores": 0.972546591326287
+     },
+     {
+      "name": "report",
+      "ms": 4.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.1455018520355225,
+      "t1": 6.146839141845703,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 13.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 6.146839141845703,
+      "t1": 6.160394906997681,
+      "cores": 1.4753870235854865
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 2393.608331,
+     "layout": 598.155233,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 70.0,
+     "script+other (blocking/deferred/settle/load)": 1518.236436,
+     "images/css fetch+decode": 20.0,
+     "paint/raster": 280.0
+    },
+    "thread_cpu": {
+     "manuk": 4840.0,
+     "tokio-rt-worker": 10.0
+    }
+   },
+   {
+    "ok": true,
+    "wall": 5.933994293212891,
+    "rc": 0,
+    "peak_threads": 44,
+    "stages": [
+     {
+      "name": "startup_runtime_fonts",
+      "ms": 22.1,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.0,
+      "t1": 0.02800440788269043,
+      "cores": 0.0
+     },
+     {
+      "name": "prefetch_document",
+      "ms": 673.8,
+      "cpu": 90.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 0.02800440788269043,
+      "t1": 0.7021174430847168,
+      "cores": 0.1038401519398324
+     },
+     {
+      "name": "blocking_scripts_and_first_cascade",
+      "ms": 1407.8,
+      "cpu": 1400.0,
+      "cascade": 946.4148429999999,
+      "layout": 245.55773,
+      "t0": 0.7021174430847168,
+      "t1": 2.1089065074920654,
+      "cores": 0.973848912151697
+     },
+     {
+      "name": "deferred_scripts",
+      "ms": 104.3,
+      "cpu": 100.0,
+      "cascade": 7.958264,
+      "layout": 37.363219,
+      "t0": 2.1089065074920654,
+      "t1": 2.2132015228271484,
+      "cores": 1.0547004537713311
+     },
+     {
+      "name": "dom_content_loaded",
+      "ms": 14.5,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 2.2132015228271484,
+      "t1": 2.2276816368103027,
+      "cores": 2.071806895643297
+     },
+     {
+      "name": "settle_async",
+      "ms": 2845.4,
+      "cpu": 2310.0,
+      "cascade": 1218.179468,
+      "layout": 334.31316,
+      "t0": 2.2276816368103027,
+      "t1": 5.0730979442596436,
+      "cores": 0.7942598747618361
+     },
+     {
+      "name": "load_event",
+      "ms": 27.1,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.0730979442596436,
+      "t1": 5.100234270095825,
+      "cores": 0.0
+     },
+     {
+      "name": "post_load_misc",
+      "ms": 0.1,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.100234270095825,
+      "t1": 5.103872537612915,
+      "cores": 8.245682830930537
+     },
+     {
+      "name": "external_stylesheets",
+      "ms": 2.5,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.103872537612915,
+      "t1": 5.103874683380127,
+      "cores": 0.0
+     },
+     {
+      "name": "images_fetch_decode_apply",
+      "ms": 1.6,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.103874683380127,
+      "t1": 5.104436159133911,
+      "cores": 0.0
+     },
+     {
+      "name": "masks",
+      "ms": 1.3,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.104436159133911,
+      "t1": 5.105672597885132,
+      "cores": 0.0
+     },
+     {
+      "name": "background_images",
+      "ms": 42.8,
+      "cpu": 10.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.105672597885132,
+      "t1": 5.148595809936523,
+      "cores": 0.23297417695644687
+     },
+     {
+      "name": "paint_raster",
+      "ms": 281.2,
+      "cpu": 280.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.148595809936523,
+      "t1": 5.429659843444824,
+      "cores": 0.8894770237210612
+     },
+     {
+      "name": "png_write",
+      "ms": 362.5,
+      "cpu": 360.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.429659843444824,
+      "t1": 5.7920982837677,
+      "cores": 0.993272125548538
+     },
+     {
+      "name": "report",
+      "ms": 2.9,
+      "cpu": 0.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.7920982837677,
+      "t1": 5.794912815093994,
+      "cores": 0.0
+     },
+     {
+      "name": "teardown",
+      "ms": 11.4,
+      "cpu": 20.0,
+      "cascade": 0.0,
+      "layout": 0.0,
+      "t0": 5.794912815093994,
+      "t1": 5.806459903717041,
+      "cores": 3.46407664354146
+     }
+    ],
+    "phase_cpu": {
+     "cascade (style)": 2172.5525749999997,
+     "layout": 617.234109,
+     "startup/fonts": 10.0,
+     "network/prefetch+parse": 90.0,
+     "script+other (blocking/deferred/settle/load)": 1440.213316,
+     "images/css fetch+decode": 20.0,
+     "paint/raster": 280.0
+    },
+    "thread_cpu": {
+     "manuk": 4580.0,
+     "tokio-rt-worker": 20.0
+    }
+   }
+  ],
+  "hot": {
+   "total": 9192,
+   "funcs": [
+    [
+     "(other: kernel/libc/unmapped)",
+     1341
+    ],
+    [
+     "manuk_css::stylo_map::to_computed_style",
+     576
+    ],
+    [
+     "<core::hash::sip::Hasher<core::hash::sip::Sip13Rounds> as core::hash::Hasher>::write",
+     423
+    ],
+    [
+     "png::filter::filter_internal",
+     225
+    ],
+    [
+     "selectors::matching::matches_complex_selector_internal::<manuk_css::stylo_dom::StyloElement>",
+     224
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&str>",
+     203
+    ],
+    [
+     "<manuk_css::AncBloom>::of_ancestors",
+     194
+    ],
+    [
+     "filter_paeth_fpnge",
+     146
+    ],
+    [
+     "sum_buffer",
+     131
+    ],
+    [
+     "<manuk_css::stylo_dom::StyloElement as selectors::tree::Element>::prev_sibling_element",
+     121
+    ],
+    [
+     "<manuk_css::ComputedStyle as core::clone::Clone>::clone",
+     117
+    ],
+    [
+     "finish<core::hash::sip::Sip13Rounds>",
+     115
+    ],
+    [
+     "manuk_css::stylo_engine::cascade_one_element",
+     109
+    ],
+    [
+     "position<u8, core::slice::iter::{impl#17}::next::{closure_env#0}<u8, core::str::IsAsciiWhitespace>>",
+     100
+    ],
+    [
+     "u8to64_le",
+     98
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&manuk_dom::NodeId>",
+     93
+    ],
+    [
+     "<hashbrown::map::HashMap<alloc::sync::Arc<str>, (), std::hash::random::RandomState>>::insert",
+     90
+    ],
+    [
+     "<manuk_dom::ElementData>::has_class",
+     86
+    ],
+    [
+     "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::sync::Arc<str>>",
+     77
+    ],
+    [
+     "<tiny_skia::pixmap::Pixmap>::fill",
+     77
+    ]
+   ],
+   "subsystems": [
+    [
+     "other / unattributed",
+     3909
+    ],
+    [
+     "style (stylo/selectors/css)",
+     2659
+    ],
+    [
+     "layout (taffy/manuk_layout/text shaping)",
+     860
+    ],
+    [
+     "script engine (mozjs/ownjs/dom bindings)",
+     669
+    ],
+    [
+     "paint/raster (tiny-skia/manuk_paint)",
+     550
+    ],
+    [
+     "memory (alloc/free/memcpy/memset)",
+     447
+    ],
+    [
+     "html parse/tokenize",
+     85
+    ],
+    [
+     "net/tls/crypto",
+     13
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""PEAK.1: where does the engine's CPU time go, per page and per phase.
+
+Usage: cpu-profile.py [--runs 3] [--bin target/release/manuk] [--prof-bin target/prof-cpu/release/manuk]
+                      [--out docs/perf/cpu-profile-runs.json] [--only SUBSTR] [--no-sample]
+
+perf is blocked on this host (perf_event_paranoid=4), so this uses: MANUK_RENDER_PHASES/CASCADE/LAYOUT
+profile lines (per-stage wall + process cpu_ms), /proc/<pid>/task/*/stat polled every 25 ms (per-thread
+CPU, thread count, cores busy), and a ptrace PC sampler (scripts/cpu-profile-samp.c) on an unstripped build
+for the hot-function list. The sampler sees the MAIN thread only; off-main CPU is reported by thread name.
+"""
+import argparse, collections, json, os, re, subprocess, sys, time, glob
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+HEAVY = [
+    "https://en.wikipedia.org/wiki/World_War_II",            # long article
+    "https://www.bbc.com/news",                              # news front page
+    "https://react.dev/",                                    # JS app
+    "https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC",      # CJK
+    "https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal)",  # long table
+]
+CLK = os.sysconf("SC_CLK_TCK")
+
+
+def urls():
+    base = [l.strip() for l in open(f"{ROOT}/docs/sprint/BASELINE-URLS.txt") if l.strip()]
+    return base + HEAVY
+
+
+def thread_cpu(pid):
+    """{tid: (comm, cpu_ms)} from /proc."""
+    out = {}
+    for t in glob.glob(f"/proc/{pid}/task/*/stat"):
+        try:
+            s = open(t).read()
+        except OSError:
+            continue
+        m = re.match(r"(\d+) \((.*)\) (.*)", s, re.S)
+        if not m:
+            continue
+        f = m.group(3).split()
+        out[int(m.group(1))] = (m.group(2), (int(f[11]) + int(f[12])) * 1000.0 / CLK)
+    return out
+
+
+def run_once(binp, url, timeout=90):
+    env = dict(os.environ, MANUK_RENDER_PHASES="1", MANUK_CASCADE_PROFILE="1", MANUK_LAYOUT_PROFILE="1")
+    t0 = time.time()
+    p = subprocess.Popen([binp, "render", url, "--gui-path"], env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+    samples = []  # (t, {tid:(comm,cpu)})
+    peak_threads = 0
+    import threading
+    lines = []
+    def rd():
+        for l in p.stdout:
+            lines.append((time.time() - t0, l))
+    th = threading.Thread(target=rd, daemon=True); th.start()
+    last = {}
+    while p.poll() is None:
+        if time.time() - t0 > timeout:
+            p.kill(); break
+        cur = thread_cpu(p.pid)
+        if cur:
+            last = cur
+            peak_threads = max(peak_threads, len(cur))
+            samples.append((time.time() - t0, cur))
+        time.sleep(0.025)
+    th.join(5)
+    wall = time.time() - t0
+    return dict(wall=wall, rc=p.returncode, lines=lines, samples=samples, peak_threads=peak_threads)
+
+
+def total(cur):
+    return sum(v[1] for v in cur.values())
+
+
+def analyse(r):
+    """Per-stage rows with wall, cpu, cascade, layout and cores busy from the thread samples."""
+    stages = []
+    c = lay = 0.0
+    prev_t = 0.0
+    for t, line in r["lines"]:
+        line = ANSI.sub("", line)
+        if "CASCADE PHASES" in line or "LAYOUT PHASES" in line:
+            m = re.search(r"total_ms=([\d.]+)", line)
+            v = float(m.group(1)) if m else 0.0
+            if "CASCADE" in line: c += v
+            else: lay += v
+        elif "RENDER PHASE name=" in line:
+            m = re.search(r"name=(\S+) ms=([\d.]+) cpu_ms=([\d.]+)", line)
+            if not m: continue
+            stages.append(dict(name=m.group(1), ms=float(m.group(2)), cpu=float(m.group(3)),
+                               cascade=c, layout=lay, t0=prev_t, t1=t))
+            prev_t = t; c = lay = 0.0
+    # cores busy in each stage window: delta process cpu over delta wall between sample points
+    S = r["samples"]
+    def cpu_at(t):
+        best = None
+        for ts, cur in S:
+            if ts <= t: best = total(cur)
+            else: break
+        return best or 0.0
+    for s in stages:
+        dw = max(s["t1"] - s["t0"], 1e-3)
+        s["cores"] = max(0.0, (cpu_at(s["t1"]) - cpu_at(s["t0"])) / 1000.0 / dw)
+    # per thread-name CPU totals
+    names = collections.Counter()
+    if S:
+        for tid, (comm, cpu) in S[-1][1].items():
+            names[re.sub(r"\d+$", "", comm)] += cpu
+    return stages, names
+
+
+CATS = [
+    ("network/prefetch+parse", lambda n: n in ("prefetch_document",)),
+    ("paint/raster", lambda n: n.startswith("paint") or n in ("masks",)),
+    ("images/css fetch+decode", lambda n: n in ("external_stylesheets", "images_fetch_decode_apply", "background_images")),
+    ("startup/fonts", lambda n: n.startswith("startup")),
+]
+
+
+def phase_cpu(stages):
+    """CPU ms by phase: cascade and layout from their own profile lines, the rest by stage kind."""
+    out = collections.Counter()
+    for s in stages:
+        out["cascade (style)"] += s["cascade"]
+        out["layout"] += s["layout"]
+        rest = max(0.0, s["cpu"] - s["cascade"] - s["layout"])
+        for name, f in CATS:
+            if f(s["name"]):
+                out[name] += rest; break
+        else:
+            out["script+other (blocking/deferred/settle/load)"] += rest
+    return out
+
+
+SUBSYS = [
+    ("script engine (mozjs/ownjs/dom bindings)", ("js::", "mozjs", "ownjs", "JS_", "manuk_js", "spidermonkey", "jsapi")),
+    ("html parse/tokenize", ("html5ever", "markup5ever", "tendril", "tokenizer", "tree_builder")),
+    ("style (stylo/selectors/css)", ("stylo", "selectors::", "style::", "manuk_css", "cssparser", "cascade", "servo_arc")),
+    ("layout (taffy/manuk_layout/text shaping)", ("taffy", "manuk_layout", "parley", "swash", "skrifa", "harfbuzz", "rustybuzz", "fontdb", "manuk_text", "fontique")),
+    ("paint/raster (tiny-skia/manuk_paint)", ("tiny_skia", "manuk_paint", "fdeflate", "png::", "image::", "resvg")),
+    ("memory (alloc/free/memcpy/memset)", ("malloc", "free", "alloc::", "memcpy", "memmove", "memset", "realloc", "RawVec", "hashbrown")),
+    ("net/tls/crypto", ("rustls", "ring::", "aws_lc", "hyper", "h2::", "tokio", "manuk_net", "brotli", "flate2", "miniz")),
+]
+
+
+def classify(F):
+    out = collections.Counter()
+    for f, n in F.items():
+        for name, keys in SUBSYS:
+            if any(k in f for k in keys):
+                out[name] += n; break
+        else:
+            out["other / unattributed"] += n
+    return out.most_common()
+
+
+def sample_hot(prof_bin, url, maxs=60, us=500):
+    samp = f"{ROOT}/target/cpu-profile-samp"
+    if not (os.path.exists(samp) and os.path.exists(prof_bin)):
+        return None
+    d = f"{ROOT}/target/prof-cpu-samples"; os.makedirs(d, exist_ok=True)
+    out = f"{d}/s.txt"
+    env = dict(os.environ)
+    for f in (out, f"{d}/maps.txt"):
+        if os.path.exists(f): os.remove(f)
+    sp = subprocess.Popen([samp, str(us), out, str(maxs), os.path.abspath(prof_bin), "render", url, "--gui-path"], cwd=d, env=env,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        sp.wait(timeout=maxs + 30)
+    except subprocess.TimeoutExpired:
+        os.killpg(sp.pid, 9)  # the sampler and its traced child; keep whatever samples were written
+        sp.wait()
+    try:
+        mp = open(f"{d}/maps.txt").read().splitlines()
+    except OSError:  # < 1000 samples: no maps snapshot, so no function attribution for this page
+        return None
+    base = None  # first mapping of the binary = file offset 0 (PIE load address), as an.py does
+    for l in mp:
+        if os.path.basename(prof_bin) in l:
+            base = int(l.split("-")[0], 16); break
+    if base is None:
+        return None
+    c = collections.Counter(int(l, 16) for l in open(out) if l.strip())
+    tot = sum(c.values())
+    addrs = [a for a in c if base <= a < base + 0x20000000]
+    if not addrs: return dict(total=tot, funcs=[])
+    res = subprocess.run(["addr2line", "-e", prof_bin, "-f", "-C", "-a"] + [hex(a - base) for a in addrs],
+                         capture_output=True, text=True).stdout.split("\n")
+    fn = {}
+    i = 0
+    while i + 2 < len(res) + 1 and i + 2 <= len(res) - 1:
+        a = int(res[i], 16) + base
+        fn[a] = re.sub(r"::h[0-9a-f]{16}$", "", res[i + 1])
+        i += 3
+    F = collections.Counter()
+    for a, n in c.items():
+        F[fn.get(a, "(other: kernel/libc/unmapped)")] += n
+    return dict(total=tot, funcs=F.most_common(20), subsystems=classify(F))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--bin", default=f"{ROOT}/target/release/manuk")
+    ap.add_argument("--prof-bin", default=f"{ROOT}/target/prof-cpu/release/manuk")
+    ap.add_argument("--out", default=f"{ROOT}/docs/perf/cpu-profile-runs.json")
+    ap.add_argument("--only")
+    ap.add_argument("--no-sample", action="store_true")
+    ap.add_argument("--sample-only", action="store_true", help="keep the runs in --out, redo only the hot-function sampling")
+    a = ap.parse_args()
+    if a.sample_only:
+        results = json.load(open(a.out))
+        for p in results:
+            if a.only and a.only not in p["url"]: continue
+            wall = max(r["wall"] for r in p["runs"] if r["ok"]) if any(r["ok"] for r in p["runs"]) else 0
+            p["hot"] = sample_hot(a.prof_bin, p["url"], maxs=3 * wall + 10) if any(r["ok"] for r in p["runs"]) else None
+            print("sampled", p["url"], (p["hot"] or {}).get("total"), file=sys.stderr, flush=True)
+            json.dump(results, open(a.out, "w"), indent=1)
+        return
+    results = []
+    for url in urls():
+        if a.only and a.only not in url: continue
+        runs = []
+        for i in range(a.runs):
+            r = run_once(a.bin, url)
+            st, names = analyse(r)
+            ok = r["rc"] == 0 and any(s["name"] == "paint_raster" for s in st)
+            runs.append(dict(ok=ok, wall=r["wall"], rc=r["rc"], peak_threads=r["peak_threads"], stages=st,
+                             phase_cpu=dict(phase_cpu(st)), thread_cpu=dict(names)))
+            print(f"{url} run{i+1} ok={ok} wall={r['wall']:.2f}s threads={r['peak_threads']}", file=sys.stderr, flush=True)
+        okw = [r["wall"] for r in runs if r["ok"]]
+        hot = None if a.no_sample or not okw else sample_hot(a.prof_bin, url, maxs=3 * max(okw) + 10)
+        results.append(dict(url=url, chrome_ver=os.environ.get("MANUK_CHROME_PIN", ""), runs=runs, hot=hot))
+        json.dump(results, open(a.out, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()
