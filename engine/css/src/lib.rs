@@ -4035,6 +4035,88 @@ struct IndexedRule<'a> {
     sel: &'a Selector,
     rule: &'a Rule,
     order: usize,
+    /// [`AncBloom`] bits (at most 4) that some ANCESTOR of a matching element must carry: the id / classes / tag of
+    /// every compound left of the subject that is joined to it by descendant or child combinators.
+    anc_req: [u16; 4],
+    anc_n: u8,
+}
+
+/// USABLE.1.b…b.a.a.a.a.b.a.a.a.a — a 512-bit Bloom filter of the ids, classes and tags of an element's ancestors. A
+/// selector like `.a .b .c` is only worth walking the ancestor chain for when `.a` and `.b` are somewhere above.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct AncBloom([u64; 8]);
+
+pub(crate) fn tok_bit(bytes: &[u8], lower: bool) -> u16 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= if lower { b.to_ascii_lowercase() } else { b } as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    ((h ^ (h >> 29)) % 512) as u16
+}
+
+impl AncBloom {
+    pub(crate) fn add(&mut self, bit: u16) {
+        self.0[(bit >> 6) as usize] |= 1u64 << (bit & 63);
+    }
+    pub(crate) fn has(&self, bit: u16) -> bool {
+        self.0[(bit >> 6) as usize] & (1u64 << (bit & 63)) != 0
+    }
+    /// The tokens of every element above `node` (the node tree's parent chain, as the selector matcher walks it).
+    pub(crate) fn of_ancestors(dom: &Dom, node: NodeId, fold: bool) -> Self {
+        let mut b = AncBloom::default();
+        let mut cur = dom.parent(node);
+        while let Some(a) = cur {
+            if let Some(el) = dom.element(a) {
+                b.add(tok_bit(el.name.as_bytes(), true));
+                if let Some(id) = el.id() {
+                    b.add(tok_bit(id.as_bytes(), fold));
+                }
+                for c in el.classes() {
+                    b.add(tok_bit(c.as_bytes(), fold));
+                }
+            }
+            cur = dom.parent(a);
+        }
+        b
+    }
+}
+
+/// The ancestor tokens `sel` requires (see [`IndexedRule::anc_req`]).
+fn anc_required(sel: &Selector) -> ([u16; 4], u8) {
+    let mut out = [0u16; 4];
+    let mut n = 0usize;
+    if sel.slotted || sel.parts.len() < 2 {
+        return (out, 0);
+    }
+    let last = sel.parts.len() - 1;
+    // parts[j] is an ancestor of the subject only while every link from it to the subject is descendant/child.
+    for j in (0..last).rev() {
+        if !matches!(
+            sel.combinators[j],
+            Combinator::Descendant | Combinator::Child
+        ) {
+            break;
+        }
+        let c = &sel.parts[j];
+        let mut toks: Vec<u16> = Vec::new();
+        if let Some(id) = &c.id {
+            toks.push(tok_bit(id.as_bytes(), false));
+        } else if !c.classes.is_empty() {
+            toks.extend(c.classes.iter().map(|k| tok_bit(k.as_bytes(), false)));
+        } else if let Some(t) = &c.tag {
+            if t != "*" {
+                toks.push(tok_bit(t.as_bytes(), true));
+            }
+        }
+        for t in toks {
+            if n < out.len() {
+                out[n] = t;
+                n += 1;
+            }
+        }
+    }
+    (out, n as u8)
 }
 
 /// A selector index: rules bucketed by the **key** of their rightmost (subject) compound, so an
@@ -6081,6 +6163,70 @@ pub trait StyleEngine {
 pub(crate) static MINIMAL_DERIVED: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
+/// The kept [`RuleIndex`] of the author sheets for the incremental minimal cascade, with the sheets it borrows from.
+/// The index points into the sheets' `Arc<Vec<Rule>>` heap blocks; the cache holds its own clones of those `Arc`s, so
+/// no one can mutate (`Arc::make_mut` copies) or free them while the index lives, and a changed sheet has a new pointer
+/// and so a new key. `media` records which `@media` rules applied when it was built (they read the viewport).
+struct MinIndexCache {
+    key: Vec<usize>,
+    media: Vec<bool>,
+    // dropped before `_sheets`, which it borrows from
+    index: RuleIndex<'static>,
+    _sheets: Vec<ScopedSheet>,
+}
+
+thread_local! {
+    static MIN_INDEX: std::cell::RefCell<Option<MinIndexCache>> = const { std::cell::RefCell::new(None) };
+}
+
+fn no_min_index_cache() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| incr::env_on("MANUK_NO_MIN_INDEX_CACHE"))
+}
+
+fn with_min_index<R>(sheets: &[Stylesheet], f: impl FnOnce(&RuleIndex<'_>) -> R) -> R {
+    let build = |sheets: &[Stylesheet]| {
+        let scoped: Vec<ScopedSheet> = sheets
+            .iter()
+            .cloned()
+            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .collect();
+        scoped
+    };
+    if no_min_index_cache() {
+        let scoped = build(sheets);
+        let index = MinimalCascade::build_index(&scoped);
+        return f(&index);
+    }
+    let key: Vec<usize> = sheets
+        .iter()
+        .map(|s| std::sync::Arc::as_ptr(&s.rules) as usize)
+        .collect();
+    let media: Vec<bool> = sheets
+        .iter()
+        .flat_map(|s| s.rules.iter())
+        .filter(|r| !r.media.is_empty())
+        .map(|r| r.media_applies())
+        .collect();
+    MIN_INDEX.with(|c| {
+        let mut c = c.borrow_mut();
+        if !c.as_ref().is_some_and(|h| h.key == key && h.media == media) {
+            let scoped = build(sheets);
+            let index = MinimalCascade::build_index(&scoped);
+            // SAFETY: see `MinIndexCache` — the referents are heap blocks owned by `Arc`s that `_sheets` keeps alive.
+            let index: RuleIndex<'static> = unsafe { std::mem::transmute(index) };
+            *c = None;
+            *c = Some(MinIndexCache {
+                key,
+                media,
+                index,
+                _sheets: scoped,
+            });
+        }
+        f(&c.as_ref().unwrap().index)
+    })
+}
+
 /// From-scratch cascade over the documented subset. See module docs.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MinimalCascade;
@@ -6164,11 +6310,14 @@ impl MinimalCascade {
                         order += 1;
                         continue;
                     }
+                    let (anc_req, anc_n) = anc_required(sel);
                     let entry = IndexedRule {
                         scope: scoped.scope,
                         sel,
                         rule,
                         order,
+                        anc_req,
+                        anc_n,
                     };
                     // The subject compound is the rightmost part.
                     let key = sel.parts.last();
@@ -6770,54 +6919,65 @@ impl MinimalCascade {
         map: &mut StyleMap,
     ) {
         let _has_memo = HasMemoScope::new();
-        let scoped: Vec<ScopedSheet> = sheets
-            .iter()
-            .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
-            .collect();
-        let index = Self::build_index(&scoped);
-        let init = ComputedStyle::initial();
-        for &r in roots {
-            let parent_of = |n: NodeId, map: &StyleMap| {
-                dom.parent(n)
-                    .and_then(|p| map.get(&p).map(|a| (**a).clone()))
-                    .unwrap_or_else(|| init.clone())
-            };
-            let Some(need) = needs.get(&r) else {
-                let ps = parent_of(r, map);
-                self.cascade_node(dom, r, &ps, &index, map);
-                MINIMAL_DERIVED.fetch_add(
-                    dom.flat_descendants(r).len() as u64 + 1,
-                    std::sync::atomic::Ordering::Relaxed,
-                );
-                continue;
-            };
-            let mut stack: Vec<(NodeId, bool)> = vec![(r, true)];
-            while let Some((node, selective)) = stack.pop() {
-                if node != r && need.1.contains(&node) {
-                    let ps = parent_of(node, map);
-                    self.cascade_node(dom, node, &ps, &index, map);
+        let trace = incr::env_on("MANUK_INCR_TRACE");
+        let t0 = std::time::Instant::now();
+        let derived0 = MINIMAL_DERIVED.load(std::sync::atomic::Ordering::Relaxed);
+        // USABLE.1.b…b.a.a.a.a.b.a.a.a.a: the rule index of the author sheets is the same from one warm pass to the next
+        // (the sheet `Arc`s are), so it is kept; MANUK_NO_MIN_INDEX_CACHE=1 rebuilds it per pass (the gate's red mutant).
+        with_min_index(sheets, |index| {
+            let init = std::sync::Arc::new(ComputedStyle::initial());
+            let t_idx = t0.elapsed();
+            for &r in roots {
+                let parent_of = |n: NodeId, map: &StyleMap| {
+                    dom.parent(n)
+                        .and_then(|p| map.get(&p).cloned())
+                        .unwrap_or_else(|| init.clone())
+                };
+                let Some(need) = needs.get(&r) else {
+                    let ps = parent_of(r, map);
+                    self.cascade_node(dom, r, &ps, index, map);
                     MINIMAL_DERIVED.fetch_add(
-                        dom.flat_descendants(node).len() as u64 + 1,
+                        dom.flat_descendants(r).len() as u64 + 1,
                         std::sync::atomic::Ordering::Relaxed,
                     );
                     continue;
-                }
-                let ps = parent_of(node, map);
-                let old = map.get(&node).cloned();
-                self.cascade_node_inner(dom, node, &ps, &index, map, false);
-                MINIMAL_DERIVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let moved = match (&old, map.get(&node)) {
-                    (Some(o), Some(n)) => o != n,
-                    _ => true,
                 };
-                for k in dom.flat_children(node).into_iter().rev() {
-                    if moved || !selective || need.0.contains(&k) {
-                        stack.push((k, selective));
+                let mut stack: Vec<(NodeId, bool)> = vec![(r, true)];
+                while let Some((node, selective)) = stack.pop() {
+                    if node != r && need.1.contains(&node) {
+                        let ps = parent_of(node, map);
+                        self.cascade_node(dom, node, &ps, index, map);
+                        MINIMAL_DERIVED.fetch_add(
+                            dom.flat_descendants(node).len() as u64 + 1,
+                            std::sync::atomic::Ordering::Relaxed,
+                        );
+                        continue;
+                    }
+                    let ps = parent_of(node, map);
+                    let old = map.get(&node).cloned();
+                    self.cascade_node_inner(dom, node, &ps, index, map, false);
+                    MINIMAL_DERIVED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let moved = match (&old, map.get(&node)) {
+                        (Some(o), Some(n)) => !std::sync::Arc::ptr_eq(o, n) && o != n,
+                        _ => true,
+                    };
+                    for k in dom.flat_children(node).into_iter().rev() {
+                        if moved || !selective || need.0.contains(&k) {
+                            stack.push((k, selective));
+                        }
                     }
                 }
             }
-        }
+            if trace {
+                eprintln!(
+                    "MINTRACE total={:?} idx={:?} roots={} derived={}",
+                    t0.elapsed(),
+                    t_idx,
+                    roots.len(),
+                    MINIMAL_DERIVED.load(std::sync::atomic::Ordering::Relaxed) - derived0
+                );
+            }
+        });
     }
 
     /// [`Self::cascade_subtrees`], but a root in `prunable` (its own style moved, nothing else did) only
@@ -7058,8 +7218,35 @@ impl MinimalCascade {
                 // cascade below.
                 let mut pseudo_before: Vec<(u32, usize, &Declaration)> = Vec::new();
                 let mut pseudo_after: Vec<(u32, usize, &Declaration)> = Vec::new();
+                // The tree scope of `node`, asked once: `scope_allows` walks to the root, and a candidate list
+                // of dozens would repeat that walk for each.
+                let node_scope = if no_min_index_cache() {
+                    None
+                } else {
+                    Some(dom.enclosing_shadow_root(node))
+                };
+                // The ancestors' tokens, found when the first candidate that names an ancestor asks for them.
+                let use_bloom = !no_min_index_cache()
+                    && !CLASS_OVERRIDE_ON.load(std::sync::atomic::Ordering::Relaxed);
+                let mut bloom: Option<AncBloom> = None;
                 index.for_each_candidate(dom, node, |cand| {
-                    if selector_matches_scoped(cand.sel, dom, node, cand.scope) {
+                    if use_bloom && cand.anc_n > 0 {
+                        let b =
+                            bloom.get_or_insert_with(|| AncBloom::of_ancestors(dom, node, false));
+                        if !cand.anc_req[..cand.anc_n as usize]
+                            .iter()
+                            .all(|&t| b.has(t))
+                        {
+                            return;
+                        }
+                    }
+                    let hit = match node_scope {
+                        Some(ns) if !cand.sel.slotted => {
+                            cand.scope == ns && selector_matches(cand.sel, dom, node)
+                        }
+                        _ => selector_matches_scoped(cand.sel, dom, node, cand.scope),
+                    };
+                    if hit {
                         let spec = cand.sel.specificity();
                         let subject = cand.sel.parts.last();
                         let is = |p: &Pseudo| subject.is_some_and(|c| c.pseudos.contains(p));

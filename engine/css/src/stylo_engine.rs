@@ -3168,6 +3168,9 @@ struct RuleIndex {
     by_class: std::collections::HashMap<String, Vec<u32>>,
     by_tag: std::collections::HashMap<String, Vec<u32>>,
     universal: Vec<u32>,
+    /// Per rule (parallel to `rules`): the ancestor [`crate::AncBloom`] bits a matching element's ancestors must
+    /// carry (USABLE.1.b…b.a.a.a.a.b.a.a.a.a), found on first use.
+    anc: std::cell::OnceCell<Vec<([u16; 4], u8)>>,
     /// **CASCADE LAYERS — the sort criterion between origin and specificity.** Named layers in the
     /// order they were first declared, so `@layer reset, theme;` fixes the order before either
     /// block appears (which is the whole point of the statement form). A layer's rank is its index
@@ -3299,6 +3302,43 @@ impl BucketIndex {
     }
 }
 
+/// The ids, classes and tags a selector needs on ANCESTORS of its subject: those of every compound joined to the
+/// subject by a chain of descendant/child combinators (folded to lowercase, so quirks mode needs no case of its own).
+fn anc_required_stylo(
+    sel: &selectors::parser::Selector<stylo::selector_parser::SelectorImpl>,
+) -> ([u16; 4], u8) {
+    use selectors::parser::{Combinator, Component};
+    let mut out = [0u16; 4];
+    let mut n = 0usize;
+    let mut iter = sel.iter();
+    // the subject compound
+    for _ in &mut iter {}
+    loop {
+        match iter.next_sequence() {
+            // `.a .b::before`: the compound before the pseudo-element link is still the subject
+            Some(Combinator::PseudoElement) => for _ in &mut iter {},
+            Some(Combinator::Descendant) | Some(Combinator::Child) => {
+                for comp in &mut iter {
+                    let t = match comp {
+                        Component::ID(v) => Some(crate::tok_bit(v.to_string().as_bytes(), true)),
+                        Component::Class(v) => Some(crate::tok_bit(v.to_string().as_bytes(), true)),
+                        Component::LocalName(l) => {
+                            Some(crate::tok_bit(l.lower_name.to_string().as_bytes(), true))
+                        }
+                        _ => None,
+                    };
+                    if let (Some(t), true) = (t, n < out.len()) {
+                        out[n] = t;
+                        n += 1;
+                    }
+                }
+            }
+            _ => break,
+        }
+    }
+    (out, n as u8)
+}
+
 struct IndexedRule {
     sel: selectors::parser::Selector<stylo::selector_parser::SelectorImpl>,
     /// **The cascade's FIRST sort, and this index did not have it.** 0 = user-agent, 1 = author.
@@ -3334,6 +3374,7 @@ impl RuleIndex {
             by_class: Default::default(),
             by_tag: Default::default(),
             universal: Vec::new(),
+            anc: Default::default(),
             layer_names: Vec::new(),
             cur_layer: UNLAYERED,
             next_layer: 0,
@@ -4752,6 +4793,11 @@ fn merge_ascending(ascending: &[(&PropertyDeclaration, Importance)]) -> Property
 }
 
 #[allow(clippy::too_many_arguments)]
+fn no_anc_filter() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| crate::incr::env_on("MANUK_NO_MIN_INDEX_CACHE"))
+}
+
 fn cascade_one_element(
     stylist: &Stylist,
     index: &RuleIndex,
@@ -4803,8 +4849,24 @@ fn cascade_one_element(
         NeedsSelectorFlags::No,
         MatchingForInvalidation::No,
     );
+    let anc = index.anc.get_or_init(|| {
+        index
+            .rules
+            .iter()
+            .map(|r| anc_required_stylo(&r.sel))
+            .collect()
+    });
+    let mut bloom: Option<crate::AncBloom> = None;
     for &i in candidates.iter() {
         let r = &index.rules[i as usize];
+        // A rule that names ancestors is skipped when one of them is nowhere above (the walk up would find none).
+        let (req, n) = &anc[i as usize];
+        if *n > 0 && !no_anc_filter() {
+            let b = bloom.get_or_insert_with(|| crate::AncBloom::of_ancestors(dom, node, true));
+            if !req[..*n as usize].iter().all(|&t| b.has(t)) {
+                continue;
+            }
+        }
         if matches_selector(&r.sel, 0, None, el, &mut ctx) {
             // A rule nested under `@container` applies only if EVERY nesting level has a matching
             // condition (comma list within a level = OR — Stylo's `container_condition_matches`

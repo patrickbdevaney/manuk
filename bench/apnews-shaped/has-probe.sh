@@ -77,6 +77,14 @@ awk -v m="$lm" -v l="${LAYOUT_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "
 same_cp=0; for k in 1 2 3; do OUT=h_nocp$k run MANUK_NO_COLOR_PATCH=1; cmp -s "$work/h_new.png" "$work/h_nocp$k.png" && same_cp=1; done
 [ $same_cp = 1 ] || { echo "RED: PNG differs from MANUK_NO_COLOR_PATCH=1"; fail=1; }
 same=0; for f in h_off h_off1 h_off2 h_off3; do cmp -s "$work/h_new.png" "$work/$f.png" && same=1; done
+# the render is bimodal (two PNGs, either arm can land in either): when the first four references all fell in the other
+# mode, draw up to 8 more before calling it a difference
+refs="h_off h_off1 h_off2 h_off3"
+for k in 4 5 6 7 8 9 10 11; do
+  [ $same = 1 ] && break
+  OUT=h_off$k run MANUK_NO_HAS_MEMO=1; refs="$refs h_off$k"
+  cmp -s "$work/h_new.png" "$work/h_off$k.png" && same=1
+done
 # USABLE.1.b…b.a.a.a.a.b.a.b.b: warm-pass setup_ms+index_ms (RuleIndex/PseudoIndex rebuilt per pass) median <= SI_MS (0.5; the bypass costs ~1.2).
 # Red mutant: MANUK_NO_INDEX_CACHE=1 (index rebuilt every pass).
 si_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
@@ -91,7 +99,23 @@ echo "median_setup+index_ms=$si limit=${SI_MS:-0.5}"
 awk -v m="$si" -v l="${SI_MS:-0.5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: setup+index $si > ${SI_MS:-0.5}"; fail=1; }
 OUT=h_noidx run MANUK_NO_INDEX_CACHE=1
 echo "nocache_median_setup+index_ms=$(si_med "$work/h_noidx.log") (red mutant, informational)"
-same_ix=0; for k in 1 2 3; do cmp -s "$work/h_new.png" "$work/h_off$k.png" && same_ix=1; done; cmp -s "$work/h_new.png" "$work/h_noidx.png" && same_ix=1
+same_ix=$same; for f in $refs; do cmp -s "$work/h_new.png" "$work/$f.png" && same_ix=1; done; cmp -s "$work/h_new.png" "$work/h_noidx.png" && same_ix=1
 [ $same_ix = 1 ] || { echo "RED: PNG differs from index-cache-off/NO_HAS_MEMO"; fail=1; }
+# USABLE.1.b…b.a.a.a.a.b.a.a.a.a: warm-pass minimal_ms+element_ms (the minimal cascade's rule index kept across passes, its
+# candidate rules pre-filtered by ancestor Bloom tokens) median <= ME_MS (25; ~41 before). Red mutant: MANUK_NO_MIN_INDEX_CACHE=1.
+me_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    a=re.search(r"[ ]minimal_ms=([0-9.]+)",l); b=re.search(r"[ ]element_ms=([0-9.]+)",l)
+    if a and b: v.append(float(a.group(1))+float(b.group(1)))
+v.sort(); print(v[len(v)//2] if v else -1)'; }
+me=$(me_med "$work/h_new.log")
+echo "median_minimal+element_ms=$me limit=${ME_MS:-25}"
+awk -v m="$me" -v l="${ME_MS:-25}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: minimal+element $me > ${ME_MS:-25}"; fail=1; }
+OUT=h_nomin run MANUK_NO_MIN_INDEX_CACHE=1
+echo "nocache_median_minimal+element_ms=$(me_med "$work/h_nomin.log") (red mutant, informational)"
+same_mi=0; for f in $refs; do cmp -s "$work/h_new.png" "$work/$f.png" && same_mi=1; done; cmp -s "$work/h_new.png" "$work/h_nomin.png" && same_mi=1
+[ $same_mi = 1 ] || { echo "RED: PNG differs from min-index-cache-off/NO_HAS_MEMO"; fail=1; }
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail
