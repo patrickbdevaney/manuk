@@ -3678,6 +3678,7 @@ dependencies = [
  "async-compression",
  "base64 0.22.1",
  "bytes",
+ "chacha20poly1305",
  "chardetng",
  "encoding_rs",
  "flate2",

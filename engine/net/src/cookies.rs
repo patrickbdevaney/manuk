@@ -297,38 +297,52 @@ impl CookieJar {
     }
 
     /// Persist cookies that survive a restart — those with an explicit, unexpired `expires`.
-    /// Session cookies (no expiry) are intentionally dropped, matching Chromium/Gecko. Writes
-    /// JSON to `path`, creating parent directories. Best-effort (returns the IO error).
-    pub fn save_to(&self, path: &std::path::Path) -> std::io::Result<()> {
-        self.save_to_at(path, SystemTime::now())
+    /// Session cookies (no expiry) are intentionally dropped, matching Chromium/Gecko. PQC.3: the JSON is
+    /// sealed (XChaCha20-Poly1305, `crate::seal`) under `key` before it touches disk; there is no plaintext writer.
+    pub fn save_sealed(&self, path: &std::path::Path, key: &[u8; 32]) -> std::io::Result<()> {
+        self.save_sealed_at(path, key, SystemTime::now())
     }
 
-    pub fn save_to_at(&self, path: &std::path::Path, now: SystemTime) -> std::io::Result<()> {
+    pub fn save_sealed_at(
+        &self,
+        path: &std::path::Path,
+        key: &[u8; 32],
+        now: SystemTime,
+    ) -> std::io::Result<()> {
         let keep: Vec<&Cookie> = self
             .cookies
             .iter()
             .filter(|c| c.expires.is_some() && !c.is_expired_at(now))
             .collect();
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let json = serde_json::to_vec_pretty(&keep).map_err(std::io::Error::other)?;
-        std::fs::write(path, json)
+        let json = serde_json::to_vec(&keep).map_err(std::io::Error::other)?;
+        crate::seal::write_private(path, &crate::seal::seal(key, &json))
     }
 
-    /// Load persistent cookies from `path`, dropping any that have since expired. A missing
-    /// or corrupt file yields an empty jar (first run / partial write are non-fatal).
-    pub fn load_from(path: &std::path::Path) -> Self {
-        Self::load_from_at(path, SystemTime::now())
+    /// Load persistent cookies from `path`, dropping any that have since expired. A missing file is an empty
+    /// jar (first run). A sealed file that does not open under `key` is an ERROR (fail closed), never an empty
+    /// jar. A legacy pre-PQC.3 plaintext file is read once and resealed by the next save.
+    pub fn load_sealed(path: &std::path::Path, key: &[u8; 32]) -> std::io::Result<Self> {
+        Self::load_sealed_at(path, key, SystemTime::now())
     }
 
-    pub fn load_from_at(path: &std::path::Path, now: SystemTime) -> Self {
+    pub fn load_sealed_at(
+        path: &std::path::Path,
+        key: &[u8; 32],
+        now: SystemTime,
+    ) -> std::io::Result<Self> {
         let mut jar = Self::new();
-        let Ok(bytes) = std::fs::read(path) else {
-            return jar;
+        let bytes = match std::fs::read(path) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(jar),
+            Err(e) => return Err(e),
         };
-        let Ok(cookies) = serde_json::from_slice::<Vec<Cookie>>(&bytes) else {
-            return jar;
+        let json = if crate::seal::is_sealed(&bytes) {
+            crate::seal::open(key, &bytes).map_err(std::io::Error::other)?
+        } else {
+            bytes // legacy plaintext
+        };
+        let Ok(cookies) = serde_json::from_slice::<Vec<Cookie>>(&json) else {
+            return Err(std::io::Error::other("cookie store is corrupt"));
         };
         for mut c in cookies {
             if c.expires.is_some() && !c.is_expired_at(now) {
@@ -337,7 +351,7 @@ impl CookieJar {
                 jar.cookies.push(c);
             }
         }
-        jar
+        Ok(jar)
     }
 
     /// Store a `Set-Cookie` header received from `url`. Returns whether it was accepted.
@@ -517,10 +531,16 @@ mod tests {
         // A persistent (expiring) login cookie, and a session cookie (no expiry).
         jar.store(&u("https://example.com/"), "login=xyz; Max-Age=1209600"); // 2 weeks
         jar.store(&u("https://example.com/"), "tmp=session");
-        jar.save_to(&path).unwrap();
+        let key = [9u8; 32];
+        jar.save_sealed(&path, &key).unwrap();
+        assert!(!std::fs::read(&path)
+            .unwrap()
+            .windows(3)
+            .any(|w| w == b"xyz"));
+        assert!(CookieJar::load_sealed(&path, &[1u8; 32]).is_err());
 
         // Reload: the login cookie survives; the session cookie is dropped.
-        let reloaded = CookieJar::load_from(&path);
+        let reloaded = CookieJar::load_sealed(&path, &key).unwrap();
         assert_eq!(
             reloaded.cookie_header(&u("https://example.com/")),
             Some("login=xyz".to_string())
@@ -530,9 +550,13 @@ mod tests {
         let past = SystemTime::now() - std::time::Duration::from_secs(3600);
         let mut jar2 = CookieJar::new();
         jar2.store(&u("https://example.com/"), "login=xyz; Max-Age=1209600");
-        jar2.save_to(&path).unwrap();
-        let expired_load =
-            CookieJar::load_from_at(&path, past + std::time::Duration::from_secs(3 * 1209600));
+        jar2.save_sealed(&path, &key).unwrap();
+        let expired_load = CookieJar::load_sealed_at(
+            &path,
+            &key,
+            past + std::time::Duration::from_secs(3 * 1209600),
+        )
+        .unwrap();
         assert_eq!(expired_load.cookie_header(&u("https://example.com/")), None);
 
         let _ = std::fs::remove_dir_all(&dir);

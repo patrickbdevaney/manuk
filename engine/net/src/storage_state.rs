@@ -134,7 +134,8 @@ pub fn grant_from_profile(profile_cookies: &std::path::Path, origin: &str) -> Re
         .host_str()
         .ok_or_else(|| anyhow!("grant origin has no host: {origin}"))?
         .to_ascii_lowercase();
-    let src = crate::cookies::CookieJar::load_from(profile_cookies);
+    let key = crate::seal::state_key().map_err(|e| anyhow!("profile cookies are sealed: {e}"))?;
+    let src = crate::cookies::CookieJar::load_sealed(profile_cookies, &key)?;
     let mut j = jar()?;
     let mut n = 0;
     for c in src.cookies() {
