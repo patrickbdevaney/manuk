@@ -3518,6 +3518,9 @@ async fn send_raw_timed(
         other => bail!("unsupported URL scheme: {other}"),
     }
     scope::check(method, url.as_str()).map_err(|e| anyhow::anyhow!(e))?;
+    if let Some(h) = url.host_str() {
+        egress::check_offline_host(h)?; // PEAK.1.4.b: MANUK_OFFLINE refuses before DNS/connect
+    }
     let trusted = TRUSTED.try_with(|_| ()).is_ok();
     if !trusted {
         egress::check_url_literal(url)?;
