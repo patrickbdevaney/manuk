@@ -99,8 +99,16 @@ fn ensure_loaded(a: &mut Areas) {
     if crate::is_ephemeral() {
         return;
     }
-    let Ok(text) = std::fs::read_to_string(store_path()) else {
-        return;
+    let text = match crate::seal::read_state(&store_path()) {
+        crate::seal::StateRead::Absent => return,
+        crate::seal::StateRead::Locked(e) => {
+            tracing::warn!(error = %e, "localStorage: sealed store not opened; starting empty, file untouched");
+            return;
+        }
+        crate::seal::StateRead::Data { text, legacy } => {
+            a.dirty |= legacy;
+            text
+        }
     };
     match serde_json::from_str::<Persisted>(&text) {
         Ok(p) if p.version == FORMAT_VERSION => a.local = p.origins,
@@ -255,9 +263,9 @@ pub fn save() {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    match serde_json::to_string(&p).map(|t| std::fs::write(&path, t)) {
+    match serde_json::to_string(&p).map(|t| crate::seal::write_state(&path, &t)) {
         Ok(Ok(())) => a.dirty = false,
-        Ok(Err(e)) => tracing::warn!(error = %e, "localStorage: write failed"),
+        Ok(Err(e)) => tracing::warn!(error = %e, "localStorage: not persisted"),
         Err(e) => tracing::warn!(error = %e, "localStorage: serialize failed"),
     }
 }
