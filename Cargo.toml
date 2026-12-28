@@ -263,3 +263,47 @@ opt-level = 3
 # FL.J1.c: the interpreter loop is the whole product of this crate; size-biased "s" cost it speed (see docs/sprint/fl/j1/fl_j1_c.md).
 [profile.release.package.manuk-ownjs]
 opt-level = 3
+
+# PEAK.2 (b): remaining hot-path crates named by docs/perf/CPU-PROFILE.md (text shaping, HTML parse, hashing).
+[profile.release.package.harfrust]
+opt-level = 3
+[profile.release.package.skrifa]
+opt-level = 3
+[profile.release.package.read-fonts]
+opt-level = 3
+[profile.release.package.swash]
+opt-level = 3
+[profile.release.package.html5ever]
+opt-level = 3
+[profile.release.package.markup5ever]
+opt-level = 3
+[profile.release.package.hashbrown]
+opt-level = 3
+[profile.release.package.rustc-hash]
+opt-level = 3
+[profile.release.package.ahash]
+opt-level = 3
+[profile.release.package.fnv]
+opt-level = 3
+[profile.release.package.smallvec]
+opt-level = 3
+[profile.release.package.servo_arc]
+opt-level = 3
+[profile.release.package.string_cache]
+opt-level = 3
+[profile.release.package.icu_segmenter]
+opt-level = 3
+[profile.release.package.unicode-bidi]
+opt-level = 3
+[profile.release.package.unicode-segmentation]
+opt-level = 3
+[profile.release.package.kurbo]
+opt-level = 3
+[profile.release.package.indexmap]
+opt-level = 3
+[profile.release.package.manuk-html]
+opt-level = 3
+[profile.release.package.manuk-text]
+opt-level = 3
+[profile.release.package.manuk-html5ever]
+opt-level = 3
