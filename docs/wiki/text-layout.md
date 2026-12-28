@@ -4080,3 +4080,12 @@ and their natural sizes land differently per run. Measure the spread before beli
 
 ## Synthetic bold (W7.H5.4.c)
 A web family with only a 400 face asked for `font-weight >= 600` is emboldened at raster time (`FontContext::needs_synthetic_bold` → `rasterize_styled`, swash `embolden`, Skia's size/24→size/32 amount); advances are unchanged. A face whose `@font-face` descriptor covers >= 600 is never emboldened. Gate `w7h54c_synthetic_bold`.
+
+## swash caches per font by `CacheKey`, and `FontRef::from_index` mints a new one every call
+
+`swash::FontRef::from_index` assigns a fresh `CacheKey` on each call, and `ShapeContext` keys its per-font
+feature/coverage store on that key. Building the `FontRef` per shaped run therefore rebuilt the store every
+run (swash `CoverageBuilder::add` / `FeatureStoreBuilder::build_stage` were ~10% of ja.wikipedia samples).
+`FaceData` now owns one `CacheKey` and `FaceData::font_ref()` builds every `FontRef` with it. Measured
+(PEAK.1.2, chrome_ver=145.0.7632.116, 6 paired runs a side): layout CPU ms ja.wikipedia 2395 -> 1535 median,
+react.dev 493 -> 459. Any new `FontRef` construction must go through `font_ref()`.
