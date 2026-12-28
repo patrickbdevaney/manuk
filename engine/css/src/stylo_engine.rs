@@ -689,7 +689,7 @@ struct IncrCache {
     sheets: Vec<Stylesheet>,
     sib: u8,
     empty: bool,
-    fp: crate::incr::FpMap,
+    fp: crate::incr::FpTable,
     /// USABLE.1.b…b.a.a: [`crate::incr::SibKeys::left_relevance`] of this pass (signature, masks).
     lrel: Option<(u64, crate::incr::FpMap)>,
     /// The style map right after the walk, BEFORE `finish_passes` — what the next pass reuses.
@@ -2080,6 +2080,9 @@ pub fn cascade_via_stylo_sized(
             has_prev.as_ref(),
             fill_prev.as_ref(),
         );
+        // USABLE.1.b…c.c.b: kept as the preorder list, not hashed (see `FpTable`); MANUK_NO_POST_LEAN=1
+        // hashes it here as before (the red mutant).
+        let fpm = crate::incr::FpTable::new(new_fp, crate::incr::env_on("MANUK_NO_POST_LEAN"));
         slots.insert(
             0,
             IncrCache {
@@ -2088,7 +2091,7 @@ pub fn cascade_via_stylo_sized(
                 sheets: incr_sheets,
                 sib: incr_sib,
                 empty: incr_empty,
-                fp: crate::incr::fp_map(new_fp),
+                fp: fpm,
                 lrel: incr_lrel,
                 walk: map,
                 minimal,
@@ -2223,6 +2226,13 @@ pub fn cascade_via_stylo_sized(
     }
 
     map
+}
+
+/// USABLE.1.b…c.c.b: bit 0 — `opacity != 1` (NaN included: the fold's own test); bit 1 — a legacy
+/// (`-webkit-*`) `text-align`. Exactly the per-style questions `fold_effective_opacity` and
+/// `apply_legacy_block_align` ask of every style before deciding whether to walk.
+fn post_flags(cs: &crate::ComputedStyle) -> u8 {
+    (cs.opacity != 1.0) as u8 | ((cs.text_align.legacy_block_align().is_some() as u8) << 1)
 }
 
 /// The passes that run over the WHOLE style map after the per-node walk: `:has()` supplement,
@@ -2378,6 +2388,8 @@ fn finish_passes(
     // 32k-entry HashMap, three Arc clones per node, was most of this stage on a one-class toggle).
     let mut rec_new: RecMap =
         rec_prev.unwrap_or_else(|| RecMap::with_capacity_and_hasher(map.len(), Default::default()));
+    // OR of `post_flags` over every style leaving recovery (the loop below visits all of `map`).
+    let mut flags = 0u8;
     timed(&mut ph.recover_ns, || {
         for (node, slot) in map.iter_mut() {
             // USABLE.1.b.a.a.a.b.b: the recovery is a pure function of (this node's style going in,
@@ -2393,6 +2405,7 @@ fn finish_passes(
                 };
                 if same_min && std::sync::Arc::ptr_eq(&p.0, slot) {
                     *slot = p.2.clone();
+                    flags |= p.3;
                     continue;
                 }
             }
@@ -2543,7 +2556,9 @@ fn finish_passes(
             cs.text_align = cs
                 .text_align
                 .resolve_physical(cs.direction == crate::Direction::Rtl);
-            rec_new.insert(*node, (src, m_arc.cloned(), slot.clone()));
+            let f = post_flags(cs);
+            flags |= f;
+            rec_new.insert(*node, (src, m_arc.cloned(), slot.clone(), f));
         }
     });
     // Nodes gone since last pass: drop their entries (ids carry a generation, so a stale one never matches).
@@ -2555,8 +2570,10 @@ fn finish_passes(
     // CSS `opacity` forms a group: it applies to the whole SUBTREE. Fold each element's own opacity
     // with its ancestors' so every box carries an *effective* opacity and paint needs no ancestor
     // context. Walk the flat tree (shadow content included) in preorder.
-    let fold_new = fold_effective_opacity(dom, map, fold_prev);
-    apply_legacy_block_align(dom, map);
+    // MANUK_NO_POST_LEAN=1: each of the two scans its whole map again (the red mutant).
+    let flags = (!crate::incr::env_on("MANUK_NO_POST_LEAN")).then_some(flags);
+    let fold_new = fold_effective_opacity(dom, map, fold_prev, flags.map(|f| f & 1 != 0));
+    apply_legacy_block_align(dom, map, flags.map(|f| f & 2 != 0));
 
     // **Shadow trees.** The walk above is over the *node* tree, and a shadow root is deliberately
     // not a child of its host — so shadow content never got a style here. Layout walks the **flat**
@@ -2599,12 +2616,17 @@ fn finish_passes(
 /// What `finish_passes`' property recovery did last pass, per node: `(style going in, MinimalCascade
 /// entry, style coming out)`. Holding the `Arc`s keeps their addresses from being reused, so a pointer
 /// comparison next pass is a sound "nothing moved".
+///
+/// The fourth field (USABLE.1.b…c.c.b) is [`post_flags`] of the style coming out, so a warm pass learns
+/// whether the opacity fold / legacy alignment have anything to do from the entries it already reads,
+/// instead of each re-reading all ~32k styles to find out.
 type RecMap = std::collections::HashMap<
     NodeId,
     (
         std::sync::Arc<crate::ComputedStyle>,
         Option<std::sync::Arc<crate::ComputedStyle>>,
         std::sync::Arc<crate::ComputedStyle>,
+        u8,
     ),
     std::hash::BuildHasherDefault<IdHasher>,
 >;
@@ -2677,7 +2699,13 @@ fn flat_kids(dom: &Dom, node: NodeId, plain: bool) -> FlatKids<'_> {
     }
 }
 
-fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>) -> FoldMemo {
+/// `any` is the answer to "does some style have `opacity != 1`?" when the caller already knows it.
+fn fold_effective_opacity(
+    dom: &Dom,
+    map: &mut StyleMap,
+    prev: Option<&FoldMemo>,
+    any: Option<bool>,
+) -> FoldMemo {
     fn walk(
         dom: &Dom,
         node: NodeId,
@@ -2718,7 +2746,7 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>
     // Identity unless some style has an opacity other than exactly 1 (NaN included): the walk only
     // ever rewrites a slot where `slot.opacity * parent` differs from `slot.opacity`, and `parent` is
     // 1.0 until an opacity != 1 is met.
-    if !map.values().any(|c| c.opacity != 1.0) {
+    if !any.unwrap_or_else(|| map.values().any(|c| c.opacity != 1.0)) {
         return new;
     }
     let plain = dom.all_shadow_roots().is_empty();
@@ -2757,7 +2785,8 @@ fn fold_effective_opacity(dom: &Dom, map: &mut StyleMap, prev: Option<&FoldMemo>
 /// per-element rule it would have had to re-derive the parent's alignment from the DOM, which is
 /// exactly the `<center>`-tag-sniffing hack this replaces (and which could only ever see one of
 /// the four ways HTML spells the legacy alignment).
-fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
+/// `any`: whether some style has a legacy alignment, when the caller already knows it.
+fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap, any: Option<bool>) {
     fn walk(
         dom: &Dom,
         node: NodeId,
@@ -2824,10 +2853,10 @@ fn apply_legacy_block_align(dom: &Dom, map: &mut StyleMap) {
         }
     }
     // Only a parent with a legacy alignment changes a child, so with none in the map the walk is a no-op.
-    if !map
-        .values()
-        .any(|c| c.text_align.legacy_block_align().is_some())
-    {
+    if !any.unwrap_or_else(|| {
+        map.values()
+            .any(|c| c.text_align.legacy_block_align().is_some())
+    }) {
         return;
     }
     let plain = dom.all_shadow_roots().is_empty();
