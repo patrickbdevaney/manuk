@@ -21,7 +21,7 @@ Verdict:
 - (b) is outside the band on 2 of 4 pages and in band on the other 2, never worse: **adopted** (Cargo.toml). +0.5% bytes.
 - (c) is outside the band on all 4 (-6..-15% CPU) but costs **+30% resident memory** (213 -> 278 MB, 2 runs each,
   same on both). Per-tab footprint is a first-class target, so mimalloc ships as the opt-in cargo feature
-  `mimalloc` (shell), **not default**; PEAK.2.a tries to keep the win while cutting the RSS.
+  `mimalloc` (shell), **not default**; PEAK.2.a tried purge/arena settings and found no config that keeps the win (see below).
 - SUCCESS.md contains no numeric binary-size threshold (checked by grep); sizes are reported, none edited.
 
 ## PGO (+BOLT) pipeline (PEAK.3)
@@ -52,3 +52,23 @@ Verdict:
   hackernews, wikipedia; bulma differs run-to-run even base-vs-base (pre-existing nondeterminism, not PGO).
 - **Not done**: the full gate wall (`verify.sh`) builds from source via cargo, so it does not exercise
   `target/pgo/manuk`; PGO changes codegen only. No wall-on-PGO-binary claim is made (follow-up PEAK.3.b).
+
+## mimalloc purge/arena settings (PEAK.2.a) — negative result
+
+Measured 2026-12-28, chrome_ver=145.0.7632.116, same fixtures/flow as above, interleaved 3 runs a side, cells are
+process CPU ms min-max and peak RSS (ru_maxrss) min-max. Settings are runtime env vars on the (c) binary (no rebuild).
+The host was loaded by other jobs (absolute CPU ms ~20% above the PEAK.2 table, wide bands), so only same-run
+comparisons count. Red control: a `/bin/false` arm prints FAILED on every fixture.
+
+| config | github CPU | github RSS | vercel RSS | cloudflare RSS | bulma RSS |
+|---|---|---|---|---|---|
+| (b) no mimalloc | 3220-3407 | 229-230 MB | 313-316 | 232-235 | 408-412 |
+| (c) mimalloc default | 2758-2973 (-14%, outside band) | 276-278 (+21%) | 381-400 | 282-288 | 477-489 |
+| (c) PURGE_DELAY=0 | 3142-3210 (in band) | 267-271 (+17%) | 352-360 | 253-262 | 436-445 |
+| (c) PURGE_DELAY=0 + ARENA_EAGER_COMMIT=0 | 3337-3569 (worse/in band) | 230-232 (+1%) | 315-317 | 237-238 | 399-402 |
+| (c) PURGE_DELAY=0 + ARENA_RESERVE=0 | 3333-3509 (in band) | 234-236 (+2%) | 320-322 | 239-241 | 403-405 |
+
+Verdict: **no setting satisfies both halves of the gate.** Every configuration with github RSS within +5% of (b) has
+lost the CPU win (github CPU band overlaps (b), bulma/cloudflare no better than (b)); every configuration that keeps
+the CPU win leaves RSS +17..+21%. Not adopted: mimalloc stays the opt-in `mimalloc` cargo feature. Not tried: a custom
+smaller-arena build of mimalloc (would need patching the dependency, which the constitution forbids).
