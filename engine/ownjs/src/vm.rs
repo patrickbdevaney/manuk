@@ -88,6 +88,10 @@ pub struct Vm {
     special: bool,
     /// first register above the running frame: where a native-initiated call may place its frame
     cur_top: usize,
+    /// compiled regular expressions, keyed by (source, flags)
+    re_cache: HashMap<(String, String), Rc<crate::regex::Regex>>,
+    /// UTF-16 units of the last string a regex ran on (dropped at GC: the handle may be reused)
+    re_text: Option<(u32, Rc<Vec<u16>>)>,
 }
 
 impl Vm {
@@ -130,6 +134,8 @@ impl Vm {
             gc_runs: 0,
             special: false,
             cur_top: 0,
+            re_cache: HashMap::new(),
+            re_text: None,
         };
         vm.a_prototype = vm.intern("prototype");
         vm.a_dunder = vm.intern("__proto__");
@@ -810,6 +816,9 @@ impl Vm {
         if self.is_error(v) {
             return self.error_text(v);
         }
+        if let Some(re) = self.regexp_text(v) {
+            return re;
+        }
         "[object Object]".into()
     }
     fn str_handle(&mut self, v: Value) -> u32 {
@@ -970,6 +979,7 @@ impl Vm {
         for f in &self.funcs {
             roots.extend_from_slice(&f.consts);
         }
+        self.re_text = None;
         self.heap.collect(&roots);
         self.gc_runs += 1;
     }
@@ -2417,6 +2427,10 @@ fn n_index_of(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
 }
 fn n_split(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
     let sv = arg(vm, b, argc, 0);
+    if sv.is_obj() {
+        let limit = arg(vm, b, argc, 1);
+        return vm.call_global("%reSplit", &[this, sv, limit]);
+    }
     if !sv.is_str() {
         return Err("TypeError: split needs a string separator in this slice".into());
     }

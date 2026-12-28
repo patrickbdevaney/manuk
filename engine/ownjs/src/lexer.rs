@@ -3,6 +3,8 @@ pub enum Tok {
     Num(f64),
     Str(String),
     Ident(String),
+    /// (pattern, flags)
+    Regex(String, String),
     Kw(&'static str),
     P(&'static str),
     Eof,
@@ -82,7 +84,13 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
             continue;
         }
         let t;
-        if c.is_ascii_digit() || (c == b'.' && b.get(i + 1).map_or(false, |d| d.is_ascii_digit())) {
+        if c == b'/' && regex_allowed(&out) {
+            let (pat, flags, end) = lex_regex(src, i)?;
+            i = end;
+            t = Tok::Regex(pat, flags);
+        } else if c.is_ascii_digit()
+            || (c == b'.' && b.get(i + 1).map_or(false, |d| d.is_ascii_digit()))
+        {
             let s = i;
             if c == b'0' && matches!(b.get(i + 1), Some(b'x') | Some(b'X')) {
                 i += 2;
@@ -127,6 +135,14 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
                         b't' => s.push('\t'),
                         b'r' => s.push('\r'),
                         b'0' => s.push('\0'),
+                        b'b' => s.push('\u{8}'),
+                        b'f' => s.push('\u{c}'),
+                        b'v' => s.push('\u{b}'),
+                        b'x' => {
+                            let h = src.get(i + 1..i + 3).ok_or("bad \\x")?;
+                            s.push(u8::from_str_radix(h, 16).map_err(|e| e.to_string())? as char);
+                            i += 2;
+                        }
                         b'u' => {
                             let h = src.get(i + 1..i + 5).ok_or("bad \\u")?;
                             s.push(
@@ -173,4 +189,41 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
         nl: true,
     });
     Ok(out)
+}
+/// `/` starts a regex literal unless the previous token can end an expression.
+fn regex_allowed(out: &[Token]) -> bool {
+    let Some(last) = out.last() else {
+        return true;
+    };
+    let after_dot = out.len() > 1 && out[out.len() - 2].t == Tok::P(".");
+    match &last.t {
+        Tok::P(p) => !matches!(*p, ")" | "]" | "++" | "--"),
+        Tok::Kw(k) => !after_dot && !matches!(*k, "this" | "true" | "false" | "null"),
+        _ => false,
+    }
+}
+/// `src[start]` is the opening `/`; returns (pattern, flags, end offset)
+fn lex_regex(src: &str, start: usize) -> Result<(String, String, usize), String> {
+    let b = src.as_bytes();
+    let (mut i, mut in_class) = (start + 1, false);
+    loop {
+        match b.get(i) {
+            None | Some(b'\n') | Some(b'\r') => {
+                return Err("unterminated regular expression".into())
+            }
+            Some(b'\\') => i += 1,
+            Some(b'[') => in_class = true,
+            Some(b']') => in_class = false,
+            Some(b'/') if !in_class => break,
+            _ => {}
+        }
+        i += 1;
+    }
+    let pat = src[start + 1..i].to_string();
+    i += 1;
+    let f = i;
+    while i < b.len() && b[i].is_ascii_alphabetic() {
+        i += 1;
+    }
+    Ok((pat, src[f..i].to_string(), i))
 }

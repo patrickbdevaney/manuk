@@ -247,6 +247,16 @@ impl Vm {
         self.method(json, "stringify", n_json_stringify);
         self.method(json, "parse", n_json_parse);
         self.set_global("JSON", json);
+        for (n, f) in [
+            ("%reCheck", n_re_check as Native),
+            ("%reExec", n_re_exec),
+            ("%reAll", n_re_all),
+            ("%reSplit", n_re_split),
+            ("%reExpand", n_re_expand),
+        ] {
+            let nf = self.native(f);
+            self.hide(g, n, nf);
+        }
         // prelude.js: Symbol, Map/Set/WeakMap/WeakSet, Reflect, array iteration helpers
         let src = include_str!("prelude.js");
         if let Err(e) = self.eval(src) {
@@ -950,14 +960,15 @@ fn n_replace(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let s = this_str(vm, this)?;
     let pat = arg(vm, b, c, 0);
     if pat.is_obj() {
-        return Err("TypeError: replace with a RegExp is not supported yet (slice .d)".into());
+        let rep = arg(vm, b, c, 1);
+        return vm.call_global("%reReplace", &[this, pat, rep]);
     }
     let p = vm.to_string(pat);
     let rep = arg(vm, b, c, 1);
     let Some(at) = s.find(&p) else {
         return ret_str(vm, s);
     };
-    let with = if rep.is_obj() {
+    let with = if is_callable(vm, rep) {
         let pv = vm.new_string(p.clone());
         let r = vm.call_value(rep, UNDEF, &[pv, Value::int(at as i32), this])?;
         vm.to_string(r)
@@ -1460,4 +1471,229 @@ fn n_reduce(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
 }
 fn n_reduce_right(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     reduce_impl(vm, this, b, c, true)
+}
+
+// ----- RegExp natives (the RegExp object and String methods are in prelude.js) -----
+impl Vm {
+    fn regex(&mut self, src: Value, flags: Value) -> R<Rc<crate::regex::Regex>> {
+        let key = (self.to_string(src), self.to_string(flags));
+        if let Some(r) = self.re_cache.get(&key) {
+            return Ok(Rc::clone(r));
+        }
+        let r = Rc::new(crate::regex::Regex::new(&key.0, &key.1)?);
+        if self.re_cache.len() >= 1000 {
+            self.re_cache.clear();
+        }
+        self.re_cache.insert(key, Rc::clone(&r));
+        Ok(r)
+    }
+    fn re_units(&mut self, s: Value) -> Rc<Vec<u16>> {
+        if s.is_str() {
+            if let Some((h, u)) = &self.re_text {
+                if *h == s.handle() {
+                    return Rc::clone(u);
+                }
+            }
+        }
+        let u = Rc::new(units(&self.to_string(s)));
+        if s.is_str() {
+            self.re_text = Some((s.handle(), Rc::clone(&u)));
+        }
+        u
+    }
+    pub(super) fn call_global(&mut self, name: &str, args: &[Value]) -> R<Value> {
+        let f = self.get_global(name).unwrap_or(UNDEF);
+        self.call_value(f, UNDEF, args)
+    }
+    /// "/source/flags" for a RegExp object (objects have no user-level ToPrimitive here)
+    pub(super) fn regexp_text(&mut self, v: Value) -> Option<String> {
+        let (s, f) = (self.intern("%source"), self.intern("%flags"));
+        let (s, f) = (self.lookup(v.handle(), s)?, self.lookup(v.handle(), f)?);
+        Some(format!("/{}/{}", self.to_string(s), self.to_string(f)))
+    }
+    /// [group 0, group 1, ...] of a match, undefined for groups that did not take part
+    fn re_groups(&mut self, text: &[u16], slots: &[usize], out: &mut Vec<Value>) {
+        for g in slots.chunks(2) {
+            out.push(if g[0] == usize::MAX || g[1] == usize::MAX {
+                UNDEF
+            } else {
+                self.new_string(from_units(&text[g[0]..g[1]]))
+            });
+        }
+    }
+    /// every match in order, sharing one step budget; an empty match advances one unit
+    fn re_matches(
+        &mut self,
+        re: &crate::regex::Regex,
+        text: &[u16],
+        limit: usize,
+    ) -> R<Vec<Vec<usize>>> {
+        let mut budget = crate::regex::Regex::budget(text.len());
+        let (mut at, mut out) = (0, vec![]);
+        while at <= text.len() && out.len() < limit {
+            let Some(m) = re.find(text, at, &mut budget)? else {
+                break;
+            };
+            at = m[1];
+            if m[0] == m[1] {
+                let pair = re.flags.unicode
+                    && text.get(at).map_or(false, |c| (0xD800..0xDC00).contains(c));
+                at += if pair { 2 } else { 1 };
+            }
+            out.push(m);
+        }
+        Ok(out)
+    }
+}
+fn n_re_check(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (s, f) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    vm.regex(s, f)?;
+    Ok(UNDEF)
+}
+/// (source, flags, string, lastIndex) -> null | [index, end, group0, ...]
+fn n_re_exec(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (s, f) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    let re = vm.regex(s, f)?;
+    let text = vm.re_units(arg(vm, b, c, 2));
+    let from = vm.to_num(arg(vm, b, c, 3));
+    let from = if from.is_nan() { 0.0 } else { from.max(0.0) };
+    if from > text.len() as f64 {
+        return Ok(NULL);
+    }
+    let mut budget = crate::regex::Regex::budget(text.len());
+    let Some(m) = re.find(&text, from as usize, &mut budget)? else {
+        return Ok(NULL);
+    };
+    let mut out = vec![Value::int(m[0] as i32), Value::int(m[1] as i32)];
+    vm.re_groups(&text, &m, &mut out);
+    Ok(vm.new_array(out))
+}
+/// (source, flags, string) -> [[index, textBefore, group0, ...], ..., tail]
+fn n_re_all(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (s, f) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
+    let re = vm.regex(s, f)?;
+    let text = vm.re_units(arg(vm, b, c, 2));
+    let ms = vm.re_matches(&re, &text, usize::MAX)?;
+    let (mut last, mut out) = (0, vec![]);
+    for m in ms {
+        let pre = if m[0] > last {
+            from_units(&text[last..m[0]])
+        } else {
+            String::new()
+        };
+        last = last.max(m[1]);
+        let mut row = vec![Value::int(m[0] as i32), vm.new_string(pre)];
+        vm.re_groups(&text, &m, &mut row);
+        out.push(vm.new_array(row));
+    }
+    out.push(vm.new_string(from_units(&text[last..])));
+    Ok(vm.new_array(out))
+}
+/// (source, flags, string, limit) -> the pieces of String.prototype.split
+fn n_re_split(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let s = arg(vm, b, c, 0);
+    let f = vm.to_string(arg(vm, b, c, 1)).replace('y', "");
+    let f = vm.new_string(f);
+    let re = vm.regex(s, f)?;
+    let text = vm.re_units(arg(vm, b, c, 2));
+    let lv = arg(vm, b, c, 3);
+    let limit = if lv.is_undef() {
+        u32::MAX as usize
+    } else {
+        vm.to_i32(lv) as u32 as usize
+    };
+    let mut budget = crate::regex::Regex::budget(text.len());
+    let mut out = vec![];
+    if limit == 0 {
+        return Ok(vm.new_array(out));
+    }
+    if text.is_empty() {
+        if re.find(&text, 0, &mut budget)?.is_none() {
+            out.push(vm.new_string(String::new()));
+        }
+        return Ok(vm.new_array(out));
+    }
+    // p: start of the current piece, at: where to look for the next separator
+    let (mut p, mut at) = (0, 0);
+    while at < text.len() {
+        let Some(m) = re.find(&text, at, &mut budget)? else {
+            break;
+        };
+        if m[0] >= text.len() {
+            break;
+        }
+        if m[1] == p {
+            at = m[0] + 1;
+            continue;
+        }
+        out.push(vm.new_string(from_units(&text[p..m[0]])));
+        vm.re_groups(&text, &m[2..], &mut out);
+        if out.len() >= limit {
+            out.truncate(limit);
+            return Ok(vm.new_array(out));
+        }
+        p = m[1];
+        at = if m[1] == m[0] { m[1] + 1 } else { m[1] };
+    }
+    out.push(vm.new_string(from_units(&text[p..])));
+    Ok(vm.new_array(out))
+}
+/// GetSubstitution: (replacement, [index, textBefore?, group0, ...], string)
+fn n_re_expand(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let rep = units(&s_arg(vm, b, c, 0));
+    let row = items(vm, arg(vm, b, c, 1))?;
+    let text = vm.re_units(arg(vm, b, c, 2));
+    let index = (vm.to_i32(row[0]) as usize).min(text.len());
+    let groups = &row[2..];
+    let matched = units(&vm.to_string(groups[0]));
+    let mut out: Vec<u16> = vec![];
+    let mut i = 0;
+    let digit = |i: usize| {
+        rep.get(i)
+            .and_then(|&d| char::from_u32(d as u32))
+            .and_then(|d| d.to_digit(10))
+            .map(|d| d as usize)
+    };
+    while i < rep.len() {
+        let next = rep.get(i + 1).copied().unwrap_or(0);
+        if rep[i] != '$' as u16 {
+            out.push(rep[i]);
+            i += 1;
+            continue;
+        }
+        i += 2;
+        match char::from_u32(next as u32).unwrap_or('\0') {
+            '$' => out.push('$' as u16),
+            '&' => out.extend(&matched),
+            '`' => out.extend(&text[..index]),
+            '\'' => out.extend(&text[(index + matched.len()).min(text.len())..]),
+            '0'..='9' => {
+                let d = digit(i - 1).unwrap();
+                let (mut n, mut used) = (d, 0);
+                if let Some(e) = digit(i) {
+                    if d * 10 + e >= 1 && d * 10 + e < groups.len() {
+                        n = d * 10 + e;
+                        used = 1;
+                    }
+                }
+                if n >= 1 && n < groups.len() {
+                    i += used;
+                    if !groups[n].is_undef() {
+                        out.extend(units(&vm.to_string(groups[n])));
+                    }
+                } else {
+                    out.push('$' as u16);
+                    i -= 1;
+                }
+            }
+            _ => {
+                out.push('$' as u16);
+                i -= 1;
+            }
+        }
+        if out.len() > 1 << 27 {
+            return Err("RangeError: Invalid string length".into());
+        }
+    }
+    ret_str(vm, from_units(&out))
 }

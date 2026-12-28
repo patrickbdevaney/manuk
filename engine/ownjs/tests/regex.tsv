@@ -1,0 +1,118 @@
+/ab+c/.test('xabbbcx')	true
+/ab+c/.test('ac')	false
+/ab*c/.exec('abbbc')[0]	abbbc
+/ab?c/.test('abbc')	false
+var m=/(\\d+)-(\\d+)/.exec('a 12-34 b');[m[0],m[1],m[2],m.index,m.input,m.length].join('|')	12-34|12|34|2|a 12-34 b|3
+/a.c/.test('a\\nc')	false
+/a.c/s.test('a\\nc')	true
+/A[b-d]+/i.exec('xaBCDe')[0]	aBCD
+/[^abc]+/.exec('abcxyzabc')[0]	xyz
+/^(0|[1-9]\\d*)$/.test('012')	false
+/^(0|[1-9]\\d*)$/.test('120')	true
+String(/^(\\d{4,})-(\\d{2})-(\\d{2})$/.exec('2026-12-28'))	2026-12-28,2026,12,28
+String(/^(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,3}))?)?$/.exec('10:20'))	10:20,10,20,,
+'  a \\t b  '.replace(/[ \\t\\n\\f\\r]+/g, ' ').replace(/^ | $/g, '')	a b
+/^[ \\t\\n\\f\\r]*([-+]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?)/.exec('  -12.5e+3px')[1]	-12.5e+3
+'"abc"'.replace(/^"|"$/g, '')	abc
+/^(video|audio)\\/webm($|;)/.test('video/webm; codecs="vp9"')	true
+'font-size-x'.replace(/-([a-z])/g, function(_, c){ return c.toUpperCase(); })	fontSizeX
+'backgroundColorX'.replace(/[A-Z]/g, function(c){ return '-' + c.toLowerCase(); })	background-color-x
+'10px ! IMPORTANT '.replace(/\\s*!\\s*important\\s*$/i, '')	10px
+String(/^([a-zA-Z][a-zA-Z0-9+.\\-]*:)\\/\\/([^\\/?#]*)([^?#]*)(\\?[^#]*)?(#.*)?$/.exec('https://a.b:8/p/q?x=1#h'))	https://a.b:8/p/q?x=1#h,https:,a.b:8,/p/q,?x=1,#h
+'http://a/b/c.html'.replace(/[^\\/]*$/, '')	http://a/b/
+'a b,c  d'.split(/[\\s,]+/).join('|')	a|b|c|d
+'a1b2c'.split(/(\\d)/).join('|')	a|1|b|2|c
+'abc'.split(/(?:)/).join('|')	a|b|c
+''.split(/x/).length	1
+''.split(/x*/).length	0
+'abc'.split(/x*/).join('|')	a|b|c
+'aXbXc'.split(/x/i, 2).join('|')	a|b
+',a,'.split(/,/).length	3
+'a1b22c333'.match(/\\d+/g).join('|')	1|22|333
+'abc'.match(/\\d/g)	null
+'abc'.match(/\\d/)	null
+'ab12'.match(/\\d+/).index	2
+'aaa'.match(/a*?/g).length	4
+'abc'.replace(/x*/g, '-')	-a-b-c-
+'aaa'.replace(/a/g, 'b')	bbb
+'john smith'.replace(/(\\w+)\\s(\\w+)/, '$2, $1')	smith, john
+'abc'.replace(/b/, "[$&$$\\x60$']")	a[b$`c]c
+'abc'.replace(/(b)/, '$2-$1-$0')	a$2-b-$0c
+'abc'.replace('b', /x/)	a/x/c
+/a{2,3}/.exec('aaaaa')[0]	aaa
+/a{2,3}?/.exec('aaaaa')[0]	aa
+/a{2,}/.exec('aaaaa')[0]	aaaaa
+/x{3}/.test('xx')	false
+/a{,2}/.test('a{,2}')	true
+/<.+>/.exec('<a><b>')[0]	<a><b>
+/<.+?>/.exec('<a><b>')[0]	<a>
+String(/(a|ab)(c|bcd)(d*)/.exec('abcd'))	abcd,a,bcd,
+String(/(z)((a+)?(b+)?(c))*/.exec('zaacbbbcac'))	zaacbbbcac,z,ac,a,,c
+String(/(a*)*/.exec('b'))	,
+String(/(a|b)*?c/.exec('ababc'))	ababc,b
+/(?:a*)+$/.exec('aaa')[0]	aaa
+/\\bfoo\\b/.test('a foo b')	true
+/\\bfoo\\b/.test('afoob')	false
+/\\Boo/.exec('foo').index	1
+/foo(?=bar)/.exec('foofoobar').index	3
+/foo(?!bar)/.exec('foobarfoo').index	6
+String(/(?=(a+))a*b\\1/.exec('baaabac'))	aba,a
+/(["'])(.*?)\\1/.exec('say "it\\'s" now')[2]	it's
+String(/(a)?b\\1c/.exec('bc'))	bc,
+'a\\nb\\nc'.match(/^./gm).join('')	abc
+'a\\nb'.match(/^./g).join('')	a
+/a$/m.test('a\\nb')	true
+/a$/.test('a\\nb')	false
+/\\d\\D\\s\\S\\w\\W/.test('1a bc!')	true
+/[\\d\\s]+/.exec('a 12 3b')[0]	 12 3
+/[^\\W\\d]+/.exec('12ab_3')[0]	ab_
+/[a\\-z]+/.exec('b-za')[0]	-za
+/[]a]/.test('a')	false
+/[^]+/.exec('a\\nb')[0].length	3
+/[\\t\\n\\f\\r \\x00>]/.test('ab>')	true
+/^[\\u0000-\\u0020]*([a-z]+):/.exec('  \\tabc:')[1]	abc
+/[.*+?^${}()|[\\]\\\\]/.test('x|y')	true
+'a.b*c'.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')	a\\.b\\*c
+/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test('a@b.co')	true
+var r=/o/g,s='foo boo',out=[],m;while((m=r.exec(s))!==null){out.push(m.index+':'+r.lastIndex)}out.join()+'/'+r.lastIndex	1:2,2:3,5:6,6:7/0
+var r=/a/g;[r.test('aa'),r.lastIndex,r.test('aa'),r.lastIndex,r.test('aa'),r.lastIndex].join()	true,1,true,2,false,0
+var r=/a/y;[r.test('ba'),r.lastIndex].join()	false,0
+var r=/a/;r.lastIndex=5;r.test('a')+':'+r.lastIndex	true:5
+String(new RegExp('a/b', 'gi'))	/a\\/b/gi
+new RegExp('a/b').source	a\\/b
+new RegExp('').source	(?:)
+new RegExp('\\\\d+','g').flags	g
+RegExp('x').test('x')	true
+var r=/q/;[r.global,r.ignoreCase,r.multiline,r instanceof RegExp,typeof r,r.source,String(r)].join()	false,false,false,true,object,q,/q/
+var f=function(){return /a/g};[f()===f(),f().lastIndex].join()	false,0
+var r;try{new RegExp('(')}catch(e){r=e.name+':'+(e instanceof SyntaxError)}r	SyntaxError:true
+var r;try{new RegExp('a','gg')}catch(e){r=e.name}r	SyntaxError
+var r;try{new RegExp('*a')}catch(e){r=e.name}r	SyntaxError
+var r;try{new RegExp('[b-a]')}catch(e){r=e.name}r	SyntaxError
+var r;try{new RegExp('a{3,1}')}catch(e){r=e.name}r	SyntaxError
+'abc'.search(/c/)	2
+'abc'.search('z')	-1
+'a.b.c'.replaceAll('.', '$&$&')	a..b..c
+'aXa'.replaceAll(/a/g, 'b')	bXb
+var it='x1y2'.matchAll(/\\d/g),o=[];if(Array.isArray(it)){o=it}else{var n;while(!(n=it.next()).done)o.push(n.value)}o.map(function(m){return m[0]+'@'+m.index}).join()	1@1,2@3
+var x=10,g=2;x/g/1	5
+var a=[8];a[0]/2/2	2
+(6)/2/3	1
+var i=6;i++/2/3	1
+var o={in:8};o.in/2/2	2
+'a/b//c'.split(/\\/+/).join('|')	a|b|c
+'[x]'.replace(/[\\][]/g, '')	x
+/ſ/i.test('s')	false
+/é+/i.exec('xÉé')[0]	Éé
+'héllo wörld'.replace(/ö/, 'o')	héllo world
+/w(.)r/.exec('é wör')[1]	ö
+/w/.exec('é w').index	2
+/^.$/u.test('😀')	true
+/^.$/.test('😀')	false
+/\\u{1F600}/u.test('😀')	true
+/(?:(a)|b)+/.exec('ab')[1]	undefined
+/((a)|b){2,3}/.exec('abab')[0]	aba
+/(?:x(?=y)y){2}z/.test('xyxyz')	true
+'2026'.replace(/(\\d)/g, '$1$1')	22002266
+'abc'.replace(/(?:)/g, ',')	,a,b,c,
+/a|/.exec('b')[0].length	0

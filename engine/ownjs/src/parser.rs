@@ -515,6 +515,15 @@ impl Parser {
         match self.next() {
             Tok::Num(n) => Ok(Expr::Num(n)),
             Tok::Str(s) => Ok(Expr::Str(s)),
+            // a literal is `new %RegExp(pattern, flags)`: a fresh object per evaluation, and the
+            // hidden binding cannot be shadowed. A bad pattern is an early (parse-time) error.
+            Tok::Regex(pat, flags) => {
+                crate::regex::Regex::new(&pat, &flags)?;
+                Ok(Expr::New(
+                    Box::new(Expr::Ident("%RegExp".into())),
+                    vec![Expr::Str(pat), Expr::Str(flags)],
+                ))
+            }
             Tok::Kw("true") => Ok(Expr::Bool(true)),
             Tok::Kw("false") => Ok(Expr::Bool(false)),
             Tok::Kw("null") => Ok(Expr::Null),

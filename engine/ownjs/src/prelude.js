@@ -29,6 +29,118 @@
     return o;
   });
 
+  // ---- RegExp (matching is native: regex.rs; %source / %flags are the object's internal slots) ----
+  var reCheck = G['%reCheck'], reExec = G['%reExec'], reAll = G['%reAll'], reSplit = G['%reSplit'], reExpand = G['%reExpand'];
+  function RegExp(pattern, flags) {
+    var src, fl;
+    if (pattern instanceof RegExp) {
+      if (!(this instanceof RegExp) && flags === undefined) { return pattern; }
+      src = pattern['%source']; fl = flags === undefined ? pattern['%flags'] : String(flags);
+    } else {
+      src = pattern === undefined ? '' : String(pattern); fl = flags === undefined ? '' : String(flags);
+    }
+    if (!(this instanceof RegExp)) { return new RegExp(src, fl); }
+    reCheck(src, fl);
+    if (src === '') { src = '(?:)'; }
+    else { var parts = src.split('\\/'); for (var i = 0; i < parts.length; i++) { parts[i] = parts[i].split('/').join('\\/').split('\n').join('\\n'); } src = parts.join('\\/'); }
+    def(this, '%source', src); def(this, '%flags', fl); def(this, 'lastIndex', 0);
+  }
+  def(G, 'RegExp', RegExp);
+  def(G, '%RegExp', RegExp);
+  function has(re, c) { return re['%flags'].indexOf(c) >= 0; }
+  function getter(name, get) { Object.defineProperty(RegExp.prototype, name, { get: get, enumerable: false, configurable: true }); }
+  getter('source', function () { return this['%source']; });
+  getter('flags', function () { var r = ''; var all = 'gimsuy'; for (var i = 0; i < 6; i++) { if (has(this, all.charAt(i))) { r = r + all.charAt(i); } } return r; });
+  getter('global', function () { return has(this, 'g'); });
+  getter('ignoreCase', function () { return has(this, 'i'); });
+  getter('multiline', function () { return has(this, 'm'); });
+  getter('dotAll', function () { return has(this, 's'); });
+  getter('unicode', function () { return has(this, 'u'); });
+  getter('sticky', function () { return has(this, 'y'); });
+  function result(row, s) {
+    var a = row.slice(2);
+    a.index = row[0]; a.input = s; a.groups = undefined;
+    return a;
+  }
+  // returns the raw [index, end, groups...] row and maintains lastIndex
+  function step(re, s) {
+    if (!(re instanceof RegExp)) { throw new TypeError('RegExp method called on an incompatible receiver'); }
+    var moving = has(re, 'g') || has(re, 'y');
+    var r = reExec(re['%source'], re['%flags'], s, moving ? re.lastIndex : 0);
+    if (moving) { re.lastIndex = r === null ? 0 : r[1]; }
+    return r;
+  }
+  defs(RegExp.prototype, {
+    exec: function (str) { var s = String(str); var r = step(this, s); return r === null ? null : result(r, s); },
+    test: function (str) { return step(this, String(str)) !== null; },
+    toString: function () { return '/' + this['%source'] + '/' + this['%flags']; }
+  });
+  function allRows(re, s) { re.lastIndex = 0; return reAll(re['%source'], re['%flags'], s); }
+  def(G, '%reReplace', function (str, p, rep) {
+    var s = String(str);
+    if (!(p instanceof RegExp)) { return s.replace(String(p), rep); }
+    var fn = typeof rep === 'function';
+    var text = fn ? '' : String(rep);
+    var rows, tail;
+    if (has(p, 'g')) {
+      rows = allRows(p, s); tail = rows.pop();
+    } else {
+      var r = step(p, s);
+      if (r === null) { return s; }
+      tail = s.slice(r[1]);
+      var pre = s.slice(0, r[0]);
+      r[1] = pre; rows = [r];
+    }
+    var out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      out.push(row[1]);
+      if (fn) {
+        var args = row.slice(2); args.push(row[0]); args.push(s);
+        out.push(String(rep.apply(undefined, args)));
+      } else {
+        out.push(reExpand(text, row, s));
+      }
+    }
+    out.push(tail);
+    return out.join('');
+  });
+  def(G, '%reSplit', function (str, p, limit) {
+    var s = String(str);
+    if (!(p instanceof RegExp)) { return s.split(String(p)); }
+    return reSplit(p['%source'], p['%flags'], s, limit);
+  });
+  function toRe(p, flags) { return p instanceof RegExp ? p : new RegExp(p, flags); }
+  defs(String.prototype, {
+    match: function (p) {
+      var s = String(this), re = toRe(p);
+      if (!has(re, 'g')) { return re.exec(s); }
+      var rows = allRows(re, s); rows.pop();
+      if (rows.length === 0) { return null; }
+      var out = []; for (var i = 0; i < rows.length; i++) { out.push(rows[i][2]); }
+      return out;
+    },
+    // returns an array, not an iterator
+    matchAll: function (p) {
+      var s = String(this);
+      if (p instanceof RegExp && !has(p, 'g')) { throw new TypeError('matchAll must be called with a global RegExp'); }
+      var re = toRe(p, 'g');
+      var rows = reAll(re['%source'], re['%flags'], s); rows.pop();
+      var out = []; for (var i = 0; i < rows.length; i++) { var a = rows[i].slice(2); a.index = rows[i][0]; a.input = s; a.groups = undefined; out.push(a); }
+      return out;
+    },
+    search: function (p) { var re = toRe(p); var r = reExec(re['%source'], re['%flags'], String(this), 0); return r === null ? -1 : r[0]; },
+    replaceAll: function (p, rep) {
+      var s = String(this);
+      if (p instanceof RegExp) {
+        if (!has(p, 'g')) { throw new TypeError('replaceAll must be called with a global RegExp'); }
+        return s.replace(p, rep);
+      }
+      var esc = String(p).replace(/[\\^$.*+?()[\]{}|\/]/g, '\\$&');
+      return s.replace(new RegExp(esc, 'g'), rep);
+    }
+  });
+
   // ---- Symbol: string-backed (typeof is 'string'; uniqueness holds, property keys work) ----
   var symN = 0;
   var registry = {};
