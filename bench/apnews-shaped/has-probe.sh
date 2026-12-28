@@ -115,7 +115,7 @@ same_pl=0; for f in $refs; do cmp -s "$work/h_nolean.png" "$work/$f.png" && same
 [ $same_pl = 1 ] || { echo "RED: PNG differs between post-lean on/off and NO_HAS_MEMO"; fail=1; }
 [ $same_ix = 1 ] || { echo "RED: PNG differs from index-cache-off/NO_HAS_MEMO"; fail=1; }
 # USABLE.1.b…b.a.a.a.a.b.a.a.a.a: warm-pass minimal_ms+element_ms (the minimal cascade's rule index kept across passes, its
-# candidate rules pre-filtered by ancestor Bloom tokens) median <= ME_MS (25; ~41 before). Red mutant: MANUK_NO_MIN_INDEX_CACHE=1.
+# candidate rules pre-filtered by ancestor Bloom tokens) median <= ME_MS (5; 22.4 at 7b997577d, 3.4 at 6380699d7; the nocache mutant is 10.1 so 5 is the tightest bar it fails). Red mutant: MANUK_NO_MIN_INDEX_CACHE=1.
 me_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
 import re,sys
 v=[]
@@ -124,8 +124,8 @@ for l in sys.stdin:
     if a and b: v.append(float(a.group(1))+float(b.group(1)))
 v.sort(); print(v[len(v)//2] if v else -1)'; }
 me=$(me_med "$work/h_new.log")
-echo "median_minimal+element_ms=$me limit=${ME_MS:-25}"
-awk -v m="$me" -v l="${ME_MS:-25}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: minimal+element $me > ${ME_MS:-25}"; fail=1; }
+echo "median_minimal+element_ms=$me limit=${ME_MS:-5}"
+awk -v m="$me" -v l="${ME_MS:-5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: minimal+element $me > ${ME_MS:-5}"; fail=1; }
 OUT=h_nomin run MANUK_NO_MIN_INDEX_CACHE=1
 echo "nocache_median_minimal+element_ms=$(me_med "$work/h_nomin.log") (red mutant, informational)"
 same_mi=0; for f in $refs; do cmp -s "$work/h_new.png" "$work/$f.png" && same_mi=1; done; cmp -s "$work/h_new.png" "$work/h_nomin.png" && same_mi=1
