@@ -1503,3 +1503,4 @@ ts	node	model	tier	rc	prompt	input_tokens	cache_creation	cache_read	input_total	
 2026-12-28 12:34:51	USABLE.1.b.a.a.a.b.b.a.a.a.a.b.a.b.a.a.a.a.a.a	sonnet	1	0	full	8	12436	87990	100434	1778	4	0.076339	21177	7e98c09c-f1bc-4eb4-8e38-a07b466d50c3	False	23643	13947	145.0.7632.116
 2026-12-28 12:35:58	USABLE.1.b.a.a.a.b.b.a.a.a.a.b.a.a.a.a.a.b.a.a.a	sonnet	1	0	pack	12	14401	144769	159182	2121	6	0.09331489999999999	19641	62c82c39-6591-4366-bfd1-6077d726ca9d	False	23720	13947	145.0.7632.116
 2026-12-28 12:43:44	USABLE.1.b.a.a.a.b.b.a.a.a.a.b.a.b.a.a.a.a.a.a.a	sonnet	1	0	full	18	14226	219746	233990	2658	9	0.10549460000000001	358333	98a83038-30f1-44b8-a991-de04a2fdce4b	False	23684	13947	145.0.7632.116
+2026-12-28 12:44:52	USABLE.1.b.a.a.a.b.b.a.a.a.a.b.a.a.a.a.a.b.a.a.a.a	sonnet	1	0	pack	14	14425	171973	186412	2248	7	0.09740530000000003	20536	37e53010-b9a5-48fe-b011-bd17b224805c	False	23763	13947	145.0.7632.116
