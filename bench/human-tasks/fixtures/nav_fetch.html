@@ -1,0 +1,9 @@
+<title>nav fetch</title><body style="margin:0;font:18px sans-serif">
+<!-- FL.H2.d (d): the submit waits for a fetch to answer, then requestSubmit()s. -->
+<form id="f" action="search.html"><input name="q" style="width:300px;height:30px"></form>
+<script>var asked = false;
+document.querySelector('input').addEventListener('keydown', function (e) {
+  if (e.key !== 'Enter' || asked) return;
+  asked = true; e.preventDefault();
+  fetch('ok.json').then(function (r) { return r.json(); }).then(function () { document.getElementById('f').requestSubmit(); });
+});</script>

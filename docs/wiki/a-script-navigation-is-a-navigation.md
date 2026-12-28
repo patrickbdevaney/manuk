@@ -148,3 +148,16 @@ a second spelling of the same one.
 ⚠ The gate is not named in `scripts/verify.sh`, which lists ~20 of `manuk-page`'s ~500 gate files
 individually. `scripts/gate-sweep.sh` runs the whole package and will pick it up. `scripts/` is
 observer-owned; this is the standing "gates the wall does not run" item, not a new one.
+
+## Draining after every event, not only during load (FL.H2.d, 2026-12-28)
+
+A script's navigation requests are queues the host has to empty: `location` (`take_script_navigation`),
+`form.submit()`/`requestSubmit()` (`take_form_submits`) and `history` (`take_history_ops`). Emptying them on the load
+path alone leaves a search box that cancels Enter and calls `form.submit()` doing nothing.
+
+Two hosts run page events: `isolation/src/bin/manuk-renderer.rs` (the default for http(s) tabs where a sandbox
+exists) and `shell/src/gui.rs` (in-process). A fix in one is not a fix in the other; check which one your repro runs
+with `MANUK_ISOLATE=0`. After any new event type, call `drain_nav` / `drain_page_requests`.
+
+A queued request of the outgoing page must not override a load already under way (`iso_surface.rs`, `loading`).
+Red control: `MANUK_NO_EVENT_NAV_DRAIN=1`.

@@ -1,0 +1,85 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+chrome	t001	search	1	1	20	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&q=manuk+browser	145.0.7632.116
+chrome	t001	search	2	1	9	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&q=manuk+browser	145.0.7632.116
+chrome	t001	search	3	1	12	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&q=manuk+browser	145.0.7632.116
+chrome	t002	search	1	1	28	url=https://www.bing.com/search?q=manuk+browser&form=QBLH&sp=-1&lq=0&pq=&sc=0-0&qs=n&sk=&cvid=	145.0.7632.116
+chrome	t002	search	2	1	12	url=https://www.bing.com/search?q=manuk+browser&form=QBLH&sp=-1&lq=0&pq=&sc=0-0&qs=n&sk=&cvid=	145.0.7632.116
+chrome	t002	search	3	1	14	url=https://www.bing.com/search?q=manuk+browser&form=QBLH&sp=-1&lq=0&pq=&sc=0-0&qs=n&sk=&cvid=	145.0.7632.116
+chrome	t006	follow3	1	1	25	3 navigations	145.0.7632.116
+chrome	t006	follow3	2	1	18	3 navigations	145.0.7632.116
+chrome	t006	follow3	3	1	18	3 navigations	145.0.7632.116
+chrome	t007	follow3	1	1	29	3 navigations	145.0.7632.116
+chrome	t007	follow3	2	1	25	3 navigations	145.0.7632.116
+chrome	t007	follow3	3	1	18	3 navigations	145.0.7632.116
+chrome	t035	follow3	1	1	111	3 navigations	145.0.7632.116
+chrome	t035	follow3	2	1	61	3 navigations	145.0.7632.116
+chrome	t035	follow3	3	1	61	3 navigations	145.0.7632.116
+chrome	t037	follow3	1	1	27	3 navigations	145.0.7632.116
+chrome	t037	follow3	2	1	19	3 navigations	145.0.7632.116
+chrome	t037	follow3	3	1	19	3 navigations	145.0.7632.116
+chrome	t039	follow3	1	1	110	3 navigations	145.0.7632.116
+chrome	t039	follow3	2	1	61	3 navigations	145.0.7632.116
+chrome	t039	follow3	3	1	61	3 navigations	145.0.7632.116
+chrome	t050	follow3	1	0	120	link 1 did not navigate	145.0.7632.116
+chrome	t050	follow3	2	0	69	error:TimeoutError:	145.0.7632.116
+chrome	t050	follow3	3	0	68	error:TimeoutError:	145.0.7632.116
+chrome	t074	search	1	1	17	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z/data=!3m1!4b1	145.0.7632.116
+chrome	t074	search	2	1	9	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z/data=!3m1!4b1	145.0.7632.116
+chrome	t074	search	3	1	9	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z/data=!3m1!4b1	145.0.7632.116
+chrome	t075	search	1	1	15	url=https://www.openstreetmap.org/search?query=manuk+browser&zoom=4&minlon=-140.80078125000003	145.0.7632.116
+chrome	t075	search	2	1	9	url=https://www.openstreetmap.org/search?query=manuk+browser&zoom=4&minlon=-125.41992187500001	145.0.7632.116
+chrome	t075	search	3	1	10	url=https://www.openstreetmap.org/search?query=manuk+browser&zoom=4&minlon=-110.03906250000001	145.0.7632.116
+chrome	t078	search	1	1	94	url=https://www.mapquest.com/search/manuk%20browser	145.0.7632.116
+chrome	t078	search	2	0	121	error:TimeoutError:	145.0.7632.116
+chrome	t078	search	3	0	121	error:TimeoutError:	145.0.7632.116
+chrome	t085	search	1	1	22	url=https://www.costco.com/s?keyword=manuk%20browser	145.0.7632.116
+chrome	t085	search	2	1	11	url=https://www.costco.com/s?keyword=manuk%20browser	145.0.7632.116
+chrome	t085	search	3	1	11	url=https://www.costco.com/s?keyword=manuk%20browser	145.0.7632.116
+chrome	t097	follow3	1	0	16	error:KeyError:'entries'	145.0.7632.116
+chrome	t097	follow3	2	1	18	3 navigations	145.0.7632.116
+chrome	t097	follow3	3	1	18	3 navigations	145.0.7632.116
+chrome	t099	follow3	1	0	86	error:TimeoutError:	145.0.7632.116
+chrome	t099	follow3	2	1	46	3 navigations	145.0.7632.116
+chrome	t099	follow3	3	0	70	error:TimeoutError:	145.0.7632.116
+manuk	t001	search	1	1	40	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&q=manuk+browser|manuk brows	145.0.7632.116
+manuk	t001	search	2	1	19	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&we_feature_name=search-from	145.0.7632.116
+manuk	t001	search	3	1	18	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&we_feature_name=search-from	145.0.7632.116
+manuk	t002	search	1	1	19	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	2	1	18	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	3	1	14	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t006	follow3	1	1	23	3 navigations	145.0.7632.116
+manuk	t006	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t006	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t007	follow3	1	1	45	3 navigations	145.0.7632.116
+manuk	t007	follow3	2	1	32	3 navigations	145.0.7632.116
+manuk	t007	follow3	3	1	34	3 navigations	145.0.7632.116
+manuk	t035	follow3	1	0	82	link 2 did not navigate	145.0.7632.116
+manuk	t035	follow3	2	0	47	link 2 did not navigate	145.0.7632.116
+manuk	t035	follow3	3	0	51	link 2 did not navigate	145.0.7632.116
+manuk	t037	follow3	1	0	84	only 2 links located	145.0.7632.116
+manuk	t037	follow3	2	0	18	only 2 links located	145.0.7632.116
+manuk	t037	follow3	3	0	18	only 2 links located	145.0.7632.116
+manuk	t039	follow3	1	1	27	3 navigations	145.0.7632.116
+manuk	t039	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t039	follow3	3	1	22	3 navigations	145.0.7632.116
+manuk	t050	follow3	1	0	56	link 2 did not navigate	145.0.7632.116
+manuk	t050	follow3	2	0	48	link 2 did not navigate	145.0.7632.116
+manuk	t050	follow3	3	0	48	link 2 did not navigate	145.0.7632.116
+manuk	t074	search	1	1	17	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t074	search	2	1	12	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t074	search	3	1	12	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t075	search	1	0	35	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	2	0	31	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	3	0	32	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t078	search	1	0	44	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	2	0	31	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	3	0	31	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t085	search	1	0	20	no search field located	145.0.7632.116
+manuk	t085	search	2	0	10	no search field located	145.0.7632.116
+manuk	t085	search	3	0	13	no search field located	145.0.7632.116
+manuk	t097	follow3	1	1	29	3 navigations	145.0.7632.116
+manuk	t097	follow3	2	1	25	3 navigations	145.0.7632.116
+manuk	t097	follow3	3	1	23	3 navigations	145.0.7632.116
+manuk	t099	follow3	1	0	44	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	2	0	27	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	3	0	27	link 1 did not navigate	145.0.7632.116

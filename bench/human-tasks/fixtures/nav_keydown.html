@@ -1,0 +1,6 @@
+<title>nav keydown</title><body style="margin:0;font:18px sans-serif">
+<!-- FL.H2.d (b): a textarea search box (google's shape): Enter is cancelled and the form submitted by script. -->
+<form id="f" action="search.html"><textarea name="q" role="searchbox" style="width:300px;height:30px"></textarea></form>
+<script>document.querySelector('textarea').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('f').submit(); }
+});</script>

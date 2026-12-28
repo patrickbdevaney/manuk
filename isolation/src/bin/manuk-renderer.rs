@@ -452,6 +452,8 @@ fn stream_probe(url: &str, fonts: &manuk_text::FontContext) -> Up {
 
 /// A GUI tab's view state. The renderer owns the scroll offset and keyboard focus.
 struct GuiTab {
+    /// An input has reached this document: what it asks for after that is not a load-time redirect.
+    touched: bool,
     scroll: f32,
     vw: f32,
     vh: f32,
@@ -465,6 +467,7 @@ struct GuiTab {
 impl Default for GuiTab {
     fn default() -> Self {
         GuiTab {
+            touched: false,
             scroll: 0.0,
             vw: 800.0,
             vh: 600.0,
@@ -506,15 +509,48 @@ impl GuiTab {
         self.focus_value = node.map(|n| value_of(p, n)).unwrap_or_default();
     }
 
-    /// What the page's script asked for while handling the last input: scroll, focus, navigation.
-    fn script_requests(&mut self, p: &mut Page) -> Option<String> {
+    /// The scroll and focus the page's script asked for.
+    fn view_requests(&mut self, p: &mut Page) {
         if let Some(&(_, y)) = p.take_scroll_requests().last() {
             self.scroll = y.clamp(0.0, self.max_scroll(p));
         }
         if let Some(&f) = p.take_focus_requests().last() {
             self.set_focused(p, f);
         }
-        p.take_script_navigation()
+    }
+
+    /// The navigation the page's scripts queued while handling the last event: `form.submit()`,
+    /// `form.requestSubmit()` (fires `submit` first), else `location = …`. Drain after EVERY event.
+    /// `click_queued` = also perform submits a click queued (false when the click's default action will).
+    fn drain_nav(&mut self, p: &mut Page, fonts: &FontContext, click_queued: bool) -> Nav {
+        self.view_requests(p);
+        if nav_drain_off() {
+            return (None, None);
+        }
+        let (direct, requested) = p.take_form_submits();
+        let mut nav: Nav = (None, None);
+        for (form, submitter) in requested {
+            if (submitter.is_none() || click_queued) && p.dispatch_submit(form, fonts, self.vw) {
+                nav = form_nav(p, form, submitter);
+            }
+        }
+        // Includes `form.submit()` called by a `submit` handler that cancelled the event just above.
+        for form in direct.into_iter().chain(p.take_form_submits().0) {
+            nav = form_nav(p, form, None);
+        }
+        let location = p.take_script_navigation();
+        if nav.0.is_none() && nav.1.is_none() {
+            nav.0 = location;
+        }
+        nav
+    }
+
+    fn history_ops(p: &Page) -> Vec<(u8, String)> {
+        let ops = p.take_history_ops();
+        if nav_drain_off() {
+            return Vec::new();
+        }
+        ops.into_iter().map(|(k, _, u)| (k, u)).collect()
     }
 
     fn blur(&mut self, p: &mut Page, fonts: &FontContext) {
@@ -542,24 +578,13 @@ impl GuiTab {
             return (None, None);
         };
         if !p.dispatch_submit(form, fonts, self.vw) {
-            return (None, None);
+            // The handler may have cancelled and then navigated itself (`form.submit()`, `location =`).
+            return self.drain_nav(p, fonts, false);
         }
-        match forms::submission_url(p.dom(), form, &p.final_url) {
-            Ok(url) => (Some(url), None),
-            Err(forms::SubmitError::PostUnsupported)
-                if forms::file_inputs(p.dom(), form).is_empty() =>
-            {
-                let post =
-                    forms::urlencoded_submission_with_submitter(p.dom(), form, &p.final_url, None)
-                        .ok()
-                        .map(|u| PostForm {
-                            url: u.url,
-                            content_type: u.content_type,
-                            body: u.body,
-                        });
-                (None, post)
-            }
-            Err(_) => (None, None),
+        let own = form_nav(p, form, None);
+        match self.drain_nav(p, fonts, false) {
+            (None, None) => own,
+            scripted => scripted,
         }
     }
 
@@ -597,9 +622,9 @@ impl GuiTab {
         };
         p.publish_view_state(0.0, self.scroll, self.focused);
         let proceed = p.dispatch_click_at(x, y, fonts, self.vw);
-        let scripted = self.script_requests(p);
-        if scripted.is_some() || !proceed {
-            return (scripted, None);
+        let scripted = self.drain_nav(p, fonts, !(proceed && default_submits(p, hit)));
+        if scripted.0.is_some() || scripted.1.is_some() || !proceed {
+            return scripted;
         }
         let mut cur = Some(hit);
         while let Some(n) = cur {
@@ -666,9 +691,14 @@ impl GuiTab {
             p.publish_view_state(0.0, self.scroll, self.focused);
             let ty = if down { "keydown" } else { "keyup" };
             let prevented = !p.dispatch_key_mods(n, ty, key, mods, fonts, self.vw);
-            let scripted = self.script_requests(p);
-            if scripted.is_some() || prevented || !down || self.focused != Some(n) {
-                return (scripted, None);
+            let scripted = self.drain_nav(p, fonts, true);
+            if scripted.0.is_some()
+                || scripted.1.is_some()
+                || prevented
+                || !down
+                || self.focused != Some(n)
+            {
+                return scripted;
             }
             match key {
                 "Enter" => {
@@ -680,6 +710,8 @@ impl GuiTab {
                 k if k.chars().count() == 1 => self.insert(p, fonts, k, false),
                 _ => {}
             }
+            // An `input` or `blur` handler run by the default action may have navigated too.
+            return self.drain_nav(p, fonts, true);
         } else if down {
             match key {
                 "ArrowDown" => self.scroll_by(p, 48.0),
@@ -690,6 +722,57 @@ impl GuiTab {
             }
         }
         (None, None)
+    }
+}
+
+/// Red control for the event drain (FL.H2.d): no script request is performed after any event.
+fn nav_drain_off() -> bool {
+    std::env::var("MANUK_NO_EVENT_NAV_DRAIN").is_ok_and(|v| v == "1")
+}
+
+/// Whether the click's default action on `hit` is a form submission.
+fn default_submits(p: &Page, hit: NodeId) -> bool {
+    let dom = p.dom();
+    let mut cur = Some(hit);
+    while let Some(n) = cur {
+        let attr = |a: &str| dom.element(n).and_then(|e| e.attr(a));
+        match dom.tag_name(n) {
+            Some("a") if attr("href").is_some() => return false,
+            Some("input") => {
+                return attr("type").is_some_and(|t| {
+                    ["submit", "button", "image"]
+                        .iter()
+                        .any(|k| t.eq_ignore_ascii_case(k))
+                })
+            }
+            Some("textarea") => return false,
+            Some("button") => return true,
+            _ => {}
+        }
+        cur = dom.parent(n);
+    }
+    false
+}
+
+/// Where submitting `form` goes (no event: the caller has already decided).
+fn form_nav(p: &Page, form: NodeId, submitter: Option<NodeId>) -> Nav {
+    use manuk_agent::forms;
+    match forms::submission_url(p.dom(), form, &p.final_url) {
+        Ok(url) => (Some(url), None),
+        Err(forms::SubmitError::PostUnsupported)
+            if forms::file_inputs(p.dom(), form).is_empty() =>
+        {
+            let post =
+                forms::urlencoded_submission_with_submitter(p.dom(), form, &p.final_url, submitter)
+                    .ok()
+                    .map(|u| PostForm {
+                        url: u.url,
+                        content_type: u.content_type,
+                        body: u.body,
+                    });
+            (None, post)
+        }
+        Err(_) => (None, None),
     }
 }
 
@@ -722,7 +805,11 @@ fn serve_tab(
     req: TabReq,
 ) -> TabReply {
     let err = |e: &str| TabReply::Err { error: e.into() };
-    let clicked = |(navigate, post): Nav| TabReply::Clicked { navigate, post };
+    let clicked = |(navigate, post): Nav, history| TabReply::Clicked {
+        navigate,
+        post,
+        history,
+    };
     match req {
         TabReq::Crash => std::process::abort(),
         TabReq::Load { url, w, h, post } => {
@@ -758,8 +845,9 @@ fn serve_tab(
                         vh: h as f32,
                         ..GuiTab::default()
                     };
-                    // Load-time `el.focus()` (autofocus) and `scrollTo`.
-                    let _ = tab.script_requests(&mut p);
+                    // Load-time `el.focus()` (autofocus) and `scrollTo`. Load-time navigations stay queued
+                    // for the first pump.
+                    tab.view_requests(&mut p);
                     let title = p
                         .dom()
                         .find_first("title")
@@ -814,9 +902,10 @@ fn serve_tab(
             None => err("no page"),
             Some(p) => {
                 let y = y + tab.scroll;
+                tab.touched = true;
                 let r = tab.click(p, fonts, x, y);
                 tab.restore_zoom(p, fonts);
-                clicked(r)
+                clicked(r, GuiTab::history_ops(p))
             }
         },
         TabReq::Key {
@@ -833,18 +922,20 @@ fn serve_tab(
                     alt: false,
                     meta,
                 };
+                tab.touched = true;
                 let r = tab.key(p, fonts, &key, down, mods);
                 tab.restore_zoom(p, fonts);
-                clicked(r)
+                clicked(r, GuiTab::history_ops(p))
             }
         },
         TabReq::Text { text } => match page.as_mut() {
             None => err("no page"),
             Some(p) => {
+                tab.touched = true;
                 tab.insert(p, fonts, &text, false);
-                let r = (tab.script_requests(p), None);
+                let r = tab.drain_nav(p, fonts, true);
                 tab.restore_zoom(p, fonts);
-                clicked(r)
+                clicked(r, GuiTab::history_ops(p))
             }
         },
         TabReq::Relayout { w, h, zoom } => match page.as_mut() {
@@ -869,8 +960,8 @@ fn serve_tab(
                     tab.vw,
                     std::time::Duration::from_millis(250),
                 ));
-                let _ = p.take_history_ops();
-                let navigate = tab.script_requests(p);
+                let (navigate, post) = tab.drain_nav(p, fonts, true);
+                let history = GuiTab::history_ops(p);
                 let moved = p.dom().mutation_seq() != seq;
                 if moved {
                     tab.restore_zoom(p, fonts);
@@ -878,6 +969,9 @@ fn serve_tab(
                 TabReply::Pumped {
                     changed: moved,
                     navigate,
+                    post,
+                    history,
+                    redirect: !tab.touched,
                 }
             }
         },

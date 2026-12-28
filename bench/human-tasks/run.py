@@ -453,13 +453,14 @@ def main():
     ap.add_argument("--tasks", default=str(HERE / "tasks.tsv")); ap.add_argument("--only", default="")
     ap.add_argument("--jobs", type=int, default=2); ap.add_argument("--mutate", default=None)
     ap.add_argument("--fixtures", action="store_true"); ap.add_argument("--out", default=None)
+    ap.add_argument("--nav-fixtures", action="store_true", help="FL.H2.d: script navigations/submits asked for by page events")
     ap.add_argument("--report", default=None, help="print the H2 row from an existing results TSV and exit")
     ap.add_argument("--rules", default="v1", choices=["v1", "v2"], help="v1 = frozen first run; v2 = pre-registered in README.md (H2 v2)")
     a = ap.parse_args()
     global RULES; RULES = a.rules
     if a.report: report(a.report); return breakdown(a.report)
     srv = None
-    if a.fixtures:
+    if a.fixtures or a.nav_fixtures:
         h = lambda *x, **k: http.server.SimpleHTTPRequestHandler(*x, directory=str(HERE / "fixtures"), **k)
         class Q(http.server.SimpleHTTPRequestHandler):
             def log_message(self, *x): pass
@@ -471,6 +472,10 @@ def main():
             cb = f"http://127.0.0.1:{srv.server_address[1]}/consent.html"
             tasks += [dict(id="fx-v2-follow3", kind="follow3", url=cb), dict(id="fx-v2-form", kind="form", url=cb)]
         a.out = a.out or f"/tmp/ht-fixtures-{RULES}.tsv"
+        if a.nav_fixtures:
+            root = f"http://127.0.0.1:{srv.server_address[1]}/"
+            tasks = [dict(id=f"fx-nav-{n}", kind=k, url=root + f"nav_{n}.html") for n, k in
+                     (("click", "follow3"), ("keydown", "search"), ("timer", "follow3"), ("fetch", "search"))]
     else:
         tasks = read_tasks(a.tasks); a.out = a.out or str(HERE / ("results.tsv" if RULES == "v1" else "results-v2.tsv"))
     if a.only: tasks = [t for t in tasks if t["id"] in a.only.split(",")]

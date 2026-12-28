@@ -1262,9 +1262,21 @@ pub struct Frame {
     pub scroll_y: f32,
 }
 
+/// What a [`IsoTab::pump`] found.
+#[derive(Debug, Default)]
+pub struct PumpOutcome {
+    /// The page's DOM moved.
+    pub changed: bool,
+    /// A navigation asked for before any input since the load: a redirect.
+    pub redirect: bool,
+    pub input: InputOutcome,
+}
+
 /// Where a click or key press wants the tab to go next, if anywhere.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct InputOutcome {
+    /// History API ops the page queued, `(kind, url)`.
+    pub history: Vec<(u8, String)>,
     pub navigate: Option<String>,
     pub post: Option<proto::PostForm>,
 }
@@ -1520,7 +1532,15 @@ impl IsoTab {
 
     fn input(&mut self, req: proto::TabReq) -> Result<InputOutcome, RendererError> {
         match self.ask(req)? {
-            proto::TabReply::Clicked { navigate, post } => Ok(InputOutcome { navigate, post }),
+            proto::TabReply::Clicked {
+                navigate,
+                post,
+                history,
+            } => Ok(InputOutcome {
+                navigate,
+                post,
+                history,
+            }),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }
@@ -1555,10 +1575,24 @@ impl IsoTab {
         }
     }
 
-    /// Let the page's event loop run with no input (timers, fetch/XHR). `(changed, navigation the script asked for)`.
-    pub fn pump(&mut self) -> Result<(bool, Option<String>), RendererError> {
+    /// Let the page's event loop run with no input (timers, fetch/XHR).
+    pub fn pump(&mut self) -> Result<PumpOutcome, RendererError> {
         match self.ask(proto::TabReq::Pump)? {
-            proto::TabReply::Pumped { changed, navigate } => Ok((changed, navigate)),
+            proto::TabReply::Pumped {
+                changed,
+                navigate,
+                post,
+                history,
+                redirect,
+            } => Ok(PumpOutcome {
+                changed,
+                redirect,
+                input: InputOutcome {
+                    navigate,
+                    post,
+                    history,
+                },
+            }),
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }

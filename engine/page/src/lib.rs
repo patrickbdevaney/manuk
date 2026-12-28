@@ -12748,6 +12748,11 @@ impl Page {
         }
     }
 
+    /// Forget the submits a click queued, for a host whose own default action is about to submit.
+    pub fn discard_click_submits(&self) {
+        self.pending_submits.borrow_mut().clear();
+    }
+
     /// The base URL for resolving relative request URLs (page `fetch`/XHR targets).
     pub fn base_url(&self) -> &str {
         &self.final_url

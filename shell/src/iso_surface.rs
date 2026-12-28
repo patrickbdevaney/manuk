@@ -109,6 +109,8 @@ pub struct IsoPane {
     pub content_height: f32,
     /// Scroll offset of the frame currently shown.
     pub scroll_y: f32,
+    /// Loads sent and not yet answered.
+    loading: u32,
 }
 
 enum Cmd {
@@ -165,7 +167,7 @@ enum Ev {
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
     Scrolled(Snap),
     /// The page's own event loop moved (timers, fetch/XHR) with no input; not an answer to a command.
-    Pumped(Option<String>, Snap),
+    Pumped(InputOutcome, bool, Snap),
     Dead(bool, Snap),
 }
 
@@ -186,6 +188,12 @@ pub struct PaneUpdate {
     pub navigate: Option<String>,
     /// A form POST the renderer reported.
     pub post: Option<PostForm>,
+    /// History API ops the page queued, `(kind, url)`.
+    pub history: Vec<(u8, String)>,
+    /// `navigate` came from a pump (timer, fetch, load), not from an input.
+    pub unprompted: bool,
+    /// ...and before any input since the load: a redirect.
+    pub redirect: bool,
     /// The text runs changed: find results need recomputing.
     pub runs_changed: bool,
     /// A load finished: the new title.
@@ -221,10 +229,14 @@ impl IsoPane {
                     {
                         let pr = t.pump();
                         last_pump = std::time::Instant::now();
-                        if let Ok((changed, navigate)) = pr {
-                            if changed || navigate.is_some() {
+                        if let Ok(o) = pr {
+                            let o_active = o.changed
+                                || o.input.navigate.is_some()
+                                || o.input.post.is_some()
+                                || !o.input.history.is_empty();
+                            if o_active {
                                 active_until = last_pump + std::time::Duration::from_secs(10);
-                                if etx.send(Ev::Pumped(navigate, snap(&t))).is_err() {
+                                if etx.send(Ev::Pumped(o.input, o.redirect, snap(&t))).is_err() {
                                     break;
                                 }
                                 wake();
@@ -303,6 +315,7 @@ impl IsoPane {
             dirty: true,
             sync: std::env::var("MANUK_ISO_SYNC").is_ok_and(|v| v == "1"),
             drop_keys: std::env::var("MANUK_ISO_DROP_KEYS").is_ok_and(|v| v == "1"),
+            loading: 0,
             runs: Vec::new(),
             content_height: 0.0,
             scroll_y: 0.0,
@@ -330,15 +343,26 @@ impl IsoPane {
         }
         u.changed = true;
         let s = match ev {
-            Ev::Pumped(navigate, s) => {
-                if navigate.is_some() {
-                    u.navigate = navigate;
+            // What the OUTGOING page asked for must not override the load that is already queued.
+            Ev::Pumped(_, _, s) if self.loading > 0 => s,
+            Ev::Pumped(out, redirect, s) => {
+                if out.navigate.is_some() {
+                    u.navigate = out.navigate;
+                    u.redirect = redirect;
+                    u.unprompted = true;
+                }
+                if out.post.is_some() {
+                    u.post = out.post;
+                }
+                if self.loading == 0 {
+                    u.history.extend(out.history);
                 }
                 self.dirty = true;
                 self.request_runs();
                 s
             }
             Ev::Loaded(r, downloaded, s) => {
+                self.loading = self.loading.saturating_sub(1);
                 match r {
                     Ok(()) if downloaded.is_some() => u.downloaded = downloaded,
                     Ok(()) => {
@@ -366,6 +390,7 @@ impl IsoPane {
                 if out.post.is_some() {
                     u.post = out.post;
                 }
+                u.history.extend(out.history);
                 self.dirty = true;
                 self.request_runs();
                 s
@@ -426,6 +451,7 @@ impl IsoPane {
     ) -> PaneUpdate {
         self.url = url.to_string();
         self.dirty = true;
+        self.loading += 1;
         self.runs.clear();
         self.scroll_y = 0.0;
         self.send(Cmd::Load {

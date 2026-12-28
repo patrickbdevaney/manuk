@@ -176,15 +176,21 @@ pub enum TabReply {
     Clicked {
         navigate: Option<String>,
         post: Option<PostForm>,
+        /// `history.pushState`/`replaceState`/`back`/`forward`/`go` the page's script queued, as `(kind, url)`.
+        history: Vec<(u8, String)>,
     },
     Runs {
         runs: Vec<TextRun>,
         content_height: f32,
     },
-    /// After a [`TabReq::Pump`]: whether the page's DOM moved, and a navigation its script asked for.
+    /// After a [`TabReq::Pump`]: whether the page's DOM moved, and what its scripts asked for.
     Pumped {
         changed: bool,
         navigate: Option<String>,
+        post: Option<PostForm>,
+        history: Vec<(u8, String)>,
+        /// The navigation was asked for before any input since the load: a redirect, so it replaces the entry.
+        redirect: bool,
     },
     Scrolled {
         scroll_y: f32,

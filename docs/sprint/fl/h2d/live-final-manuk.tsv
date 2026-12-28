@@ -1,0 +1,43 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t001	search	1	0	39	url_after=https://duckduckgo.com/|DuckDuckGo - Protection. Privacy. Peace of mind. — manuk	145.0.7632.116
+manuk	t001	search	2	1	29	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&we_feature_name=search-from	145.0.7632.116
+manuk	t001	search	3	1	25	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&q=manuk+browser|manuk brows	145.0.7632.116
+manuk	t002	search	1	1	22	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	2	1	20	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t002	search	3	1	18	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t006	follow3	1	1	24	3 navigations	145.0.7632.116
+manuk	t006	follow3	2	1	23	3 navigations	145.0.7632.116
+manuk	t006	follow3	3	1	21	3 navigations	145.0.7632.116
+manuk	t007	follow3	1	1	60	3 navigations	145.0.7632.116
+manuk	t007	follow3	2	1	35	3 navigations	145.0.7632.116
+manuk	t007	follow3	3	1	38	3 navigations	145.0.7632.116
+manuk	t035	follow3	1	0	98	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	2	0	35	link 1 did not navigate	145.0.7632.116
+manuk	t035	follow3	3	0	35	link 1 did not navigate	145.0.7632.116
+manuk	t037	follow3	1	0	82	link 1 did not navigate	145.0.7632.116
+manuk	t037	follow3	2	0	36	link 1 did not navigate	145.0.7632.116
+manuk	t037	follow3	3	0	36	link 1 did not navigate	145.0.7632.116
+manuk	t039	follow3	1	1	33	3 navigations	145.0.7632.116
+manuk	t039	follow3	2	1	23	3 navigations	145.0.7632.116
+manuk	t039	follow3	3	1	24	3 navigations	145.0.7632.116
+manuk	t050	follow3	1	1	75	3 navigations	145.0.7632.116
+manuk	t050	follow3	2	1	55	3 navigations	145.0.7632.116
+manuk	t050	follow3	3	1	60	3 navigations	145.0.7632.116
+manuk	t074	search	1	1	19	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t074	search	2	1	13	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t074	search	3	1	13	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t075	search	1	0	37	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	2	0	32	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t075	search	3	0	33	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t078	search	1	0	44	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	2	0	33	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t078	search	3	0	33	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t085	search	1	0	51	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t085	search	2	0	36	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t085	search	3	0	38	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t097	follow3	1	1	30	3 navigations	145.0.7632.116
+manuk	t097	follow3	2	1	27	3 navigations	145.0.7632.116
+manuk	t097	follow3	3	1	27	3 navigations	145.0.7632.116
+manuk	t099	follow3	1	0	53	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	2	0	27	link 1 did not navigate	145.0.7632.116
+manuk	t099	follow3	3	0	27	link 1 did not navigate	145.0.7632.116

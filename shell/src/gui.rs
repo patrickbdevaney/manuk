@@ -531,6 +531,11 @@ impl App {
                         drew = page.advance_live_clock(fonts, w, dt.min(250));
                     }
                 });
+                // A timer may have fetched, submitted or navigated, drawn or not.
+                self.pump_fetches();
+                self.pump_websockets();
+                self.pump_messages();
+                self.drain_page_requests(false);
                 if drew {
                     self.rerender();
                 }
@@ -842,13 +847,23 @@ impl App {
         self.handle_history_ops();
         // A handler may have posted a cross-window message — route it to the target tab.
         self.pump_messages();
-        if prevented {
+        // The default submit below fires the form itself, so the click's own queued submit is dropped.
+        let default = (!prevented).then(|| self.classify_page_click(doc_x, doc_y));
+        if matches!(default, Some(PageAction::Submit(_))) {
+            if let Some(p) = self.page.as_ref() {
+                p.discard_click_submits();
+            }
+        }
+        if self.drain_page_requests(true) {
+            return;
+        }
+        let Some(default) = default else {
             tracing::info!("click: default action prevented by page JS");
             self.rerender();
             return;
-        }
+        };
 
-        match self.classify_page_click(doc_x, doc_y) {
+        match default {
             PageAction::Media(node) => {
                 self.blur_focused_input();
                 tracing::info!("click: toggle media playback");
@@ -1017,6 +1032,10 @@ impl App {
         // of this very click/Enter, so an agent- or script-driven submit never prompts.
         self.offer_save_prompt();
 
+        // The handler may have navigated itself (`form.submit()`, `location =`), cancelled or not.
+        if self.drain_page_requests(true) {
+            return;
+        }
         if !proceed {
             tracing::info!("submit: the page called preventDefault() — no navigation, as intended");
             return;
@@ -1100,6 +1119,48 @@ impl App {
         self.start_post_nav(post.content_type, post.body, initiator);
     }
 
+    /// **Perform what the page's scripts asked for while handling an event** — history ops,
+    /// `form.submit()`/`requestSubmit()`, `location = …`. Called after every page event, not just
+    /// during load. `user` = the event was a person's input. Returns whether a document navigation
+    /// started (the caller then skips the default action).
+    fn drain_page_requests(&mut self, user: bool) -> bool {
+        if std::env::var("MANUK_NO_EVENT_NAV_DRAIN").is_ok_and(|v| v == "1") {
+            return false;
+        }
+        self.handle_history_ops();
+        let gen = self.nav_gen;
+        self.pump_form_submits();
+        if self.nav_gen != gen {
+            return true;
+        }
+        if let Some(url) = self.page.as_ref().and_then(|p| p.take_script_navigation()) {
+            if url != self.url {
+                if user {
+                    self.goto(&url);
+                } else {
+                    self.navigate_unprompted(&url, false);
+                }
+            }
+        }
+        self.nav_gen != gen
+    }
+
+    /// A navigation no input asked for. Bounded like the other redirect chains; a `redirect` replaces
+    /// the current history entry, anything later is a new one.
+    fn navigate_unprompted(&mut self, url: &str, redirect: bool) {
+        if url == self.url || self.redirect_hops >= 5 {
+            return;
+        }
+        self.redirect_hops += 1;
+        tracing::info!(%url, hop = self.redirect_hops, "following a script navigation");
+        self.goto_no_history(url);
+        if redirect {
+            self.history.replace_current(url.to_string());
+        } else {
+            self.history.push(url.to_string());
+        }
+    }
+
     /// Drain `form.submit()` / `form.requestSubmit()` calls that scripts queued.
     ///
     /// `submit()` does NOT fire the event (a script calling it has already decided); `requestSubmit()`
@@ -1174,6 +1235,8 @@ impl App {
                 page.relayout_zoomed(&self.fonts, width, zoom);
             }
         }
+        self.pump_fetches();
+        self.drain_page_requests(true);
         self.rerender();
     }
 
@@ -1995,7 +2058,9 @@ impl App {
         // W7.H5.2: a redirect asked for from DOMContentLoaded/load (jQuery-ready / Drupal behaviors:
         // europa.eu `location.replace`s to the browser language there) was taken and dropped, because
         // the window only looked right after the blocking scripts. Same rules, same hop counter.
-        if self.follow_script_navigation() {
+        let gen = self.nav_gen;
+        self.pump_form_submits();
+        if self.nav_gen != gen || self.follow_script_navigation() {
             return;
         }
         self.rerender();
@@ -4107,8 +4172,12 @@ impl App {
             Some(p) => p.take_history_ops(),
             None => return,
         };
+        self.apply_history_ops(ops.into_iter().map(|(k, _, u)| (k, u)).collect());
+    }
+
+    fn apply_history_ops(&mut self, ops: Vec<(u8, String)>) {
         let mut routed = false;
-        for (kind, _state, url) in ops {
+        for (kind, url) in ops {
             match kind {
                 0 => {
                     if !url.is_empty() {
@@ -4149,11 +4218,14 @@ impl App {
             if !self.omnibox_open {
                 self.omnibox_input = self.url.clone();
             }
-            let (title, height) = self
-                .page
-                .as_ref()
-                .map(|p| (p.title.clone(), p.content_height))
-                .unwrap_or_default();
+            let (title, height) = match (self.page.as_ref(), self.iso.get_mut(&self.tab_id)) {
+                (Some(p), None) => (p.title.clone(), p.content_height),
+                (_, Some(t)) => (t.title.clone(), t.content_height),
+                _ => Default::default(),
+            };
+            // A browser records a client-side route in history like any other visit.
+            let url = self.url.clone();
+            self.record_visit(&url, &title);
             self.browser
                 .set_loaded(self.tab_id, self.url.clone(), title, height);
             self.rerender();
@@ -4352,8 +4424,13 @@ impl App {
                 self.find_session.len()
             );
         }
+        self.apply_history_ops(u.history);
         if let Some(l) = u.navigate {
-            self.goto(&l);
+            if u.unprompted {
+                self.navigate_unprompted(&l, u.redirect);
+            } else {
+                self.goto(&l);
+            }
         }
         if let Some(p) = u.post {
             self.post_navigate(manuk_agent::forms::UrlencodedPost {
@@ -4486,6 +4563,7 @@ impl App {
         self.handle_window_opens();
         self.pump_fetches();
         self.pump_websockets();
+        self.drain_page_requests(false);
     }
 
     /// Apply the view changes a script asked for: scrolling and focus. The host owns the viewport
@@ -5119,6 +5197,8 @@ impl App {
             })
             .is_some();
         if fired {
+            self.pump_fetches();
+            self.drain_page_requests(true);
             self.rerender();
         }
     }
@@ -5342,6 +5422,11 @@ impl App {
                         !p.dispatch_key_mods(node, "keydown", &kname, mods, &self.fonts, width)
                     })
                     .unwrap_or(false);
+                // A search box that cancels Enter and calls `form.submit()` itself lands here.
+                self.pump_fetches();
+                if self.drain_page_requests(true) {
+                    return true;
+                }
                 if prevented {
                     self.rerender();
                     return true;
@@ -5644,6 +5729,7 @@ impl App {
                 // A handler may have sent a frame, opened another socket, or issued a fetch.
                 self.pump_websockets();
                 self.pump_fetches();
+                self.drain_page_requests(false);
                 self.rerender();
             }
             NavEvent::PageFetchStream { gen, id, event } => {
@@ -5672,6 +5758,8 @@ impl App {
                     manuk_net::save_cookies();
                     manuk_net::webstorage::save();
                 }
+                // `.then` reactions run at the headers as well as at the end.
+                self.drain_page_requests(false);
                 // Repaint on EVERY step, which is the visible half of streaming — this is what
                 // makes the answer type itself out instead of appearing when the body completes.
                 self.rerender();

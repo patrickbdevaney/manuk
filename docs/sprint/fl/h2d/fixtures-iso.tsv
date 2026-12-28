@@ -1,0 +1,5 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	fx-nav-click	follow3	1	1	22	3 navigations	145.0.7632.116
+manuk	fx-nav-fetch	search	1	1	13	url=http://127.0.0.1:40395/search.html?q=manuk+browser|results — manuk	145.0.7632.116
+manuk	fx-nav-keydown	search	1	1	13	url=http://127.0.0.1:40395/search.html?q=manuk+browser|results — manuk	145.0.7632.116
+manuk	fx-nav-timer	follow3	1	1	24	3 navigations	145.0.7632.116

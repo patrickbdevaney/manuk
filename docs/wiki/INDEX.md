@@ -514,6 +514,7 @@
   - L73 · The measurement
   - L105 · Where it is
   - L128 · ⚠ M6 — the refusal had two clauses and one of them could never be checked
+  - L152 · Draining after every event, not only during load (FL.H2.d, 2026-12-28)
 
 ## The start edge of the scrolling area — two bugs a fixture with a zero could not see
 `docs/wiki/a-sentinel-that-is-also-a-legal-value.md`
@@ -4155,4 +4156,4 @@
 
 
 ---
-3226 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3227 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
