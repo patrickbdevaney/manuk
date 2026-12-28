@@ -5,7 +5,7 @@ no unmeasured claim words may appear outside the Known-gaps quotes.
   readme-check.py --emit        print the table block
   readme-check.py               check README.md (exit 1 on mismatch or banned word)
   readme-check.py --selftest    prove the check goes red on a changed cell and on a banned word
-Rule: the latest row in file order per (arm, slice, task, run), from a day that covers the whole slice, is the measurement; rows at another chrome_ver
+Rule: runs 1-3 only; the latest row in file order per (arm, slice, task, run), from a day that covers the whole slice, is the measurement; rows at another chrome_ver
 (or suite) are ignored. Pass per run = tasks with pass==1 in that run. Run with `python3 -I`.
 """
 import csv, os, re, sys
@@ -23,6 +23,10 @@ def table():
     kept = []
     for r in csv.DictReader(open(os.path.join(ROOT, "docs/sprint/SCOREBOARD.tsv")), delimiter="\t"):
         if r["chrome_ver"] != PIN or r["slice"] not in SUITES or not r["suite_hash"].startswith(SUITES[r["slice"]]):
+            continue
+        # Only the protocol's three runs count; experiment batches (run 101, 201, 211, ...) are other measurements and,
+        # left in, no day ever covers every (task, run), so the cell goes empty.
+        if r["run"] not in ("1", "2", "3"):
             continue
         kept.append(r)
     # A re-run of only some tasks on one arm must not replace cells beside arms that were not re-run: a day's rows
