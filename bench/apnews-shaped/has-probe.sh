@@ -57,6 +57,17 @@ v.sort(); print(v[len(v)//2] if v else -1)'; }
 sp=$(sp_med "$work/h_new.log")
 echo "median_setup+post_ms=$sp limit=${SP_MS:-10}"
 awk -v m="$sp" -v l="${SP_MS:-10}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: setup+post $sp > ${SP_MS:-10}"; fail=1; }
+# USABLE.1.b…b.a.b.c.c.b: warm-pass post_ms alone (fingerprint table kept as a list, fold/legacy-align scans answered
+# by recovery's flags) median <= POST_MS (2; ~2.1 before, ~0.9 after). Red mutant: MANUK_NO_POST_LEAN=1.
+post_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=sorted(float(m.group(1)) for l in sys.stdin for m in [re.search(r"[ ]post_ms=([0-9.]+)",l)] if m)
+print(v[len(v)//2] if v else -1)'; }
+pm=$(post_med "$work/h_new.log")
+echo "median_post_ms=$pm limit=${POST_MS:-2}"
+awk -v m="$pm" -v l="${POST_MS:-2}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: post $pm > ${POST_MS:-2}"; fail=1; }
+OUT=h_nolean run MANUK_NO_POST_LEAN=1
+echo "nolean_median_post_ms=$(post_med "$work/h_nolean.log") (red mutant, informational)"
 # USABLE.1.b…b.a.a.a.a.b.a.b.a: a warm toggle that changed only the text colour must not re-lay-out the page. Per warm
 # pass (a CASCADE PHASES line opens a pass; the first is the cold one) sum the layout total_ms lines; the median over
 # passes (0 when the pass skipped layout) must be <= LAYOUT_MS (10). Red mutant: MANUK_NO_COLOR_PATCH=1 (~50 ms again).
@@ -100,6 +111,8 @@ awk -v m="$si" -v l="${SI_MS:-0.5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED
 OUT=h_noidx run MANUK_NO_INDEX_CACHE=1
 echo "nocache_median_setup+index_ms=$(si_med "$work/h_noidx.log") (red mutant, informational)"
 same_ix=$same; for f in $refs; do cmp -s "$work/h_new.png" "$work/$f.png" && same_ix=1; done; cmp -s "$work/h_new.png" "$work/h_noidx.png" && same_ix=1
+same_pl=0; for f in $refs; do cmp -s "$work/h_nolean.png" "$work/$f.png" && same_pl=1; done; cmp -s "$work/h_new.png" "$work/h_nolean.png" && same_pl=1
+[ $same_pl = 1 ] || { echo "RED: PNG differs between post-lean on/off and NO_HAS_MEMO"; fail=1; }
 [ $same_ix = 1 ] || { echo "RED: PNG differs from index-cache-off/NO_HAS_MEMO"; fail=1; }
 # USABLE.1.b…b.a.a.a.a.b.a.a.a.a: warm-pass minimal_ms+element_ms (the minimal cascade's rule index kept across passes, its
 # candidate rules pre-filtered by ancestor Bloom tokens) median <= ME_MS (25; ~41 before). Red mutant: MANUK_NO_MIN_INDEX_CACHE=1.

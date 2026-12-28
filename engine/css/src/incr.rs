@@ -735,6 +735,83 @@ pub(crate) fn fp_map(v: Vec<(NodeId, u64)>) -> FpMap {
     m
 }
 
+/// USABLE.1.b…c.c.b: what the planner asks of last pass's fingerprints. `i` is the index of `n` in this
+/// pass's (preorder) fingerprint list, so a table kept in the same order can answer by position.
+pub(crate) trait FpLookup {
+    fn get_at(&self, i: usize, n: &NodeId) -> Option<&u64>;
+    fn contains_node(&self, n: &NodeId) -> bool;
+    /// The nodes listed last pass that are not in `new_fp`.
+    fn removed_from(&self, new_fp: &[(NodeId, u64)]) -> Vec<NodeId>;
+}
+
+impl FpLookup for FpMap {
+    fn get_at(&self, _i: usize, n: &NodeId) -> Option<&u64> {
+        self.get(n)
+    }
+    fn contains_node(&self, n: &NodeId) -> bool {
+        self.contains_key(n)
+    }
+    fn removed_from(&self, new_fp: &[(NodeId, u64)]) -> Vec<NodeId> {
+        let live: std::collections::HashSet<NodeId> = new_fp.iter().map(|(n, _)| *n).collect();
+        self.keys().copied().filter(|n| !live.contains(n)).collect()
+    }
+}
+
+/// USABLE.1.b…c.c.b: last pass's fingerprints kept as the preorder list [`incr_fingerprints`] made, not as
+/// a hash table. Hashing all ~32k entries into an [`FpMap`] was ~0.6 ms of every warm pass, and a pass
+/// that moved no node finds every node at the same index (a positional hit is exact: node ids are unique
+/// in the list). The table is built only when a lookup misses its position — the DOM's shape changed.
+pub(crate) struct FpTable {
+    v: Vec<(NodeId, u64)>,
+    map: std::cell::OnceCell<FpMap>,
+}
+
+impl FpTable {
+    /// `eager`: build the hash table now (`MANUK_NO_POST_LEAN=1`, the red mutant: the old per-pass cost).
+    pub(crate) fn new(v: Vec<(NodeId, u64)>, eager: bool) -> Self {
+        let t = FpTable {
+            v,
+            map: std::cell::OnceCell::new(),
+        };
+        if eager {
+            t.map();
+        }
+        t
+    }
+    pub(crate) fn len(&self) -> usize {
+        self.v.len()
+    }
+    pub(crate) fn map(&self) -> &FpMap {
+        self.map.get_or_init(|| {
+            let mut m = FpMap::with_capacity_and_hasher(self.v.len(), Default::default());
+            m.extend(self.v.iter().copied());
+            m
+        })
+    }
+    /// Same nodes in the same order as `new_fp` (the hashes may differ).
+    fn same_nodes(&self, new_fp: &[(NodeId, u64)]) -> bool {
+        self.v.len() == new_fp.len() && self.v.iter().zip(new_fp).all(|(a, b)| a.0 == b.0)
+    }
+}
+
+impl FpLookup for FpTable {
+    fn get_at(&self, i: usize, n: &NodeId) -> Option<&u64> {
+        match self.v.get(i) {
+            Some((m, h)) if m == n => Some(h),
+            _ => self.map().get(n),
+        }
+    }
+    fn contains_node(&self, n: &NodeId) -> bool {
+        self.map().contains_key(n)
+    }
+    fn removed_from(&self, new_fp: &[(NodeId, u64)]) -> Vec<NodeId> {
+        if self.same_nodes(new_fp) {
+            return Vec::new();
+        }
+        self.map().removed_from(new_fp)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SibKeys {
     all: bool,
@@ -1217,7 +1294,7 @@ impl SibKeys {
 /// their style alone and re-walks them only if it moved. (The Stylo path re-runs `:has` over the whole map.)
 pub(crate) fn incr_has_checks(
     dom: &Dom,
-    cache_fp: &FpMap,
+    cache_fp: &(impl FpLookup + ?Sized),
     new_fp: &[(NodeId, u64)],
     sib: u8,
     sheets: &[Stylesheet],
@@ -1227,8 +1304,8 @@ pub(crate) fn incr_has_checks(
     }
     let keys = SibKeys::of(sheets);
     let mut out: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
-    for (c, h) in new_fp {
-        if cache_fp.get(c) == Some(h) {
+    for (i, (c, h)) in new_fp.iter().enumerate() {
+        if cache_fp.get_at(i, c) == Some(h) {
             continue;
         }
         let mut x = Some(*c);
@@ -1344,7 +1421,7 @@ fn keys_deep_for(sheets: &[Stylesheet], dom: &Dom, n: NodeId) -> bool {
 
 /// The subtree roots to re-walk and the nodes that left the document, or `None` = do the full cascade.
 pub(crate) fn incr_plan(
-    cache_fp: &FpMap,
+    cache_fp: &(impl FpLookup + ?Sized),
     cache_sib: u8,
     dom: &Dom,
     new_fp: &[(NodeId, u64)],
@@ -1375,7 +1452,7 @@ pub(crate) fn incr_plan(
 /// that style came out unchanged. A root that is `changed` for any other reason is never listed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn incr_plan_ex(
-    cache_fp: &FpMap,
+    cache_fp: &(impl FpLookup + ?Sized),
     cache_sib: u8,
     dom: &Dom,
     new_fp: &[(NodeId, u64)],
@@ -1407,8 +1484,8 @@ pub(crate) fn incr_plan_ex(
     let mut fp_changed: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
     // own content moved, neighbours did not (the candidates of the `left_rel` shortcut)
     let mut own_only: std::collections::HashSet<NodeId> = std::collections::HashSet::new();
-    for (n, h) in new_fp {
-        match cache_fp.get(n) {
+    for (i, (n, h)) in new_fp.iter().enumerate() {
+        match cache_fp.get_at(i, n) {
             Some(o) if o == h => {}
             // only a neighbour moved: its own style may have (a structural selector), its subtree
             // only if the sheets say so — the same case as a sibling the expansion below adds
@@ -1435,12 +1512,7 @@ pub(crate) fn incr_plan_ex(
             }
         }
     }
-    let live: std::collections::HashSet<NodeId> = new_fp.iter().map(|(n, _)| *n).collect();
-    let removed: Vec<NodeId> = cache_fp
-        .keys()
-        .copied()
-        .filter(|n| !live.contains(n))
-        .collect();
+    let removed: Vec<NodeId> = cache_fp.removed_from(new_fp);
     // A moved node can change what a sibling matches — but only on the side the sheets' structural
     // selectors look at: `+`/`~`/`:nth-child` read the siblings BEFORE the subject (so the LATER ones
     // move), `:nth-last-*` the ones after it (EARLIER ones move). `:first/:last/:only-child` need nothing
@@ -1486,13 +1558,13 @@ pub(crate) fn incr_plan_ex(
             };
             let mut stable: Vec<NodeId> = Vec::new();
             for &k in &kids[..from] {
-                if !snapshot.contains(&k) && cache_fp.contains_key(&k) {
+                if !snapshot.contains(&k) && cache_fp.contains_node(&k) {
                     stable.push(k);
                 }
             }
             for &k in &kids[from..to] {
                 let deep = !snapshot.contains(&k) && keys.deep_candidate_given(dom, k, &stable);
-                if !snapshot.contains(&k) && cache_fp.contains_key(&k) {
+                if !snapshot.contains(&k) && cache_fp.contains_node(&k) {
                     stable.push(k);
                 }
                 if snapshot.contains(&k) {
@@ -1690,6 +1762,44 @@ pub fn incr_stats() -> (u64, u64, u64, u64) {
 mod tests {
     use super::*;
     use crate::{MinimalCascade, StyleMap};
+
+    /// USABLE.1.b…c.c.b: the positional table answers every planner question exactly as the hash map
+    /// does — same shape (all positional hits), a node inserted, one removed, a reordering.
+    #[test]
+    fn fp_table_answers_like_fp_map() {
+        let old: Vec<(NodeId, u64)> = (1..=50u64).map(|i| (NodeId(i), i * 7)).collect();
+        let mut news: Vec<Vec<(NodeId, u64)>> = vec![old.clone()];
+        let mut ins = old.clone();
+        ins.insert(10, (NodeId(99), 1));
+        ins[30].1 = 0;
+        news.push(ins);
+        let mut rm = old.clone();
+        rm.remove(3);
+        news.push(rm);
+        let mut rev = old.clone();
+        rev.reverse();
+        news.push(rev);
+        let map = fp_map(old.clone());
+        for (k, new) in news.iter().enumerate() {
+            let t = FpTable::new(old.clone(), false);
+            for (i, (n, _)) in new.iter().enumerate() {
+                assert_eq!(t.get_at(i, n), map.get_at(i, n), "case {k} node {n:?}");
+                assert_eq!(t.contains_node(n), map.contains_node(n));
+            }
+            let (mut a, mut b) = (t.removed_from(new), map.removed_from(new));
+            a.sort_by_key(|n| n.0);
+            b.sort_by_key(|n| n.0);
+            assert_eq!(a, b, "case {k}");
+            assert_eq!(t.len(), map.len());
+        }
+        // the unchanged shape never builds the table
+        let t = FpTable::new(old.clone(), false);
+        for (i, (n, _)) in old.iter().enumerate() {
+            t.get_at(i, n);
+        }
+        assert!(t.removed_from(&old).is_empty());
+        assert!(t.map.get().is_none());
+    }
 
     const HTML: &str = "<html><head><style>\
         .a .b { color: red } .open > p { margin-left: 7px } li + li { padding-top: 3px }\
