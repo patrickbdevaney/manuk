@@ -92,3 +92,26 @@ for p in R:
     for f, n in h["funcs"]:
         print(f"| {n/h['total']*100:.1f} | `{f[:110]}` |")
     print()
+
+print("## Per-stage subsystem split of main-thread samples (PEAK.1.3)\n")
+print("Sampler windows are the RENDER PHASE stage boundaries (same CLOCK_MONOTONIC for samples and stage lines). Subsystem = leaf-function name match,")
+print("so `script engine` is time inside SpiderMonkey/bindings itself and `style`/`layout`/`paint` inside a script stage is engine work the script triggered.\n")
+for p in R:
+    h = p.get("hot")
+    if not h or not h.get("stage_split"): continue
+    rows = [(n, v) for n, v in h["stage_split"].items() if v["total"] >= 100 and ("settle" in n or "load_event" in n or "script" in n or "deferred" in n or "blocking" in n)]
+    if not rows: continue
+    print(f"### {p['url']}\n")
+    print("| stage | samples | top subsystems (% of the stage's samples) |\n|---|---|---|")
+    for n, v in sorted(rows, key=lambda kv: -kv[1]["total"]):
+        print(f"| {n} | {v['total']} | " + ", ".join(f"{k.split(' (')[0]} {c/v['total']*100:.0f}%" for k, c in v["subsystems"][:5]) + " |")
+    print()
+
+# red control (PEAK.1.3): a page whose sampler windows did not line up with the stage lines must not pass silently
+for p in R:
+    h = p.get("hot")
+    if h and h.get("total", 0) >= 1000:
+        ss = h.get("stage_split") or {}
+        inside = sum(v["total"] for n, v in ss.items() if not n.startswith("(after last stage"))
+        if inside < 0.8 * h["total"]:
+            sys.exit(f"cpu-profile-report: {p['url']}: only {inside}/{h['total']} samples fall inside a RENDER PHASE window; stage split invalid")

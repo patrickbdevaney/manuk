@@ -9,7 +9,7 @@ profile lines (per-stage wall + process cpu_ms), /proc/<pid>/task/*/stat polled 
 CPU, thread count, cores busy), and a ptrace PC sampler (scripts/cpu-profile-samp.c) on an unstripped build
 for the hot-function list. The sampler sees the MAIN thread only; off-main CPU is reported by thread name.
 """
-import argparse, collections, json, os, re, subprocess, sys, time, glob
+import argparse, collections, json, os, re, subprocess, sys, time, glob, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -137,12 +137,12 @@ def phase_cpu(stages):
 
 
 SUBSYS = [
-    ("script engine (mozjs/ownjs/dom bindings)", ("js::", "mozjs", "ownjs", "JS_", "manuk_js", "spidermonkey", "jsapi")),
+    ("script engine (mozjs/ownjs/dom bindings)", ("js::", "JS::", "JSContext", "EnterJit", "mozilla::", "(script engine)", "mozjs", "ownjs", "JS_", "manuk_js", "spidermonkey", "jsapi")),
     ("html parse/tokenize", ("html5ever", "markup5ever", "tendril", "tokenizer", "tree_builder")),
     ("style (stylo/selectors/css)", ("stylo", "selectors::", "style::", "manuk_css", "cssparser", "cascade", "servo_arc")),
     ("layout (taffy/manuk_layout/text shaping)", ("taffy", "manuk_layout", "parley", "swash", "skrifa", "harfbuzz", "rustybuzz", "fontdb", "manuk_text", "fontique")),
     ("paint/raster (tiny-skia/manuk_paint)", ("tiny_skia", "manuk_paint", "fdeflate", "png::", "image::", "resvg")),
-    ("memory (alloc/free/memcpy/memset)", ("malloc", "free", "alloc::", "memcpy", "memmove", "memset", "realloc", "RawVec", "hashbrown")),
+    ("memory (alloc/free/memcpy/memset)", ("memory)", "malloc", "free", "alloc::", "memcpy", "memmove", "memset", "realloc", "RawVec", "hashbrown")),
     ("net/tls/crypto", ("rustls", "ring::", "aws_lc", "hyper", "h2::", "tokio", "manuk_net", "brotli", "flate2", "miniz")),
 ]
 
@@ -167,13 +167,24 @@ def sample_hot(prof_bin, url, maxs=60, us=500):
     env = dict(os.environ)
     for f in (out, f"{d}/maps.txt"):
         if os.path.exists(f): os.remove(f)
+    # PEAK.1.3: the child's RENDER PHASE lines come back through a pipe, stamped with time.monotonic() on arrival,
+    # so each sample (stamped by the sampler on the same CLOCK_MONOTONIC) can be assigned to a stage window.
+    env["MANUK_RENDER_PHASES"] = "1"
     sp = subprocess.Popen([samp, str(us), out, str(maxs), os.path.abspath(prof_bin), "render", url, "--gui-path"], cwd=d, env=env,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1,
+                          start_new_session=True)
+    marks = []  # (monotonic s at line arrival, stage name)
+    def rd():
+        for l in sp.stdout:
+            m = re.search(r"RENDER PHASE name=(\S+)", ANSI.sub("", l))
+            if m: marks.append((time.monotonic(), m.group(1)))
+    rth = threading.Thread(target=rd, daemon=True); rth.start()
     try:
         sp.wait(timeout=maxs + 30)
     except subprocess.TimeoutExpired:
         os.killpg(sp.pid, 9)  # the sampler and its traced child; keep whatever samples were written
         sp.wait()
+    rth.join(5)
     try:
         mp = open(f"{d}/maps.txt").read().splitlines()
     except OSError:  # < 1000 samples: no maps snapshot, so no function attribution for this page
@@ -184,7 +195,23 @@ def sample_hot(prof_bin, url, maxs=60, us=500):
             base = int(l.split("-")[0], 16); break
     if base is None:
         return None
-    c = collections.Counter(int(l, 16) for l in open(out) if l.strip())
+    pcs = [(int(a) / 1e9, int(b, 16)) for a, b in (l.split() for l in open(out) if l.strip())]
+    c = collections.Counter(pc for _, pc in pcs)
+    # PCs outside the main binary: name them by their /proc/PID/maps region instead of lumping them as "other"
+    regions = []
+    for l in mp:
+        f = l.split()
+        if len(f) >= 6 and "x" in f[1]:
+            lo, hi = (int(x, 16) for x in f[0].split("-"))
+            regions.append((lo, hi, f[5]))
+    def region(pc):
+        for lo, hi, nm in regions:
+            if lo <= pc < hi:
+                nm = nm.rsplit("/", 1)[-1]
+                return ("js::jit generated code (script engine)" if "js-executable" in nm else
+                        "libc/libm/libstdc++ memcpy-malloc-math (memory)" if nm.startswith(("libc.", "libm.", "libstdc++", "libgcc")) else
+                        f"(lib: {nm})")
+        return "(kernel/unmapped)"
     tot = sum(c.values())
     addrs = [a for a in c if base <= a < base + 0x20000000]
     if not addrs: return dict(total=tot, funcs=[])
@@ -198,8 +225,20 @@ def sample_hot(prof_bin, url, maxs=60, us=500):
         i += 3
     F = collections.Counter()
     for a, n in c.items():
-        F[fn.get(a, "(other: kernel/libc/unmapped)")] += n
-    return dict(total=tot, funcs=F.most_common(20), subsystems=classify(F))
+        F[fn.get(a) or region(a)] += n
+    # per-stage split: a stage's window is (previous stage's end line, its own end line]
+    bounds = []; prev = 0.0
+    for t, name in marks:
+        bounds.append((prev, t, name)); prev = t
+    per = collections.defaultdict(collections.Counter)
+    for t, pc in pcs:
+        for lo, hi, name in bounds:
+            if lo < t <= hi:
+                per[name][fn.get(pc) or region(pc)] += 1; break
+        else:
+            per["(after last stage / before first mark)"][fn.get(pc) or region(pc)] += 1
+    stages = {name: dict(total=sum(Fs.values()), subsystems=classify(Fs), funcs=Fs.most_common(8)) for name, Fs in per.items()}
+    return dict(total=tot, funcs=F.most_common(20), subsystems=classify(F), stage_split=stages)
 
 
 def main():

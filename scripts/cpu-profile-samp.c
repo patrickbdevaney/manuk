@@ -1,5 +1,5 @@
 /* PEAK.1: ptrace PC sampler for the MAIN thread of a child, RUNNING samples only.
- * usage: cpu-profile-samp US OUT_RIPS MAX_SECS cmd args...   (writes ./maps.txt at sample 1000)
+ * usage: cpu-profile-samp US OUT_RIPS MAX_SECS cmd args...   (writes ./maps.txt at sample 1000); each OUT line is "monotonic_ns rip"
  * perf is blocked on this host (perf_event_paranoid=4). Derived from target/u1b-prof/samp.c (FL.J1.c.a);
  * differs by: skips the sample when /proc/PID/stat says the thread is not in state R (a thread blocked on
  * the network or a futex is not CPU time), and stops itself after MAX_SECS wall. */
@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
       if ((st >> 16) == PTRACE_EVENT_STOP) {
         struct user_regs_struct r;
         if (ptrace(PTRACE_GETREGS, p, 0, &r) == 0) {
-          fprintf(o, "%llx\n", r.rip); n++;
+          fprintf(o, "%lld %llx\n", (long long)t1.tv_sec * 1000000000LL + t1.tv_nsec, r.rip); n++; /* PEAK.1.3: CLOCK_MONOTONIC ns, same clock as python time.monotonic() */
           if (n == 1000) { char c[64]; sprintf(c, "cat /proc/%d/maps > maps.txt", p); if (system(c)) {} }
         }
         ptrace(PTRACE_CONT, p, 0, 0); break;
