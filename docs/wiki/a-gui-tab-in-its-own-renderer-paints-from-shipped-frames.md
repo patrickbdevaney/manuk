@@ -1,6 +1,6 @@
 # A GUI tab in its own renderer paints from shipped frames
 
-With `MANUK_ISOLATE=1` the shell (`shell/src/gui.rs`, `shell/src/iso_surface.rs`) keeps an `IsoTab` per http(s) tab in `App.iso`
+By default on Linux (`MANUK_ISOLATE=0` opts out, FL.S1.c) the shell (`shell/src/gui.rs`, `shell/src/iso_surface.rs`) keeps an `IsoTab` per http(s) tab in `App.iso`
 (keyed by `TabId`) instead of an in-process `Page`. `start_fetch` diverts to `iso_load`; `paint_and_upload` asks the renderer for a
 frame sized to the area below the chrome and `Canvas::from_rgba` wraps the composed window bytes (premultiplied RGBA, same as
 `rgba_bytes`). Wheel goes to `TabReq::ScrollBy`, a tap to `TabReq::Click` (the renderer hit-tests; a link target comes back and the

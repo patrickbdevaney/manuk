@@ -29,7 +29,7 @@ fn mutated(what: &str) -> bool {
 
 /// `MANUK_ISOLATE=1`: the page runs in a sandboxed renderer.
 pub fn requested() -> bool {
-    manuk_isolation::isolate_requested()
+    manuk_isolation::agent_isolate_requested()
 }
 
 pub struct IsolatedBackend {

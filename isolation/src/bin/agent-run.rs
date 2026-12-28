@@ -14,7 +14,7 @@
 
 use anyhow::{bail, Context, Result};
 use manuk_agent::{env, groq, run_task, AgentConfig, InferenceBackend, LoopBrowser};
-use manuk_isolation::{isolate_requested, AgentBackend, NetFetcher};
+use manuk_isolation::{agent_isolate_requested, AgentBackend, NetFetcher};
 
 fn main() -> Result<()> {
     // Untrusted pages: jitless engine + landlock, applied before the runtime spawns any thread.
@@ -25,7 +25,7 @@ fn main() -> Result<()> {
     let jitless = args.iter().any(|a| a == "--jitless");
     let mut grants = manuk_agent::confine::Grants::default();
     let renderer = std::env::current_exe()?.with_file_name("manuk-renderer");
-    if isolate_requested() {
+    if agent_isolate_requested() {
         // The broker may execute its renderer and the dynamic loader that starts it, nothing else by path.
         // (A loader can be asked to run other readable programs, so this is weaker than the in-process
         // runner's no-exec; the page's own script is in the renderer, which forbids `execve` outright.)

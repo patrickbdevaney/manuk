@@ -1,4 +1,4 @@
-//! W7.S6.a.c.a: the GUI shell's side of process-per-tab. With `MANUK_ISOLATE=1` an http(s) tab is an
+//! W7.S6.a.c.a: the GUI shell's side of process-per-tab. By default on Linux (`MANUK_ISOLATE=0` opts out) an http(s) tab is an
 //! [`IsoTab`] (its own sandboxed `manuk-renderer`): the renderer ships the page frame, the shell blits it under
 //! the chrome and sends wheel/click/keys as `TabReq`s; find and selection run here over the renderer's text runs. A dead renderer turns only that tab into a crash page;
 //! Ctrl+R / the reload button respawns it.
@@ -12,9 +12,27 @@ use manuk_isolation::proto::{PostForm, TextRun};
 use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, TabState};
 use manuk_paint::Canvas;
 
-/// Isolation is requested (`MANUK_ISOLATE=1`).
+/// GUI tabs are isolated: the default on Linux (see [`manuk_isolation::isolate_requested`]), if the renderer
+/// binary is there to run. A default that cannot be honoured runs in-process and says so once; an explicit
+/// `MANUK_ISOLATE=1` does not fall back.
 pub fn enabled() -> bool {
-    manuk_isolation::isolate_requested()
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let explicit = std::env::var("MANUK_ISOLATE").is_ok_and(|v| v == "1");
+        let requested = manuk_isolation::isolate_requested();
+        let on = effective(requested, explicit, renderer_exe().exists());
+        if requested && !on {
+            tracing::warn!(
+                "tab isolation is OFF: no renderer binary at {} (build it with `cargo build --release -p manuk-isolation`)",
+                renderer_exe().display()
+            );
+        }
+        on
+    })
+}
+
+fn effective(requested: bool, explicit: bool, renderer_present: bool) -> bool {
+    requested && (explicit || renderer_present)
 }
 
 /// Only network documents are isolated; `about:`/`file:` pages stay in-process.
@@ -576,4 +594,18 @@ pub fn cmd_probe(args: &[String]) -> Result<()> {
         a.pid().unwrap_or(0)
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_default_without_a_renderer_binary_stays_in_process() {
+        assert!(super::effective(true, false, true));
+        assert!(!super::effective(true, false, false));
+        assert!(
+            super::effective(true, true, false),
+            "explicit =1 never falls back"
+        );
+        assert!(!super::effective(false, false, true));
+    }
 }
