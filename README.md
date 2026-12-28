@@ -3,9 +3,10 @@
 **An independent web browser, written in Rust, for agents and for people.**
 
 Manuk is a browser engine an AI agent drives directly: the model calls a tool and the engine acts, with no separate
-browser process, automation protocol or scripting harness in between. It is a full browser, not a headless subset:
-cookies, sessions, storage, logins, frames, shadow DOM, media and JavaScript web apps. And the same engine runs a
-desktop browser for people, which aims to be fast, light and capable enough to be someone's everyday browser.
+browser process, automation protocol or scripting layer in between. It is a full browser, not a headless subset:
+cookies, sessions, storage, logins, frames, shadow DOM, popups, uploads, downloads, PDFs, media and JavaScript web
+apps. The same engine runs a desktop browser for people, which aims to be fast, light and capable enough to be
+someone's everyday browser.
 
 ## The goal
 
@@ -14,29 +15,33 @@ desktop browser for people, which aims to be fast, light and capable enough to b
   person: layout, accessibility, sessions, forms, uploads, popups and complex web apps.
 - **For people: a daily driver.** A snappy, lightweight, polished browser where the sites people use every day work and
   look right, with the features they expect from a modern browser.
-- **Secure by construction.** Memory-safe Rust, per-site sandboxed renderers, continuous fuzzing, and agent-specific
-  protections such as origin grants and hiding text a person cannot see.
+- **Secure by construction.** Memory-safe Rust, per-site sandboxed renderers, continuous fuzzing, post-quantum key
+  exchange on every TLS connection, secrets sealed at rest, and agent-specific protections such as origin grants and
+  hiding text a person cannot see.
 - **Built from first principles where it makes the browser better,** including work toward our own JavaScript engine.
   Every claim is measured against a pinned Chrome build, three runs per number, with the bar written before the work.
 
 ## How it performs
 
 Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (a Chrome-backed MCP server, Playwright
-MCP), with three runs per number and the bars written before the runs. The numbers go from the whole workload down to
-a single action, because a single fast action means little on its own.
+MCP), with three runs per number, reported as a min-max band, and the bars written before the runs. A difference inside
+the band is not counted as a difference. Figures as of 2026-12-27.
 
-| at a glance | Manuk engine | Chrome-backed MCP server |
+| at a glance | Manuk engine | Chrome-driven |
 |---|---|---|
-| **time per browser action** (p50 per tool call, browser only) | **40 ms** | 1,068 ms |
+| **time per browser action** (p50 per tool call, browser only) | **15 ms** | 1,072 ms |
 | **memory per agent**, 5 agents (peak PSS) | **117 MB** | 482 MB |
 | **agents that fit in 8 GB** with every task succeeding | **93-100+** | 37-39 (best Chrome setup) |
-| **whole task with a model** (Haiku, median, thinking included) | **7.0 s** | 10.0 s |
+| **whole task with a model** (gpt-oss-120b on Groq, median) | **5.5 s** | 10.8 s |
+| **completed tasks per minute**, 20 agents each driven by a model | **323** | 128 |
+| **60-flow full-browser suite**, passes per run | **60 / 60 / 60** | 57 / 57 / 54 (Playwright) |
 
-The first two rows are the browser on its own; the last two show what that buys in a real workload. Details below.
+The first three rows are the browser on its own; the rest are what that buys in real workloads. Details below.
 
 **Many agents on one machine.** The pre-registered concurrency study runs scripted agents (fixed action sequences on
-local pages and frozen copies of real pages; no model, so only the browser is measured) inside a fixed 8 GB memory budget, and finds how many agents fit before tasks start
-failing ([`docs/sprint/CONCURRENCY.md`](docs/sprint/CONCURRENCY.md), CONC.5):
+local pages and frozen copies of real pages; no model, so only the browser is measured) inside a fixed 8 GB memory
+budget, and finds how many agents fit before tasks start failing
+([`docs/sprint/CONCURRENCY.md`](docs/sprint/CONCURRENCY.md)):
 
 | in an 8 GB budget | Manuk engine | best Chrome setup (one Chrome, a context per agent) | one Chrome per agent |
 |---|---|---|---|
@@ -45,52 +50,107 @@ failing ([`docs/sprint/CONCURRENCY.md`](docs/sprint/CONCURRENCY.md), CONC.5):
 | completed scripted tasks per minute, 100 agents | **1,318**, success 1.00 | out of memory | out of memory |
 | memory per completed task, 50 agents | **~10 MB** | 26 MB (needed a 24 GB budget) | - |
 
-**One agent, end to end, with a model.** On the project's 40-task suite with Haiku, an agent on the engine passes
-**39 of 40** tasks (38 for the same agent on Chrome) with **0 failures caused by the engine**, using about the same
-tokens (6,750 per task against 6,918). A whole task, model thinking included, takes a median **7.0 s against 10.0 s**.
-The averages are about equal (11.5 s against 11.0 s) because of a long tail on our side, and at this model speed the
-model's own thinking is most of the wait. The engine's lead should grow as inference gets faster; that is measured next
-(below).
+**Agents with a model, end to end.** With gpt-oss-120b on Groq driving, a whole task takes a median **5.5 s** on the
+engine against **10.8 s** through a Chrome-backed MCP server and 10.5 s through Playwright. The browser is about 4% of
+the engine arm's wall time, against 47% for the Chrome-backed server. With 20 agents at once the engine completes
+**323 tasks per minute** (20.1x one agent, at 261 MB peak memory for all 20) against 128 for the Chrome-backed server
+(at 4.5 GB). With Haiku on the project's own 40-task suite, the engine passes **40, 40 and 38** of 40 per run, and every
+task passes in at least 2 of 3 runs. In a warm, three-run comparison on that suite it used **40.5% fewer billed tokens**
+than Playwright MCP, passing 100% of tasks against 96.7%. Sources:
+[`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md).
 
-**One action, the browser alone.** Underneath those totals, on the same 8 traces
-([`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md)):
+**A full browser, not a subset.** The 60-flow full-browser suite (rules frozen before the first run) covers persisted
+profiles, logins and session reuse, uploads and downloads, popups and new tabs, iframes, shadow DOM, single-page apps
+and PDFs. The engine passes **60 of 60 in every run**, with **0 engine-attributed failures**; Playwright with Chrome
+passes 54-57 (most of its misses are PDF flows). In a 1,000-flow reliability soak on one process tree the engine had **0
+crashes and 0 hangs**.
+
+**One action, the browser alone** ([`docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md`](docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md),
+one agent, scripted traces):
 
 | per agent | Manuk engine | Chrome-backed MCP server | Lightpanda (no layout) |
 |---|---|---|---|
-| time per tool call, p50 | **40 ms** | 1,068 ms | 4 ms |
-| memory, 1 agent (peak PSS) | **137 MB** | 664 MB | 27 MB |
+| time per tool call, p50 | **14.8 ms** [13.5-17.3] | 1,072 ms | 2.8 ms |
+| memory, 1 agent (peak PSS) | **69 MB** | 651 MB | 19 MB |
 | memory per agent, 5 agents | **117 MB** | 482 MB | 13 MB |
 
-That is about 26x less time per action and about a quarter of the memory per agent. Lightpanda is lighter and faster
-still because it does no layout; getting within 2x of it while keeping a real layout engine is an open target.
+That is about 70x less time per action and about a quarter of the memory per agent of the Chrome-backed server.
+Lightpanda does no layout, which is why its numbers are smaller; getting within 2x of it while keeping a real layout
+engine is an open target (today about 5x).
 
-**Not measured yet,** and next: many agents with real models working at once (the concurrency study's second layer),
-and the end-to-end task time with a fast-inference model, split per turn into model, browser and harness time.
+## For people: the desktop browser
 
-## What else it does
+The desktop browser (`shell`) runs on Manuk's own engine: tabs with hibernation, history, bookmarks, downloads, find in
+page, zoom, session restore, an encrypted credential store with origin-scoped autofill, and built-in ad and tracker
+blocking. Measured against the same Chrome on a corpus of real sites
+([`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md), row H3):
 
-- **Fork a loaded page in 4.8 ms.** `--zygote-after-load` loads a page once and forks a session per agent: 64 of 64
-  forks from a page with a 3.9 MB DOM acted independently, at a median of 8.7 MB private memory each, each with its
-  own randomness and TLS state. `--zygote` serves each connection as a fresh session (first page in 42-44 ms).
-- **Deterministic replay.** With `--deterministic`, the page's accessibility tree was identical on 10 of 10 runs, idle
-  and under load; `--record` and `--replay` reload a session with no network.
-- **Resistant to hidden instructions.** On the 8-task hidden-instruction slice the engine followed none, in every run.
-- **A real JavaScript platform.** Speedometer 3.1 runs to completion (all 20 suites). The latest full
-  web-platform-tests sweep passed 484,877 subtests across 28 areas with 0 crashes.
-- **A desktop browser on its own engine.** Tabs, history, bookmarks, downloads, find, zoom, session restore and
-  built-in ad and tracker blocking, at about 95 MB per tab on the median test site.
-- **Security work that finds real bugs.** 10 fuzz targets run nightly and have found and fixed crashes in media
-  demuxing, audio headers and CSS parsing. Per-site sandboxed renderer processes run GUI tabs and agent sessions
-  (`MANUK_ISOLATE=1`) and are being made the default.
+| daily-driver feel, 3 runs | Manuk | Chrome |
+|---|---|---|
+| cold start, median of 6 sites | **2.05-2.6 s** | 2.9-3.5 s |
+| memory per tab | **203-205 MB** | 1,595-1,612 MB (whole process tree) |
+| input latency, p95 | **7.0-7.2 ms** | 9.7-10.6 ms |
+| scroll frame time p95, median site / worst site | **1.7-1.8 ms / 21 ms** | - |
 
-**Where it is still catching up.** On a 52-site test of everyday websites, about 4 in 10 render as usable compared with
-Chrome and about 1 in 5 are still broken; making the sites people use every day work is the main human-browser work.
-On the 10 external agent tasks, the engine passes 5-7 per run against 7-8 for Playwright. Open targets and every
-limit: [`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
+Recent work made heavy pages cheaper to keep alive: a one-class style toggle on a 31,700-node page now restyles from 1
+root instead of 179, and the peak memory of a large news page fell from 4.6-4.9 GB to about 1.1 GB.
 
-It runs on two interchangeable backends behind one set of MCP tools: the **Manuk engine** (default), and a
-**Chrome backend** (`--backend chrome`) that drives a pinned Chrome for Testing with its sandbox on. Footprint
-methods and the per-process comparisons: [`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md).
+**Where it is still catching up.** On the 52-site everyday-website test, **42-44%** of sites render as usable against
+Chrome and **20-23%** are scored broken. At least five of the broken ones are artefacts of the reference (Chrome's own
+screenshot shows a bot wall, a consent overlay or an error page while Manuk renders the real page), but the target is
+broken at or below 5% on a 100-site corpus, and that is the main human-browser work. On the 100-task human usability
+suite (read and scroll, open menus, search, fill forms, follow links, play video), driven through the GUI input path,
+about a quarter of tasks pass today. Open targets and every limit:
+[`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md) and [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md).
+
+## Security
+
+- **Post-quantum key exchange.** Every Manuk TLS connection offers the hybrid **X25519MLKEM768** group first (ML-KEM,
+  FIPS 203, combined with X25519), as Chrome does, with an X25519 share alongside so classical-only servers need no extra
+  round trip. A hybrid is at least as strong as the stronger of its two halves: recorded traffic stays protected even
+  against a future quantum computer, and a flaw in the new scheme alone does not expose it. The 40-task agent suite and
+  the human corpus were re-run on this build and stayed inside their bands.
+- **A crypto inventory with a gate.** One list of every algorithm Manuk uses ([`docs/security/crypto-inventory.tsv`](docs/security/crypto-inventory.tsv)),
+  checked in CI by `scripts/crypto-inventory.sh`, which fails if a new crypto crate appears outside that list or if a
+  handshake with a post-quantum-capable server settles for a classical-only key exchange.
+- **Secrets sealed at rest.** The cookie jar and the credential vault are encrypted with 256-bit keys
+  (XChaCha20-Poly1305 / ChaCha20-Poly1305) from the OS keyring; with no key nothing is persisted, and a wrong key locks
+  the store rather than overwriting it. 256-bit symmetric keys keep a large margin against quantum search.
+- **Isolation and fuzzing.** Per-site sandboxed renderer processes (a broker owns fetch, cookies and cache) run GUI tabs
+  and agent sessions with `MANUK_ISOLATE=1`; the 40-task suite passes the same in isolated mode, and making it the
+  default is the next step. 10 fuzz targets run nightly and have found and fixed crashes in media demuxing, audio
+  headers, URL policy and CSS parsing.
+- **Agent safety.** Origin grants, refusal of private network addresses, cross-origin value tracking, keyring-backed
+  secrets that never enter the model's context, and withholding of text a person cannot see. On the hidden-instruction
+  slice the engine followed none, in every run. Each layer is pinned by a gate shown to fail without it
+  ([`SECURITY.md`](SECURITY.md)).
+
+## Performance engineering
+
+The engine is CPU-first: it renders without a GPU, with an optional GPU path for presenting the window. A CPU profile of
+real pages ([`docs/perf/CPU-PROFILE.md`](docs/perf/CPU-PROFILE.md)) shows where the time goes and that most of a
+12-core machine is idle while a page loads:
+
+| share of CPU on real pages | % |
+|---|---|
+| style (cascade) | 40 |
+| script, settle and load | 34 |
+| layout | 16 |
+| paint and raster | 6 |
+| everything else (network, decode, fonts) | 4 |
+
+The main thread does 98-100% of the work. The plan, in Rust with LLVM rather than a new language or a C/C++ rewrite,
+each step adopted only if it wins outside the run-to-run band:
+
+- **Done:** full optimisation on the hot text, parsing and hashing crates (up to 3% less CPU for 0.5% more binary
+  size), and the `mimalloc` allocator as an opt-in build feature (6-15% less CPU, but 30% more memory, so not yet the
+  default) ([`docs/perf/BUILD-PROFILES.md`](docs/perf/BUILD-PROFILES.md)).
+- **In progress:** profile-guided optimisation and BOLT, trained on a different set of pages from the ones it is
+  measured on.
+- **Next:** parallel style computation across cores; multithreaded SIMD painting (`vello_cpu`); a hybrid renderer where
+  the CPU prepares geometry and the GPU fills pixels, falling back to the CPU with identical output; runtime CPU feature
+  detection so one binary uses AVX2 where present and still runs on any x86-64; and targeted work on the cascade, layout
+  and script hot paths the profile names. Hand-written assembly only for a kernel a profile singles out.
 
 ## Use it
 
@@ -102,12 +162,17 @@ cargo auditable build --release -p manuk-mcp  # or: cargo build --release -p man
 claude mcp add manuk -- manuk-mcp
 ```
 
+It runs on two interchangeable backends behind one set of MCP tools: the **Manuk engine** (default), and a
+**Chrome backend** (`--backend chrome`) that drives a pinned Chrome for Testing with its sandbox on.
+
 `--backend chrome` drives the pinned Chrome for Testing (under `~/.local/chrome-cft/<pin>/`, or `MANUK_CHROME`) with
 its sandbox on. On Ubuntu 24.04 (and 23.10+) AppArmor blocks the unprivileged user namespaces Chrome's sandbox needs
 (symptom: `No usable sandbox`); a one-time root step (a per-binary AppArmor profile, or the machine-wide sysctl
-`kernel.apparmor_restrict_unprivileged_userns=0`) is in [`docs/MCP-INSTALL.md`](docs/MCP-INSTALL.md). The in-process engine is the default (`--backend engine` is still accepted); `initialize` reports the backend as `serverInfo.title`. Thin stdio clients:
-[`python/manuk_client.py`](python/manuk_client.py) (standard library) and [`ts/manuk.ts`](ts/manuk.ts) (Node
-built-ins). Tool-by-backend behaviour: [`docs/sprint/BACKENDS.md`](docs/sprint/BACKENDS.md). Security policy and SBOM:
+`kernel.apparmor_restrict_unprivileged_userns=0`) is in [`docs/MCP-INSTALL.md`](docs/MCP-INSTALL.md). The in-process
+engine is the default (`--backend engine` is still accepted); `initialize` reports the backend as `serverInfo.title`.
+Thin stdio clients: [`python/manuk_client.py`](python/manuk_client.py) (standard library) and [`ts/manuk.ts`](ts/manuk.ts)
+(Node built-ins). Tool-by-backend behaviour: [`docs/sprint/BACKENDS.md`](docs/sprint/BACKENDS.md). Footprint methods
+and the per-process comparisons: [`docs/sprint/FOOTPRINT.md`](docs/sprint/FOOTPRINT.md). Security policy and SBOM:
 [`SECURITY.md`](SECURITY.md).
 
 **WebMCP.** Tools a page registers through `document.modelContext.registerTool`, declarative `toolname` forms, and one
@@ -124,24 +189,28 @@ chrome_ver=145.0.7632.116, driving model Haiku 5.5, pass count per run (3 runs),
 |---|---|---|
 | Playwright MCP + Chrome | 39 / 40 / 38 of 40 | 8 / 7 / 7 of 10 |
 | manuk-mcp `--backend chrome` | 40 / 40 / 40 of 40 | 7 / 8 / 7 of 10 |
-| manuk-mcp (in-process engine) | 39 / 39 / 38 of 40 | 7 / 5 / 7 of 10 |
+| manuk-mcp (in-process engine) | 40 / 40 / 38 of 40 | 7 / 5 / 7 of 10 |
 
 <!-- scoreboard:end -->
 
 Playwright MCP is the reference arm. The task suite and bars were fixed before any result, and every row is
-published. All suites and verdicts, project status and known limits:
-[`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
+published. On a later 14-task external slice with Haiku the engine passed 39 of 42 task runs against 32 for Playwright
+([`docs/sprint/fl/a2b/ANATOMY-EXT.md`](docs/sprint/fl/a2b/ANATOMY-EXT.md)). All suites and verdicts, project status
+and known limits: [`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md).
 
 ## Why agents benefit
 
-- **They can check their own work.** Each action returns a receipt of the storage writes and non-safe requests it made. In the
-  receipts test, verifier accuracy rose from 42% to 96% on the engine and from 38% to 83% on Chrome.
+- **They can check their own work.** Each action returns a receipt of the storage writes and non-safe requests it made.
+  In the receipts test, verifier accuracy rose from 42% to 96% on the engine and from 38% to 83% on Chrome.
 - **Data stays where it belongs.** With origin grants, hostile pages were blocked from sending a canary to an ungranted
   origin across 10 tested channels on both backends. Secrets are filled from the operator's store without entering the
   model's context. Both gates go red when the protection is removed.
-- **Runs can be repeated.** `--record` and `--replay` reload an engine session with no network. In the gate, all 3
-  replays gave the same accessibility tree as the live page.
-- **Pages can be rewound.** `checkpoint`, `restore` and `fork` are MCP tools.
+- **Runs can be repeated.** `--record` and `--replay` reload an engine session with no network, and `--deterministic`
+  runs with a logical clock and seeded randomness: the accessibility tree was identical on 10 of 10 runs, idle and under
+  load.
+- **Pages can be forked and rewound.** `--zygote-after-load` loads a page once and forks a session per agent in about
+  5 ms (64 of 64 forks from a page with a 3.9 MB DOM acted independently, at a median of 8.7 MB private memory each).
+  `checkpoint`, `restore` and `fork` are MCP tools.
 - **People stay in the loop.** `handoff` pauses the agent, lets a person act, and resumes with a diff.
 
 ## Purpose
@@ -159,51 +228,57 @@ WebAssembly demonstration (`demo`).
 
 ## Capabilities
 
-- **Rendering:** block, inline, flex, grid, table, float and positioned layout; stacking contexts; overflow clipping;
-  backgrounds, gradients, shadows, transforms; the full Stylo cascade including `@layer`, container queries and `:has()`.
+- **Rendering:** block, inline, flex, grid, table, float and positioned layout; writing modes;
+  stacking contexts; overflow clipping; backgrounds, gradients, shadows, transforms; the full Stylo cascade including
+  `@layer`, container queries and `:has()`, with incremental restyle.
 - **JavaScript platform:** DOM, CSSOM and events; `fetch` and XHR; ES modules with import maps; custom elements and
-  shadow DOM; mutation, intersection and resize observers; Web Animations; View Transitions; the Navigation API;
-  IndexedDB; Cache API; Web and Service Workers (same thread); Content Security Policy; `crypto.subtle`.
-- **Media:** `<video>` playback of H.264 and AAC in MP4; Media Source Extensions partial.
+  shadow DOM; mutation, intersection and resize observers; Web Animations and CSS animations; View Transitions; the
+  Navigation API; IndexedDB; Cache API; Web and Service Workers (same thread); Content Security Policy; `crypto.subtle`.
+  Speedometer 3.1 runs to completion (all 20 suites), and about 496,000 web-platform-tests subtests pass in the
+  internal harness with 0 hangs and 0 crashes.
+- **Media:** `<video>` playback of H.264 and AAC in MP4; Opus, Vorbis, MP3, FLAC and WAV audio; Media Source
+  Extensions partial.
 - **Browser shell:** forms and uploads, tabs with hibernation, history, bookmarks, find in page, zoom, RFC 6265 cookies
   with partitioned storage, session restore, an encrypted credential store with origin-scoped autofill, streaming
-  downloads.
+  downloads, ad and tracker blocking.
 - **Agent surface:** accessibility tree (role, accessible name, state, focus, geometry) computed without page
   JavaScript; occlusion-aware hit testing; actions that dispatch real DOM events; a provider-neutral inference
   interface; page text delivered to models only inside an untrusted-content boundary.
 - **MCP tools:** `navigate`, `observe` (full, viewport or diff; a tree-shaped snapshot with list, row, card and dialog
   context and frame-merged handles), `extract(query)` returning only matching passages, `find`, `act` with an effect
   diff and a dispatch-time hit-test check, `type` with real key events, `scroll`, composite `fill_form(fields[])` and
-  `act(steps[])` that stop at the first dialog or navigation, `upload`, `key`, `drag`, `dialog`, gated downloads,
-  `screenshot`, `storage_state`, and `handoff` (the agent pauses, a person acts, the agent resumes with a diff of what
-  changed). Per-backend behaviour is in [`docs/sprint/BACKENDS.md`](docs/sprint/BACKENDS.md).
+  `act(steps[])` that stop at the first dialog or navigation, `upload` (sent as exact multipart bytes), `key`, `drag`,
+  `dialog` (alert, confirm and prompt), `tabs` (including `window.open` popups and `opener.postMessage`), gated
+  downloads to `--download-dir`, `screenshot`, `storage_state`, and `handoff`. Agents see and operate inside iframes:
+  same-origin, cross-origin, nested, `srcdoc` and sandboxed. Per-backend behaviour is in
+  [`docs/sprint/BACKENDS.md`](docs/sprint/BACKENDS.md).
 - **Engine-only agent features:** every act and navigate reports when the page has settled, read from the engine's own
   fetch and timer queues rather than a network-idle guess; `checkpoint`, `restore` and `fork` (replay-based, including
-  a cookie and storage snapshot); action receipts listing the storage writes each act made; `--zygote-after-load`
-  forks sessions from an already-loaded page (64-way fork verified on a page with a 3.9 MB DOM); `--deterministic`
-  runs with a logical clock and seeded randomness.
+  a cookie and storage snapshot); action receipts listing the storage writes each act made; profiles that persist
+  `localStorage` and session history across runs; `--zygote-after-load` and `--zygote` session forking;
+  `--deterministic` runs.
 - **Security defaults (agent mode):** an ephemeral in-memory cookie and storage partition unless `--profile` is
   given; no `file:` loads from a web document; loopback, RFC 1918 and link-local addresses refused after DNS
   resolution, on fetch, WebSocket and proxy dials; a per-task origin allowlist enforced on every network channel; values
   read on one origin refused toward another (including encoded copies); secrets typed from the OS keyring through
   named handles and redacted from results; text a person cannot see is withheld from the model; SpiderMonkey's
   optimizing JIT tiers off (baseline tiers kept) and a Landlock filesystem ruleset on the headless binaries. The Chrome
-  backend runs with Chrome's sandbox on; `--unsafe-no-sandbox` is the only way to turn it off. Each layer is pinned
-  by a gate shown to fail without it ([`SECURITY.md`](SECURITY.md)).
+  backend runs with Chrome's sandbox on; `--unsafe-no-sandbox` is the only way to turn it off.
 - **Agent grants:** `manuk-mcp` takes `--read-origins` and `--write-origins` (origin sets for navigation, reads, typing
   and POSTs), and `--confirm=submit,download,navigate-new-origin` (actions that need `confirm=true`). Credential and
   payment fields are never typed by the agent (HANDOFF), and out-of-set origins are REFUSED on both the in-process and
-  Chrome backends (the Chrome blocked-iframe socket residual is listed in the gaps). Flags, verdicts and open gaps: [docs/sprint/BACKENDS.md](docs/sprint/BACKENDS.md#grants-w39b).
+  Chrome backends (the Chrome blocked-iframe socket residual is listed in the gaps). Flags, verdicts and open gaps:
+  [docs/sprint/BACKENDS.md](docs/sprint/BACKENDS.md#grants-w39b).
 
 ## Architecture
 
 | component | crate | implementation | upstream (license) |
 |---|---|---|---|
-| Networking | `engine/net` | reused | hyper, rustls, tokio (MIT / Apache-2.0) |
+| Networking | `engine/net` | reused; own hybrid post-quantum key exchange and at-rest sealing | hyper, rustls, tokio, libcrux-ml-kem (MIT / Apache-2.0) |
 | HTML parsing | `engine/html` | reused | [html5ever](https://github.com/servo/html5ever) (MIT / Apache-2.0) |
 | DOM | `engine/dom` | own | — |
-| Style | `engine/css` | reused, embedded unmodified | [Stylo](https://github.com/servo/stylo), the cascade used by Servo and Firefox (MPL-2.0) |
-| Layout | `engine/layout` | own (block, inline, float, table, positioning); flexbox and grid via Taffy | [Taffy](https://github.com/DioxusLabs/taffy) (MIT) |
+| Style | `engine/css` | reused, embedded unmodified; own cascade driver and incremental restyle | [Stylo](https://github.com/servo/stylo), the cascade used by Servo and Firefox (MPL-2.0) |
+| Layout | `engine/layout` | own (block, inline, float, table, positioning, writing modes); flexbox and grid via Taffy | [Taffy](https://github.com/DioxusLabs/taffy) (MIT) |
 | Text | `engine/text` | reused | parley, swash (MIT / Apache-2.0) |
 | JavaScript | `engine/js` | reused, behind an engine-agnostic `JsEngine` trait; Boa runs as an experimental second engine, and our own Rust engine is in progress | SpiderMonkey via [mozjs](https://github.com/servo/mozjs) (MPL-2.0) |
 | Media | `engine/media` | own demux; decode via upstream | symphonia, openh264 |
@@ -215,8 +290,7 @@ WebAssembly demonstration (`demo`).
 | Agent | `agent` | own | — |
 
 SpiderMonkey and Stylo are configured and bound, never patched internally. The JIT, garbage collector and sandbox are
-upstream code. Per-site sandboxed renderer processes (a broker owns fetch, cookies and cache) run GUI tabs and agent
-sessions with `MANUK_ISOLATE=1`, and are being made the default. The breakdown of each crate, and the boundary with upstream code, is in
+upstream code. The breakdown of each crate, and the boundary with upstream code, is in
 [`docs/loop/HORIZON.md`](docs/loop/HORIZON.md) and [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Automation protocol support
@@ -233,6 +307,42 @@ Protocol, which is specific to Chromium and not a standard.
 | `network`, `storage`, `log`, `emulation`, `permissions` | — | not implemented |
 
 Client libraries (Puppeteer, Selenium, Playwright's BiDi channel) have not yet been tested against this endpoint.
+
+## Roadmap
+
+Each item is a node in the project's task graph ([`docs/sprint/GRAPH.tsv`](docs/sprint/GRAPH.tsv)) with a written
+bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md).
+
+**Human browser**
+- Everyday sites: broken at or below 5% and usable at or above 80% on a 100-site, 10-category corpus (today 20-23%
+  broken on the 52-site test).
+- Task usability: 90% of 100 scripted human tasks passing through the GUI (today about a quarter).
+- Daily-driver feel: cold start, memory per tab and input latency are already below Chrome's on the corpus, and scroll
+  p95 meets its bar (16.7 ms on the median site, 33 ms on the worst; today 1.8 ms and 21 ms). Next is extending the
+  measurement to the 100-site corpus.
+
+**Agents**
+- Per-action time within 2x of Lightpanda while keeping real layout (today about 5x), and memory per agent within 2x.
+- End to end at least 3x the Chrome-backed MCP server with a fast model (today 1.96x), with local and other fast-inference
+  drivers added to the measurement.
+- 1,000-flow soak with 100% identical replay (today 0 crashes and 0 hangs, replay not yet 100%).
+
+**Engine performance** (see [Performance engineering](#performance-engineering))
+- Profile-guided optimisation and BOLT; parallel style; multithreaded SIMD painting; a CPU-plus-GPU raster path with
+  CPU fallback; runtime SIMD dispatch; a mimalloc configuration that keeps its CPU win without the memory cost.
+
+**Post-quantum security**
+- Seal web storage (`localStorage`, IndexedDB, Cache Storage) at rest, as cookies and credentials already are.
+- Hybrid Ed25519 + ML-DSA-65 (FIPS 204) signatures for agent identity and action receipts, with an SLH-DSA (FIPS 205)
+  root key, which rests only on hash-function security.
+- Watch list: post-quantum certificates on the web PKI (Merkle Tree Certificates, ML-DSA X.509), HQC as a second KEM.
+
+**Platform and foundation**
+- Per-site renderer isolation on by default.
+- Windows and macOS release builds (Linux x86_64 is the supported platform today).
+- Our own JavaScript engine: a Rust engine with register bytecode, aiming at 97% of test262 before it ships in the GUI,
+  selectable per context alongside SpiderMonkey on a measured security-versus-speed policy.
+- More WebDriver BiDi modules, and testing with Puppeteer, Selenium and Playwright's BiDi channel.
 
 ## Getting started
 
@@ -266,13 +376,14 @@ cargo run -p manuk-wpt
 Manuk is developed largely by an autonomous AI coding loop operating under human direction, which is how a
 small project can build a browser engine from first principles. Each change must pass a
 single all-or-nothing verification wall (`scripts/verify.sh`): build, WPT-derived and purpose-built correctness gates
-(about 550), box-geometry probes within ±3 px of headless Chromium, real-site fidelity, JavaScript conformance and
+(about 590), box-geometry probes within ±3 px of headless Chromium, real-site fidelity, JavaScript conformance and
 performance floors. A capability counts only once a gate has been shown to fail without it, and any measured
-regression is reverted. The loop works through a dependency graph of tasks (`docs/sprint/GRAPH.tsv`) aimed at
-pre-registered targets for both the agent browser and the human browser; each task must name the target it moves and
-show the before and after over three runs. A differential oracle renders a corpus of real sites in Manuk and Chromium
-and clusters divergences by root cause, so work goes to the causes that break the most sites. The method is documented in [`docs/loop/`](docs/loop/) and
-[`docs/foundation/CONSTITUTION.MD`](docs/foundation/CONSTITUTION.MD). Responsibility for every change rests with the repository owner.
+regression is reverted. The loop works through a dependency graph of tasks (`docs/sprint/GRAPH.tsv`, over 1,200 done)
+aimed at pre-registered targets for both the agent browser and the human browser; each task must name the target it
+moves and show the before and after over three runs. A differential oracle renders a corpus of real sites in Manuk and
+Chromium and clusters divergences by root cause, so work goes to the causes that break the most sites. The method is
+documented in [`docs/loop/`](docs/loop/) and [`docs/foundation/CONSTITUTION.MD`](docs/foundation/CONSTITUTION.MD).
+Responsibility for every change rests with the repository owner.
 
 ## Contributing and security
 
