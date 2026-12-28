@@ -1,0 +1,51 @@
+{
+ "chrome_ver": "145.0.7632.116",
+ "pages_expected": 15,
+ "pages": {
+  "https://www.mobile.bg/": {
+   "min": 10.017,
+   "max": 13.716,
+   "median": 10.162
+  },
+  "https://app.ordertime.com/": {
+   "min": 4.425,
+   "max": 4.629,
+   "median": 4.43
+  },
+  "https://www.puentedemando.com/": {
+   "min": 18.874,
+   "max": 19.165,
+   "median": 19.121
+  },
+  "https://admin.zoomph.com/": {
+   "min": 3.711,
+   "max": 3.868,
+   "median": 3.725
+  },
+  "https://en.wikipedia.org/wiki/World_War_II": {
+   "min": 12.896,
+   "max": 13.896,
+   "median": 13.787
+  },
+  "https://www.bbc.com/news": {
+   "min": 5.568,
+   "max": 6.976,
+   "median": 5.987
+  },
+  "https://react.dev/": {
+   "min": 6.167,
+   "max": 6.29,
+   "median": 6.183
+  },
+  "https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC": {
+   "min": 22.253,
+   "max": 23.263,
+   "median": 22.365
+  },
+  "https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal)": {
+   "min": 9.099,
+   "max": 9.279,
+   "median": 9.111
+  }
+ }
+}

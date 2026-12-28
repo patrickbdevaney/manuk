@@ -241,8 +241,104 @@ def sample_hot(prof_bin, url, maxs=60, us=500):
     return dict(total=tot, funcs=F.most_common(20), subsystems=classify(F), stage_split=stages)
 
 
+# ---- PEAK.1.4: fixture mode (--fixtures): the recorded pages, served locally, timed as a regression instrument ----
+FIXTURE_ROOT = f"{ROOT}/target/cpu-fixtures"          # recorded by scripts/cpu-fixtures-record.py (not committed)
+FIXTURE_MANIFEST = f"{ROOT}/docs/perf/cpu-fixtures.tsv"
+FIXTURE_BASELINE = f"{ROOT}/docs/perf/cpu-fixtures-baseline.json"
+EXPECT_PAGES = 15          # the 10 baseline + 5 heavy pages
+BAND_PCT = 5.0             # per-page wall band (max-min)/median over one pass's runs
+MIN_RED_PAGES = 3          # a comparison is red when at least this many pages sit above the baseline band
+
+
+def fixture_pages():
+    out = []
+    for l in open(FIXTURE_MANIFEST):
+        if l.startswith("#") or not l.strip():
+            continue
+        origin, rel, status = l.rstrip("\n").split("\t")
+        if status == "ok":
+            out.append((origin, rel))
+    return out
+
+
+def serve_fixtures(port):
+    p = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1",
+                          "--directory", FIXTURE_ROOT], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import urllib.request
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1).read()
+            return p
+        except Exception:
+            time.sleep(0.1)
+    p.kill()
+    sys.exit("cpu-profile --fixtures: local fixture server did not come up")
+
+
+def fixtures(a):
+    import random, statistics as st, urllib.parse
+    pages = fixture_pages()
+    port = random.randint(20000, 39000)
+    srv = serve_fixtures(port)
+    passes = []  # one dict per pass: origin -> {walls, ok}
+    try:
+        for rnd in range(a.rounds):
+            row = {}
+            for origin, rel in pages:
+                url = f"http://127.0.0.1:{port}/" + urllib.parse.quote(rel)
+                walls, oks = [], []
+                for _ in range(a.runs):
+                    r = run_once(a.bin, url)
+                    ok = r["rc"] == 0 and any(s["name"] == "paint_raster" for s in analyse(r)[0])
+                    walls.append(round(r["wall"], 3)); oks.append(ok)
+                row[origin] = dict(walls=walls, ok=all(oks))
+                print(f"pass{rnd+1} {origin} walls={walls} ok={all(oks)}", file=sys.stderr, flush=True)
+            passes.append(row)
+    finally:
+        srv.kill()
+    # verdict 1: every page recorded, OK, and inside the band on each of the consecutive passes
+    band = {o: [] for o, _ in pages}
+    for row in passes:
+        for o, _ in pages:
+            w = row[o]["walls"]
+            band[o].append((max(w) - min(w)) / st.median(w) * 100.0)
+    all_walls = {o: [w for row in passes for w in row[o]["walls"]] for o, _ in pages}
+    band_ok = len(pages) == EXPECT_PAGES and all(
+        passes[i][o]["ok"] and band[o][i] < BAND_PCT for i in range(len(passes)) for o, _ in pages)
+    out = dict(chrome_ver=os.environ.get("MANUK_CHROME_PIN", ""), rounds=a.rounds, runs=a.runs,
+               pages_recorded=len(pages), pages_expected=EXPECT_PAGES, band_pct=band, walls=all_walls,
+               median={o: st.median(w) for o, w in all_walls.items()})
+    # verdict 2 (optional): the comparison against the checked-in baseline band
+    red_pages = []
+    if a.baseline:
+        base = json.load(open(a.baseline))
+        for o, med in out["median"].items():
+            b = base["pages"].get(o)
+            if b and med > b["max"] * (1 + BAND_PCT / 100.0):
+                red_pages.append(o)
+        out["baseline"] = a.baseline
+        out["red_pages"] = red_pages
+    if a.write_baseline:
+        json.dump(dict(chrome_ver=out["chrome_ver"], pages_expected=EXPECT_PAGES,
+                       pages={o: dict(min=min(w), max=max(w), median=st.median(w)) for o, w in all_walls.items()}),
+                  open(a.write_baseline, "w"), indent=1)
+        print(f"wrote baseline {a.write_baseline}", file=sys.stderr)
+    json.dump(out, open(f"{ROOT}/target/cpu-fixtures-runs.json", "w"), indent=1)
+    for o, _ in pages:
+        print(f"{o:70s} median={out['median'][o]:7.3f}s band%={[round(x, 2) for x in band[o]]}")
+    verdict = band_ok and not (a.baseline and len(red_pages) >= MIN_RED_PAGES)
+    print(f"pages {len(pages)}/{EXPECT_PAGES}; wall bands < {BAND_PCT}% on {a.rounds} consecutive passes: "
+          f"{'yes' if band_ok else 'no'}; baseline regressions: {len(red_pages) if a.baseline else 'n/a'}")
+    print("FIXTURE GATE: " + ("GREEN" if verdict else "RED"))
+    sys.exit(0 if verdict else 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--fixtures", action="store_true", help="PEAK.1.4: time the recorded local fixtures (no network)")
+    ap.add_argument("--rounds", type=int, default=3, help="--fixtures: consecutive passes over all pages")
+    ap.add_argument("--baseline", help="--fixtures: compare medians with this checked-in band file")
+    ap.add_argument("--write-baseline", help="--fixtures: write the band file from this run")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--bin", default=f"{ROOT}/target/release/manuk")
     ap.add_argument("--prof-bin", default=f"{ROOT}/target/prof-cpu/release/manuk")
@@ -251,6 +347,8 @@ def main():
     ap.add_argument("--no-sample", action="store_true")
     ap.add_argument("--sample-only", action="store_true", help="keep the runs in --out, redo only the hot-function sampling")
     a = ap.parse_args()
+    if a.fixtures:
+        return fixtures(a)
     if a.sample_only:
         results = json.load(open(a.out))
         for p in results:

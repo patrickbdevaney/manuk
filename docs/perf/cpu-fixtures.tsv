@@ -1,0 +1,16 @@
+# origin_url	local_rel (under target/cpu-fixtures)	status; written by scripts/cpu-fixtures-record.py
+https://comix.to/		unrecorded: wget rc=8
+https://client.dkitrxmdwoqruvsi.net/		unrecorded: wget rc=8
+https://www.mobile.bg/	p03/www.mobile.bg/index.html	ok
+https://mkp.gem.gov.in/		unrecorded: wget rc=4
+https://app.ordertime.com/	p05/app.ordertime.com/index.html	ok
+https://www.puentedemando.com/	p06/www.puentedemando.com/index.html	ok
+https://basescan.org/		unrecorded: wget rc=8
+https://ebanking.bdm-sa.com/		unrecorded: wget rc=5
+https://admin.zoomph.com/	p09/admin.zoomph.com/index.html	ok
+https://virtual.lapampa.edu.ar/		unrecorded: wget rc=4
+https://en.wikipedia.org/wiki/World_War_II	p11/en.wikipedia.org/wiki/World_War_II.html	ok
+https://www.bbc.com/news	p12/www.bbc.com/news.html	ok
+https://react.dev/	p13/react.dev/index.html	ok
+https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC	p14/ja.wikipedia.org/wiki/日本.html	ok
+https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal)	p15/en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal).html	ok
