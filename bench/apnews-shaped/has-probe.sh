@@ -146,5 +146,17 @@ echo "median_mintrace_roots=$rm_ limit=${ROOTS_MAX:-5}"
 awk -v m="$rm_" -v l="${ROOTS_MAX:-5}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: roots $rm_ > ${ROOTS_MAX:-5}"; fail=1; }
 OUT=h_noleft run MANUK_INCR_TRACE=1 MANUK_NO_LEFT_REL=1
 echo "noleftrel_median_mintrace_roots=$(roots_med "$work/h_noleft.log") (red mutant, informational)"
+# USABLE.1.b…b.a.a.a.a.a: the rest of the warm one-toggle cascade, pseudo_ms+plan_ms+has_ms+recover_ms, median over warm
+# passes <= PHR_MS (20; 22-25 at 34b4b2016, ~13 at 1034c942a). Red mutant: MANUK_NO_HAS_MEMO=1 (has+recover ~250 again).
+phr_med(){ grep "CASCADE PHASES" "$1" | tail -n +2 | python3 -I -c '
+import re,sys
+v=[]
+for l in sys.stdin:
+    m=[re.search(r"[ ]"+k+r"=([0-9.]+)",l) for k in ("pseudo_ms","plan_ms","has_ms","recover_ms")]
+    if all(m): v.append(sum(float(x.group(1)) for x in m))
+v.sort(); print(v[len(v)//2] if v else -1)'; }
+phr=$(phr_med "$work/h_new.log")
+echo "median_pseudo+plan+has+recover_ms=$phr limit=${PHR_MS:-20} nomemo=$(phr_med "$work/h_off.log") (red mutant, informational)"
+awk -v m="$phr" -v l="${PHR_MS:-20}" 'BEGIN{exit !(m>=0 && m<=l)}' || { echo "RED: pseudo+plan+has+recover $phr > ${PHR_MS:-20}"; fail=1; }
 [ $same = 1 ] || { echo "RED: PNG differs from NO_HAS_MEMO"; fail=1; }
 [ $fail = 0 ] && echo GREEN; exit $fail
