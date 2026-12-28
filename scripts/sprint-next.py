@@ -24,8 +24,20 @@ re-dispatched, some on opus, only to re-record "still before the window"). A nod
 `not_before=YYYY-MM-DDTHH:MM` (local time) is never offered before that time, and no BLOCKED ancestor of it is
 revisited before then either. Once the time passes, a BLOCKED node carrying it is offered ONCE (if it was last
 blocked before that time), whatever its block count; to wait again, the agent writes a later not_before.
+
+A fifth rule stops load from burning attempts (owner 2026-12-28: of 41 node runs in three days, 30 ended BLOCKED,
+most of them a measurement node discovering the box was busy and the next attempt escalating to opus to discover it
+again). A node that needs a quiet machine is offered only while the 5-minute load average is under its threshold:
+`needs_quiet` in the notes (threshold MANUK_QUIET_LOAD, default 4), `needs_quiet=N`, or the words "quiet host /
+box / machine" in its title or gate (threshold 4). While the box IS quiet, ready quiet nodes of ring <= 1 go
+first, so the scarce quiet windows are spent on the measurements that need them.
+
+A sixth rule caps follow-up chains (owner 2026-12-28: a 24-deep USABLE chain spent ~30 attempts, many on opus): a
+node six or more follow-up levels deep is never offered, unless it carries a DIAGONAL note. A chain that deep is
+re-planned by a fresh census node, not extended.
 """
 import csv
+import os
 import re
 import sys
 from datetime import datetime
@@ -79,6 +91,26 @@ def depth(node_id: str) -> int:
     return n
 
 
+QUIET_NOTE = re.compile(r"needs_quiet(?:=(\d+(?:\.\d+)?))?")
+QUIET_WORDS = re.compile(r"quiet (?:host|box|machine)", re.I)
+MAX_DEPTH = 6
+
+
+def quiet_threshold(r: dict):
+    """The 5-min load a node needs to be under, or None if it does not need a quiet machine."""
+    m = QUIET_NOTE.search(r["notes"])
+    if m:
+        return float(m.group(1)) if m.group(1) else float(os.environ.get("MANUK_QUIET_LOAD", "4"))
+    if QUIET_WORDS.search(r["title"] + " " + r["gate"]):
+        return float(os.environ.get("MANUK_QUIET_LOAD", "4"))
+    return None
+
+
+def load5() -> float:
+    forced = os.environ.get("SPRINT_NEXT_LOAD")  # tests only
+    return float(forced) if forced else os.getloadavg()[1]
+
+
 def malformed(rows: list[dict]) -> list[str]:
     """Rows a hand edit broke: a stray column, a missing one, or a non-integer ring/pri."""
     bad = []
@@ -126,10 +158,25 @@ def main() -> int:
                 and not gated(r) and not any(gated(x) for x in kids)
                 and block_count(r["id"]) < 2)
 
+    load = load5()
+
+    def held(r: dict) -> bool:
+        """Rules 5 and 6: too busy for this node, or too deep a chain."""
+        q = quiet_threshold(r)
+        if q is not None and load >= q:
+            return True
+        return depth(r["id"]) >= MAX_DEPTH and "DIAGONAL" not in r["notes"]
+
+    def first(r: dict) -> int:
+        """0 = a quiet node offered while the box is quiet (it goes first), 1 = everything else."""
+        return 0 if quiet_threshold(r) is not None and int(r["ring"]) <= 1 else 1
+
     ready = []
     for i, r in enumerate(rows):
+        if r["status"] in ("TODO", "BLOCKED") and held(r):
+            continue
         if r["status"] == "BLOCKED" and (due(r) or revisit(r)):
-            ready.append((int(r["ring"]), int(r["pri"]), i, r))
+            ready.append((first(r), int(r["ring"]), int(r["pri"]), i, r))
             continue
         if r["status"] != "TODO" or gated(r):
             continue
@@ -138,11 +185,11 @@ def main() -> int:
             planned = "DIAGONAL" in r["notes"]  # placed by the observer, so not drift
             if depth(r["id"]) >= 2 and r["id"] not in needed and not planned:
                 ring += 2
-            ready.append((ring, int(r["pri"]), i, r))
+            ready.append((first(r), ring, int(r["pri"]), i, r))
     if not ready:
         print("NONE")
         return 0
-    r = min(ready)[3]
+    r = min(ready)[4]
     print(f"{r['id']}\t{r['model_floor']}")
     return 0
 
