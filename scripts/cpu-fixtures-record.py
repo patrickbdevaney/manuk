@@ -12,7 +12,7 @@ NOT committed (puentedemando alone is 28 MB); the manifest and the baseline band
 import argparse, importlib.util, os, shutil, subprocess, sys, urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0 Safari/537.36"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
 
 
 def pages():
@@ -42,18 +42,44 @@ CHROME = os.path.expanduser("~/.local/chrome-cft/%s/chrome-linux64/chrome" % os.
 
 
 def chrome_record(url, d):
-    """Fallback for pages wget cannot fetch: load in the pinned Chrome (headless, CDP) and save the main
-    response body via Network.getResponseBody. A bot-wall / block page is NOT a recording -> returns (None, why)."""
-    import asyncio, json, tempfile, time, urllib.request, websockets
-    port = 9300 + os.getpid() % 500
+    """Fallback for pages wget cannot fetch: load in the pinned Chrome (CDP) and save the main-frame response body
+    via Network.getResponseBody. Chrome runs headful on a private Xvfb display when Xvfb exists (headless Chrome's
+    'HeadlessChrome' UA and fingerprint get WAF 500 / Cloudflare challenges that a real window does not), with the
+    same UA string as wget. Every main-frame document is checked at its load event: an interstitial (Cloudflare
+    'Just a moment' etc.) that later navigates to the real page is waited out; the LAST document is the recording.
+    A bot-wall / block page that never clears is NOT a recording -> returns (None, why)."""
+    import asyncio, base64, json, re, tempfile, time, urllib.request, websockets
+    import socket
+    with socket.socket() as so:  # a fresh port per page: one run records several pages from one pid
+        so.bind(("127.0.0.1", 0)); port = so.getsockname()[1]
     prof = tempfile.mkdtemp(prefix="cpufix-")
-    proc = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", f"--remote-debugging-port={port}",
-                             f"--user-data-dir={prof}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = dict(os.environ); xvfb = None
+    if shutil.which("Xvfb") and not os.environ.get("CPUFIX_HEADLESS"):
+        disp = next(f":{k}" for k in range(200, 500) if not os.path.exists(f"/tmp/.X11-unix/X{k}"))
+        xvfb = subprocess.Popen(["Xvfb", disp, "-screen", "0", "1366x900x24", "-nolisten", "tcp"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        env["DISPLAY"] = disp; time.sleep(1)
+        mode = []
+    else:
+        mode = ["--headless=new"]
+    proc = subprocess.Popen([CHROME, *mode, "--no-sandbox", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+                             "--disable-blink-features=AutomationControlled", f"--user-agent={UA}", "--window-size=1366,900",
+                             f"--remote-debugging-port={port}", f"--user-data-dir={prof}", "about:blank"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+
+    def verdict(status, body):
+        t = re.search(r"<title[^>]*>(.*?)</title>", body.lower(), re.S)
+        if any(m in (t.group(1) if t else "") for m in BAD) or status in (401, 403, 407, 429) or (status or 200) >= 500:
+            return f"bot-wall/block page (http {status})"
+        if len(body) < 2000:
+            return f"tiny body {len(body)}B (http {status})"
+        return None  # a 404/410 with a real app shell is what the browser renders: it is the page
+
     try:
         ws = None
         for _ in range(60):
             try:
-                ws = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json"))[0]["webSocketDebuggerUrl"]; break
+                ws = [t for t in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json")) if t.get("type") == "page"][0]["webSocketDebuggerUrl"]; break
             except Exception:
                 time.sleep(0.5)
         if not ws:
@@ -61,7 +87,7 @@ def chrome_record(url, d):
 
         async def run():
             async with websockets.connect(ws, max_size=None) as c:
-                n = 0
+                n = 0; q = []
                 async def call(m, **p):
                     nonlocal n
                     n += 1; my = n
@@ -70,40 +96,36 @@ def chrome_record(url, d):
                         r = json.loads(await c.recv())
                         if r.get("id") == my:
                             return r
-                        ev.append(r)
-                ev = []
+                        q.append(r)
                 await call("Network.enable"); await call("Page.enable")
+                top = (await call("Page.getFrameTree"))["result"]["frameTree"]["frame"]["id"]
                 await call("Page.navigate", url=url)
-                end = time.time() + 40
+                last, why = None, "no document response"
+                end = time.time() + 45
                 while time.time() < end:
-                    try:
-                        ev.append(json.loads(await asyncio.wait_for(c.recv(), 1)))
-                    except asyncio.TimeoutError:
-                        pass
-                    if any(e.get("method") == "Page.loadEventFired" for e in ev):
-                        break
-                rid = status = None
-                for e in ev:
-                    if e.get("method") == "Network.responseReceived" and e["params"].get("type") == "Document":
-                        rid, status = e["params"]["requestId"], e["params"]["response"]["status"]; break
-                if not rid:
-                    return None, "no document response"
-                b = (await call("Network.getResponseBody", requestId=rid))["result"]
-                body = b["body"]
-                if b.get("base64Encoded"):
-                    import base64; body = base64.b64decode(body).decode("utf-8", "replace")
-                return (status, body), None
-        got, why = asyncio.run(run())
-        if not got:
+                    if q:
+                        e = q.pop(0)
+                    else:
+                        try:
+                            e = json.loads(await asyncio.wait_for(c.recv(), 1))
+                        except asyncio.TimeoutError:
+                            continue
+                    m, p = e.get("method"), e.get("params", {})
+                    if m == "Network.responseReceived" and p.get("type") == "Document" and p.get("frameId") == top:
+                        last = (p["requestId"], p["response"]["status"])
+                    elif m == "Page.loadEventFired" and last:
+                        b = (await call("Network.getResponseBody", requestId=last[0])).get("result")
+                        if not b:
+                            continue
+                        body = base64.b64decode(b["body"]).decode("utf-8", "replace") if b.get("base64Encoded") else b["body"]
+                        why = verdict(last[1], body)
+                        if not why:
+                            return body, None
+                        # an interstitial may still navigate to the real page: keep listening until the deadline
+                return None, why
+        body, why = asyncio.run(run())
+        if body is None:
             return None, why
-        status, body = got
-        low = body.lower()
-        import re
-        t = re.search(r"<title[^>]*>(.*?)</title>", low, re.S)
-        if any(m in (t.group(1) if t else "") for m in BAD) or (status or 200) >= 400:
-            return None, f"bot-wall/block page (http {status})"
-        if len(body) < 2000:
-            return None, f"tiny body {len(body)}B (http {status})"
         u = urllib.parse.urlsplit(url)
         rel = f"{u.netloc}/index.html"
         os.makedirs(os.path.join(d, u.netloc), exist_ok=True)
@@ -112,7 +134,10 @@ def chrome_record(url, d):
     except Exception as e:
         return None, f"chrome cdp error {type(e).__name__}"
     finally:
-        proc.kill(); shutil.rmtree(prof, ignore_errors=True)
+        proc.kill(); proc.wait()
+        if xvfb:
+            xvfb.kill(); xvfb.wait()
+        shutil.rmtree(prof, ignore_errors=True)
 
 
 def main():
