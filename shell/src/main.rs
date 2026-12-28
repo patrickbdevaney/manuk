@@ -12,6 +12,10 @@
 //!
 //! `<url>` may be `http(s)://…`, `file://…`, or a local path.
 
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod a11y_bridge;
 mod agent_run;
 mod audio;

@@ -11,6 +11,8 @@ name = "manuk"
 path = "src/main.rs"
 
 [features]
+# PEAK.2: mimalloc as the global allocator (measured in docs/perf/BUILD-PROFILES.md). Opt-in: -6..-15% CPU but +30% RSS (docs/perf/BUILD-PROFILES.md).
+mimalloc = ["dep:mimalloc"]
 # W7.S1.b: TEST-ONLY mutation seam (see manuk-agent). Off in every shipped build.
 grant-mutate = ["manuk-agent/grant-mutate"]
 # The interactive GPU window (winit + wgpu). On by default. Disable it
@@ -31,6 +33,7 @@ spidermonkey = ["_sm", "manuk-js/spidermonkey", "manuk-page/spidermonkey"]
 spidermonkey-noicu = ["_sm", "manuk-js/spidermonkey-noicu", "manuk-page/spidermonkey-noicu"]
 
 [dependencies]
+mimalloc = { version = "0.1", default-features = false, optional = true }
 manuk-net = { workspace = true, features = ["adblock"] }
 manuk-html.workspace = true
 manuk-dom.workspace = true
