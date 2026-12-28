@@ -42,8 +42,11 @@ base64.workspace = true
 # W3.19: Web Bot Auth (RFC 9421) Ed25519 signing; ring is already the TLS backend, so no new crypto crate.
 ring = "0.17"
 # PQC.1: pure-Rust formally verified ML-KEM for the X25519MLKEM768 hybrid group (pq.rs)
-libcrux-ml-kem = { version = "=0.0.11", default-features = false, features = ["mlkem768"] }
+libcrux-ml-kem = { version = "=0.0.13", default-features = false, features = ["mlkem768"] }
 sha2 = "0.10"
+# PQC.4: post-quantum signatures: ML-DSA-65 (FIPS 204, libcrux = same verified family as ml-kem) and SLH-DSA-SHA2-128s (FIPS 205, RustCrypto).
+libcrux-ml-dsa = { version = "=0.0.13", default-features = false, features = ["std", "mldsa65"] }
+slh-dsa = "=0.2.0"
 # PQC.3: secrets at rest (cookie jar) sealed with XChaCha20-Poly1305 (same audited RustCrypto crate manuk-store uses).
 chacha20poly1305 = "0.10"
 # Calling the connector's `Service<Uri>` directly for speculative preconnect (warm

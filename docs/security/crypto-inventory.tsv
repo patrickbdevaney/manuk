@@ -55,3 +55,7 @@ openssl	present in Cargo.lock but not in the normal build graph (cargo tree -i o
 openssl-sys	as openssl	lock-only
 openssl-src	as openssl	lock-only
 openssl-macros	as openssl	lock-only
+libcrux-ml-dsa	formally verified ML-DSA-65 (FIPS 204): per-action receipt / Web Bot Auth hybrid signature half	engine/net/src/pqsig.rs
+libcrux-macros	proc macros for libcrux	transitive of libcrux-ml-dsa
+slh-dsa	SLH-DSA-SHA2-128s (FIPS 205) hash-based root key that certifies hybrid agent keys	engine/net/src/pqsig.rs
+signature	RustCrypto signature traits used by slh-dsa	transitive of slh-dsa

@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do
 done
 FAIL=0
 say() { echo "crypto-inventory: $*"; }
-PAT='^(ring|aws-lc.*|rustls.*|ml-?kem.*|libcrux.*|x25519.*|curve25519.*|ed25519.*|p256|p384|p521|rsa|sha[0-9].*|md-?5|aes.*|chacha.*|poly1305|hmac|hkdf|digest|crypto.*|rand|rand_core|rand_chacha|getrandom|subtle|zeroize.*|ghash|polyval|cipher|aead|universal-hash|cbc|ctr|ecdsa|elliptic-curve|ecdh|openssl.*|native-tls|boring.*|argon2|blake.*|bcrypt|scrypt|pbkdf2|hpke.*|webpki.*|rcgen|keyring|secret-service|dbus-secret-service|base64ct|signature|des|cmac|orion|age)$'
+PAT='^(ring|aws-lc.*|rustls.*|ml-?kem.*|ml-?dsa.*|slh-?dsa.*|libcrux.*|x25519.*|curve25519.*|ed25519.*|p256|p384|p521|rsa|sha[0-9].*|md-?5|aes.*|chacha.*|poly1305|hmac|hkdf|digest|crypto.*|rand|rand_core|rand_chacha|getrandom|subtle|zeroize.*|ghash|polyval|cipher|aead|universal-hash|cbc|ctr|ecdsa|elliptic-curve|ecdh|openssl.*|native-tls|boring.*|argon2|blake.*|bcrypt|scrypt|pbkdf2|hpke.*|webpki.*|rcgen|keyring|secret-service|dbus-secret-service|base64ct|signature|des|cmac|orion|age)$'
 
 say "1/2 crypto crates in Cargo.lock vs $(basename "$INV")"
 have="$(grep -oE '^name = "[^"]+"' "$LOCK" | cut -d'"' -f2 | sort -u | grep -E "$PAT")"

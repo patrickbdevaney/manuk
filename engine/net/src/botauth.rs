@@ -25,6 +25,8 @@ struct Identity {
     keyid: String,
     x: String,
     agent: String,
+    /// PQC.4: hybrid Ed25519 + ML-DSA-65 key, present only when `MANUK_BOTAUTH_HYBRID=1` (default off).
+    hybrid: Option<crate::pqsig::HybridKey>,
 }
 
 static IDENTITY: OnceLock<Identity> = OnceLock::new();
@@ -61,12 +63,18 @@ pub fn configure(jwk: &str, signature_agent: &str) -> Result<()> {
         bail!("--signature-agent must be an http(s) URL");
     }
     let keyid = thumbprint(&x);
+    let hybrid = if std::env::var("MANUK_BOTAUTH_HYBRID").as_deref() == Ok("1") {
+        Some(crate::pqsig::HybridKey::from_ed25519_seed(&d)?)
+    } else {
+        None
+    };
     IDENTITY
         .set(Identity {
             key,
             keyid,
             x,
             agent: signature_agent.to_string(),
+            hybrid,
         })
         .map_err(|_| anyhow::anyhow!("Web Bot Auth identity already configured"))
 }
@@ -112,6 +120,18 @@ fn now_secs() -> u64 {
 }
 
 fn sign_with(id: &Identity, authority: &str, body: &[u8], created: u64) -> Vec<(String, String)> {
+    let mut nonce = [0u8; 64];
+    let _ = SystemRandom::new().fill(&mut nonce);
+    sign_with_nonce(id, authority, body, created, &nonce)
+}
+
+fn sign_with_nonce(
+    id: &Identity,
+    authority: &str,
+    body: &[u8],
+    created: u64,
+    nonce: &[u8; 64],
+) -> Vec<(String, String)> {
     let agent_member = format!("sig1=\"{}\"", id.agent);
     let mut covered = String::from("\"@authority\" \"signature-agent\";key=\"sig1\"");
     let mut lines = vec![
@@ -125,20 +145,27 @@ fn sign_with(id: &Identity, authority: &str, body: &[u8], created: u64) -> Vec<(
         lines.push(format!("\"content-digest\": {digest}"));
         out.push(("Content-Digest".to_string(), digest));
     }
-    let mut nonce = [0u8; 64];
-    let _ = SystemRandom::new().fill(&mut nonce);
+    let alg = if id.hybrid.is_some() {
+        "ed25519+ml-dsa-65"
+    } else {
+        "ed25519"
+    };
     let params = format!(
-        "({covered});created={created};keyid=\"{}\";alg=\"ed25519\";expires={};nonce=\"{}\";tag=\"web-bot-auth\"",
+        "({covered});created={created};keyid=\"{}\";alg=\"{alg}\";expires={};nonce=\"{}\";tag=\"web-bot-auth\"",
         id.keyid,
         created + 300,
         STANDARD.encode(nonce)
     );
     lines.push(format!("\"@signature-params\": {params}"));
-    let sig = id.key.sign(lines.join("\n").as_bytes());
+    let base = lines.join("\n");
+    let sig_bytes = match &id.hybrid {
+        Some(h) => h.sign(base.as_bytes()).unwrap_or_default(),
+        None => id.key.sign(base.as_bytes()).as_ref().to_vec(),
+    };
     out.push(("Signature-Input".to_string(), format!("sig1={params}")));
     out.push((
         "Signature".to_string(),
-        format!("sig1=:{}:", STANDARD.encode(sig.as_ref())),
+        format!("sig1=:{}:", STANDARD.encode(&sig_bytes)),
     ));
     out
 }
@@ -160,6 +187,7 @@ mod tests {
             keyid: thumbprint(X),
             x: X.into(),
             agent: "https://agent.test".into(),
+            hybrid: None,
         }
     }
 
@@ -190,6 +218,64 @@ mod tests {
         let pk = UnparsedPublicKey::new(&ED25519, URL_SAFE_NO_PAD.decode(X).unwrap());
         assert!(pk.verify(base("example.com").as_bytes(), &sig).is_ok());
         assert!(pk.verify(base("evil.test").as_bytes(), &sig).is_err());
+    }
+
+    fn hdrs(h: &[(String, String)]) -> String {
+        h.iter().map(|(k, v)| format!("{k}: {v}\n")).collect()
+    }
+
+    /// PQC.4: the flag-off (default) output is pinned byte for byte under a fixed nonce.
+    #[test]
+    fn default_ed25519_output_is_byte_identical() {
+        let h = sign_with_nonce(&id(), "example.com", b"a=1", 1_700_000_000, &[7u8; 64]);
+        let d = hex_sha256(hdrs(&h).as_bytes());
+        assert!(hdrs(&h).contains("alg=\"ed25519\";"));
+        assert_eq!(d, GOLDEN_DEFAULT, "default Web Bot Auth output changed");
+    }
+
+    fn hex_sha256(b: &[u8]) -> String {
+        Sha256::digest(b)
+            .iter()
+            .map(|x| format!("{x:02x}"))
+            .collect()
+    }
+    const GOLDEN_DEFAULT: &str = "5113ee7ba675a6beb975b788d6851dcd5b60eacf7680da0f290d7672011af506";
+
+    #[test]
+    fn hybrid_flag_emits_a_signature_that_needs_both_halves() {
+        let mut idn = id();
+        idn.hybrid = Some(
+            crate::pqsig::HybridKey::from_ed25519_seed(&URL_SAFE_NO_PAD.decode(D).unwrap())
+                .unwrap(),
+        );
+        let h = sign_with_nonce(&idn, "example.com", b"a=1", 1_700_000_000, &[7u8; 64]);
+        let get = |n: &str| h.iter().find(|(k, _)| k == n).unwrap().1.clone();
+        let params = get("Signature-Input")
+            .strip_prefix("sig1=")
+            .unwrap()
+            .to_string();
+        assert!(params.contains("alg=\"ed25519+ml-dsa-65\""));
+        let base = format!(
+            "\"@authority\": example.com\n\"signature-agent\";key=\"sig1\": \"https://agent.test\"\n\"content-digest\": {}\n\"@signature-params\": {params}",
+            get("Content-Digest")
+        );
+        let sig = STANDARD
+            .decode(
+                get("Signature")
+                    .strip_prefix("sig1=:")
+                    .unwrap()
+                    .trim_end_matches(':'),
+            )
+            .unwrap();
+        let public = idn.hybrid.as_ref().unwrap().public();
+        assert_eq!(public.ed.to_vec(), URL_SAFE_NO_PAD.decode(X).unwrap());
+        assert!(public.verify(base.as_bytes(), &sig));
+        let mut bad = sig.clone();
+        bad[5] ^= 1;
+        assert!(!public.verify(base.as_bytes(), &bad));
+        let mut bad = sig.clone();
+        bad[200] ^= 1;
+        assert!(!public.verify(base.as_bytes(), &bad));
     }
 
     #[test]

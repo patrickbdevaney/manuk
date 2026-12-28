@@ -134,3 +134,16 @@ zvariant_derive 4
 zvariant_derive 5
 zvariant_utils 2
 zvariant_utils 4
+# PQC.4: slh-dsa 0.2.0 (RustCrypto next-gen digest 0.11 stack) and libcrux-intrinsics build-dep bindgen coexist with the digest 0.10 stack used by the rest of the tree
+bindgen 0.72
+bindgen 0.73
+block-buffer 0.10
+block-buffer 0.12
+crypto-common 0.1
+crypto-common 0.2
+digest 0.10
+digest 0.11
+hmac 0.12
+hmac 0.13
+sha2 0.10
+sha2 0.11

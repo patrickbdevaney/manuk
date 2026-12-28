@@ -37,6 +37,7 @@ pub mod aia;
 pub mod botauth;
 pub mod cookies;
 pub mod pq;
+pub mod pqsig;
 
 pub mod cors;
 pub mod egress;
