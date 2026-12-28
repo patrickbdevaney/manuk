@@ -3793,6 +3793,7 @@
   - L4057 · An author line-height is the line box, and a taller face must NOT grow it
   - L4063 · The Latin control arm is free, by construction
   - L4081 · Synthetic bold (W7.H5.4.c)
+  - L4084 · swash caches per font by CacheKey, and FontRef::from_index mints a new one every call
 
 ## Perceive, act, observe — the loop closed, and closing it found three defects
 `docs/wiki/the-agent-drive-loop.md`
@@ -4153,4 +4154,4 @@
 
 
 ---
-3224 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3225 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

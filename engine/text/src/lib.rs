@@ -357,6 +357,18 @@ impl FaceMetrics {
 struct FaceData {
     data: FaceBytes,
     index: u32,
+    /// Stable swash cache identity. `FontRef::from_index` mints a NEW `CacheKey` per call, which
+    /// made swash rebuild this face's feature/coverage store on every shaped run (PEAK.1.2).
+    key: swash::CacheKey,
+}
+
+impl FaceData {
+    /// A `FontRef` carrying this face's stable cache key.
+    fn font_ref(&self) -> Option<swash::FontRef<'_>> {
+        let mut f = swash::FontRef::from_index(&self.data, self.index as usize)?;
+        f.key = self.key;
+        Some(f)
+    }
 }
 
 /// A face's file bytes. System fonts are memory-mapped, not copied: the colour-emoji face and the
@@ -1251,7 +1263,11 @@ impl FontContext {
                 }
             }
         };
-        let fd = Rc::new(FaceData { data, index });
+        let fd = Rc::new(FaceData {
+            data,
+            index,
+            key: swash::CacheKey::new(),
+        });
         let mut faces = self.faces.borrow_mut();
         let fid = faces.len() as FaceId;
         faces.push(fd);
@@ -1281,7 +1297,7 @@ impl FontContext {
     pub fn x_height(&self, key: FontKey, size: f32) -> Option<f32> {
         let fid = self.primary_face(key)?;
         let fd = self.face(fid)?;
-        let font = swash::FontRef::from_index(&fd.data, fd.index as usize)?;
+        let font = fd.font_ref()?;
         let xh = font.metrics(&[]).scale(size).x_height;
         (xh > 0.0).then_some(xh)
     }
@@ -1293,7 +1309,7 @@ impl FontContext {
     pub fn cap_height(&self, key: FontKey, size: f32) -> Option<f32> {
         let fid = self.primary_face(key)?;
         let fd = self.face(fid)?;
-        let font = swash::FontRef::from_index(&fd.data, fd.index as usize)?;
+        let font = fd.font_ref()?;
         let ch = font.metrics(&[]).scale(size).cap_height;
         (ch > 0.0).then_some(ch)
     }
@@ -1369,10 +1385,7 @@ impl FontContext {
         }
         let covered = self
             .face(face)
-            .and_then(|fd| {
-                swash::FontRef::from_index(&fd.data, fd.index as usize)
-                    .map(|f| f.charmap().map(ch) != 0)
-            })
+            .and_then(|fd| fd.font_ref().map(|f| f.charmap().map(ch) != 0))
             .unwrap_or(false);
         self.coverage.borrow_mut().insert((face, ch), covered);
         covered
@@ -1678,7 +1691,7 @@ impl FontContext {
         let Some(fd) = self.face(face) else {
             return 0.0;
         };
-        let Some(font) = swash::FontRef::from_index(&fd.data, fd.index as usize) else {
+        let Some(font) = fd.font_ref() else {
             return 0.0;
         };
         let dir = if rtl {
@@ -1854,7 +1867,7 @@ impl FontContext {
             return None;
         }
         let fd = self.face(face)?;
-        let font = swash::FontRef::from_index(&fd.data, fd.index as usize)?;
+        let font = fd.font_ref()?;
 
         let mut ctx = self.scale_ctx.borrow_mut();
         let mut scaler = ctx.builder(font).size(size).hint(true).build();
