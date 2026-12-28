@@ -12,6 +12,7 @@
 //! so the GPU tier and damage tracking share one representation.
 
 mod filters;
+pub mod simd;
 
 /// W7.H7.a.a: opt-in per-stage paint timers (`manuk frame-bench --profile`). Off by default: one
 /// relaxed atomic load per scope. Stages are accumulated as (calls, nanoseconds).
@@ -2387,9 +2388,10 @@ fn premultiplied(image: &std::rc::Rc<DecodedImage>) -> Option<std::rc::Rc<tiny_s
         }
     }
     let mut src = tiny_skia::Pixmap::new(image.width, image.height)?;
-    for (px, c) in src.pixels_mut().iter_mut().zip(image.rgba.chunks_exact(4)) {
-        *px = tiny_skia::ColorU8::from_rgba(c[0], c[1], c[2], c[3]).premultiply();
+    if image.rgba.len() != src.data().len() {
+        return None;
     }
+    simd::premultiply_rgba(&image.rgba, src.data_mut());
     let src = std::rc::Rc::new(src);
     let bytes = image.width as usize * image.height as usize * 4;
     if !off && bytes <= PREMUL_CACHE_MAX_BYTES {
