@@ -39,6 +39,19 @@ if [ "${1:-}" != "--skip-gen" ]; then
     LLVM_PROFILE_FILE="$PROFDIR/manuk-%p-%m.profraw" target/pgo-gen/release/manuk render \
       "file://$ROOT/demo/www/pages/$n.html" --gui-path -o /tmp/pgo-train.png >/dev/null 2>&1 || echo "  (render of $n exited nonzero; profile still kept)"
   done
+  # PEAK.3.a: the PNG encoder (png/fdeflate) runs once per render at 1280 wide, so it looked cold next to the
+  # layout/style code and the PGO build regressed png_write +20-50ms. Give it weight: re-render the pages whose
+  # screenshots are largest (the image-heavy / long ones) at wide viewports, repeated. Training set only.
+  PNG_HEAVY=${PNG_HEAVY:-"mdn-css stripe-docs python-docs pgdocs react nextjs"}
+  for n in $PNG_HEAVY; do
+    [ -f "demo/www/pages/$n.html" ] || continue
+    for w in 1920 2560 1280; do
+      for rep in 1 2 3; do
+        LLVM_PROFILE_FILE="$PROFDIR/manuk-%p-%m.profraw" target/pgo-gen/release/manuk render \
+          "file://$ROOT/demo/www/pages/$n.html" --gui-path --width $w -o /tmp/pgo-train.png >/dev/null 2>&1 || true
+      done
+    done
+  done
 fi
 [ -n "$(ls "$PROFDIR"/*.profraw 2>/dev/null)" ] || { echo "no .profraw produced" >&2; exit 5; }
 "$PROFDATA" merge -o "$MERGED" "$PROFDIR"/*.profraw
