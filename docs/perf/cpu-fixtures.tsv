@@ -1,14 +1,14 @@
 # origin_url	local_rel (under target/cpu-fixtures)	status; written by scripts/cpu-fixtures-record.py
-https://comix.to/		unrecorded: wget rc=8
-https://client.dkitrxmdwoqruvsi.net/		unrecorded: wget rc=8
+https://comix.to/		unrecorded: wget rc=8; chrome: bot-wall/block page (http 403)
+https://client.dkitrxmdwoqruvsi.net/		unrecorded: wget rc=8; chrome: bot-wall/block page (http 404)
 https://www.mobile.bg/	p03/www.mobile.bg/index.html	ok
-https://mkp.gem.gov.in/		unrecorded: wget rc=4
+https://mkp.gem.gov.in/		unrecorded: wget rc=4; chrome: no document response
 https://app.ordertime.com/	p05/app.ordertime.com/index.html	ok
 https://www.puentedemando.com/	p06/www.puentedemando.com/index.html	ok
-https://basescan.org/		unrecorded: wget rc=8
-https://ebanking.bdm-sa.com/		unrecorded: wget rc=5
+https://basescan.org/		unrecorded: wget rc=8; chrome: bot-wall/block page (http 403)
+https://ebanking.bdm-sa.com/		unrecorded: wget rc=5; chrome: bot-wall/block page (http 500)
 https://admin.zoomph.com/	p09/admin.zoomph.com/index.html	ok
-https://virtual.lapampa.edu.ar/		unrecorded: wget rc=4
+https://virtual.lapampa.edu.ar/		unrecorded: wget rc=4; chrome: no document response
 https://en.wikipedia.org/wiki/World_War_II	p11/en.wikipedia.org/wiki/World_War_II.html	ok
 https://www.bbc.com/news	p12/www.bbc.com/news.html	ok
 https://react.dev/	p13/react.dev/index.html	ok

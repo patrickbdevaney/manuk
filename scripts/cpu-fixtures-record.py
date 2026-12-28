@@ -37,6 +37,84 @@ def main_doc(d, url):
     return None
 
 
+BAD = ("just a moment", "has been blocked", "attention required", "access denied", "verify you are human")
+CHROME = os.path.expanduser("~/.local/chrome-cft/%s/chrome-linux64/chrome" % os.environ.get("MANUK_CHROME_PIN", "145.0.7632.116"))
+
+
+def chrome_record(url, d):
+    """Fallback for pages wget cannot fetch: load in the pinned Chrome (headless, CDP) and save the main
+    response body via Network.getResponseBody. A bot-wall / block page is NOT a recording -> returns (None, why)."""
+    import asyncio, json, tempfile, time, urllib.request, websockets
+    port = 9300 + os.getpid() % 500
+    prof = tempfile.mkdtemp(prefix="cpufix-")
+    proc = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", f"--remote-debugging-port={port}",
+                             f"--user-data-dir={prof}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        ws = None
+        for _ in range(60):
+            try:
+                ws = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json"))[0]["webSocketDebuggerUrl"]; break
+            except Exception:
+                time.sleep(0.5)
+        if not ws:
+            return None, "chrome did not start"
+
+        async def run():
+            async with websockets.connect(ws, max_size=None) as c:
+                n = 0
+                async def call(m, **p):
+                    nonlocal n
+                    n += 1; my = n
+                    await c.send(json.dumps(dict(id=my, method=m, params=p)))
+                    while True:
+                        r = json.loads(await c.recv())
+                        if r.get("id") == my:
+                            return r
+                        ev.append(r)
+                ev = []
+                await call("Network.enable"); await call("Page.enable")
+                await call("Page.navigate", url=url)
+                end = time.time() + 40
+                while time.time() < end:
+                    try:
+                        ev.append(json.loads(await asyncio.wait_for(c.recv(), 1)))
+                    except asyncio.TimeoutError:
+                        pass
+                    if any(e.get("method") == "Page.loadEventFired" for e in ev):
+                        break
+                rid = status = None
+                for e in ev:
+                    if e.get("method") == "Network.responseReceived" and e["params"].get("type") == "Document":
+                        rid, status = e["params"]["requestId"], e["params"]["response"]["status"]; break
+                if not rid:
+                    return None, "no document response"
+                b = (await call("Network.getResponseBody", requestId=rid))["result"]
+                body = b["body"]
+                if b.get("base64Encoded"):
+                    import base64; body = base64.b64decode(body).decode("utf-8", "replace")
+                return (status, body), None
+        got, why = asyncio.run(run())
+        if not got:
+            return None, why
+        status, body = got
+        low = body.lower()
+        import re
+        t = re.search(r"<title[^>]*>(.*?)</title>", low, re.S)
+        if any(m in (t.group(1) if t else "") for m in BAD) or (status or 200) >= 400:
+            return None, f"bot-wall/block page (http {status})"
+        if len(body) < 2000:
+            return None, f"tiny body {len(body)}B (http {status})"
+        u = urllib.parse.urlsplit(url)
+        rel = f"{u.netloc}/index.html"
+        os.makedirs(os.path.join(d, u.netloc), exist_ok=True)
+        open(os.path.join(d, rel), "w").write(body)
+        return rel, None
+    except Exception as e:
+        return None, f"chrome cdp error {type(e).__name__}"
+    finally:
+        proc.kill(); shutil.rmtree(prof, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=f"{ROOT}/target/cpu-fixtures")
@@ -61,7 +139,11 @@ def main():
         if main:
             rows.append((url, f"{slug}/{main}", "ok"))
         else:
-            rows.append((url, "", f"unrecorded: wget rc={rc}"))
+            rel, why = chrome_record(url, d)
+            if rel:
+                rows.append((url, f"{slug}/{rel}", "ok")); main = rel + " (chrome)"
+            else:
+                rows.append((url, "", f"unrecorded: wget rc={rc}; chrome: {why}"))
         print(f"{slug} {url} -> {main or 'NONE'} (wget rc={rc})", file=sys.stderr, flush=True)
     if a.only:
         print("--only: manifest not rewritten", file=sys.stderr); return
