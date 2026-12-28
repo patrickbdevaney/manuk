@@ -20,3 +20,5 @@ shell/src/vault.rs	autofill	W7.H9 (reviewed 2026-11-30): the human password vaul
 shell/src/vault.rs	keyring	W7.H9 (reviewed 2026-11-30): the human password vault. OS secret store holds the vault key; locked/absent keyring = no vault (fail closed)
 shell/src/vault.rs	passwordstore	W7.H9 (reviewed 2026-11-30): the human password vault. the vault itself: ChaCha20-Poly1305 file mode 0600; never logged, redacted via manuk_net::secrets once filled; store/tests/w7h9_fill.rs
 shell/src/vault.rs	secret service	W7.H9 (reviewed 2026-11-30): the human password vault. doc comment naming the Linux backend of the keyring
+engine/net/src/seal.rs	keyring	PQC.3 (reviewed 2026-12-27): doc comment naming the OS keyring as the at-rest key source; the key is never page-reachable, no keyring code here
+shell/src/main.rs	keyring	PQC.3 (reviewed 2026-12-27): registers the OS-keyring lookup (manuk_store::os_keyring) as the cookie-jar seal key provider; operator-side

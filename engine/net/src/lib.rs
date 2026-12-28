@@ -43,6 +43,7 @@ pub mod egress;
 pub mod nettrace;
 pub mod replay;
 pub mod scope;
+pub mod seal;
 pub mod secrets;
 pub mod storage_state;
 pub mod taint;
@@ -3290,6 +3291,7 @@ pub fn cookie_store_path() -> std::path::PathBuf {
     dir.join("cookies.json")
 }
 
+static COOKIES_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EPHEMERAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Ephemeral mode (W3.4): cookies and `localStorage` live only in this process's memory. Nothing is
@@ -3318,7 +3320,18 @@ pub(crate) fn cookie_jar() -> &'static std::sync::Mutex<cookies::CookieJar> {
         std::sync::Mutex::new(if is_ephemeral() {
             cookies::CookieJar::new()
         } else {
-            cookies::CookieJar::load_from(&cookie_store_path())
+            match seal::state_key()
+                .map_err(std::io::Error::other)
+                .and_then(|k| cookies::CookieJar::load_sealed(&cookie_store_path(), &k))
+            {
+                Ok(j) => j,
+                Err(e) => {
+                    // Fail closed: no/wrong key => start empty AND never overwrite the file we could not open.
+                    COOKIES_LOCKED.store(true, std::sync::atomic::Ordering::SeqCst);
+                    tracing::warn!(error = %e, "cookie store locked: cookies stay in memory only");
+                    cookies::CookieJar::new()
+                }
+            }
         })
     })
 }
@@ -3374,7 +3387,13 @@ pub fn save_cookies() {
         return;
     }
     if let Ok(jar) = cookie_jar().lock() {
-        if let Err(e) = jar.save_to(&cookie_store_path()) {
+        if COOKIES_LOCKED.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let Ok(key) = seal::state_key() else {
+            return; // no key: nothing is persisted (never plaintext)
+        };
+        if let Err(e) = jar.save_sealed(&cookie_store_path(), &key) {
             tracing::warn!(error = %e, "failed to persist cookies");
         }
     }

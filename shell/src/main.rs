@@ -55,6 +55,23 @@ fn main() -> Result<()> {
         .with_writer(std::io::stderr)
         .init();
 
+    // PQC.3: the cookie jar is sealed under a key held in the OS secret store (looked up lazily, on first jar use).
+    // The lookup runs on a thread with a 3 s bound and its outcome (incl. failure) is cached: a machine with no
+    // key store (or a prompt nobody answers) must not hang the UI; it just gets no cookie persistence.
+    manuk_net::seal::set_key_provider(|| {
+        static R: std::sync::OnceLock<Result<[u8; 32], String>> = std::sync::OnceLock::new();
+        R.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(
+                    manuk_store::os_keyring::key("manuk", "state-key").map_err(|e| e.to_string()),
+                );
+            });
+            rx.recv_timeout(std::time::Duration::from_secs(3))
+                .unwrap_or_else(|_| Err("OS keyring did not answer in 3 s".into()))
+        })
+        .clone()
+    });
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // W7.H8.e.a: a confined OS decoder (osdec) widens which <source type=codecs=...> the page selects.
     #[cfg(unix)]
