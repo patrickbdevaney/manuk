@@ -137,6 +137,17 @@ impl RootKey {
         self.0.verifying_key().to_vec()
     }
 
+    /// Secret key bytes (64 for SHA2-128s), for the root file the CLI writes.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.0.to_vec()
+    }
+
+    pub fn from_bytes(b: &[u8]) -> Result<Self> {
+        slh_dsa::SigningKey::<Sha2_128s>::try_from(b)
+            .map(Self)
+            .map_err(|_| anyhow::anyhow!("malformed SLH-DSA root secret key"))
+    }
+
     /// Certificate = SLH-DSA signature over the hybrid public key bytes (hedged signing).
     pub fn certify(&self, p: &HybridPublic) -> Result<Vec<u8>> {
         let sig = self

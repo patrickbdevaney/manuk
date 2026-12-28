@@ -116,13 +116,43 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
         .position(|a| a == "--print-key-directory")
         .map(|i| args.remove(i))
         .is_some();
+    // PQC.4.a: `--botauth-mint-root <file>` writes a fresh SLH-DSA root secret (base64url, 0600) and prints its
+    // public key; `--botauth-root <file>` makes `--print-key-directory` certify the hybrid key with that root.
+    if let Some(f) = take(&mut args, "--botauth-mint-root")? {
+        use base64::Engine as _;
+        use std::io::Write as _;
+        use std::os::unix::fs::OpenOptionsExt;
+        let root = manuk_net::pqsig::RootKey::generate();
+        let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true).mode(0o600);
+        o.open(&f)?
+            .write_all(b64.encode(root.to_bytes()).as_bytes())?;
+        println!("{}", b64.encode(root.public()));
+        return Ok(());
+    }
+    let root_file = take(&mut args, "--botauth-root")?;
     match (key, agent) {
         (Some(k), Some(a)) => {
             manuk_net::botauth::configure(&k, &a)?;
             if print_dir {
+                let root = match root_file {
+                    Some(f) => {
+                        use base64::Engine as _;
+                        let t = std::fs::read_to_string(&f)?;
+                        let b =
+                            base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(t.trim())?;
+                        Some(manuk_net::pqsig::RootKey::from_bytes(&b)?)
+                    }
+                    None => None,
+                };
+                anyhow::ensure!(
+                    root.is_none() || manuk_net::botauth::hybrid_public().is_some(),
+                    "--botauth-root needs MANUK_BOTAUTH_HYBRID=1"
+                );
                 println!(
                     "{}",
-                    manuk_net::botauth::key_directory().unwrap_or_default()
+                    manuk_net::botauth::key_directory_certified(root.as_ref())?.unwrap_or_default()
                 );
                 return Ok(());
             }
