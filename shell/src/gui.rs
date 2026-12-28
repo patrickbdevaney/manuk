@@ -1311,6 +1311,19 @@ impl App {
         }
     }
 
+    /// Put a download an isolated tab's broker saved into the Downloads menu, and persist the list.
+    fn record_download(&mut self, path: &std::path::Path) {
+        self.downloads.push(DownloadRecord {
+            filename: path
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            bytes: std::fs::metadata(path).map_or(0, |m| m.len() as usize),
+            path: path.to_path_buf(),
+        });
+        self.persist_downloads();
+    }
+
     /// Record a completed navigation in the persistent visited-site history (for frecency-ranked
     /// omnibox autocomplete) and write it back to disk. Best-effort persistence: a write failure is
     /// logged, never fatal. `record` itself ignores `about:blank`/empty.
@@ -4312,6 +4325,7 @@ impl App {
             // The page came from its final URL (after redirects): the address bar and the tab strip follow it.
             self.url = final_url.clone();
             let title = u.loaded_title.clone().unwrap_or_default();
+            self.record_visit(&final_url, &title);
             self.browser.set_loaded(self.tab_id, final_url, title, 0.0);
         }
         if let Some(title) = u.loaded_title {
@@ -4320,6 +4334,7 @@ impl App {
             }
         }
         if let Some(path) = u.downloaded {
+            self.record_download(std::path::Path::new(&path));
             self.toast = Some((format!("Downloaded {path}"), std::time::Instant::now()));
         }
         if let Some(e) = u.load_failed {
@@ -4847,6 +4862,15 @@ impl App {
             return;
         }
         let Some(page) = self.page.take() else {
+            if self.iso.contains_key(&self.tab_id) {
+                tracing::warn!("agent: not available in an isolated tab yet");
+                self.toast = Some((
+                    "The in-window agent needs MANUK_ISOLATE=0".into(),
+                    std::time::Instant::now(),
+                ));
+                self.needs_paint = true;
+                return;
+            }
             tracing::warn!("agent: no page loaded");
             return;
         };

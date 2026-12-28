@@ -832,14 +832,26 @@ impl IsolatedAgent {
     }
 }
 
-/// Which browser an agent context runs on: in this process, or in a sandboxed renderer (`MANUK_ISOLATE=1`).
+/// Which browser an agent context runs on: in this process, or in a sandboxed renderer (`MANUK_ISOLATE=1`, opt-in).
 pub enum AgentBackend {
     InProcess(manuk_agent::AgentBrowser),
     Isolated(IsolatedAgent),
 }
 
-/// True when `MANUK_ISOLATE` asks for the isolated backend.
+/// Whether GUI tabs run in per-site sandboxed renderers. On by default where the sandbox works (Linux with
+/// Landlock); `MANUK_ISOLATE=0` opts out, `MANUK_ISOLATE=1` forces it (and fails loudly if it cannot be done).
 pub fn isolate_requested() -> bool {
+    match std::env::var("MANUK_ISOLATE").as_deref() {
+        Ok("0") => false,
+        Ok("1") => true,
+        _ => sandbox::supported(),
+    }
+}
+
+/// Whether agent contexts (`agent-run`, `manuk-mcp`, [`AgentBackend::from_env`]) use the isolated backend.
+/// Still opt-in (`MANUK_ISOLATE=1`): a broker plus renderer costs about 18 MB per agent, which is an open
+/// trade against the per-agent memory bar.
+pub fn agent_isolate_requested() -> bool {
     std::env::var("MANUK_ISOLATE").is_ok_and(|v| v == "1")
 }
 
@@ -857,7 +869,7 @@ impl AgentBackend {
         w: u32,
         h: u32,
     ) -> AgentBackend {
-        if isolate_requested() {
+        if agent_isolate_requested() {
             let mut a = IsolatedAgent::new(exe, fetcher);
             a.set_viewport(w, h);
             AgentBackend::Isolated(a)

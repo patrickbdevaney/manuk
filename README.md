@@ -116,10 +116,13 @@ about a quarter of tasks pass today. Open targets and every limit:
 - **Secrets sealed at rest.** The cookie jar and the credential vault are encrypted with 256-bit keys
   (XChaCha20-Poly1305 / ChaCha20-Poly1305) from the OS keyring; with no key nothing is persisted, and a wrong key locks
   the store rather than overwriting it. 256-bit symmetric keys keep a large margin against quantum search.
-- **Isolation and fuzzing.** Per-site sandboxed renderer processes (a broker owns fetch, cookies and cache) run GUI tabs
-  and agent sessions with `MANUK_ISOLATE=1`; the 40-task suite passes the same in isolated mode, and making it the
-  default is the next step. 10 fuzz targets run nightly and have found and fixed crashes in media demuxing, audio
-  headers, URL policy and CSS parsing.
+- **Isolation and fuzzing.** On Linux, GUI tabs run by default in per-site sandboxed renderer processes (a broker owns
+  fetch, cookies and cache); `MANUK_ISOLATE=0` turns that off. It needs Landlock and the `manuk-renderer` binary beside
+  `manuk`, and the current release download ships only `manuk`, so it runs in-process. Isolated tabs do not yet play
+  media, fill or save passwords, feed screen readers, host the in-window agent, follow `<meta refresh>` or update the
+  address bar on `history.pushState`. Agent sessions (`manuk-mcp`, `agent-run`) opt in with `MANUK_ISOLATE=1`; the
+  40-task suite passes the same in isolated mode. 10 fuzz targets run nightly and have found and fixed crashes in media
+  demuxing, audio headers, URL policy and CSS parsing.
 - **Agent safety.** Origin grants, refusal of private network addresses, cross-origin value tracking, keyring-backed
   secrets that never enter the model's context, and withholding of text a person cannot see. On the hidden-instruction
   slice the engine followed none, in every run. Each layer is pinned by a gate shown to fail without it
@@ -338,7 +341,7 @@ bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.
 - Watch list: post-quantum certificates on the web PKI (Merkle Tree Certificates, ML-DSA X.509), HQC as a second KEM.
 
 **Platform and foundation**
-- Per-site renderer isolation on by default.
+- Per-site renderer isolation on by default in release downloads, for agent sessions, and on Windows and macOS.
 - Windows and macOS release builds (Linux x86_64 is the supported platform today).
 - Our own JavaScript engine: a Rust engine with register bytecode, aiming at 97% of test262 before it ships in the GUI,
   selectable per context alongside SpiderMonkey on a measured security-versus-speed policy.

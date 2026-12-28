@@ -424,6 +424,20 @@ mod imp {
 #[cfg(target_os = "linux")]
 pub use imp::{allowed, enter, enter_partial, PROBE_UNLISTED, READ_ROOTS};
 
+/// Whether this kernel can sandbox a renderer (Linux with Landlock), asked from the parent without restricting it.
+/// False on a kernel before 5.13, with Landlock off, or in a container that blocks the syscall.
+pub fn supported() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // landlock_create_ruleset(NULL, 0, LANDLOCK_CREATE_RULESET_VERSION) returns the ABI version.
+        unsafe { libc::syscall(444, std::ptr::null::<u8>(), 0usize, 1u32) >= 1 }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 #[cfg(not(target_os = "linux"))]
 pub fn enter() -> Outcome {
     Outcome::Unsupported(
