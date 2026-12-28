@@ -94,6 +94,36 @@ pub fn key_directory() -> Option<String> {
     Some(serde_json::json!({"keys": [{"kty": "OKP", "crv": "Ed25519", "x": id.x}]}).to_string())
 }
 
+/// The hybrid public key (`MANUK_BOTAUTH_HYBRID=1` only).
+pub fn hybrid_public() -> Option<crate::pqsig::HybridPublic> {
+    IDENTITY.get()?.hybrid.as_ref().map(|h| h.public())
+}
+
+/// The directory a hybrid agent publishes: the Ed25519 JWK (what today's verifiers read) plus, beside it, the
+/// ML-DSA-65 public key as a JOSE `AKP` key whose `x-manuk-cert` is the SLH-DSA root's certificate over
+/// `ed25519 pk || ml-dsa-65 pk`. Without the hybrid flag this is exactly [`key_directory`].
+pub fn key_directory_certified(root: Option<&crate::pqsig::RootKey>) -> Result<Option<String>> {
+    let Some(id) = IDENTITY.get() else {
+        return Ok(None);
+    };
+    let Some(h) = &id.hybrid else {
+        return Ok(key_directory());
+    };
+    let mut ml = serde_json::json!({
+        "kty": "AKP", "alg": "ML-DSA-65", "kid": id.keyid,
+        "pub": URL_SAFE_NO_PAD.encode(&h.public().ml),
+    });
+    if let Some(r) = root {
+        ml["x-manuk-cert"] = serde_json::json!({
+            "alg": "SLH-DSA-SHA2-128s",
+            "sig": URL_SAFE_NO_PAD.encode(r.certify(&h.public())?),
+        });
+    }
+    Ok(Some(
+        serde_json::json!({"keys": [{"kty": "OKP", "crv": "Ed25519", "x": id.x}, ml]}).to_string(),
+    ))
+}
+
 /// RFC 9421 `@authority`: lowercase host, port only when not the scheme default.
 fn authority(u: &Url) -> String {
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
