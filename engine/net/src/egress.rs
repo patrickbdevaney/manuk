@@ -97,8 +97,46 @@ fn is_private_v4(a: Ipv4Addr) -> bool {
         || (o[0] == 100 && (o[1] & 0xc0) == 64) // 100.64/10 CGNAT
 }
 
+/// PEAK.1.4.b: `MANUK_OFFLINE=1` — no request may leave the box. Any host that is not loopback
+/// (`localhost`, `*.localhost`, 127/8, ::1) is refused *before* DNS and before connect, so a
+/// `--fixtures` run is served only from the local copy and walls cannot depend on the network.
+pub fn offline() -> bool {
+    static ENV: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENV.get_or_init(|| std::env::var("MANUK_OFFLINE").is_ok_and(|v| !v.is_empty() && v != "0"))
+}
+
+pub fn is_loopback_host(h: &str) -> bool {
+    match h.parse::<IpAddr>() {
+        Ok(ip) => ip.is_loopback(),
+        Err(_) => h == "localhost" || h.ends_with(".localhost"),
+    }
+}
+
+/// Err when offline mode is on and `host` is not loopback.
+pub fn check_offline_host(host: &str) -> std::io::Result<()> {
+    if !offline() {
+        return Ok(());
+    }
+    let h = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if is_loopback_host(&h) {
+        return Ok(());
+    }
+    eprintln!("manuk-offline: refused {h}");
+    Err(std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        format!("blocked: {h} is not loopback and MANUK_OFFLINE is set"),
+    ))
+}
+
 /// Refuse an IP-literal URL host (hyper never asks the resolver about those).
 pub fn check_url_literal(url: &Url) -> anyhow::Result<()> {
+    if let Some(h) = url.host_str() {
+        check_offline_host(h)?;
+    }
     if !guard_active() {
         return Ok(());
     }
@@ -139,6 +177,7 @@ pub fn check_proxy_hostname(host: &str) -> anyhow::Result<()> {
 /// answer fails. The caller dials the returned addresses, not the name, so a rebind cannot swap
 /// the answer between check and connect.
 pub async fn resolve_for_dial(host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+    check_offline_host(host)?;
     // IP literals (including bracketed v6) skip DNS but not the check.
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     let addrs: Vec<SocketAddr> = match bare.parse::<IpAddr>() {
@@ -182,6 +221,7 @@ impl tower_service::Service<Name> for GuardResolver {
         let guarded = self.guarded;
         let clock = crate::RESOLVE_CLOCK.try_with(|c| c.clone()).ok();
         Box::pin(async move {
+            check_offline_host(name.as_str())?;
             let t = std::time::Instant::now();
             let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
@@ -268,5 +308,26 @@ mod tests {
         assert!(!is_public_document("http://192.168.0.5/"));
         assert!(!is_public_document("http://intranet/"));
         assert!(!is_public_document("file:///tmp/x.html"));
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::is_loopback_host;
+    #[test]
+    fn offline_allows_only_loopback() {
+        for h in ["127.0.0.1", "127.9.9.9", "::1", "localhost", "a.localhost"] {
+            assert!(is_loopback_host(h), "{h}");
+        }
+        for h in [
+            "example.com",
+            "8.8.8.8",
+            "10.0.0.1",
+            "192.168.1.1",
+            "localhost.evil.com",
+            "169.254.169.254",
+        ] {
+            assert!(!is_loopback_host(h), "{h}");
+        }
     }
 }

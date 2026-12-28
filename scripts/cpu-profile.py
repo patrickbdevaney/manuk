@@ -44,8 +44,13 @@ def thread_cpu(pid):
     return out
 
 
+LIVE = False  # PEAK.1.4.b: --live switches MANUK_OFFLINE off for --fixtures (the red arm of the offline gate)
+
+
 def run_once(binp, url, timeout=90):
     env = dict(os.environ, MANUK_RENDER_PHASES="1", MANUK_CASCADE_PROFILE="1", MANUK_LAYOUT_PROFILE="1")
+    if url.startswith("http://127.0.0.1:") and not LIVE:
+        env["MANUK_OFFLINE"] = "1"   # PEAK.1.4.b: fixture runs may not touch the network
     t0 = time.time()
     p = subprocess.Popen([binp, "render", url, "--gui-path"], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
@@ -336,6 +341,7 @@ def fixtures(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fixtures", action="store_true", help="PEAK.1.4: time the recorded local fixtures (no network)")
+    ap.add_argument("--live", action="store_true", help="--fixtures: leave MANUK_OFFLINE off (uncaptured resources hit the network)")
     ap.add_argument("--rounds", type=int, default=3, help="--fixtures: consecutive passes over all pages")
     ap.add_argument("--baseline", help="--fixtures: compare medians with this checked-in band file")
     ap.add_argument("--write-baseline", help="--fixtures: write the band file from this run")
@@ -348,6 +354,8 @@ def main():
     ap.add_argument("--sample-only", action="store_true", help="keep the runs in --out, redo only the hot-function sampling")
     a = ap.parse_args()
     if a.fixtures:
+        global LIVE
+        LIVE = a.live
         return fixtures(a)
     if a.sample_only:
         results = json.load(open(a.out))
