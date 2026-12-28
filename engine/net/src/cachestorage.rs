@@ -83,8 +83,16 @@ fn ensure_loaded(s: &mut State) {
         return;
     }
     s.loaded = true;
-    let Ok(text) = std::fs::read_to_string(store_path()) else {
-        return;
+    let text = match crate::seal::read_state(&store_path()) {
+        crate::seal::StateRead::Absent => return,
+        crate::seal::StateRead::Locked(e) => {
+            tracing::warn!(error = %e, "caches: sealed store not opened; starting empty, file untouched");
+            return;
+        }
+        crate::seal::StateRead::Data { text, legacy } => {
+            s.dirty |= legacy;
+            text
+        }
     };
     match serde_json::from_str::<Persisted>(&text) {
         Ok(p) if p.version == FORMAT_VERSION => s.origins = p.origins,
@@ -293,7 +301,7 @@ pub fn save() {
     }
     match serde_json::to_string(&p) {
         Ok(text) => {
-            if let Err(e) = std::fs::write(&path, text) {
+            if let Err(e) = crate::seal::write_state(&path, &text) {
                 tracing::warn!(error = %e, "caches: could not write the store");
             } else {
                 s.dirty = false;

@@ -116,8 +116,16 @@ fn ensure_loaded(s: &mut State) {
         return;
     }
     s.loaded = true;
-    let Ok(text) = std::fs::read_to_string(store_path()) else {
-        return;
+    let text = match crate::seal::read_state(&store_path()) {
+        crate::seal::StateRead::Absent => return,
+        crate::seal::StateRead::Locked(e) => {
+            tracing::warn!(error = %e, "indexedDB: sealed store not opened; starting empty, file untouched");
+            return;
+        }
+        crate::seal::StateRead::Data { text, legacy } => {
+            s.dirty |= legacy;
+            text
+        }
     };
     match serde_json::from_str::<Persisted>(&text) {
         Ok(p) if p.version == FORMAT_VERSION => s.origins = p.origins,
@@ -383,9 +391,9 @@ pub fn save() {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    match serde_json::to_string(&p).map(|t| std::fs::write(&path, t)) {
+    match serde_json::to_string(&p).map(|t| crate::seal::write_state(&path, &t)) {
         Ok(Ok(())) => s.dirty = false,
-        Ok(Err(e)) => tracing::warn!(error = %e, "indexedDB: write failed"),
+        Ok(Err(e)) => tracing::warn!(error = %e, "indexedDB: not persisted"),
         Err(e) => tracing::warn!(error = %e, "indexedDB: serialize failed"),
     }
 }

@@ -104,6 +104,63 @@ pub fn write_private(path: &std::path::Path, blob: &[u8]) -> std::io::Result<()>
     std::fs::rename(&tmp, path)
 }
 
+static LOCKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// PQC.3.a: result of reading a sealed state file (web storage). `Locked` means the file exists but cannot
+/// be opened (no/wrong key, tamper): the caller starts empty and `write_state` will refuse to overwrite it.
+pub enum StateRead {
+    Absent,
+    /// Plaintext JSON; `legacy` = it was an unsealed pre-PQC.3.a file (re-seal on next save).
+    Data {
+        text: String,
+        legacy: bool,
+    },
+    Locked(String),
+}
+
+pub fn read_state(path: &std::path::Path) -> StateRead {
+    let Ok(bytes) = std::fs::read(path) else {
+        return StateRead::Absent;
+    };
+    if !is_sealed(&bytes) {
+        return match String::from_utf8(bytes) {
+            Ok(text) => StateRead::Data { text, legacy: true },
+            Err(_) => lock(path, "not UTF-8 and not sealed".into()),
+        };
+    }
+    match state_key().and_then(|k| open(&k, &bytes)) {
+        Ok(pt) => match String::from_utf8(pt) {
+            Ok(text) => StateRead::Data {
+                text,
+                legacy: false,
+            },
+            Err(_) => lock(path, "sealed payload is not UTF-8".into()),
+        },
+        Err(e) => lock(path, e),
+    }
+}
+
+fn lock(path: &std::path::Path, why: String) -> StateRead {
+    if let Ok(mut l) = LOCKED.lock() {
+        l.push(path.to_path_buf());
+    }
+    StateRead::Locked(why)
+}
+
+/// Seal `text` under the state key and write it 0600. No key => `Err` and nothing is written (fail closed);
+/// a path whose existing file could not be opened is never overwritten.
+pub fn write_state(path: &std::path::Path, text: &str) -> Result<(), String> {
+    if LOCKED
+        .lock()
+        .map(|l| l.iter().any(|p| p == path))
+        .unwrap_or(false)
+    {
+        return Err("existing sealed file could not be opened; not overwriting".into());
+    }
+    let key = state_key()?;
+    write_private(path, &seal(&key, text.as_bytes())).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
