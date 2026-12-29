@@ -5227,3 +5227,13 @@ panics when it is shorter, which dropped all of pinterest.com and notion.so to M
 `catch_unwind`. Use `animation_*_mod(i)` for every list except `animation-name`. The same applies to any other
 coordinated list (`transition-*`, `animation-timeline`/`range`) if it is ever read by index.
 Gate: `engine/page/tests/fl_h12c_anim_list_cycle.rs`.
+
+## A `CSS.supports` FALSE CAN LEAVE A SERVER-RENDERED APP HIDDEN (FL.H1.3.a)
+
+instagram.com ships its app root as `style="content-visibility: hidden"` and unhides it with
+`if (CSS.supports('content-visibility','hidden')) el.style.removeProperty('content-visibility')`. The engine honoured
+the inline declaration (the minimal cascade maps `hidden` to `visibility:hidden`, merged into the Stylo result) but
+`CSS.supports` said no, so the page painted blank. A property recovered that way must be listed in
+`RECOVERED_LONGHANDS` with a value grammar. Only `visible`/`hidden` answer yes: `auto` is not modelled. The
+approximation also hides the element's own background, which Chrome keeps.
+Gate: `engine/page/tests/fl_h13a_data_url_scripts.rs`.

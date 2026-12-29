@@ -3795,9 +3795,8 @@ const PRELUDE: &str = r#"
         // page's only way to route around us — the same trap in the other direction as t772's
         // half-installed `performance`. `G_IFACE_SURFACE_2` asserts those absences.
         //
-        // `DOMStringMap` is the one genuine residue: `dataset` exists, but nothing distinguishes the
-        // object it returns from a plain object, so a predicate would be a guess. Tick 608 left it
-        // for the same reason and it stays left, named here so it is not mistaken for an oversight.
+        // `DOMStringMap` was the residue tick 608 left here; FL.H1.3 gave `dataset` its prototype
+        // (dom_bindings.rs), so it is a real interface and not a stub.
       ].forEach(function (n) { __inertNames.push(n); });
 
       // ── **`WebSocket` — it did not exist, and on a live-news site that is the whole page.**

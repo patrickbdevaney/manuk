@@ -19042,6 +19042,12 @@ const CSSOM_PRELUDE: &str = r#"
     };
 
     // ---- element.dataset ---------------------------------------------------------------
+    // FL.H1.3: the interface object. Absent, `x instanceof window.DOMStringMap` THREW (instagram.com's
+    // boot script), and the app stayed `content-visibility: hidden`. The dataset view below carries this
+    // prototype, so the answer is true for it and false for everything else.
+    g.DOMStringMap = function DOMStringMap() { throw new TypeError('Illegal constructor'); };
+    Object.defineProperty(g.DOMStringMap.prototype, Symbol.toStringTag,
+        { value: 'DOMStringMap', configurable: true });
     g.__mkDataset = function (el) {
         if (!el) return null;
         if (el.__dsView) return el.__dsView;
@@ -19056,9 +19062,9 @@ const CSSOM_PRELUDE: &str = r#"
             }
             return out;
         };
-        var p = new Proxy({}, {
+        var p = new Proxy(Object.create(g.DOMStringMap.prototype), {
             get: function (t, prop) {
-                if (typeof prop !== 'string') return undefined;
+                if (typeof prop !== 'string') return t[prop];
                 var v = el.getAttribute(attr(prop));
                 return v === null ? undefined : v;
             },
