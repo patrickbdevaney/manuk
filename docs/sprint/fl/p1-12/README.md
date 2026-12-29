@@ -41,3 +41,20 @@ live bytes within 5% of glibc's in-use bytes; **G3** the free/retained remainder
 * red, one holder hidden (`--hide @largest`): named/pss 0.723-0.726, G1 RED, exit 1.
 * red, tracker missing allocations (`PEAKHEAP_MUTANT=miss run.py`): G1 stays green (the remainder absorbs it), G2 RED
   (30.2 vs 43.3 MB) and G3 RED, exit 1.
+
+## FL.P1.12.a: the solve memo compares against the cascade's `Arc` (chrome_ver=145.0.7632.116)
+
+`State::styles` (a stripped `ComputedStyle` copy per node) is gone; `begin` compares the new style against the `Arc` it
+already held. Base = HEAD 318e33869, same build flags, same machine, 3 runs each (`a-base.md`, `a-chg.md`, `a-run.tsv`).
+
+| at peak on `/heavy`, MB, mean [min-max] | base | changed |
+|---|---|---|
+| layout solve memo | 12.91 [12.87-12.93] | 0.12 [0.08-0.14] |
+| Pss_Anon (tracked) | 47.65 (bands in `a-base.md`) | 34.84 [34.65-34.95] |
+
+Gate: `bench/conc/fl_p1_12/gate_memo.py a-base.md a-chg.md` PASS; with the base report on both sides it is FAIL (exit 1).
+Memo tests: 5/5 green; with the style comparison stubbed to "same id = unchanged", 2 of 5 go red.
+`MANUK_SOLVE_MEMO_VERIFY=1`, base and changed: a 300-card flex/grid page under 30 scripted mutations, 26 passes,
+about 60k hits, 0 mismatches in both (hit counts vary run to run in both arms: stores are thresholded on elapsed time);
+`/heavy`, 0 mismatches. apnews.com (live, verify mode, cut off by the 50 s MCP deadline) logged the SAME mismatch in
+both binaries, node 18445, 24.75 vs 24.8 at dy=-3173797: it predates this change (FL.P1.12.a.a).

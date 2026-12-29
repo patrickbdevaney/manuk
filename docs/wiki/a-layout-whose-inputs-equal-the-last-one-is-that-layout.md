@@ -69,6 +69,9 @@ the taffy solve of a flex/grid container (`layout_flex_or_grid`), an intrinsic m
 - Entries of still-clean subtrees are carried into the next pass, even if an ancestor's hit meant they were not consulted.
 - Off below 1000 nodes. `MANUK_NO_SOLVE_MEMO=1` disables it (gate mutant); `MANUK_SOLVE_MEMO_VERIFY=1` recomputes every hit and logs
   `SOLVE MEMO MISMATCH`; `MANUK_SOLVE_MEMO_WHY=1` logs why passes missed. Navigation drops it (`forget_layout_memo`).
+- **The memo keeps no style of its own** (FL.P1.12.a): `State.arcs` holds the cascade's `Arc<ComputedStyle>` per node and the next
+  pass compares against that. It used to keep a stripped copy beside it, 12.9 of 47.7 MB private memory on a 1,500-row page, which
+  style dedup could not share. Now 0.12 MB. Gate: `bench/conc/fl_p1_12/gate_memo.py`.
 - Known cost: peak RSS on apnews is ~+500 MB above memo-off, a spike at the last full cascades (the memo's own data is ~70 MB); open
   follow-up. A COLD single layout pays the memo's prep and stores: `manuk-wpt bench` large layout 78.7 -> 90.1 ms (memo off/on).
   Remaining full passes are font-fingerprint changes (webfonts arriving) and an ad slot toggling `display`.

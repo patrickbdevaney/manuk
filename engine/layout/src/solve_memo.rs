@@ -121,12 +121,12 @@ struct State {
     env: u64,
     /// By node index: (NodeId.0, local fingerprint).
     local: Vec<(u64, u64)>,
-    /// By node index: the node's style, [`stripped`].
-    styles: Vec<Option<Box<ComputedStyle>>>,
-    /// By node index: the `Arc` the stripped copy above was taken from. The incremental restyle hands
-    /// the SAME `Arc` back for a node it did not restyle, so `Arc::ptr_eq` answers "unchanged" without
-    /// the 100-field comparison (the per-pass cost on a 31.7k-node page). Holding the `Arc` also keeps
-    /// its address from being reused, and makes any `Arc::make_mut` writer copy instead of mutating it.
+    /// By node index: the style the node had, as the cascade's own `Arc` — never a copy. A private
+    /// stripped copy per node was 12.9 MB of a 47 MB agent on a 1,500-row page (FL.P1.12.a), and
+    /// style dedup could not reach it. The incremental restyle hands the SAME `Arc` back for a node it
+    /// did not restyle, so `Arc::ptr_eq` answers "unchanged" without the 100-field comparison (the
+    /// per-pass cost on a 31.7k-node page). Holding the `Arc` also keeps its address from being
+    /// reused, and makes any `Arc::make_mut` writer copy instead of mutating it.
     arcs: Vec<Option<std::sync::Arc<ComputedStyle>>>,
     entries: HashMap<MemoKey, Rc<Entry>>,
 }
@@ -336,14 +336,7 @@ pub(crate) fn begin(
     if prev_state.as_ref().is_some_and(|p| p.env != env) {
         prev_state = None;
     }
-    // The remembered styles are updated IN PLACE: a node whose style did not change keeps its box
-    // and allocates nothing. Rebuilding 29k boxes per pass (and freeing the last 29k) was measured
-    // to cost +0.6 GB peak RSS on apnews — heap fragmentation, not live data (the memo itself held
-    // ~70 MB).
-    let mut kept: Vec<Option<Box<ComputedStyle>>> = prev_state
-        .as_mut()
-        .map(|p| std::mem::take(&mut p.styles))
-        .unwrap_or_default();
+    // The remembered `Arc`s are updated IN PLACE: a node whose style did not change allocates nothing.
     let mut kept_arcs: Vec<Option<std::sync::Arc<ComputedStyle>>> = prev_state
         .as_mut()
         .map(|p| std::mem::take(&mut p.arcs))
@@ -351,44 +344,28 @@ pub(crate) fn begin(
     let ptr_fast = std::env::var_os("MANUK_NO_STYLE_PTR_EQ").is_none();
     let had_prev = prev_state.is_some();
     kept_arcs.resize_with(cap.max(kept_arcs.len()), || None);
-    kept.resize_with(cap.max(kept.len()), || None);
     let mut style_same = vec![false; cap];
     for &n in &nodes {
         let i = n.index();
         let id_same = prev_state
             .as_ref()
             .is_some_and(|p| p.local.get(i).is_some_and(|&(id, _)| id == n.0));
-        match (kept[i].as_deref_mut(), styles.get(&n)) {
-            (None, None) => {
-                style_same[i] = had_prev && id_same;
-                kept_arcs[i] = None;
-            }
+        let new = styles.get(&n);
+        let same_arc = matches!(
+            (&kept_arcs[i], new),
+            (Some(old), Some(new)) if std::sync::Arc::ptr_eq(old, new)
+        );
+        style_same[i] = match (&kept_arcs[i], new) {
+            (None, None) => had_prev && id_same,
             (Some(old), Some(new)) => {
-                let ptr_same = ptr_fast
-                    && id_same
-                    && kept_arcs[i]
-                        .as_ref()
-                        .is_some_and(|a| std::sync::Arc::ptr_eq(a, new));
-                if ptr_same || (id_same && same_but_custom(old, new)) {
-                    style_same[i] = true;
-                } else {
-                    *old = stripped(new);
-                }
-                if !ptr_same {
-                    kept_arcs[i] = Some(new.clone());
-                }
+                id_same && ((ptr_fast && same_arc) || same_but_custom(old, new))
             }
-            (None, Some(new)) => {
-                kept[i] = Some(Box::new(stripped(new)));
-                kept_arcs[i] = Some(new.clone());
-            }
-            (Some(_), None) => {
-                kept[i] = None;
-                kept_arcs[i] = None;
-            }
+            _ => false,
+        };
+        if !same_arc {
+            kept_arcs[i] = new.cloned();
         }
     }
-    kept.truncate(cap);
     kept_arcs.truncate(cap);
     let mut local_clean = vec![false; cap];
     let mut deep = 0usize;
@@ -451,7 +428,6 @@ pub(crate) fn begin(
         *s.borrow_mut() = Some(State {
             env,
             local,
-            styles: kept,
             arcs: kept_arcs,
             entries: HashMap::new(),
         })
@@ -542,15 +518,9 @@ pub(crate) fn end(dom: &Dom, pass: MemoPass) {
                 MemoVal::Measure(..) => 0,
             })
             .sum();
-        let style_bytes = STATE.with(|s| {
-            s.borrow().as_ref().map_or(0, |st| {
-                st.styles.iter().flatten().count() * std::mem::size_of::<ComputedStyle>()
-            })
-        });
         tracing::warn!(
             entries = next.len(),
             entry_mb = entry_bytes / 1_000_000,
-            style_mb = style_bytes / 1_000_000,
             "SOLVE MEMO SIZE"
         );
     }
@@ -1019,175 +989,11 @@ fn boxes_in(v: &MemoVal) -> usize {
     }
 }
 
-/// **What the memo remembers of a style: everything but `custom_properties`.**
-///
-/// Measured on apnews (USABLE.1.b.a.a.a.a.a.a): keeping the previous pass's `StyleMap` alive cost
-/// **+0.5 GB** peak RSS, nearly all of it the per-node `custom_properties` vector (hundreds of CSS
-/// variables, copied onto every element). Layout never reads them — every `var()` is already
+/// `a == b` but for `custom_properties`. Layout never reads them — every `var()` is already
 /// substituted into the typed fields — so two styles that differ only there lay out the same.
-/// An exhaustive struct literal on purpose: a new `ComputedStyle` field is a compile error here,
+/// Allocation-free, so the per-pass comparison of every node's style does not churn the heap.
+/// Exhaustive destructuring on purpose: a new `ComputedStyle` field is a compile error here,
 /// not a property the memo silently stops comparing.
-pub(crate) fn stripped(s: &ComputedStyle) -> ComputedStyle {
-    ComputedStyle {
-        display: s.display.clone(),
-        color: s.color.clone(),
-        color_css: s.color_css.clone(),
-        background_color: s.background_color.clone(),
-        background_images: s.background_images.clone(),
-        background_size: s.background_size.clone(),
-        background_position: s.background_position.clone(),
-        object_fit: s.object_fit.clone(),
-        object_position: s.object_position.clone(),
-        aspect_ratio: s.aspect_ratio.clone(),
-        width_is_natural: s.width_is_natural.clone(),
-        natural_width: s.natural_width.clone(),
-        height_is_natural: s.height_is_natural.clone(),
-        background_repeat: s.background_repeat.clone(),
-        text_decoration: s.text_decoration.clone(),
-        list_style_type: s.list_style_type.clone(),
-        list_style_inside: s.list_style_inside.clone(),
-        content: s.content.clone(),
-        content_alt: s.content_alt.clone(),
-        counter_reset: s.counter_reset.clone(),
-        counter_increment: s.counter_increment.clone(),
-        counter_set: s.counter_set.clone(),
-        before: s.before.as_deref().map(|p| Box::new(stripped(p))),
-        after: s.after.as_deref().map(|p| Box::new(stripped(p))),
-        first_letter: s.first_letter.as_deref().map(|p| Box::new(stripped(p))),
-        outline_width: s.outline_width.clone(),
-        outline_color: s.outline_color.clone(),
-        font_size: s.font_size.clone(),
-        font_weight: s.font_weight.clone(),
-        font_family: s.font_family.clone(),
-        italic: s.italic.clone(),
-        line_height: s.line_height.clone(),
-        text_align: s.text_align.clone(),
-        text_indent: s.text_indent.clone(),
-        white_space: s.white_space.clone(),
-        text_overflow: s.text_overflow.clone(),
-        line_clamp: s.line_clamp.clone(),
-        legacy_webkit_box: s.legacy_webkit_box.clone(),
-        list_item: s.list_item.clone(),
-        scroll_snap_type: s.scroll_snap_type.clone(),
-        scroll_snap_align: s.scroll_snap_align.clone(),
-        text_transform: s.text_transform.clone(),
-        overflow_wrap: s.overflow_wrap.clone(),
-        word_break: s.word_break.clone(),
-        line_break: s.line_break.clone(),
-        direction: s.direction.clone(),
-        writing_mode: s.writing_mode.clone(),
-        letter_spacing: s.letter_spacing.clone(),
-        word_spacing: s.word_spacing.clone(),
-        tab_size: s.tab_size.clone(),
-        transform_origin: s.transform_origin.clone(),
-        margin: s.margin.clone(),
-        padding: s.padding.clone(),
-        border_width: s.border_width.clone(),
-        border_color: s.border_color.clone(),
-        border_style: s.border_style.clone(),
-        border_radius: s.border_radius.clone(),
-        border_radius_pct: s.border_radius_pct.clone(),
-        visibility: s.visibility.clone(),
-        pointer_events: s.pointer_events.clone(),
-        cursor_pointer: s.cursor_pointer.clone(),
-        user_select: s.user_select.clone(),
-        color_scheme: s.color_scheme.clone(),
-        scrollbar_width: s.scrollbar_width.clone(),
-        scrollbar_color: s.scrollbar_color.clone(),
-        scrollbar_gutter: s.scrollbar_gutter.clone(),
-        field_sizing_content: s.field_sizing_content.clone(),
-        appearance: s.appearance.clone(),
-        display_in_flow: s.display_in_flow.clone(),
-        order: s.order.clone(),
-        line_height_normal: s.line_height_normal.clone(),
-        line_height_num: s.line_height_num.clone(),
-        mask_image: s.mask_image.clone(),
-        mask_image_var: s.mask_image_var.clone(),
-        opacity: s.opacity.clone(),
-        has_animation: s.has_animation.clone(),
-        box_shadows: s.box_shadows.clone(),
-        text_shadow: s.text_shadow.clone(),
-        filter: s.filter.clone(),
-        clip_path: s.clip_path.clone(),
-        clip_rect_empty: s.clip_rect_empty.clone(),
-        mix_blend_mode: s.mix_blend_mode.clone(),
-        backdrop_filter: s.backdrop_filter.clone(),
-        width: s.width.clone(),
-        width_keyword: s.width_keyword.clone(),
-        width_stretch: s.width_stretch.clone(),
-        height: s.height.clone(),
-        height_intrinsic: s.height_intrinsic.clone(),
-        height_stretch: s.height_stretch.clone(),
-        min_width: s.min_width.clone(),
-        max_width: s.max_width.clone(),
-        min_height: s.min_height.clone(),
-        max_height: s.max_height.clone(),
-        min_width_keyword: s.min_width_keyword.clone(),
-        max_width_keyword: s.max_width_keyword.clone(),
-        min_height_keyword: s.min_height_keyword.clone(),
-        max_height_keyword: s.max_height_keyword.clone(),
-        min_height_stretch: s.min_height_stretch.clone(),
-        max_height_stretch: s.max_height_stretch.clone(),
-        min_width_stretch: s.min_width_stretch.clone(),
-        max_width_stretch: s.max_width_stretch.clone(),
-        float: s.float.clone(),
-        clear: s.clear.clone(),
-        position: s.position.clone(),
-        inset: s.inset.clone(),
-        z_index: s.z_index.clone(),
-        overflow: s.overflow.clone(),
-        overflow_x: s.overflow_x.clone(),
-        overflow_y: s.overflow_y.clone(),
-        table_layout: s.table_layout.clone(),
-        border_spacing: s.border_spacing.clone(),
-        border_spacing_v: s.border_spacing_v.clone(),
-        border_collapse: s.border_collapse.clone(),
-        box_sizing: s.box_sizing.clone(),
-        justify_content: s.justify_content.clone(),
-        align_content: s.align_content.clone(),
-        align_items: s.align_items.clone(),
-        justify_items: s.justify_items.clone(),
-        flex_direction: s.flex_direction.clone(),
-        flex_wrap: s.flex_wrap.clone(),
-        row_gap: s.row_gap.clone(),
-        column_gap: s.column_gap.clone(),
-        column_gap_normal: s.column_gap_normal.clone(),
-        column_count: s.column_count.clone(),
-        column_width: s.column_width.clone(),
-        flex_grow: s.flex_grow.clone(),
-        flex_shrink: s.flex_shrink.clone(),
-        flex_basis: s.flex_basis.clone(),
-        align_self: s.align_self.clone(),
-        justify_self: s.justify_self.clone(),
-        align_self_logical: s.align_self_logical.clone(),
-        justify_self_logical: s.justify_self_logical.clone(),
-        transform: s.transform.clone(),
-        translate: s.translate.clone(),
-        rotate: s.rotate.clone(),
-        scale: s.scale.clone(),
-        vertical_align: s.vertical_align.clone(),
-        grid_template_columns: s.grid_template_columns.clone(),
-        grid_template_rows: s.grid_template_rows.clone(),
-        grid_template_columns_line_names: s.grid_template_columns_line_names.clone(),
-        grid_template_rows_line_names: s.grid_template_rows_line_names.clone(),
-        grid_auto_rows: s.grid_auto_rows.clone(),
-        grid_auto_columns: s.grid_auto_columns.clone(),
-        establishes_containing_block: s.establishes_containing_block.clone(),
-        isolates_stacking: s.isolates_stacking.clone(),
-        grid_auto_flow: s.grid_auto_flow.clone(),
-        grid_column: s.grid_column.clone(),
-        grid_column_idents: s.grid_column_idents.clone(),
-        grid_row_idents: s.grid_row_idents.clone(),
-        grid_row: s.grid_row.clone(),
-        grid_template_areas: s.grid_template_areas.clone(),
-        grid_area: s.grid_area.clone(),
-        custom_properties: manuk_css::CustomProps::from(Vec::new()),
-    }
-}
-
-/// `a == b` but for `custom_properties` (see [`stripped`]) — allocation-free, so the per-pass
-/// comparison of every node's style does not churn the heap. Exhaustive destructuring on purpose:
-/// a new `ComputedStyle` field is a compile error here.
 pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
     let ComputedStyle {
         display: a_display,
