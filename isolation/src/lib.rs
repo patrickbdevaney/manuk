@@ -4,19 +4,49 @@
 //! (`manuk-renderer`, one per site) holds the engine and SpiderMonkey, receives one inherited socket, then enters
 //! [`sandbox::enter`]: Landlock (no file outside the system library roots) + seccomp (no `socket`/`connect`/`bind`/`execve`/…).
 //! Everything a renderer wants from the outside world is a [`proto::Up::Fetch`] the broker re-validates (I6).
+//!
+//! FL.S1.d: the sandbox is Linux-only and the spawn/transport code is Unix-only. Elsewhere the types still compile (so
+//! the shell and agent hosts need no `cfg`), [`unavailable_reason`] says why, and nothing is isolated.
 
 pub mod orb;
 pub mod proto;
 pub mod sandbox;
 
 use std::io::{BufReader, BufWriter};
-use std::os::unix::io::AsRawFd;
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+#[cfg(unix)]
+use std::os::unix::{io::AsRawFd, process::CommandExt};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ExitStatus};
+#[cfg(unix)]
+use std::process::{Command, Stdio};
 
 use proto::{Down, Up};
+
+/// The broker-renderer socket.
+#[cfg(unix)]
+pub type Sock = std::os::unix::net::UnixStream;
+/// Off Unix no renderer is ever spawned; a std stream type only so [`Renderer`] compiles.
+#[cfg(not(unix))]
+pub type Sock = std::net::TcpStream;
+
+/// `Some(why)` where renderer isolation cannot run on this platform at all (it needs the Linux sandbox).
+pub fn unavailable_reason() -> Option<&'static str> {
+    (!cfg!(target_os = "linux")).then_some(
+        "renderer isolation is unavailable on this platform (the sandbox is Linux-only); running in-process",
+    )
+}
+
+fn signal_of(st: &ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        std::os::unix::process::ExitStatusExt::signal(st)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = st;
+        None
+    }
+}
 
 /// The site (registrable domain) of a URL — the unit of renderer isolation.
 pub fn site_of(url: &str) -> Option<String> {
@@ -123,8 +153,8 @@ pub enum RendererError {
 pub struct Renderer {
     pub site: String,
     child: Child,
-    r: BufReader<UnixStream>,
-    w: BufWriter<UnixStream>,
+    r: BufReader<Sock>,
+    w: BufWriter<Sock>,
     /// Fetches the broker refused (initiator site mismatch) — visible to tests and the audit log.
     pub denied: Vec<String>,
     /// Cross-site responses the broker withheld under ORB (readable types: HTML/XML/JSON).
@@ -203,9 +233,19 @@ impl Renderer {
         Self::spawn_with(exe, site, &[])
     }
 
+    /// Off Unix there is no renderer to spawn: fail loudly rather than pretend.
+    #[cfg(not(unix))]
+    pub fn spawn_with(_exe: &Path, _site: &str, _extra: &[&str]) -> std::io::Result<Renderer> {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            unavailable_reason().unwrap_or("renderer isolation needs Unix"),
+        ))
+    }
+
     /// As [`Renderer::spawn`] plus extra renderer args (`--no-sandbox` is the gate's red control, never used in production).
+    #[cfg(unix)]
     pub fn spawn_with(exe: &Path, site: &str, extra: &[&str]) -> std::io::Result<Renderer> {
-        let (broker_end, child_end) = UnixStream::pair()?;
+        let (broker_end, child_end) = Sock::pair()?;
         let cfd = child_end.as_raw_fd();
         let mut cmd = Command::new(exe);
         cmd.arg("--site")
@@ -249,7 +289,7 @@ impl Renderer {
         match self.child.try_wait() {
             Ok(Some(st)) => Some(RendererError::Dead {
                 code: st.code(),
-                signal: st.signal(),
+                signal: signal_of(&st),
             }),
             _ => None,
         }
@@ -259,7 +299,7 @@ impl Renderer {
         match self.child.wait() {
             Ok(st) => RendererError::Dead {
                 code: st.code(),
-                signal: st.signal(),
+                signal: signal_of(&st),
             },
             Err(e) => RendererError::Protocol(e.to_string()),
         }
@@ -853,21 +893,48 @@ pub enum AgentBackend {
     Isolated(IsolatedAgent),
 }
 
+/// The `MANUK_ISOLATE` decision, apart from the host so every platform's answer is testable on any of them:
+/// `0` opts out, `1` asks for isolation, otherwise `on_by_default`. Where isolation is `unavailable` the answer
+/// is always no, and a caller that wanted it is told once on stderr.
+pub fn requested_given(env: Option<&str>, unavailable: Option<&str>, on_by_default: bool) -> bool {
+    let wanted = match env {
+        Some("0") => false,
+        Some("1") => true,
+        _ => on_by_default,
+    };
+    match unavailable {
+        Some(why) => {
+            if wanted {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| eprintln!("manuk: WARNING: {why}"));
+            }
+            false
+        }
+        None => wanted,
+    }
+}
+
 /// Whether GUI tabs run in per-site sandboxed renderers. On by default where the sandbox works (Linux with
 /// Landlock); `MANUK_ISOLATE=0` opts out, `MANUK_ISOLATE=1` forces it (and fails loudly if it cannot be done).
+/// Off Linux it is always false, with a warning unless opted out.
 pub fn isolate_requested() -> bool {
-    match std::env::var("MANUK_ISOLATE").as_deref() {
-        Ok("0") => false,
-        Ok("1") => true,
-        _ => sandbox::supported(),
-    }
+    let unavailable = unavailable_reason();
+    requested_given(
+        std::env::var("MANUK_ISOLATE").ok().as_deref(),
+        unavailable,
+        unavailable.is_some() || sandbox::supported(),
+    )
 }
 
 /// Whether agent contexts (`agent-run`, `manuk-mcp`, [`AgentBackend::from_env`]) use the isolated backend.
 /// Still opt-in (`MANUK_ISOLATE=1`): a broker plus renderer costs about 18 MB per agent, which is an open
 /// trade against the per-agent memory bar.
 pub fn agent_isolate_requested() -> bool {
-    std::env::var("MANUK_ISOLATE").is_ok_and(|v| v == "1")
+    requested_given(
+        std::env::var("MANUK_ISOLATE").ok().as_deref(),
+        unavailable_reason(),
+        false,
+    )
 }
 
 fn reply_of(r: anyhow::Result<proto::AgentReply>) -> proto::AgentReply {

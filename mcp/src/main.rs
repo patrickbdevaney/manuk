@@ -121,11 +121,12 @@ fn real_main(mut args: Vec<String>) -> anyhow::Result<()> {
     if let Some(f) = take(&mut args, "--botauth-mint-root")? {
         use base64::Engine as _;
         use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt;
         let root = manuk_net::pqsig::RootKey::generate();
         let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
         let mut o = std::fs::OpenOptions::new();
-        o.write(true).create_new(true).mode(0o600);
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
         o.open(&f)?
             .write_all(b64.encode(root.to_bytes()).as_bytes())?;
         println!("{}", b64.encode(root.public()));

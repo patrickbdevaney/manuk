@@ -266,4 +266,12 @@ jobs:
           printf '<title>CI</title><body><h1>hello</h1><p>manuk static build works</p></body>' > ci.html
           BIN="target/${{ matrix.target }}/release/manuk"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
-          "$BIN" render ci.html --out ci.png || echo "smoke render skipped (subcommand may differ)"
+          "$BIN" render ci.html --out ci.png
+          test -s ci.png
+      # FL.S1.d: off Linux, renderer isolation must say "unavailable" and run in-process.
+      - name: isolation reports unavailable (windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          bash scripts/ci-run.sh "isolation unavailable (${{ matrix.target }})" \
+            cargo test --release -p manuk-isolation --no-default-features --target ${{ matrix.target }} --test unavailable

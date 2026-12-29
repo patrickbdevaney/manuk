@@ -579,7 +579,13 @@ fn state_word(t: &IsoTab) -> &'static str {
     }
 }
 
+#[cfg(not(unix))]
+pub fn cmd_probe(_args: &[String]) -> Result<()> {
+    bail!("iso-probe: renderer isolation is unavailable on this platform")
+}
+
 /// `manuk iso-probe <urlA> <urlB> --out DIR [--kill-wait-ms N]`
+#[cfg(unix)]
 pub fn cmd_probe(args: &[String]) -> Result<()> {
     let urls: Vec<&String> = args
         .iter()

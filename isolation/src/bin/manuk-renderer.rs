@@ -4,13 +4,11 @@ use manuk_dom::NodeId;
 use manuk_isolation::proto::{
     self, AgentReply, AgentReq, Down, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
 };
-use manuk_isolation::sandbox;
+use manuk_isolation::{sandbox, Sock};
 use manuk_net::transport::{NetReply, NetReq, Transport};
 use manuk_page::Page;
 use manuk_text::FontContext;
 use std::io::{BufReader, BufWriter};
-use std::os::unix::io::FromRawFd;
-use std::os::unix::net::UnixStream;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +16,7 @@ use std::sync::{Arc, Mutex};
 /// seam caller, everything else to the main loop. The engine calls the seam from background tasks too (the WebSocket
 /// pump, a streaming fetch), and a caller reading the socket itself could swallow the broker's next command.
 struct Chan {
-    w: Mutex<BufWriter<UnixStream>>,
+    w: Mutex<BufWriter<Sock>>,
     /// Held for one whole request/answer: at most one `Net` request is outstanding.
     net: Mutex<Receiver<NetReply>>,
 }
@@ -29,7 +27,7 @@ impl Chan {
 }
 
 /// Start the reader thread. Both receivers disconnect when the broker's end closes.
-fn split(sock: UnixStream) -> (Arc<Chan>, Receiver<Down>) {
+fn split(sock: Sock) -> (Arc<Chan>, Receiver<Down>) {
     let mut r = BufReader::new(sock.try_clone().expect("dup"));
     let (down_tx, down_rx) = channel();
     let (net_tx, net_rx) = channel();
@@ -109,6 +107,7 @@ fn errstr<T>(r: std::io::Result<T>) -> Result<(), String> {
     })
 }
 
+#[cfg(unix)]
 fn raw_socket(domain: i32, ty: i32) -> Result<(), String> {
     let fd = unsafe { libc::socket(domain, ty, 0) };
     if fd < 0 {
@@ -133,14 +132,30 @@ fn raw_connect(host: &str) -> Result<(), String> {
     ))
 }
 
+/// TCP, UDP and Unix socket creation, in that order.
+#[cfg(unix)]
+fn raw_sockets() -> [Result<(), String>; 3] {
+    [
+        raw_socket(libc::AF_INET, libc::SOCK_STREAM),
+        raw_socket(libc::AF_INET, libc::SOCK_DGRAM),
+        raw_socket(libc::AF_UNIX, libc::SOCK_STREAM),
+    ]
+}
+
+#[cfg(not(unix))]
+fn raw_sockets() -> [Result<(), String>; 3] {
+    std::array::from_fn(|_| Err("unsupported".into()))
+}
+
 fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
+    let [tcp_socket, udp_socket, unix_socket] = raw_sockets();
     ProbeReport {
         open_file: errstr(std::fs::File::open(file)),
         write_file: errstr(std::fs::write(format!("{file}.renderer-wrote"), b"x")),
-        tcp_socket: raw_socket(libc::AF_INET, libc::SOCK_STREAM),
+        tcp_socket,
         tcp_connect: raw_connect(host),
-        udp_socket: raw_socket(libc::AF_INET, libc::SOCK_DGRAM),
-        unix_socket: raw_socket(libc::AF_UNIX, libc::SOCK_STREAM),
+        udp_socket,
+        unix_socket,
         exec: errstr(std::process::Command::new("/bin/true").status()),
         broker_socket_still_works: broker_ok,
     }
@@ -1001,6 +1016,20 @@ fn serve_tab(
     }
 }
 
+/// The inherited broker socket.
+#[cfg(unix)]
+fn broker_socket() -> Sock {
+    use std::os::unix::io::FromRawFd;
+    // SAFETY: the broker hands this process exactly one socket, at fd 3.
+    unsafe { Sock::from_raw_fd(3) }
+}
+
+#[cfg(not(unix))]
+fn broker_socket() -> Sock {
+    eprintln!("manuk-renderer: renderer isolation is unavailable on this platform");
+    std::process::exit(78);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let site = args
@@ -1045,7 +1074,7 @@ fn main() {
     } else {
         manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentUntrusted);
     }
-    let sock = unsafe { UnixStream::from_raw_fd(3) };
+    let sock = broker_socket();
     let (chan, down) = split(sock);
     if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--bypass-seam=")) {
         // Gate-only mutation: one entry point goes around the seam, to show the sandboxed load goes red.
@@ -1071,7 +1100,12 @@ fn main() {
             }
             Down::Abort => std::process::abort(),
             Down::ProbeSyscall { nr } => {
-                unsafe { libc::syscall(nr as _, 0usize, 0usize, 0usize) };
+                #[cfg(unix)]
+                unsafe {
+                    libc::syscall(nr as _, 0usize, 0usize, 0usize)
+                };
+                #[cfg(not(unix))]
+                let _ = nr;
                 let _ = send(&Up::Pong);
             }
             Down::FetchProbe { url } => {
