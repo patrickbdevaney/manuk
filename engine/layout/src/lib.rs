@@ -19208,7 +19208,7 @@ mod tests {
 
     /// USABLE.1.b.a.a.a.a.a.a — **a style-only change dirties the subtree.** `class` is left out of
     /// the DOM fingerprint (it acts through the cascade), so toggling it on one card changes only
-    /// that card's computed style; the memo must see it through the (stripped) style comparison and
+    /// that card's computed style; the memo must see it through the style comparison and
     /// lay the card out wide. Red when `solve_memo::begin` treats styles as equal.
     #[test]
     fn usable_1_b_8a_memo_sees_a_class_toggle_through_the_styles() {
