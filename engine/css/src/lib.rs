@@ -1796,6 +1796,9 @@ pub struct ComputedStyle {
     /// `mask: var(--un-icon) no-repeat`). The minimal cascade has no custom properties; the
     /// Stylo recovery step substitutes them from the computed custom-property set.
     pub mask_image_var: Option<String>,
+    /// The same for `background`/`background-image`: the winning declaration's raw value when it
+    /// contains `var(...)` (design-token gradients), resolved by the same recovery step.
+    pub background_var: Option<String>,
     /// **Effective** `opacity` — this element's own `opacity` already multiplied by its ancestors'
     /// (CSS opacity applies to the whole subtree). `0.0` = fully transparent, `1.0` = opaque.
     pub opacity: f32,
@@ -2242,6 +2245,7 @@ impl ComputedStyle {
             line_height_num: None,
             mask_image: None,
             mask_image_var: None,
+            background_var: None,
             background_images: Vec::new(),
             background_size: BackgroundSize::Auto,
             background_position: BackgroundPosition::default(),
@@ -9482,7 +9486,10 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
                 s.order = n;
             }
         }
-        "background-image" => s.background_images = parse_background_images(v),
+        "background-image" => {
+            s.background_images = parse_background_images(v);
+            s.background_var = v.contains("var(").then(|| v.to_string());
+        }
         "background-clip" | "-webkit-background-clip" => {
             s.background_clip_text = v.split(',').any(|p| p.trim().eq_ignore_ascii_case("text"));
         }
@@ -9496,6 +9503,7 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
             // search box white-on-white, and the shield then dropped the whole field. Reset only when
             // every token is one we understand: an unknown colour function keeps the old colour.
             let imgs = parse_background_images(v);
+            s.background_var = v.contains("var(").then(|| v.to_string());
             match background_shorthand_color(v) {
                 Some(color) => {
                     s.background_color = color;

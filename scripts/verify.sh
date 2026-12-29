@@ -212,6 +212,8 @@ _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_s
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
 _launch fh12c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h12c_anim_list_cycle
 _launch fh13a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h13a_data_url_scripts
+_launch fh16a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h16_sheet_scope
+_launch fh16b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h16_var_background
 _launch fh110a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_disclosure_window_handlers
 _launch fh110b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_background_clip_text
 _launch fh110c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_grid_clipped_item
@@ -641,6 +643,13 @@ head_ "FL.H1.10 · hidden content stays hidden, clipped items do not widen grids
 for fh110 in fh110a fh110b fh110c fh110d fh110e; do
   FH110=$(_out "$fh110" | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
   if [ -n "$FH110" ]; then ok "$fh110: $FH110"; else bad "$fh110 (engine/page/tests/fl_h110_*) failed"; fi
+done
+
+head_ "FL.H1.6 · disabled and shadow-root sheets stay off the document; var() backgrounds paint"
+# developer.chrome.com painted dark, pypi.org lost its hero, fastmail.com was white text on white.
+for fh16 in fh16a fh16b; do
+  FH16=$(_out "$fh16" | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
+  if [ -n "$FH16" ]; then ok "$fh16: $FH16"; else bad "$fh16 (engine/page/tests/fl_h16_*) failed"; fi
 done
 
 head_ "G_IFRAME · an <iframe> has a box, shows its document, and cannot touch its parent"

@@ -1,0 +1,16 @@
+id	category	url
+h60	video	https://www.disneyplus.com/
+h69	mail-login	https://fastmail.com/
+h84	shopping	https://www.aliexpress.com/
+h97	dev	https://pypi.org/
+h99	dev	https://developer.chrome.com/
+h01	search	https://duckduckgo.com/
+h04	search	https://www.startpage.com/
+h06	news	https://news.ycombinator.com/
+h11	news	https://lite.cnn.com/
+h21	shopping	https://www.ebay.com/
+h35	dev	https://github.com/
+h44	gov	https://www.usa.gov/
+h47	gov	https://www.gov.uk/
+h75	maps	https://www.openstreetmap.org/
+h76	maps	https://maps.apple.com/

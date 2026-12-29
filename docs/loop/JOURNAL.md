@@ -110202,3 +110202,13 @@ NEXT, in order:
 3. ⭐ **Re-derive the work order on post-CORS rows** before taking another term from it.
 
 WIKI: none — the finding is a process defect and its artefact IS docs/loop/READING-A-MEASUREMENT.md.
+
+## Tick 1516 — FL.H1.6: three broken sites, three cascade mechanisms
+
+TICK SHAPE: capability (which style sheets and backgrounds reach the page).
+
+Hypothesis on entry (inverted luminance = root background / color-scheme) was half right:
+developer.chrome.com was an applied `<link disabled>` dark theme, fastmail.com a `var()` background that
+painted nothing, pypi.org a shadow-root rule leaking onto the page. h84 is a bot wall (the aliexpress.us
+redirect IS followed); h60 throws `t.cssRules is undefined` and paints blank. Paired 3-run scorecard:
+h69, h97, h99 out of broken 3/3, no control worse (docs/sprint/fl/h16/).
