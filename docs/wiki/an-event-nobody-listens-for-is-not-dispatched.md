@@ -20,3 +20,8 @@ and its drain.
 
 Off switch `MANUK_NO_QUIET_EVENTS=1`. Gate `engine/page/tests/g_quiet_events.rs`, red with
 `MANUK_QUIET_MUTATE=always`.
+
+FL.P1.9: the engine's own listeners count too. The capture `keydown` listener that routes Escape to close
+requests made every keydown observed, so typing never took the fast path. `__quietKey` now ignores that one
+function (`__manukEscapeListener`) for keys other than Escape. An engine listener added to `__listeners` must
+either be excluded the same way or it silently turns the path off. Off switch `MANUK_NO_KEYDOWN_QUIET=1`.

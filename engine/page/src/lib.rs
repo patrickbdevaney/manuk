@@ -9634,6 +9634,7 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) {
+        let st_event = typed.is_some().then(|| ClickStage::new("type_input_event"));
         // A typed insertion replaces the field's selection inside the dispatch (see
         // `dispatch_input_event`), so the value is rewritten there, not here.
         if typed.is_none() {
@@ -9692,8 +9693,12 @@ impl Page {
                 tracing::warn!("input dispatch: {e}");
             }
         }
+        drop(st_event);
         #[cfg(not(feature = "spidermonkey"))]
         let _ = typed;
+        let _st = typed
+            .is_some()
+            .then(|| ClickStage::new("type_input_relayout"));
         self.relayout(fonts, viewport_width);
     }
 
@@ -10031,10 +10036,13 @@ impl Page {
         viewport_width: f32,
     ) -> bool {
         // `set_focus` reports whether focus MOVED, so a field that already has it is not a refusal.
-        if self.dom.focused() != Some(node)
-            && !self.set_focus(Some(node), false, fonts, viewport_width)
         {
-            return false;
+            let _st = ClickStage::new("type_focus");
+            if self.dom.focused() != Some(node)
+                && !self.set_focus(Some(node), false, fonts, viewport_width)
+            {
+                return false;
+            }
         }
         // `document.activeElement` reads the published view state, which only the shell refreshed.
         self.publish_view_state(0.0, scroll_y, Some(node));
@@ -10091,6 +10099,7 @@ impl Page {
             self.dom.set_control_value(node, "");
         }
         if !before.is_empty() {
+            let _st = ClickStage::new("type_select_all");
             // Replace-all as a person does it: Ctrl+A, then type. No `input` announces an empty value
             // (a sectioned MUI date field reads that as a wipe to its placeholder and ignores the
             // characters after it); the page hears the chord and selects all itself (MUI's
@@ -10124,8 +10133,15 @@ impl Page {
         }
         for ch in text.chars() {
             let key = ch.to_string();
-            let go = self.dispatch_key(node, "keydown", &key, fonts, viewport_width);
-            if go && self.fire_before_input_text(node, &key, fonts, viewport_width) {
+            let go = {
+                let _st = ClickStage::new("type_keys");
+                self.dispatch_key(node, "keydown", &key, fonts, viewport_width)
+            };
+            let proceed = go && {
+                let _st = ClickStage::new("type_beforeinput");
+                self.fire_before_input_text(node, &key, fonts, viewport_width)
+            };
+            if proceed {
                 // A controlled component may have rewritten the value in its own `input`
                 // handler; continue from what the field holds now, not from our local copy.
                 let now = self
@@ -10142,10 +10158,12 @@ impl Page {
                 value.push(ch);
                 self.dispatch_input_typed(node, &value, Some(&key), fonts, viewport_width);
             }
+            let _st = ClickStage::new("type_keys");
             self.dispatch_key(node, "keyup", &key, fonts, viewport_width);
         }
         // The caret moved past the typed text: one `selectionchange` for the whole entry (Chrome's
         // insertText announces one after its input).
+        let st_trail = ClickStage::new("type_trailing_events");
         if !text.is_empty() && self.is_text_control(node) {
             self.fire_plain_event(node, "selectionchange", fonts, viewport_width);
         }
@@ -10159,6 +10177,8 @@ impl Page {
         {
             self.fire_plain_event(node, "change", fonts, viewport_width);
         }
+        drop(st_trail);
+        let _st = ClickStage::new("type_final_relayout");
         self.relayout(fonts, viewport_width);
         true
     }

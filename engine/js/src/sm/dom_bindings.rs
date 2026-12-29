@@ -10453,6 +10453,8 @@ unsafe fn quiet_event(
                     key_v.get(),
                     BooleanValue(chord),
                     BooleanValue(shift),
+                    // FL.P1.9 off switch: `MANUK_NO_KEYDOWN_QUIET=1` counts the Escape listener again.
+                    BooleanValue(std::env::var_os("MANUK_NO_KEYDOWN_QUIET").is_some()),
                 ],
             )
         }
@@ -19256,16 +19258,19 @@ const LISTENER_PRELUDE: &str = r#"
     // side effect a skipped dispatch must keep is sticky user activation.
     // `types` may be a comma-separated list: true only if none of them is observed (one path walk for
     // a whole burst of hover or press events).
-    globalThis.__quietEvent = function(nid, types) {
+    // `key` (keydown only, FL.P1.9): the engine's own Escape listener observes no other key.
+    globalThis.__quietEvent = function(nid, types, key) {
         var n = (globalThis.__nodes && __nodes[nid]) || null;
         if (!n) return false;
         var list = types.split(','), i, type, wl = globalThis.__winListeners;
+        var deaf = key !== undefined && key !== 'Escape' && key !== 'Esc' ? globalThis.__manukEscapeListener : null;
         for (var cur = n; cur; cur = cur.parentNode) {
             for (i = 0; i < list.length; i++) {
                 type = list[i];
-                var key = cur.__nodeId + ':' + type + ':';
-                var c = __listeners[key + 'c'], b = __listeners[key + 'b'];
-                if ((c && c.length) || (b && b.length)) return false;
+                var k = cur.__nodeId + ':' + type + ':';
+                var c = __listeners[k + 'c'], b = __listeners[k + 'b'];
+                if (b && b.length) return false;
+                if (c && c.length && !(deaf && c.length === 1 && c[0].fn === deaf)) return false;
                 if (typeof cur['on' + type] === 'function') return false;
                 if (cur.getAttribute && cur.getAttribute('on' + type) !== null) return false;
             }
@@ -19286,7 +19291,7 @@ const LISTENER_PRELUDE: &str = r#"
     };
     // A `keydown` also carries the default editing action (contenteditable insert/delete/line break,
     // the clipboard chords); those still need the full path.
-    globalThis.__quietKey = function(nid, type, key, chord, shift) {
+    globalThis.__quietKey = function(nid, type, key, chord, shift, strict) {
         if (type === 'keydown') {
             if (chord) return false;
             if (Array.from(key).length === 1 || key === 'Backspace' || key === 'Delete' || (key === 'Enter' && shift)) {
@@ -19295,7 +19300,7 @@ const LISTENER_PRELUDE: &str = r#"
                 }
             }
         }
-        return __quietEvent(nid, type);
+        return __quietEvent(nid, type, type === 'keydown' && !strict ? key : undefined);
     };
     // Invoke one listener entry, honouring `once` and the EventListener-object form.
     globalThis.__invokeListener = function(entry, node, ev, key) {

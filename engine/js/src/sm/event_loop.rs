@@ -7410,10 +7410,13 @@ const PRELUDE: &str = r#"
       };
       if (__closeStackNew) {
         try {
-          document.addEventListener('keydown', function(ev) {
+          // FL.P1.9: named so `__quietKey` can tell it apart from a page listener: it observes Escape only,
+          // and counting it for every key made each keystroke pay a full dispatch.
+          globalThis.__manukEscapeListener = function(ev) {
             if (ev.key !== 'Escape' && ev.keyCode !== 27) { return; }
             __closeRequest();
-          }, true);
+          };
+          document.addEventListener('keydown', globalThis.__manukEscapeListener, true);
         } catch (e) {}
       }
 

@@ -73,4 +73,48 @@ fn a_listener_of_any_kind_still_hears_and_the_keydown_default_still_types() {
         "contenteditable typing: {:?}",
         text(&p, "#ed")
     );
+
+    the_engine_escape_listener_is_deaf_to_other_keys_and_escape_still_closes();
+}
+
+/// FL.P1.9: the engine's own capture `keydown` listener (close requests) observes Escape only, so it must
+/// not make other keys loud, and Escape must still close an open popover. A skipped dispatch leaves no
+/// trace in the page, so the skip is read from `window.event`-free evidence: the sticky-activation side
+/// effect is shared with the loud path, hence the direct `__quietKey` question.
+fn the_engine_escape_listener_is_deaf_to_other_keys_and_escape_still_closes() {
+    let html = r##"<!doctype html><html><body><input id="field"><div id="pop" popover>p</div><div id="log">-</div>
+<script>
+  document.getElementById('pop').showPopover();
+  window.ask = function () {
+    var n = document.getElementById('field').__nodeId;
+    document.getElementById('log').textContent =
+      [__quietKey(n, 'keydown', 'a', false, false), __quietKey(n, 'keydown', 'Escape', false, false)].join(',');
+  };
+  ask();
+</script></body></html>"##;
+    let fonts = FontContext::new();
+    let mut p = manuk_page::Page::load(html, "https://quiet.test/", &fonts, 800.0);
+    let node = |p: &manuk_page::Page, s: &str| {
+        manuk_css::query_selector_all(p.dom(), p.dom().root(), s)[0]
+    };
+    let log = node(&p, "#log");
+    assert_eq!(
+        p.dom().text_content(log),
+        "true,false",
+        "quiet for a, loud for Escape"
+    );
+    let field = node(&p, "#field");
+    let pop = node(&p, "#pop");
+    let open = |p: &manuk_page::Page| {
+        p.dom()
+            .element(pop)
+            .unwrap()
+            .attr("data-manuk-popover-open")
+            .is_some()
+    };
+    assert!(open(&p), "popover opened");
+    p.dispatch_key(field, "keydown", "a", &fonts, 800.0);
+    assert!(open(&p), "`a` leaves it open");
+    p.dispatch_key(field, "keydown", "Escape", &fonts, 800.0);
+    assert!(!open(&p), "Escape still closes through the engine listener");
 }

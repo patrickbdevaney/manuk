@@ -1437,6 +1437,7 @@ impl<B: Backend> Session<B> {
     }
 
     async fn call_traced(&mut self, tool: &str, a: &Map<String, Value>) -> Result<Output> {
+        let t_call = std::time::Instant::now();
         self.include_hidden = a
             .get("include_hidden")
             .and_then(Value::as_bool)
@@ -1457,7 +1458,12 @@ impl<B: Backend> Session<B> {
             self.b.settle().await;
         }
         self.view_alt = None;
+        let t_inner = std::time::Instant::now();
+        if tool == "type" {
+            manuk_agent::phase_log("type_pre_call", (t_inner - t_call).as_secs_f64() * 1000.0);
+        }
         let r = self.call_inner(tool, a).await;
+        let t_post = std::time::Instant::now();
         // W3.16: no secret byte leaves in any result, observation or error (and the action-log diff
         // hash is taken over the redacted text, so the log is the same with or without the secret).
         let detail = a.get("detail").and_then(Value::as_bool).unwrap_or(false);
@@ -1506,6 +1512,10 @@ impl<B: Backend> Session<B> {
                 self.taint.record(&url, t);
                 manuk_net::taint::record_global(&url, t);
             }
+        }
+        if tool == "type" {
+            manuk_agent::phase_log("type_post_call", t_post.elapsed().as_secs_f64() * 1000.0);
+            manuk_agent::phase_defer_flush();
         }
         r
     }
@@ -2837,6 +2847,15 @@ impl<B: Backend> Session<B> {
             _ => None,
         };
         let text = resolved.as_deref().or(text).unwrap_or("");
+        // FL.P1.9: disjoint stages of the `type` call, in order (printed only under MANUK_PHASE_TIMING).
+        // Held until the call is answered, so no stage is billed for its own stderr writes.
+        manuk_agent::phase_defer_begin();
+        let t_type = std::time::Instant::now();
+        let mut t_mark = t_type;
+        let mut stage = move |name: &str| {
+            manuk_agent::phase_log(name, t_mark.elapsed().as_secs_f64() * 1000.0);
+            t_mark = std::time::Instant::now();
+        };
         let tree = self.tree()?;
         let (h, n) = self.resolve(&tree, hs)?;
         let node = n.node;
@@ -2850,6 +2869,7 @@ impl<B: Backend> Session<B> {
                 }
             );
         }
+        stage("type_tree_resolve");
         self.verify_reach(h, node, true).await.map_err(|e| {
             anyhow!(
                 "{}",
@@ -2857,6 +2877,7 @@ impl<B: Backend> Session<B> {
                     .replace("nothing was clicked", "nothing was typed")
             )
         })?;
+        stage("type_reach");
         self.gate(crate::policy::Op::Type { submit }, Some(node), "")?;
         let dest = self
             .b
@@ -2876,16 +2897,23 @@ impl<B: Backend> Session<B> {
             // W4.D2.a.a: a backend that only sees requests once armed (chrome Fetch) starts judging now.
             self.b.arm_egress();
         }
+        stage("type_gate");
         let before = self.snapshot(&tree);
         let url_before = self.b.url();
         self.b.begin_act();
+        stage("type_snapshot");
         self.b.type_text(node, text)?;
+        stage("type_dispatch");
         let mut evidence = format!("typed {} chars", text.chars().count());
         if submit {
             evidence = format!("{evidence}; {}", self.b.submit(node).await?);
         }
+        stage("type_submit");
         let settle = self.settled().await;
+        stage("type_settle");
         let r = self.effect(before, &url_before, &evidence)?;
+        stage("type_effect_diff");
+        manuk_agent::phase_log("type_inner", t_type.elapsed().as_secs_f64() * 1000.0);
         Ok(format!("{r}\n{settle}"))
     }
 

@@ -2081,7 +2081,12 @@ impl AgentBrowser {
         {
             return Err(anyhow!("node {} is not a text field", node.0));
         }
-        if !page.type_text(node, text, self.scroll_y, &self.fonts, self.width as f32) {
+        let typed = page.type_text(node, text, self.scroll_y, &self.fonts, self.width as f32);
+        // FL.P1.9: the engine's directly-timed sub-stages of the entry (held by the caller's phase_defer).
+        for (name, ms) in manuk_page::take_click_stages() {
+            phase_log(name, ms);
+        }
+        if !typed {
             return Err(anyhow!(
                 "node {} cannot take focus (inert or disabled)",
                 node.0

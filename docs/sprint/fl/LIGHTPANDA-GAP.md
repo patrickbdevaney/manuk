@@ -172,3 +172,35 @@ Measured (`bench/conc/fl_p1_2_b_a_a_a_attrib.py 3 15`, rows `docs/sprint/fl/p1-2
 | **act_click_event** | **3.47-3.50** | sub-stages sum within 0.01 ms (bound 0.3) |
 
 Verdict: the page's own click handler is not the cost (0.27 ms). The largest piece is the hover events the pointer fires before it presses (2.56 ms, more than the whole `load_async`); the handler script plus layout/style recompute together are under 1 ms. `scripts/fl_p1_2_b_a_a_a_gate.py` recomputes the sum and goes red when a sub-stage is dropped.
+
+## 7.4. FL.P1.9: the form `type` call (type "Ada" into one field), stage by stage (chrome_ver=145.0.7632.116)
+
+`bench/conc/fl_p1_9_type_attrib.py 3 15`, one row per call in `docs/sprint/fl/p1-9/type-attrib.tsv`, gate `scripts/fl_p1_9_gate.py`
+(per-call: named stages + 0.10 floor = wall within 0.5 ms, median per arm and run; observed <= 0.23 ms). Two arms interleaved on one
+binary: `on` (as shipped) and `off` (`MANUK_NO_KEYDOWN_QUIET=1`). Median of 3 run p50s [min-max], ms. The committed run was taken at
+load1 ~49, so absolute times are inflated in both arms.
+
+| stage | off | on |
+|---|---|---|
+| keydown + keyup, 3 characters (`type_keys`) | 2.77 [2.66-2.89] | 0.93 [0.92-0.94] |
+| `input` event dispatch | 1.83 | 1.85 |
+| focus (set_focus: recascade, relayout, focus/focusin/selectionchange) | 1.69 | 1.75 |
+| `beforeinput` dispatch | 1.37 | 1.50 |
+| selectionchange + change after the entry | 0.48 | 0.49 |
+| relayout after input + final | 0.28 | 0.29 |
+| **engine dispatch total (`type_dispatch`)** | 8.80 [8.29-9.34] | 6.93 [6.83-7.40] |
+| outside `Session::call` (`ask_overhead`, load-sensitive: 0.6 at load1 9) | 4.46 | 4.90 |
+| post-call `webmcp_list` poll | 2.19 | 2.30 |
+| act settle | 1.10 | 1.14 |
+| snapshot, resolve, reach, gate, diff | 0.54 | 0.55 |
+| **client wall p50** | 19.93 [17.54-22.95] | 17.52 [15.83-18.77] |
+
+Same binary and script at load1 9 (not committed, p50-per-stage form): wall 9.72 [9.62-10.98] off, 8.99 [8.10-9.80] on; `type_keys`
+2.00 [1.96-2.07] off, 0.72 [0.69-0.72] on; `type_dispatch` 6.15 off, 4.83 on. Wall bands overlap in both runs, so the cut is
+established on the stage and on `type_dispatch`, not on the wall.
+
+Cause of the top stage: the engine's own capture `keydown` listener on `document` (Escape close requests) counted as an observer, so
+the FL.P1.8 quiet path never applied to any keydown and each character compiled and ran a full dispatch. It now counts only for Escape.
+
+Left, not cut here: `input`, `beforeinput` and focus dispatches are still unconditional (about 5 ms together at load 49, 3.5 at load 9);
+`ask_overhead` (the hub wrapper) and the `webmcp_list` poll are outside the engine.
