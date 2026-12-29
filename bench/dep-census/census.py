@@ -93,8 +93,21 @@ AGENT = {
  "manuk-layout": ("(see stylo: 0.06-0.18 ms)", "LayoutBox vecs ~7 MB at /heavy"),
 }
 rows = list(agg.values())
+# FL.D1.4: SpiderMonkey CVE history (C/C++ is not in RustSec). Source: docs/sprint/fl/JS-POLICY-CVE.tsv (FL.J2.a: 529
+# Mozilla MFSA advisory pages 2020-2026 parsed per CVE). JS-engine CVEs = every class except excluded-* and
+# UNLABELLED-memory-safety (component not public); the unlabelled ones are reported in the source string, not counted.
+SM_TSV = "docs/sprint/fl/JS-POLICY-CVE.tsv"
+_sm = [x.split("\t") for x in open(SM_TSV).read().splitlines()[1:] if x.strip()]
+sm_ids = sorted({x[1] for x in _sm if not x[4].startswith("excluded") and x[4] != "UNLABELLED-memory-safety"})
+sm_unl = sum(1 for x in _sm if x[4] == "UNLABELLED-memory-safety")
+SM_SRC = (f"Mozilla MFSA 2020-2026 via {SM_TSV}: {len(sm_ids)} JS-engine CVEs (lower bound; "
+          f"{sm_unl} more memory-safety CVEs have no public component)")
 for r in rows:
     r["agent_path_time"], r["agent_path_mem"] = AGENT.get(r["crate"], ("n/m", "n/m"))
+    r["advisory_source"] = "RustSec advisory-db (~/.cargo/advisory-db, checkout 2026-12-11)"
+    if r["crate"] in ("mozjs_sys", "mozjs"):  # the wrapper and the engine carry the same CVEs (not summed)
+        r["advisory_ids"] = ";".join(sm_ids); r["advisories_ever"] = len(sm_ids)
+        r["advisory_source"] = SM_SRC
 rows.sort(key=lambda r: -r["sym_bytes"])
 cols = list(rows[0]); 
 with open(OUT, "w") as f:
