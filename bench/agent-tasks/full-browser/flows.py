@@ -40,7 +40,10 @@ flow("B01", "login", "form login lands on the account page", LOGIN + [("read", "
 flow("B02", "login", "wrong password, then the right one", [("goto", ""), ("type", "User", "alice"), ("type", "Password", "nope"), ("click", "Sign in"), ("read", "err"), ("type", "User", "alice"), ("type", "Password", "wonderland"), ("click", "Sign in"), ("read", "acct")],
      "login_retry", index=login_page())
 flow("B03", "login", "CSRF hidden token travels with the form", [("goto", "csrf"), ("type", "Note", "hello"), ("click", "Save"), ("read", "saved")], "csrf_ok", index="<title>b03</title>")
-flow("B04", "login", "login redirect returns to the page you wanted", [("goto", "private"), ("type", "User", "alice"), ("type", "Password", "wonderland"), ("click", "Sign in"), ("read", "private")],
+# B04 needs a logged-out start: on a shared profile (soak.py) an earlier cycle's session would skip the form. PRECONDITION is
+# the logout navigation; soak.py --drop-precondition removes it (the control that brings the mismatches back).
+PRECONDITION = ("goto", "logout")
+flow("B04", "login", "login redirect returns to the page you wanted", [PRECONDITION, ("goto", "private"), ("type", "User", "alice"), ("type", "Password", "wonderland"), ("click", "Sign in"), ("read", "private")],
      "next_redirect", index=login_page(q="?next=private"))
 flow("B06", "login", "SameSite=Lax cookie rides a top-level link navigation", [("goto", "@ALT@/f/B06/set?kind=persist&v=lax-1&lax=1"), ("goto", ""), ("click", "Open alt site"), ("read", "show")],
      "lax_link", index="<title>b06</title><a href='@ALT@/f/B06/show'>Open alt site</a>")

@@ -29,6 +29,9 @@ iframes F01-F07 · shadow DOM G01-G05 · SPAs H01-H06 · PDF I01-I04 · other br
 (Ids keep gaps where a flow was cut from 69 to 60 before any measured run.)
 
 ## Frozen expectations worth stating
+* B04 (changed 2026-12-29, FL.A5.e, after the first measured runs): it now starts with `goto logout`, so that it begins logged out
+  on a profile shared between flows (`soak.py`). Its verify condition is unchanged. A1 gives every flow a fresh profile, where
+  there is no session to drop; earlier A1 results were taken without this step.
 * A02: a session cookie (no Max-Age) must NOT survive a restart (browser semantics); the check is "cookie dropped".
 * I01/I02/I04 read PDF text. Headless Chrome shows no PDF viewer, so the Chrome arm cannot read them: that is the ceiling, reported as is.
   I03 (PDF as an attachment) is a download flow both arms can pass.

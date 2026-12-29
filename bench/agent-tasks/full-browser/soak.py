@@ -24,6 +24,7 @@ Functional verdicts are recorded per flow; they are not the gate's crash/hang co
                     boundary (every 54 flows). Replay then measures engine nondeterminism, not state carried
                     across cycles. Every replay mismatch must name a served page that reads a clock or random
                     value (see replay_gate in the summary); otherwise the gate is RED and the script exits 1.
+--drop-precondition : FL.A5.e control: B04 no longer logs out first, so cycles 2+ find the session and mismatch.
 --mutate-random FID : control for the replay gate: the verdict of flow FID is drawn from random.random() in
                     cycles 2+ (a verdict that reads Math.random). The gate must go RED.
 Writes one TSV row per flow and a JSON summary (--summary). Touches .git/sprint-working every flow.
@@ -177,11 +178,14 @@ def main():
     ap.add_argument("--smaps-out", default="")
     ap.add_argument("--only", default="", help="comma list of flow ids: soak only these (attribution runs)")
     ap.add_argument("--fresh-profile-per-cycle", action="store_true", help="FL.A5.b: new manuk-mcp + empty profile per cycle")
+    ap.add_argument("--drop-precondition", action="store_true", help="FL.A5.e control: strip flows.PRECONDITION (B04 logout)")
     ap.add_argument("--mutate-random", default="", help="FL.A5.b control: flow id whose verdict draws from random in cycles 2+")
     ap.add_argument("--trim-probe", action="store_true", help="at each smaps point call malloc_trim(0) via gdb and record the RSS drop (free-but-held vs live)")
     a = ap.parse_args()
 
     soak_flows = [f for f in flows.FLOWS if not any(s[0] == "restart" for s in f["steps"])]
+    if a.drop_precondition:
+        soak_flows = [{**f, "steps": [s for s in f["steps"] if s != flows.PRECONDITION]} for f in soak_flows]
     if a.only: soak_flows = [f for f in soak_flows if f["id"] in a.only.split(",")]
     inj_kind, inj_at = (a.inject.split("@") + [None])[:2] if a.inject else (None, None)
     inj_at = int(inj_at) if inj_at is not None else -1
@@ -304,7 +308,7 @@ def main():
     n = len(rows)
     summary = {
         "chrome_ver": PIN, "flows": n, "cycles": n // len(soak_flows) + (1 if n % len(soak_flows) else 0),
-        "flow_set": len(soak_flows), "excluded_restart_flows": [f["id"] for f in flows.FLOWS if f not in soak_flows],
+        "flow_set": len(soak_flows), "excluded_restart_flows": [f["id"] for f in flows.FLOWS if any(s[0] == "restart" for s in f["steps"])],
         "crashes": counts["crash"], "hangs": counts["hang"], "restarts": counts["restarts"], "cycle_restarts": counts["cycle_restarts"],
         "rss_slope_mb_per_100_flows": round(slope_mb_per_100(xs, ys), 3),
         "rss_first_mb": round(ys[0] / 1024, 1) if ys else None, "rss_last_mb": round(ys[-1] / 1024, 1) if ys else None,
@@ -316,6 +320,7 @@ def main():
         "replay_mismatches_vs_cycle1": len(replay_mismatch), "replay_mismatch_examples": replay_mismatch[:10],
         "replay_mismatch_attribution": attrib, "replay_gate": replay_gate,
         "fresh_profile_per_cycle": a.fresh_profile_per_cycle, "mutate_random": a.mutate_random or None,
+        "drop_precondition": a.drop_precondition,
         "inject": a.inject or None, "call_timeout_s": a.call_timeout, "wall_s": round(time.time() - t_begin, 1),
     }
     pathlib.Path(a.summary).write_text(json.dumps(summary, indent=2) + "\n")
