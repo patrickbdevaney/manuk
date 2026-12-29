@@ -104,3 +104,13 @@ Largest directories with failing files: `language/expressions` 11087, `language/
 **Panics (7, counted separately):** the six line-continuation/`S7.8.4_A4.2` lexer cases (FL.J1.b.b, unchanged), plus `built-ins/Array/length/S15.4.2.2_A2.1_T1.js`. That seventh is not a lexer bug: `new Array(4294967295)` eagerly allocates a 2^32-slot array (34,359,738,360 bytes); under the harness's 4 GB address-space cap the allocator aborts (`memory allocation of 34359738360 bytes failed`, exit 134 when run under `ulimit -v 4194304`). An abort on page-reachable input is a crash (CONSTITUTION I6). Follow-up FL.J1.b.c.a.
 
 **The gate can go red (shown):** `--selfcheck` above exits 0 only because the real harness and the always-pass mutant disagree; the 3-run identity check fails if output is nondeterministic (it was not).
+
+## FL.J1.b.d: the ownjs ratchet (2026-12-29, chrome_ver=145.0.7632.116; no browser runs)
+`scripts/ownjs-ratchet` is the gate every ownjs feature node lands against; `scripts/verify.sh` runs it (`--bank`) in the OWNJS section.
+- Slice: `docs/sprint/fl/j1/ratchet-slice.txt`, 2136 non-module test262 files (rev `2e58f87d`), sampled per directory (first four path components, at least one each, order by sha256 of the path).
+- PASS list: `ratchet-pass.txt`, 302 files at selection. A listed file that stops passing turns the gate red. `--bank` appends new passes (only those finishing under 3 s) when the run is green; nothing removes a line.
+- Also red: a kernel checksum different from V8's, or fewer than 3 of 4 kernels at >= 5x Boa (best of 5 interleaved runs each; a smoke, not the FL.J1 bar, which stays `bench/own-js/run.py`).
+- Needs the corpus (`MANUK_TEST262_ROOT`) and the Boa bench binary (`MANUK_BOA_BENCH`); a missing one is red, not a skip. CI does not run it.
+- Shown red: with `instanceof` forced to false in `vm.rs`, 46 listed files fail and it exits 1; with a stand-in Boa that reports 1 ms, the smoke reads 0/4 and it exits 1.
+
+When a feature node turns new files green, commit the grown `ratchet-pass.txt` with it.

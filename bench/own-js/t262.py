@@ -33,7 +33,7 @@ def meta(src):
 
 def _lim(): resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 
-def run_file(root, rel, mutant=False):
+def run_file(root, rel, mutant=False, timeout=10):
     src = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
     inc, flags, neg = meta(src)
     if "module" in flags: return ("SKIP", "module")
@@ -51,7 +51,7 @@ def run_file(root, rel, mutant=False):
         with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
             f.write(code); p = f.name
         try:
-            r = subprocess.run([BIN, p], capture_output=True, text=True, timeout=10, preexec_fn=_lim)
+            r = subprocess.run([BIN, p], capture_output=True, text=True, timeout=timeout, preexec_fn=_lim)
             rc, out, err = r.returncode, r.stdout, r.stderr
         except subprocess.TimeoutExpired:
             rc, out, err = -999, "", ""

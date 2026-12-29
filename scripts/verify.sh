@@ -796,6 +796,13 @@ _blk=$(bounded T:adblock cargo test -q --release -p manuk-net --features adblock
 if ! was_hung T:adblock && echo "$_blk" | grep -q 'test result: ok\. 2 passed'; then ok "content blocker: conformance + split equals full lists"
 else bad "content blocker tests did not pass (cargo test --release -p manuk-net --features adblock --lib humanblock)"; echo "$_blk" | tail -15; fi
 
+# FL.J1.b.d: the ownjs ratchet. A test262 slice whose PASS list only grows, the cold-kernel checksums and a
+# 5x-Boa smoke. It times kernels, so the background gates are reaped first. --bank records new passes in the tick.
+wait
+head_ "OWNJS · test262 PASS list only grows · kernel checksums · 5x-Boa smoke (FL.J1.b.d)"
+if OUT=$(bounded --build ownjs-ratchet scripts/ownjs-ratchet --bank 2>&1); then ok "ownjs ratchet: ${OUT%$'\n'ownjs-ratchet: ok}"
+else bad "ownjs ratchet is red (scripts/ownjs-ratchet)"; printf '%s\n' "$OUT" | tail -25 | sed 's/^/      /'; fi
+
 if [ "${1:-}" != "--fast" ]; then
   # Every background gate must be finished before we time anything. A benchmark sharing the machine with
   # a compile is not a benchmark.

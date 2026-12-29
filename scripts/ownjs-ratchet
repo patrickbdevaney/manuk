@@ -1,0 +1,142 @@
+#!/usr/bin/env -S python3 -I
+"""FL.J1.b.d: the ownjs ratchet. Exit 1 if a test262 file on the PASS list no longer passes, if a cold-kernel checksum
+differs from V8's, or if ownjs is not >= 5x Boa on >= 3 of the 4 pre-registered kernels.
+
+  scripts/ownjs-ratchet            check (writes nothing)
+  scripts/ownjs-ratchet --bank     check, and if green append newly passing files to the PASS list (the wall runs this)
+  scripts/ownjs-ratchet --select   create the slice and first PASS list (refuses if the slice already exists)
+
+The PASS list only grows: nothing here removes a line. Removing one is a hand edit that shows in the diff.
+Smoke estimator: best of 5 interleaved runs per engine (min Boa / min ownjs). Scheduling noise only adds time, and the
+wall runs on a shared machine. It is a smoke test, not the FL.J1 bar; bench/own-js/run.py is the measurement.
+Env: MANUK_TEST262_ROOT (corpus), MANUK_BOA_BENCH (own-engine-bench binary), MANUK_OWNJS_JOBS (default 4)."""
+import argparse, concurrent.futures as cf, hashlib, os, re, subprocess, sys, time
+REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+sys.path.append(os.path.join(REPO, "bench", "own-js"))
+import t262  # noqa: E402  the same harness that publishes the test262 numbers
+
+REV = "2e58f87d8350ad51224617a041c6e041d52f8444"
+DIR = os.path.join(REPO, "docs", "sprint", "fl", "j1")
+SLICE, PASS = os.path.join(DIR, "ratchet-slice.txt"), os.path.join(DIR, "ratchet-pass.txt")
+TARGET = 2000
+BANK_MAX_S = 3.0  # a pass slower than this is not protected: it could time out on a loaded machine
+KERNELS = [("fib27", "fib(27)", "196418"), ("prop1m", "prop(1000000)", "500006500000"),
+           ("strb20k", "strb(20000)", "186690"), ("asum200k", "asum(200000)", "39999800000"),
+           ("clos1m", "clos(1000000)", "625000750000")]  # checksums from V8 d8 14.5.201
+BARK = ("fib27", "prop1m", "strb20k", "asum200k")
+
+def die(msg):
+    print("ownjs-ratchet: FAIL " + msg); sys.exit(1)
+
+def alive():
+    try: os.utime(os.path.join(REPO, ".git", "sprint-working"), None)
+    except OSError: pass
+
+def read_list(p):
+    if not os.path.exists(p): die("missing " + os.path.relpath(p, REPO))
+    return [l for l in open(p).read().splitlines() if l and not l.startswith("#")]
+
+def corpus_root():
+    root = os.environ.get("MANUK_TEST262_ROOT") or os.path.expanduser("~/wpt-full-705f393/third_party/test262")
+    try: v = open(os.path.join(root, "vendored.toml")).read()
+    except OSError: die("no test262 corpus at %s (set MANUK_TEST262_ROOT)" % root)
+    if REV not in v: die("test262 at %s is not rev %s" % (root, REV[:8]))
+    return root
+
+def boa_bin():
+    if os.environ.get("MANUK_BOA_BENCH"): return os.environ["MANUK_BOA_BENCH"]
+    rel = "bench/own-engine/target/release/own-engine-bench"
+    g = subprocess.run(["git", "-C", REPO, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                       capture_output=True, text=True).stdout.strip()
+    for base in (REPO, os.path.dirname(g)):  # a linked worktree has no copy of the untracked bench build
+        if os.path.exists(os.path.join(base, rel)): return os.path.join(base, rel)
+    die("no Boa bench binary (cargo build --release in bench/own-engine, or set MANUK_BOA_BENCH)")
+
+def run_slice(root, files):
+    def one(rel):
+        t = time.monotonic()
+        res = t262.run_file(root, rel)
+        return res, time.monotonic() - t
+    out = {}
+    with cf.ThreadPoolExecutor(int(os.environ.get("MANUK_OWNJS_JOBS", "4"))) as ex:
+        for i, (rel, r) in enumerate(zip(files, ex.map(one, files))):
+            out[rel] = r
+            if i % 100 == 0: alive()
+    return out
+
+def select(root):
+    if os.path.exists(SLICE): die("the slice already exists; changing it is a deliberate hand edit")
+    strata = {}
+    for rel in t262.corpus(root):
+        if "module" in t262.meta(open(os.path.join(root, rel), encoding="utf-8", errors="replace").read())[1]: continue
+        strata.setdefault("/".join(rel.split("/")[:-1][:4]), []).append(rel)
+    total = sum(map(len, strata.values()))
+    picked = []
+    for _, fs in sorted(strata.items()):
+        fs.sort(key=lambda r: hashlib.sha256(r.encode()).hexdigest())
+        picked += fs[: max(1, round(len(fs) * TARGET / total))]
+    picked.sort()
+    os.makedirs(DIR, exist_ok=True)
+    open(SLICE, "w").write("# FL.J1.b.d ratchet slice: %d of %d non-module files, %d directory strata, test262 %s\n"
+                           % (len(picked), total, len(strata), REV[:8]) + "\n".join(picked) + "\n")
+    res = run_slice(root, picked)
+    write_pass(sorted(f for f, (r, s) in res.items() if r[0] == "PASS" and s < BANK_MAX_S))
+    print("slice %d files, %d on the PASS list" % (len(picked), len(read_list(PASS))))
+
+def write_pass(files):
+    open(PASS, "w").write("# FL.J1.b.d: test262 files ownjs passes. Only grows (scripts/ownjs-ratchet --bank).\n"
+                          + "\n".join(files) + "\n")
+
+def check(root, bank):
+    files, kept = read_list(SLICE), read_list(PASS)
+    if not kept or set(kept) - set(files): die("PASS list is empty or names files outside the slice")
+    res = run_slice(root, files)
+    lost = []
+    for f in kept:
+        r = res[f][0]
+        if r == ("FAIL", "timeout"): r = t262.run_file(root, f, timeout=60); alive()  # alone, longer: load, not engine
+        if r[0] != "PASS": lost.append((f, r))
+    new = sorted(f for f, (r, s) in res.items() if r[0] == "PASS" and s < BANK_MAX_S and f not in set(kept))
+    n = sum(r[0] == "PASS" for r, _ in res.values())
+    print("test262 slice: %d/%d pass; PASS list %d, lost %d, newly passing %d" % (n, len(files), len(kept), len(lost), len(new)))
+    for f, r in lost[:20]: print("  LOST %s %s :: %s" % (r[0], f, r[1][:120]))
+    return lost, sorted(set(kept) | set(new)) if bank and new else None
+
+def smoke():
+    own = os.path.join(os.path.dirname(t262.BIN), "ownjs")
+    kj, boa = os.path.join(REPO, "bench", "own-js", "kernels.js"), boa_bin()
+    best, bad = {}, []
+    for _ in range(5):
+        for name, expr, want in KERNELS:
+            o = subprocess.run([own, kj, expr], capture_output=True, text=True, timeout=300).stdout
+            t, c = re.search(r"TIME_MS\t([\d.]+)", o), re.search(r"RESULT\t(.*)", o)
+            if not t or not c or c.group(1) != want:
+                bad.append("checksum %s: got %s want %s" % (name, c.group(1) if c else o.strip()[:80], want)); continue
+            b = subprocess.run([boa, "k", kj, expr], capture_output=True, text=True, timeout=300).stdout
+            bm = re.search(r"k_ms\t([\d.]+)", b)
+            if not bm: die("Boa bench printed no time for " + name)
+            o_min, b_min = best.get(name, (1e18, 1e18))
+            best[name] = (min(o_min, float(t.group(1))), min(b_min, float(bm.group(1))))
+        alive()
+        if bad: return bad
+    ratios = {n: b / max(o, 1e-3) for n, (o, b) in best.items()}
+    wins = sum(ratios[n] >= 5.0 for n in BARK)
+    print("5x-Boa smoke: " + " ".join("%s=%.1fx" % kv for kv in ratios.items()) + " -> %d/4 >= 5x (need 3)" % wins)
+    return bad if wins >= 3 else bad + ["5x-Boa smoke: %d/4 kernels" % wins]
+
+def main():
+    ap = argparse.ArgumentParser()
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--select", action="store_true"); g.add_argument("--bank", action="store_true")
+    a = ap.parse_args()
+    b = subprocess.run(["cargo", "build", "-q", "--release", "-p", "manuk-ownjs"], cwd=REPO, capture_output=True, text=True)
+    if b.returncode: die("ownjs does not build\n" + b.stderr[-2000:])
+    root = corpus_root()
+    if a.select: return select(root)
+    lost, grown = check(root, a.bank)
+    bad = smoke() + (["%d previously passing test262 file(s) fail" % len(lost)] if lost else [])
+    if bad: die("; ".join(bad))
+    if grown: write_pass(grown); print("banked: PASS list now %d" % len(grown))
+    print("ownjs-ratchet: ok")
+
+if __name__ == "__main__": main()
