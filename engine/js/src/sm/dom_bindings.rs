@@ -2791,7 +2791,12 @@ fn extra_computed_props(
                 BackgroundSize::Auto => "auto".to_string(),
                 BackgroundSize::Cover => "cover".to_string(),
                 BackgroundSize::Contain => "contain".to_string(),
-                BackgroundSize::Px(w, h) => format!("{} {}", px(w), px(h)),
+                BackgroundSize::Px(w, h) => match (w, h) {
+                    (Some(w), Some(h)) => format!("{} {}", px(w), px(h)),
+                    (Some(w), None) => px(w),
+                    (None, Some(h)) => format!("auto {}", px(h)),
+                    (None, None) => "auto".to_string(),
+                },
             },
         ),
         (
@@ -23990,6 +23995,26 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
         // builds an IE-era state iframe and calls `document.open` on it).
         if (!('onhashchange' in g)) g.onhashchange = null;
         if (!('onpopstate' in g)) g.onpopstate = null;
+        // Every event-handler IDL attribute of `Window` (GlobalEventHandlers and
+        // WindowEventHandlers) exists and is null until set. Missing ones made a strict-mode
+        // `onload = fn` throw ReferenceError (bing.com) and `'onwheel' in window` answer no.
+        // No touch names: desktop Chrome does not have them, and pages sniff for them.
+        ('abort auxclick beforeinput beforematch beforetoggle blur cancel canplay canplaythrough '
+         + 'change click close contextlost contextmenu contextrestored copy cuechange cut dblclick '
+         + 'drag dragend dragenter dragleave dragover dragstart drop durationchange emptied ended '
+         + 'error focus formdata input invalid keydown keypress keyup load loadeddata '
+         + 'loadedmetadata loadstart mousedown mouseenter mouseleave mousemove mouseout mouseover '
+         + 'mouseup paste pause play playing progress ratechange reset resize scroll scrollend '
+         + 'securitypolicyviolation seeked seeking select slotchange stalled submit suspend '
+         + 'timeupdate toggle volumechange waiting wheel animationstart animationend '
+         + 'animationiteration animationcancel transitionrun transitionstart transitionend '
+         + 'transitioncancel pointerdown pointermove pointerup pointercancel pointerover pointerout '
+         + 'pointerenter pointerleave gotpointercapture lostpointercapture selectionchange '
+         + 'selectstart afterprint beforeprint beforeunload languagechange message messageerror '
+         + 'offline online pagehide pagereveal pageshow pageswap rejectionhandled storage '
+         + 'unhandledrejection unload').split(' ').forEach(function (t) {
+            if (!(('on' + t) in g)) g['on' + t] = null;
+        });
         if (typeof g.__winListeners === 'undefined') {
             g.__winListeners = {};
             var _origAdd = g.addEventListener;

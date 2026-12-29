@@ -1,0 +1,22 @@
+  BOOT: 7 uncaught · FIRST [undefined-deref:setLocaleData] TypeError: can't access property "setLocaleData", wp.i18n is undefined at https://www.nasa.gov/ inline#4497:2:1 (script) · classes: missing-global:jQuery×2 missing-global:writeEmbed×2 missing-globa
+  MISSING by tag: path×8  circle×1
+  structural: 98.9% (oracle 807 paths, ours 798 paths, 9 missing, 797 misplaced)
+  SHAPE MISSES: 252 of 798 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 16 are at a weight the bold:bool key COLLAPSES and 164 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 180 of 252 misses disagree about font · advance×180
+  SHAPE MISS DISPLAY: 4 of 252 misses disagree about display · list-item->block×4
+  SHAPE: 68.4% within 8px vs shared ancestor (798 scored)  |  [diag] absolute PLACEMENT 0.1% (median dx=0 dy=156 dw=0 dh=0)
+MEAN SHAPE:     68.4%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    height +1184 c[0 0 1185x7365]  m[0 0 1185x6181]  body:nth-of-type(1)
+    y +1184    c[-1 7364 1x1]  m[-1 6180 1x1]  body:nth-of-type(1)/div:nth-of-type(4)
+    y +1184    c[-1 7364 1x1]  m[-1 6180 1x1]  body:nth-of-type(1)/div:nth-of-type(5)
+    height +1178 c[0 86 1185x6571]  m[0 136 1185x5393]  body:nth-of-type(1)/main:nth-of-type(1)
+    height +1178 c[0 0 1185x6571]  m[0 0 1185x5393]  body:nth-of-type(1)/main:nth-of-type(1)/article:nth-of-type(1)
+    y +1128    c[0 6658 1185x708]  m[0 5530 1185x652]  body:nth-of-type(1)/footer:nth-of-type(1)
+    height +802 c[0 5436 1185x1136]  m[0 5060 1185x334]  body:nth-of-type(1)/main:nth-of-type(1)/article:nth-of-type(1)/div:nth-of-type(9)
+    height +799 c[0 185 1185x879]  m[0 182 1185x80]  body:nth-of-type(1)/main:nth-of-type(1)/article:nth-of-type(1)/div:nth-of-type(9)/div:nth-of-type(2)
+    height +799 c[20 0 1145x879]  m[20 0 1145x80]  body:nth-of-type(1)/main:nth-of-type(1)/article:nth-of-type(1)/div:nth-of-type(9)/div:nth-of-type(2)/div:nth-of-type(1)
+    x +763     c[763 0 382x259]  m[0 150 382x110]  body:nth-of-type(1)/main:nth-of-type(1)/article:nth-of-type(1)/div:nth-of-type(6)/div:nth-of-type(2)/div:nth-of-type(1)/a:nth-of-type(3)  FONT c=inter/16/172/m=inter/16/225
+    x +673     c[673 4 480x51]  m[0 55 480x50]  body:nth-of-type(1)/header:nth-of-type(2)/div:nth-of-type(1)/nav:nth-of-type(1)
+    x -481     c[480 0 192x54]  m[961 0 192x55]  body:nth-of-type(1)/header:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(2)

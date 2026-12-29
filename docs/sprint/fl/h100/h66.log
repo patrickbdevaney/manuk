@@ -1,0 +1,4 @@
+  BOOT: clean
+  UNMEASURABLE [probe-blocked]: the document loaded and the injected probe's JSON was NOT in the dump, so no boxes came back. ⚠ The cause is NOT stated because it has not been established: measured t1486 on the eight sites carrying this tag, ZERO have a CSP,
+  ⚠ mail.yahoo.com UNMEASURABLE [probe-blocked]: the document loaded and the injected probe's JSON was NOT in the dump, so no boxes came back. ⚠ The cause is NOT stated because it has not been established: measured t1486 on the eight sites carrying this ta
+rc=0

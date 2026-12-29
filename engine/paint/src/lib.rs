@@ -3680,7 +3680,13 @@ fn blit_background(
     let (iw, ih) = (img.width as f32, img.height as f32);
     let (tw, th) = match size {
         S::Auto => (iw, ih),
-        S::Px(w, h) => (w.max(1.0), h.max(1.0)),
+        S::Px(w, h) => {
+            // An `auto` axis follows the other one through the image's ratio (apple maps sizes its
+            // logo `auto 30px`; it painted 30×30).
+            let tw = w.or_else(|| h.map(|h| h * iw / ih)).unwrap_or(iw);
+            let th = h.or_else(|| w.map(|w| w * ih / iw)).unwrap_or(ih);
+            (tw.max(1.0), th.max(1.0))
+        }
         S::Cover => {
             let k = (rect.width / iw).max(rect.height / ih);
             (iw * k, ih * k)

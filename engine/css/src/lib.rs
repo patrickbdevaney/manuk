@@ -508,7 +508,8 @@ pub enum BackgroundSize {
     Cover,
     /// Scale to fit entirely inside the box.
     Contain,
-    Px(f32, f32),
+    /// `<width> <height>`; `None` is `auto` on that axis, which keeps the image's ratio.
+    Px(Option<f32>, Option<f32>),
 }
 
 /// `object-fit` — how a **replaced element**'s content (an `<img>`/`<video>`) is fitted into its
@@ -1814,6 +1815,12 @@ pub struct ComputedStyle {
     /// `text-shadow` — a single shadow behind the text (inherited). `None` == no shadow. A comma list
     /// of shadows is parsed to its first layer (multi-shadow is residue).
     pub text_shadow: Option<TextShadow>,
+    /// `background-clip: text` — this element's background is painted only through its glyphs.
+    pub background_clip_text: bool,
+    /// The colour the glyphs take under a `background-clip: text` ancestor (inherited). Glyph
+    /// masking is not built: a gradient is approximated by the mean of its stops, which is exact for
+    /// a one-colour gradient. `None` == paint text in `color`.
+    pub text_clip_color: Option<Rgba>,
     /// `filter` — the ordered function list applied to this element **and its subtree**, as a group.
     /// Empty == `none`. This is the element's OWN value; paint composes it with its ancestors' (a
     /// filter forms a containing block and applies to everything inside it), which is why it is not
@@ -2267,6 +2274,8 @@ impl ComputedStyle {
             has_animation: false,
             box_shadows: Vec::new(),
             text_shadow: None,
+            background_clip_text: false,
+            text_clip_color: None,
             filter: Vec::new(),
             clip_path: None,
             clip_rect_empty: false,
@@ -2377,10 +2386,58 @@ impl ComputedStyle {
         Self::inherit_from(parent)
     }
 
+    /// The one colour that stands for this element's background: the mean of the visible stops of
+    /// its top gradient, else its `background-color`. `None` when neither paints anything.
+    fn clipped_background_color(&self) -> Option<Rgba> {
+        let stops = self.background_images.iter().find_map(|i| match i {
+            BackgroundImage::Linear { stops, .. } | BackgroundImage::Radial { stops } => {
+                Some(stops)
+            }
+            _ => None,
+        });
+        let visible: Vec<Rgba> = stops
+            .into_iter()
+            .flatten()
+            .map(|s| s.color)
+            .filter(|c| c.a > 0)
+            .collect();
+        let n = visible.len() as u32;
+        if n == 0 {
+            return self.background_color.filter(|c| c.a > 0);
+        }
+        let mean =
+            |ch: fn(&Rgba) -> u8| (visible.iter().map(|c| ch(c) as u32).sum::<u32>() / n) as u8;
+        Some(Rgba {
+            r: mean(|c| c.r),
+            g: mean(|c| c.g),
+            b: mean(|c| c.b),
+            a: mean(|c| c.a),
+        })
+    }
+
+    /// The `background-color` the element's box paints (none when it is clipped to the text).
+    pub fn painted_background_color(&self) -> Option<Rgba> {
+        if self.background_clip_text {
+            None
+        } else {
+            self.background_color
+        }
+    }
+
+    /// The background image layers the element's box paints.
+    pub fn painted_background_images(&self) -> Vec<BackgroundImage> {
+        if self.background_clip_text {
+            Vec::new()
+        } else {
+            self.background_images.clone()
+        }
+    }
+
     /// Produce a child's starting style: inherited properties flow down, everything
     /// else resets to initial. (CSS inheritance model.)
     fn inherit_from(parent: &ComputedStyle) -> Self {
         let mut s = ComputedStyle::initial();
+        s.text_clip_color = parent.text_clip_color;
         // `visibility` is inherited — a hidden subtree stays hidden unless a descendant explicitly
         // re-declares `visible`.
         s.visibility = parent.visibility;
@@ -2644,6 +2701,8 @@ enum Pseudo {
     /// an attribute, so it is out of reach here — same fence as `:checked`'s runtime-property gap.)
     Open,
     Link,
+    /// `:lang(<range>)` — see [`lang_matches`].
+    Lang(String),
     /// `:not(<compound>)` — a single inner compound (no combinators).
     /// `:not(...)` — a COMPLEX selector list; the element matches when **none** of them do.
     ///
@@ -3098,6 +3157,26 @@ fn has_memo_put(key: (usize, NodeId), value: bool) {
     });
 }
 
+/// `:lang(range)`: the nearest `lang` / `xml:lang` on the element or an ancestor equals the range or
+/// starts with `range-`, ignoring case. apple maps gates its logo on `:lang(en-US)`.
+pub(crate) fn lang_matches(dom: &Dom, node: NodeId, range: &str) -> bool {
+    let mut at = Some(node);
+    while let Some(n) = at {
+        if let Some(lang) = dom
+            .element(n)
+            .and_then(|e| e.attr("lang").or_else(|| e.attr("xml:lang")))
+        {
+            return !range.is_empty()
+                && lang
+                    .get(..range.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(range))
+                && matches!(lang.as_bytes().get(range.len()), None | Some(b'-'));
+        }
+        at = dom.parent(n);
+    }
+    false
+}
+
 fn pseudo_matches(p: &Pseudo, dom: &Dom, node: NodeId) -> bool {
     let el = match dom.element(node) {
         Some(e) => e,
@@ -3149,6 +3228,7 @@ fn pseudo_matches(p: &Pseudo, dom: &Dom, node: NodeId) -> bool {
             dom.is_element(c) || matches!(dom.data(c), NodeData::Text(t) if !t.trim().is_empty())
         }),
         Pseudo::Checked => el.attr("checked").is_some() || el.attr("selected").is_some(),
+        Pseudo::Lang(range) => lang_matches(dom, node, range),
         // The open-popover state, read from the attribute `showPopover()` writes — the same source
         // the UA sheet's `display` rule uses, so the selector and the paint cannot disagree.
         Pseudo::PopoverOpen => el.attr("data-manuk-popover-open").is_some(),
@@ -5881,6 +5961,7 @@ fn parse_pseudo(name: &str, arg: Option<&str>) -> Option<Pseudo> {
         "empty" => Pseudo::Empty,
         "checked" => Pseudo::Checked,
         "popover-open" => Pseudo::PopoverOpen,
+        "lang" => Pseudo::Lang(arg?.trim().trim_matches(['"', '\'']).to_string()),
         "disabled" => Pseudo::Disabled,
         "open" => Pseudo::Open,
         "enabled" => Pseudo::Enabled,
@@ -7209,7 +7290,8 @@ impl MinimalCascade {
                 // `details > *:not(summary)` rule, expressed against the tree we already have.
                 // Keep the two in lockstep: the cascades disagreeing about whether a section renders
                 // is the `<source>` bug again (see the note in stylo_engine.rs).
-                if !el.name.eq_ignore_ascii_case("summary")
+                // The Stylo rule is UA `!important`, so it is re-applied after the author rules.
+                let in_closed_details = !el.name.eq_ignore_ascii_case("summary")
                     && dom
                         .parent(node)
                         .and_then(|p| match dom.data(p) {
@@ -7218,10 +7300,7 @@ impl MinimalCascade {
                         })
                         .is_some_and(|pe| {
                             pe.name.eq_ignore_ascii_case("details") && pe.attr("open").is_none()
-                        })
-                {
-                    s.display = Display::None;
-                }
+                        });
 
                 // ⚠⚠⚠ **CHROME'S `<td>` COMPUTES `vertical-align: middle`, NOT `baseline`, AND THE
                 // RULE THAT SAYS SO IS ON THE ROW GROUP.** Blink's UA sheet is
@@ -7398,6 +7477,12 @@ impl MinimalCascade {
                 // here so every box carries its *effective* opacity and paint needs no ancestor
                 // context: effective = own × parent's effective.
                 s.opacity = (s.opacity * parent_style.opacity).clamp(0.0, 1.0);
+                if in_closed_details {
+                    s.display = Display::None;
+                }
+                if s.background_clip_text {
+                    s.text_clip_color = s.clipped_background_color().or(s.text_clip_color);
+                }
                 s
             }
             // Text/comment/doctype inherit their parent's computed style.
@@ -9398,6 +9483,9 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
             }
         }
         "background-image" => s.background_images = parse_background_images(v),
+        "background-clip" | "-webkit-background-clip" => {
+            s.background_clip_text = v.split(',').any(|p| p.trim().eq_ignore_ascii_case("text"));
+        }
         "background" => {
             // The shorthand: pull out whatever we understand — a colour, an image/gradient (possibly
             // several comma-separated layers) — and ignore the rest. A page that writes
@@ -9427,14 +9515,12 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
             } else if t.eq_ignore_ascii_case("contain") {
                 BackgroundSize::Contain
             } else {
-                let parts: Vec<f32> = t
-                    .split_whitespace()
-                    .filter_map(|p| values::parse_length_px(p, s.font_size))
-                    .collect();
-                match parts.len() {
-                    1 => BackgroundSize::Px(parts[0], parts[0]),
-                    2 => BackgroundSize::Px(parts[0], parts[1]),
-                    _ => BackgroundSize::Auto,
+                let axis = |p: &str| values::parse_length_px(p, s.font_size);
+                let mut parts = t.split_whitespace();
+                let (w, h) = (parts.next().and_then(axis), parts.next().and_then(axis));
+                match (w, h) {
+                    (None, None) => BackgroundSize::Auto,
+                    _ => BackgroundSize::Px(w, h),
                 }
             };
         }

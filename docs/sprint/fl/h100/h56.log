@@ -1,0 +1,22 @@
+  BOOT: 1 uncaught · FIRST [undefined-deref:bottom] can't access property "bottom", e is undefined at dynamic.js:1:15926 (deferred) · classes: undefined-deref:bottom×1
+  MISSING by tag: path×1699  circle×54  rect×45  g×28  div×9  line×6  use×6  ellipse×4
+  structural: 57.8% (oracle 4399 paths, ours 2551 paths, 1858 missing, 2021 misplaced)
+  SHAPE MISSES: 394 of 2541 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 4 are at a weight the bold:bool key COLLAPSES and 5 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 9 of 394 misses disagree about font · advance×9
+  SHAPE MISS DISPLAY: 9 of 394 misses disagree about display · flow-root->block×9
+  SHAPE: 84.5% within 8px vs shared ancestor (2541 scored)  |  [diag] absolute PLACEMENT 20.5% (median dx=0 dy=734 dw=0 dh=0)
+MEAN SHAPE:     84.5%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    height +2078 c[0 0 1200x6090]  m[0 0 1200x4012]  body:nth-of-type(1)
+    height +2078 c[0 0 1200x6090]  m[0 0 1200x4012]  body:nth-of-type(1)/div:nth-of-type(1)
+    height +2078 c[0 0 1200x6090]  m[0 0 1200x4012]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    y +2078    c[0 6490 300x150]  m[0 4412 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(26)
+    y +2078    c[0 6643 300x150]  m[0 4565 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(27)
+    y +2078    c[0 6796 300x150]  m[0 4718 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(28)
+    y +2078    c[0 7429 300x150]  m[0 5351 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(59)
+    y +2078    c[0 7646 300x150]  m[0 5568 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(64)
+    y +2078    c[0 19399 300x150]  m[0 17321 300x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/aside:nth-of-type(1)/svg:nth-of-type(790)
+    height +2078 c[0 0 1200x5940]  m[0 0 1200x3862]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)
+    height +2078 c[0 0 1200x5940]  m[0 0 1200x3862]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)
+    height +2078 c[0 0 240x5940]  m[0 0 240x3862]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)/div:nth-of-type(1)

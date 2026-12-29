@@ -1,0 +1,23 @@
+  BOOT: 3 uncaught · FIRST [undefined-deref:width] can't access property "width", t is null (rejection) · classes: other:o-...--is-null×1 undefined-deref:position×1 undefined-deref:width×1
+  MISSING by tag: circle×110  span×62  div×29  path×27  td×22  svg×18  use×15  line×10
+  structural: 82.1% (oracle 1746 paths, ours 1448 paths, 313 missing, 1403 misplaced)
+  SHAPE MISSES: 813 of 1433 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 43 are at a weight the bold:bool key COLLAPSES and 698 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 741 of 813 misses disagree about font · family×596 size×127 advance×18
+  SHAPE MISS DISPLAY: 4 of 813 misses disagree about display · list-item->block×4
+  SHAPE: 43.3% within 8px vs shared ancestor (1433 scored)  |  [diag] absolute PLACEMENT 2.1% (median dx=158 dy=407 dw=7 dh=4)
+  H-OVERFLOW: 408 element(s) escape the 1200px viewport (Chrome keeps them in)  e.g. body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(2)/
+MEAN SHAPE:     43.3%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    x -2699902 c[140 0 29x29]  m[2700042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(1)/figure:nth-of-type(1)/div:
+    x -2699902 c[140 0 29x29]  m[2700042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(3)/figure:nth-of-type(1)/div:
+    x -1799933 c[109 0 29x29]  m[1800042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(2)/figure:nth-of-type(1)/div:
+    x -1799933 c[109 0 29x29]  m[1800042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(5)/figure:nth-of-type(1)/div:
+    x -1799932 c[109 0 29x29]  m[1800041 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(1)/figure:nth-of-type(1)/div:
+    x -1799932 c[110 0 29x29]  m[1800042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(3)/figure:nth-of-type(1)/div:
+    x -1799932 c[110 0 29x29]  m[1800042 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(4)/figure:nth-of-type(1)/div:
+    height -900114 c[7 40 243x523]  m[0 22 710x900637]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(4)/figure:nth-of-type(1)/div:nth
+    height -900087 c[0 0 257x571]  m[0 0 710x900658]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(4)/figure:nth-of-type(1)/div:nth-o
+    height -899982 c[4 5 18x18]  m[0 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(1)/figure:nth-of-type(1)/div:nth-
+    height -899982 c[5 5 18x18]  m[0 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(1)/figure:nth-of-type(1)/div:nth-
+    height -899982 c[6 5 18x18]  m[0 0 900000x900000]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(1)/section:nth-of-type(3)/div:nth-of-type(3)/ul:nth-of-type(1)/li:nth-of-type(1)/figure:nth-of-type(1)/div:nth-

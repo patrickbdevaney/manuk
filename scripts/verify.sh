@@ -212,6 +212,11 @@ _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_s
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
 _launch fh12c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h12c_anim_list_cycle
 _launch fh13a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h13a_data_url_scripts
+_launch fh110a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_disclosure_window_handlers
+_launch fh110b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_background_clip_text
+_launch fh110c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_grid_clipped_item
+_launch fh110d cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_lang_pseudo
+_launch fh110e cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_background_size_auto
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
 _launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
 _launch glsd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_event_stops_at_document
@@ -630,6 +635,13 @@ head_ "FL.H1.3.a · data: URL scripts run, DOMStringMap exists, content-visibili
 # instagram.com: 42 data: scripts, an instanceof on DOMStringMap, and a CSS.supports that gates its unhide.
 FH13A=$(_out fh13a | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
 if [ -n "$FH13A" ]; then ok "server-rendered app unhides: $FH13A"; else bad "fl_h13a_data_url_scripts failed — a data: script did not run, or the app stays hidden"; fi
+
+head_ "FL.H1.10 · hidden content stays hidden, clipped items do not widen grids, :lang and auto background-size work"
+# office.com painted closed menus and a black box over its headline; ikea.com's marquee made a 2261px grid.
+for fh110 in fh110a fh110b fh110c fh110d fh110e; do
+  FH110=$(_out "$fh110" | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
+  if [ -n "$FH110" ]; then ok "$fh110: $FH110"; else bad "$fh110 (engine/page/tests/fl_h110_*) failed"; fi
+done
 
 head_ "G_IFRAME · an <iframe> has a box, shows its document, and cannot touch its parent"
 # 23% of the corpus, and usage == damage: `iframe` was in NO replaced-element list, so it laid out at

@@ -744,6 +744,9 @@ struct TNode {
     layout: Layout,
     /// Flex/grid container (taffy lays out its children) vs. Manuk-measured leaf.
     container: bool,
+    /// A scroll-container grid item in columns with an `auto` minimum: under a min-content
+    /// constraint it contributes only its frame. See [`TaffyDom::mark_clipped_grid_items`].
+    clipped_grid_item: bool,
 }
 
 /// ⚠⚠⚠ **TAFFY'S PER-NODE CACHE HAS NINE SLOTS AND ONE OF THEM ABSORBS EVERY DEFINITE WIDTH — SO A
@@ -1164,6 +1167,7 @@ impl<'m> TaffyDom<'m> {
                 memo: MeasureMemo::default(),
                 layout: Layout::new(),
                 container: false,
+                clipped_grid_item: false,
             });
             return TId::from(id);
         }
@@ -1336,6 +1340,10 @@ impl<'m> TaffyDom<'m> {
             }
         }
 
+        if container && matches!(cs.display, CssDisplay::Grid | CssDisplay::InlineGrid) {
+            self.mark_clipped_grid_items(styles, cs, &children);
+        }
+
         // ── `self-start` / `self-end` resolve in the ITEM's writing mode — see
         //    [`self_alignment_is_reversed`]. Done here rather than in the cascade because the
         //    resolution needs BOTH styles, and only the parent knows the pair.
@@ -1462,8 +1470,45 @@ impl<'m> TaffyDom<'m> {
             memo: MeasureMemo::default(),
             layout: Layout::new(),
             container,
+            clipped_grid_item: false,
         });
         TId::from(id)
+    }
+
+    /// Chrome sizes a grid to min-content as if a scroll-container item (`overflow` not `visible`,
+    /// `min-width:auto`, `width:auto`) were only its padding and border, when the column's minimum
+    /// is `auto` (`auto`, `fr`, `fit-content()`). `min-content` / `max-content` / `<length>` minimums
+    /// still see the content. Taffy asks the item for its min-content and gets the full text, so a
+    /// nested grid around one `nowrap; overflow:hidden` line was as wide as the line (ikea.com's
+    /// marquee made its hero 2261px wide in a 1265px window).
+    fn mark_clipped_grid_items(&mut self, styles: &StyleMap, cs: &ComputedStyle, children: &[TId]) {
+        let content_min = |t: &CssTrackSize| {
+            matches!(
+                t,
+                CssTrackSize::MinContent
+                    | CssTrackSize::MaxContent
+                    | CssTrackSize::MinMax(TrackUnit::MinContent | TrackUnit::MaxContent, _)
+            )
+        };
+        if cs.grid_auto_columns.iter().any(content_min)
+            || cs.grid_template_columns.iter().any(|c| match c {
+                CssTrackComponent::Single(t) => content_min(t),
+                CssTrackComponent::AutoRepeat { tracks, .. } => tracks.iter().any(content_min),
+            })
+        {
+            return;
+        }
+        for &child in children {
+            let n = &mut self.nodes[usize::from(child)];
+            if n.pseudo.is_some() {
+                continue;
+            }
+            let ccs = &styles[&n.dom];
+            n.clipped_grid_item = ccs.overflow_x != manuk_css::Overflow::Visible
+                && ccs.min_width == Dim::Auto
+                && ccs.min_width_keyword.is_none()
+                && ccs.width == Dim::Auto;
+        }
     }
 
     /// Recursively snapshot the placed geometry of `tid` and its subtree from the computed
@@ -1564,6 +1609,23 @@ impl<'m> TaffyDom<'m> {
 
     fn dispatch(&mut self, node_id: TId, inputs: LayoutInput) -> LayoutOutput {
         let idx: usize = node_id.into();
+        if self.nodes[idx].clipped_grid_item
+            && inputs.run_mode == taffy::RunMode::ComputeSize
+            && inputs.axis == taffy::RequestedAxis::Horizontal
+            && inputs.known_dimensions.width.is_none()
+            && inputs.available_space.width == AvailableSpace::MinContent
+        {
+            let style = &self.nodes[idx].style;
+            // Percentage padding has no basis under min-content: 0.
+            let px = |l: LengthPercentage| {
+                taffy::ResolveOrZero::<Option<f32>, f32>::resolve_or_zero(l, None, |_, _| 0.0)
+            };
+            let width = px(style.padding.left)
+                + px(style.padding.right)
+                + px(style.border.left)
+                + px(style.border.right);
+            return LayoutOutput::from_outer_size(Size { width, height: 0.0 });
+        }
         if self.nodes[idx].container {
             let run = |tree: &mut Self, inputs| match tree.nodes[idx].style.display {
                 Display::Grid => compute_grid_layout(tree, node_id, inputs),
@@ -2423,6 +2485,7 @@ pub fn grid_area_containing_block<'m>(
         memo: MeasureMemo::default(),
         layout: Layout::new(),
         container: false,
+        clipped_grid_item: false,
     });
     tree.nodes[r].children.push(pid);
     let pad = tree.root_padding;

@@ -1,0 +1,22 @@
+  BOOT: 1 uncaught · FIRST [other:assignment-to-undeclared-variable-onload] ReferenceError: assignment to undeclared variable onload at https://www.bing.com/ inline#349:3:3881 (script) · classes: other:assignment-to-undeclared-variable-onload×1
+  MISSING by tag: div×91  a×61  span×58  li×43  img×37  h2×25  svg×7  ul×7
+  structural: 16.9% (oracle 415 paths, ours 70 paths, 345 missing, 21 misplaced)
+  SHAPE MISSES: 5 of 70 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 5 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 0 of 5 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  SHAPE: 92.9% within 8px vs shared ancestor (70 scored)  |  [diag] absolute PLACEMENT 70.0% (median dx=0 dy=0 dw=0 dh=0)
+MEAN SHAPE:     92.9%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    width +623 c[0 0 823x36]  m[0 0 200x36]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/form:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)
+    width +623 c[0 14 823x22]  m[0 14 200x22]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/form:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(1)/textarea:nth-of-type(1)
+    width +266 c[910 0 266x40]  m[1176 0 0x40]  body:nth-of-type(1)/div:nth-of-type(1)/header:nth-of-type(1)/div:nth-of-type(2)
+    x +113     c[113 160 975x52]  m[0 160 975x52]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    x -104     c[822 -1 1x1]  m[926 -1 1x1]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/form:nth-of-type(1)/div:nth-of-type(2)/div:nth-of-type(2)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 5 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 0 of 5 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  SHAPE: 92.9% within 8px vs shared ancestor (70 scored)  |  [diag] absolute PLACEMENT 70.0% (median dx=0 dy=0 dw=0 dh=0)
+
+  === G1 ROOT CAUSES (§3b) — 19 distinct cause(s) across 350 divergence(s); ranked by sites explained ===
+     1 site(s) ·   91 hit(s)   missing box: <div>

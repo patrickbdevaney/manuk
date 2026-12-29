@@ -1,0 +1,23 @@
+  BOOT: clean
+  MISSING by tag: div×337  span×117  img×60  a×58  button×20  br×15  h3×10  p×6
+  structural: 0.9% (oracle 650 paths, ours 7 paths, 644 missing, 6 misplaced)
+  SHAPE MISSES: 6 of 6 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 6 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 0 of 6 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  UNMEASURABLE [thin-overlap-6]: the oracle rendered the page and only 6 element(s) are COMMON to both engines, which is below the sample floor — so there is nothing to compute a placement ratio over. Unlike shell-only this is OURS: the oracle built the page
+  SHAPE: 0.0% within 8px vs shared ancestor (6 scored)  |  [diag] absolute PLACEMENT 0.0% (median dx=0 dy=0 dw=0 dh=6382)
+  ⚠ www.hulu.com UNMEASURABLE [thin-overlap-6]: the oracle rendered the page and only 6 element(s) are COMMON to both engines, which is below the sample floor — so there is nothing to compute a placement ratio over. Unlike shell-only this is OURS: the orac
+rc=0
+    height +6382 c[0 0 1200x6396]  m[0 0 1200x14]  body:nth-of-type(1)
+    height +6382 c[0 0 1200x6396]  m[0 0 1200x14]  body:nth-of-type(1)/div:nth-of-type(1)
+    height +6382 c[0 0 1200x6396]  m[0 0 1200x14]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    height +6382 c[0 0 1200x6396]  m[0 0 1200x14]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    y +6382    c[0 6396 1200x0]  m[0 14 1200x0]  body:nth-of-type(1)/div:nth-of-type(2)
+    height +5871 c[0 0 1200x5885]  m[0 0 1200x14]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 0 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 0 of 6 misses disagree about font · (none — the misses are inside AGREED text metrics)
+  SHAPE MISS DISPLAY: 0 of 6 misses disagree about display · (none — the misses are inside AGREED layout modes)
+  UNMEASURABLE [thin-overlap-6]: the oracle rendered the page and only 6 element(s) are COMMON to both engines, which is below the sample floor — so there is nothing to compute a placement ratio over. Unlike shell-only this is OURS: the oracle built the page
+  SHAPE: 0.0% within 8px vs shared ancestor (6 scored)  |  [diag] absolute PLACEMENT 0.0% (median dx=0 dy=0 dw=0 dh=6382)
+

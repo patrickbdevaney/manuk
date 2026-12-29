@@ -415,6 +415,7 @@ mod selector_impl {
                 P::UserValid => false,
                 P::Defined => true,
                 P::Open => has("open"),
+                P::Lang(range) => crate::lang_matches(self.dom, self.node, range),
                 // `:hover` is fed by the shell (`Page::dispatch_hover_at` → `Dom::set_hovered`) and
                 // matches the hovered element AND ALL ITS ANCESTORS — see `Dom::is_hovered` for why
                 // the ancestor half is the entire hover-reveal-menu mechanism rather than a detail.

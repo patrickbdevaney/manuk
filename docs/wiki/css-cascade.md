@@ -5237,3 +5237,18 @@ the inline declaration (the minimal cascade maps `hidden` to `visibility:hidden`
 `RECOVERED_LONGHANDS` with a value grammar. Only `visible`/`hidden` answer yes: `auto` is not modelled. The
 approximation also hides the element's own background, which Chrome keeps.
 Gate: `engine/page/tests/fl_h13a_data_url_scripts.rs`.
+
+## WHAT THE AUTHOR HID MUST STAY HIDDEN (FL.H1.10)
+
+- A closed `<details>` hides its body in the `::details-content` slot, so an author `display` on a child
+  cannot reveal it. We model it as a UA `!important` rule in `stylo_engine.rs`, and re-apply it after author
+  rules in `MinimalCascade`. Known limit: an author `!important` still wins.
+- `background-clip: text` has no Stylo (servo) support. `MinimalCascade` records it, the box paints no
+  background, and the glyphs take the mean colour of the gradient stops (`text_clip_color`, inherited).
+  Glyph masking is not built.
+- Stylo's servo build answers nothing for `:lang()` unless `match_non_ts_pseudo_class` does; the `_ => false`
+  arm swallowed it. Both matchers now call `lang_matches`.
+- `background-size` keeps each axis as `Option<f32>`; dropping the `auto` token turned `auto 30px` into 30x30.
+- Grid min-content (`taffy_tree.rs`, `mark_clipped_grid_items`): a scroll-container item in an `auto`/`fr`
+  column counts only padding and border; in a `min-content`/`max-content` column it counts its text.
+  Measured in Chrome 145.

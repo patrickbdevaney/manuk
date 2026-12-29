@@ -1038,7 +1038,7 @@ impl BoxExt {
             blend: s.mix_blend_mode,
             backdrop: s.backdrop_filter.clone(),
             mask_image: s.mask_image.clone(),
-            background_images: s.background_images.clone(),
+            background_images: s.painted_background_images(),
             background_size: s.background_size,
             background_position: s.background_position,
             object_fit: s.object_fit,
@@ -3599,7 +3599,7 @@ fn text_style(cs: &ComputedStyle, fonts: &FontContext) -> TextStyle {
         // Resolved once, above: the family walk is not free and every word's style asks for it.
         font_key: key,
         font_size: cs.font_size,
-        color: cs.color,
+        color: cs.text_clip_color.unwrap_or(cs.color),
         line_height,
         line_height_normal: cs.line_height_normal,
         letter_spacing: cs.letter_spacing,
@@ -7627,7 +7627,7 @@ impl Ctx<'_> {
         let mut boxx = LayoutBox {
             out_of_flow: false,
             rect,
-            background: s.background_color,
+            background: s.painted_background_color(),
             border: border_of(&s),
             ext: BoxExt::from_style(&s, marker).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
@@ -8838,7 +8838,7 @@ impl Ctx<'_> {
                 width: border_box_w,
                 height: border_box_h,
             },
-            background: s.background_color,
+            background: s.painted_background_color(),
             border: border_of(&s),
             ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
@@ -11245,7 +11245,7 @@ impl Ctx<'_> {
                 width: border_box_w,
                 height: border_box_h,
             },
-            background: s.background_color,
+            background: s.painted_background_color(),
             // Same as the cells: in the collapsing model the table occupies only the OUTER half of
             // its outer grid lines, so it must paint only that half.
             border: border_of(&s).map(|b| {
@@ -12113,7 +12113,7 @@ impl Ctx<'_> {
                     width: col_w,
                     height: border_box_h,
                 },
-                background: s.background_color,
+                background: s.painted_background_color(),
                 border: border_of(&s).map(|b| {
                     Box::new(Border {
                         widths: [bt, br, bb, bl],
@@ -12825,7 +12825,7 @@ impl Ctx<'_> {
     ) -> LayoutBox {
         let mut b = LayoutBox::empty_at(x, y, w, h);
         b.generated = Some((owner, after));
-        b.background = p.background_color;
+        b.background = p.painted_background_color();
         b.border = border_of(p);
         b.radius = p.corner_radius();
         b.shadows = p.box_shadows.clone();
@@ -12835,7 +12835,7 @@ impl Ctx<'_> {
         b.backdrop = p.backdrop_filter.clone();
         b.hidden = p.visibility != manuk_css::Visibility::Visible;
         b.mask_image = p.mask_image.clone();
-        b.background_images = p.background_images.clone();
+        b.background_images = p.painted_background_images();
         b.background_size = p.background_size;
         b.background_position = p.background_position;
         b.background_repeat = p.background_repeat;
@@ -13563,7 +13563,7 @@ impl Ctx<'_> {
                 width: border_box_w,
                 height: border_box_h,
             },
-            background: s.background_color,
+            background: s.painted_background_color(),
             border: border_of(&s),
             ext: BoxExt::from_style(&s, None).pack(),
             hidden: s.visibility != manuk_css::Visibility::Visible,
@@ -14499,7 +14499,7 @@ impl Ctx<'_> {
                     width: p.slot.width,
                     height: p.slot.height,
                 },
-                background: s.background_color,
+                background: s.painted_background_color(),
                 border: border_of(s),
                 ext: BoxExt::from_style(&s, None).pack(),
                 hidden: s.visibility != manuk_css::Visibility::Visible,

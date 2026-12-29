@@ -1074,6 +1074,8 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         has_animation: a_has_animation,
         box_shadows: a_box_shadows,
         text_shadow: a_text_shadow,
+        background_clip_text: a_background_clip_text,
+        text_clip_color: a_text_clip_color,
         filter: a_filter,
         clip_path: a_clip_path,
         clip_rect_empty: a_clip_rect_empty,
@@ -1229,6 +1231,8 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         has_animation: b_has_animation,
         box_shadows: b_box_shadows,
         text_shadow: b_text_shadow,
+        background_clip_text: b_background_clip_text,
+        text_clip_color: b_text_clip_color,
         filter: b_filter,
         clip_path: b_clip_path,
         clip_rect_empty: b_clip_rect_empty,
@@ -1395,6 +1399,8 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && a_has_animation == b_has_animation
         && a_box_shadows == b_box_shadows
         && a_text_shadow == b_text_shadow
+        && a_background_clip_text == b_background_clip_text
+        && a_text_clip_color == b_text_clip_color
         && a_filter == b_filter
         && a_clip_path == b_clip_path
         && a_clip_rect_empty == b_clip_rect_empty

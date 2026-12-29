@@ -528,10 +528,13 @@ input[type=hidden] { display: none; }
    permanently expanded, which is not a cosmetic difference: a page of collapsed sections becomes a
    wall of everything at once, and the summary loses any meaning. Same lockstep requirement as
    `<dialog>` below — `apply_ua_defaults` + `cascade_node` in css/src/lib.rs must agree, or the two
-   cascades disagree about whether a section renders. */
+   cascades disagree about whether a section renders.
+   `!important`, because Chrome hides a closed section's body in the `::details-content` slot, so an
+   author's `.menu { display: flex }` on a child cannot reveal it. Without it office.com's closed nav
+   menus painted over the whole first screen (FL.H1.10). Known limit: this merge does not rank UA
+   important above author important, so an author's own `!important` display still reveals it. */
 summary { display: block; }
-details > *:not(summary) { display: none; }
-details[open] > * { display: block; }
+details:not([open]) > *:not(summary) { display: none !important; }
 dialog { display: none; }
 dialog[open] {
   display: block;
@@ -2442,6 +2445,9 @@ fn finish_passes(
                 // `text-shadow` recovered from MinimalCascade (inherited there) so the shipping path paints
                 // the shadow behind hero/heading text — Stylo's servo build models it as a generic list.
                 cs.text_shadow = m.text_shadow;
+                // `background-clip: text` (Stylo's servo build does not model the `text` value).
+                cs.background_clip_text = m.background_clip_text;
+                cs.text_clip_color = m.text_clip_color;
                 // `object-fit` recovered from MinimalCascade like the rest of this block, so the shipping
                 // Stylo path renders it too: a card grid's `object-fit:cover` thumbnails must not distort.
                 cs.object_fit = m.object_fit;

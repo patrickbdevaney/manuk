@@ -1,0 +1,23 @@
+  BOOT: clean
+  MISSING by tag: path×5
+  structural: 99.3% (oracle 678 paths, ours 725 paths, 5 missing, 458 misplaced)
+  SHAPE MISSES: 318 of 673 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 0 are at a weight the bold:bool key COLLAPSES and 14 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 14 of 318 misses disagree about font · advance×14
+  SHAPE MISS DISPLAY: 7 of 318 misses disagree about display · list-item->block×4 grid->block×3
+  SHAPE: 52.7% within 8px vs shared ancestor (673 scored)  |  [diag] absolute PLACEMENT 31.9% (median dx=0 dy=188 dw=0 dh=0)
+  H-OVERFLOW: 7 element(s) escape the 1200px viewport (Chrome keeps them in)  e.g. body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/button:nth-of-type(1) → right 2237 > vw 1200; body
+MEAN SHAPE:     52.7%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(3)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(4)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(5)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(6)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(8)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    y -3449    c[0 0 1x1]  m[192 3449 1x1]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(5)/section:nth-of-type(1)/div:nth-of-type(3)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(9)/fieldset:nth-of-type(1)/legend:nth-of-type(1)
+    width -1061 c[0 150 1200x248]  m[0 150 2261x248]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2)/astro-island:nth-of-type(1)/div:nth-of-type(1)
+    x -1061    c[1096 192 104x56]  m[2157 192 104x56]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2)/astro-island:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)
+    width -1061 c[0 0 1200x176]  m[0 0 2261x176]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(2)/astro-island:nth-of-type(1)/div:nth-of-type(1)/p:nth-of-type(1)
+    y -691     c[24 3374 1152x876]  m[24 4065 1152x830]  body:nth-of-type(1)/main:nth-of-type(1)/div:nth-of-type(6)

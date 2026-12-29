@@ -1771,6 +1771,7 @@
   - L5205 · var() BUILDS DEPTH AT COMPUTED-VALUE TIME, SO ANALYSE THE REFERENCE GRAPH FIRST (W7.S5.t.css_parse.20261211.a.a)
   - L5222 · INDEXED animation-* LISTS: USE _mod, NEVER _at (FL.H1.2.c)
   - L5231 · A CSS.supports FALSE CAN LEAVE A SERVER-RENDERED APP HIDDEN (FL.H1.3.a)
+  - L5241 · WHAT THE AUTHOR HID MUST STAY HIDDEN (FL.H1.10)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -4164,4 +4165,4 @@
 
 
 ---
-3231 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3232 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

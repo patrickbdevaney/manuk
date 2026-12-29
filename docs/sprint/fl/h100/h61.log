@@ -1,0 +1,23 @@
+  BOOT: 1 uncaught · FIRST [other:You-re-ending-a-marker--domComplete--that-is-not-started-and] You're ending a marker (domComplete) that is not started and undefined. at https://www.primevideo.com/ inline#55:5:412277 (deferred) · classes: other:You-re-endin
+  MISSING by tag: span×38  svg×30  div×28  a×19  path×15  source×14  li×9  label×7
+  structural: 88.6% (oracle 1610 paths, ours 1512 paths, 183 missing, 1020 misplaced)
+  SHAPE MISSES: 104 of 1427 scored (worst first, parent-relative, d = chrome - manuk)
+  SHAPE MISS WEIGHT: of the font-disagreeing misses, 5 are at a weight the bold:bool key COLLAPSES and 12 are at 400/700 (which the collapse cannot explain)
+  SHAPE MISS FONT: 17 of 104 misses disagree about font · size×10 advance×7
+  SHAPE MISS DISPLAY: 15 of 104 misses disagree about display · block->flex×6 flex->block×4 flow-root->flex×3 flow-root->block×2
+  SHAPE: 92.7% within 8px vs shared ancestor (1427 scored)  |  [diag] absolute PLACEMENT 28.5% (median dx=88 dy=0 dw=0 dh=0)
+  H-OVERFLOW: 80 element(s) escape the 1200px viewport (Chrome keeps them in)  e.g. body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(4)/div:nth-of-type(1)/div
+MEAN SHAPE:     92.7%   <-- LAYER-1 (parent-relative): of elements BOTH render, the
+rc=0
+    y -370     c[0 -370 0x800]  m[312 0 0x800]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(5)/div:nth-of-type(1)/header:nth-of-type(1)/nav:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(2)
+    width +290 c[823 454 333x51]  m[1113 476 43x29]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(
+    width +290 c[0 0 333x14]  m[0 0 43x17]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/li:nth
+    width +288 c[783 471 333x34]  m[1071 476 45x29]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(
+    width +288 c[0 0 333x14]  m[0 0 45x17]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/li:nth
+    width -284 c[0 7 35x22]  m[0 132 319x22]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/li:n
+    width -284 c[0 -7 35x25]  m[0 -132 319x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/l
+    width -272 c[0 209 160x25]  m[0 403 432x0]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/li
+    width -272 c[0 126 160x25]  m[0 212 432x150]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/
+    width -272 c[0 163 160x20]  m[0 359 432x32]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/l
+    width -256 c[1079 454 77x51]  m[823 471 333x34]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(
+    width -256 c[0 0 77x14]  m[0 0 333x14]  body:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(7)/main:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/div:nth-of-type(1)/ul:nth-of-type(1)/li:nth
