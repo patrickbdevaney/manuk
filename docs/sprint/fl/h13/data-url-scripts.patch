@@ -1,0 +1,110 @@
+diff --git a/engine/js/src/sm/dom_bindings.rs b/engine/js/src/sm/dom_bindings.rs
+index dbf156109..d485decc5 100644
+--- a/engine/js/src/sm/dom_bindings.rs
++++ b/engine/js/src/sm/dom_bindings.rs
+@@ -18946,6 +18946,12 @@ const CSSOM_PRELUDE: &str = r#"
+     };
+ 
+     // ---- element.dataset ---------------------------------------------------------------
++    // FL.H1.3: the interface object. Absent, `x instanceof window.DOMStringMap` THREW (instagram.com's
++    // boot script), and the app stayed `content-visibility: hidden`. The dataset view below carries this
++    // prototype, so the answer is true for it and false for everything else.
++    g.DOMStringMap = function DOMStringMap() { throw new TypeError('Illegal constructor'); };
++    Object.defineProperty(g.DOMStringMap.prototype, Symbol.toStringTag,
++        { value: 'DOMStringMap', configurable: true });
+     g.__mkDataset = function (el) {
+         if (!el) return null;
+         if (el.__dsView) return el.__dsView;
+@@ -18960,9 +18966,9 @@ const CSSOM_PRELUDE: &str = r#"
+             }
+             return out;
+         };
+-        var p = new Proxy({}, {
++        var p = new Proxy(Object.create(g.DOMStringMap.prototype), {
+             get: function (t, prop) {
+-                if (typeof prop !== 'string') return undefined;
++                if (typeof prop !== 'string') return t[prop];
+                 var v = el.getAttribute(attr(prop));
+                 return v === null ? undefined : v;
+             },
+diff --git a/engine/js/src/sm/event_loop.rs b/engine/js/src/sm/event_loop.rs
+index aa63eafb5..4b69032af 100644
+--- a/engine/js/src/sm/event_loop.rs
++++ b/engine/js/src/sm/event_loop.rs
+@@ -3795,9 +3795,8 @@ const PRELUDE: &str = r#"
+         // page's only way to route around us — the same trap in the other direction as t772's
+         // half-installed `performance`. `G_IFACE_SURFACE_2` asserts those absences.
+         //
+-        // `DOMStringMap` is the one genuine residue: `dataset` exists, but nothing distinguishes the
+-        // object it returns from a plain object, so a predicate would be a guess. Tick 608 left it
+-        // for the same reason and it stays left, named here so it is not mistaken for an oversight.
++        // `DOMStringMap` was the residue tick 608 left here; FL.H1.3 gave `dataset` its prototype
++        // (dom_bindings.rs), so it is a real interface and not a stub.
+       ].forEach(function (n) { __inertNames.push(n); });
+ 
+       // ── **`WebSocket` — it did not exist, and on a live-news site that is the whole page.**
+diff --git a/engine/net/src/lib.rs b/engine/net/src/lib.rs
+index ae2830550..8d5cefa2a 100644
+--- a/engine/net/src/lib.rs
++++ b/engine/net/src/lib.rs
+@@ -2001,7 +2001,60 @@ fn partition_of(url: &str, initiator: Option<&Url>) -> String {
+     }
+ }
+ 
++/// A `data:` URL (RFC 2397) as a response: the bytes are in the string, so no socket is opened.
++/// FL.H1.3: without this every `<script src="data:…">` failed as "external script fetch failed"
++/// (instagram.com ships 42 of them), where Chrome runs it.
++fn data_url_response(url: &str) -> Result<Response> {
++    let parsed = Url::parse(url).context("bad data: URL")?;
++    let rest = &parsed.as_str()["data:".len()..];
++    let (meta, data) = rest
++        .split_once(',')
++        .context("malformed data: URL (no comma)")?;
++    let data = data.split('#').next().unwrap_or(data);
++    let mut bytes = Vec::with_capacity(data.len());
++    let b = data.as_bytes();
++    let mut i = 0;
++    while i < b.len() {
++        let hex = |j: usize| b.get(j).and_then(|&c| (c as char).to_digit(16));
++        match (b[i], hex(i + 1), hex(i + 2)) {
++            (b'%', Some(h), Some(l)) => {
++                bytes.push((h * 16 + l) as u8);
++                i += 3;
++            }
++            (c, ..) => {
++                bytes.push(c);
++                i += 1;
++            }
++        }
++    }
++    let mut mime = meta.trim();
++    let is_base64 = mime.to_ascii_lowercase().ends_with(";base64");
++    if is_base64 {
++        use base64::Engine as _;
++        mime = &mime[..mime.len() - ";base64".len()];
++        bytes.retain(|c| !c.is_ascii_whitespace());
++        bytes = base64::engine::general_purpose::STANDARD
++            .decode(&bytes)
++            .context("bad base64 in data: URL")?;
++    }
++    let mime = if mime.is_empty() {
++        "text/plain;charset=US-ASCII"
++    } else {
++        mime
++    };
++    Ok(Response {
++        status: 200,
++        headers: vec![("content-type".into(), mime.into())],
++        body: bytes.into(),
++        final_url: parsed,
++        http_version: HttpVersion::Other,
++    })
++}
++
+ async fn fetch_scoped(url: &str, initiator: Option<&Url>) -> Result<Response> {
++    if url.starts_with("data:") {
++        return data_url_response(url);
++    }
+     if humanblock::blocks(url, initiator.map(|u| u.as_str())) {
+         bail!("content blocker: {url}");
+     }

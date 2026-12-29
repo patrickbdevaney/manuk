@@ -10641,8 +10641,10 @@ impl Page {
         self.eval_in_scope(src, &_reflow);
         // The scripts' geometry reads may have left a fresh layout behind; adopt it rather than have
         // the next phase redo the identical cascade+layout (PERF.1.2.a).
+        let mut adopted = false;
         if self.zoom == 1.0 && std::env::var_os("MANUK_NO_ADOPT_REFLOW").is_none() {
             if let Some((styles, root)) = _reflow.into_fresh(&self.dom) {
+                adopted = true;
                 self.layout_gen += 1;
                 self.styles = styles;
                 self.set_root_box(root);
@@ -10658,6 +10660,15 @@ impl Page {
                     false,
                 ));
             }
+        }
+        // FL.H1.3: a handler (or a timer it armed) that only wrote attributes read no geometry, so
+        // there is no fresh layout to adopt; without this the next paint showed the pre-`load` tree.
+        let root = self.dom.root();
+        if !adopted
+            && std::env::var_os("MANUK_NO_ATTR_RESTYLE").is_none()
+            && (self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root))
+        {
+            self.relayout(fonts, viewport_width);
         }
     }
 
@@ -13192,7 +13203,12 @@ impl Page {
                         &sources,
                         &self.external_css,
                         viewport_width,
-                        false,
+                        // FL.H1.3: the dirty nodes are part of the question. An attribute write (an
+                        // image `load` handler adding Leaflet's `leaflet-tile-loaded` class) changes
+                        // neither the sources nor the node count, and `clear_all_dirty` below then
+                        // dropped it: the tile stayed `visibility:hidden` in every later paint.
+                        // `MANUK_NO_ATTR_RESTYLE=1` is the red control.
+                        std::env::var_os("MANUK_NO_ATTR_RESTYLE").is_none(),
                     ))
             };
         if tree_grew || sources_changed {
