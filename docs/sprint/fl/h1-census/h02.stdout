@@ -1,0 +1,8 @@
+  images: 2 decoded
+Rendered: Search - Microsoft Bing
+  url:    https://www.bing.com/
+  size:   1280x720px  (content height 1440px)
+  visible_words=8
+  frame:  27.1 ms (CPU raster; GPU present needs a display)
+  rss:    91.6 MB (process resident)
+  wrote:  /tmp/fl-h12/h02.png

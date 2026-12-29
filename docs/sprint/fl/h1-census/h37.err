@@ -1,0 +1,113 @@
+2026-12-29T03:54:38.337666Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:55:10.529381Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=ReferenceError: geofeed is not defined at https://about.gitlab.com/ inline#18:1:1
+@https://about.gitlab.com/ inline#18:1:1
+2026-12-29T03:55:11.335205Z  WARN manuk_js::sm::dom_bindings: on-demand module fetch hit its cap of 1024
+2026-12-29T03:55:11.465236Z  WARN manuk_js::sm::dom_bindings: on-demand module fetch hit its cap of 1024
+2026-12-29T03:55:11.581990Z ERROR page.console: [nuxt] error caught during app initialization Error: Context conflict r@module.js:4:73443
+set@module.js:4:73827
+tp@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:77149
+runWithContext/<@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:75149
+run@https://about.gitlab.com/_nuxt/DlpzOKUn.js:2:5013
+runWithContext@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:75139
+IE@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:76265
+a@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:76556
+kE@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:76849
+dg@https://about.gitlab.com/_nuxt/DlpzOKUn.js:97:14059
+@https://about.gitlab.com/_nuxt/DlpzOKUn.js:97:14259
+component/<@module.js:7:16122
+_e/<@module.js:7:16000
+
+2026-12-29T03:55:11.585400Z ERROR page.console: Hydration completed but contains mismatches.
+2026-12-29T03:55:11.586390Z ERROR page.console: [nuxt] error caught during app initialization TypeError: can't access property "beforeEach", Jt() is undefined setup@https://about.gitlab.com/_nuxt/DlpzOKUn.js:97:12753
+zs@https://about.gitlab.com/_nuxt/DlpzOKUn.js:2:21592
+PS@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:42486
+kS@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:42273
+ee@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:25751
+f@https://about.gitlab.com/_nuxt/DlpzOKUn.js:2:35098
+l@https://about.gitlab.com/_nuxt/DlpzOKUn.js:2:34111
+mount@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:14852
+h1/t.mount@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:58725
+dg@https://about.gitlab.com/_nuxt/DlpzOKUn.js:97:14172
+
+2026-12-29T03:55:11.752406Z ERROR page.console: Hydration completed but contains mismatches.
+2026-12-29T03:55:11.866380Z ERROR page.console: 
+    [Runtime Error] An error occurred while building a page.
+    [Failing Route] /
+    [Component Trace] |  |
+    [Internal Error Stack] default@https://about.gitlab.com/_nuxt/DlpzOKUn.js:37:9798
+Ld@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:36714
+ES@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:36592
+se@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:38342
+wS@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:38853
+Ue@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:43583
+default@https://about.gitlab.com/_nuxt/DlpzOKUn.js:37:9712
+default@https://about.gitlab.com/_nuxt/DlpzOKUn.js:4:141306
+setup/<@https://about.gitlab.com/_nuxt/DlpzOKUn.js:37:9960
+Bc@module.js:4:16983
+I@module.js:4:26911
+run@module.js:2:6230
+K@module.js:4:27292
+ee@module.js:4:25873
+G@module.js:4:25641
+m@module.js:4:22356
+I@module.js:4:26918
+run@module.js:2:6230
+K@module.js:4:27292
+registerDep/<@module.js:4:36080
+
+  
+2026-12-29T03:55:12.352762Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:12.364415Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:12.799758Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:12.819763Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.110517Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.719100Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.739177Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.759792Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.779911Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.800128Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.820622Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:13.841201Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:14.117628Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s
+2026-12-29T03:55:14.197622Z  WARN manuk_page: page fetch failed: content blocker: https://l.contentsquare.net/log/web?a=uxa&l=warn&m=protectNativeFunctions%20failed%3A%20failed%20to%20copy%20references%20from%20pure%20iframe%3A%20can%27t%20access%20property%20%22document%22%2C%20i%20is%20undefined&s=No%20context&d=1798516514132&p=https%3A%2F%2Fabout.gitlab.com%2F&pid=313152&v=15.293.1&r=751253 url=https://l.contentsquare.net/log/web?a=uxa&l=warn&m=protectNativeFunctions%20failed%3A%20failed%20to%20copy%20references%20from%20pure%20iframe%3A%20can%27t%20access%20property%20%22document%22%2C%20i%20is%20undefined&s=No%20context&d=1798516514132&p=https%3A%2F%2Fabout.gitlab.com%2F&pid=313152&v=15.293.1&r=751253
+2026-12-29T03:55:14.197736Z  WARN manuk_page: page fetch failed: content blocker: https://l.contentsquare.net/log/web?a=uxa&l=warn&m=Tracking%20not%20allowed%3A%20Unknown%20reason%20ErrorCode%3A%20NOT_ALLOWED_TO_TRACK&s=No%20context&d=1798516514134&p=https%3A%2F%2Fabout.gitlab.com%2F&pid=313152&v=15.293.1&r=589938 url=https://l.contentsquare.net/log/web?a=uxa&l=warn&m=Tracking%20not%20allowed%3A%20Unknown%20reason%20ErrorCode%3A%20NOT_ALLOWED_TO_TRACK&s=No%20context&d=1798516514134&p=https%3A%2F%2Fabout.gitlab.com%2F&pid=313152&v=15.293.1&r=589938
+2026-12-29T03:55:15.595603Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error='[object HTMLDivElement]' is not a valid selector
+DOMException@event_loop_prelude.js:8025:25
+@dom_event.js:1:20
+@dom_event.js:1:108
+a.prototype.append/<@dynamic.js:7:24489
+a.prototype.append@dynamic.js:7:24459
+n.prototype.setPcTabLayout@dynamic.js:7:280545
+n.prototype.initializePreferenceCenterGroups@dynamic.js:7:260249
+n.prototype.insertPcHtml@dynamic.js:7:247582
+Dr.prototype.windowLoadBanner/</<@dynamic.js:7:356549
+e/<@dynamic.js:7:1977
+F/<@dynamic.js:7:947
+F@dynamic.js:7:698
+Dr.prototype.windowLoadBanner@dynamic.js:7:355243
+r@dynamic.js:7:23483
+r@https://about.gitlab.com/_nuxt/DlpzOKUn.js:26:28676
+globalThis.__invokeListener@dom_event.js:198:18
+invoke@dom_event.js:343:39
+globalThis.__dispatchEvent@dom_event.js:364:40
+P[name]@event_loop_prelude.js:1271:79
+a.prototype.trigger@dynamic.js:7:23630
+ho.prototype.loadBanner@dynamic.js:7:63062
+xr.prototype.LoadBanner@dynamic.js:7:360465
+@dynamic.js:7:571666
+e/<@dynamic.js:7:1977
+n@dynamic.js:7:752
+
+2026-12-29T03:55:15.937388Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:15.966278Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:16.142906Z ERROR page.console: ERROR IN PARAMS TRY BLOCK Error: SPX script src not found fireLoad/</<@dynamic.js:767:21
+fireLoad/<@dynamic.js:1051:20
+r@https://about.gitlab.com/_nuxt/DlpzOKUn.js:26:28676
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:55:16.875868Z  WARN manuk_page: page fetch failed: content blocker: https://analytics.gitlab.com/g/collect?v=2&tid=G-EVTFNG2S5Z&gtm=45je6cg1v9121622676za20ozb72277150zd72277150xf1&_p=1798516511735&gcs=G111&gcd=13t3t3t3t5l1&npa=0&dma=0&gdid=dYWJhMj&ecid=852069844&_eu=AAAAAGA&_fplc=0&cid=409241378.1798516516&frm=0&pscdl=noapi&rcb=3&sr=1280x720&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uam=&uamb=0&uap=Linux&uapv=&uaw=0&ul=en-us&ur=US-FL&sst.rnd=511548861.1798516516&sst.gch=0&sst.tft=1798516511735&sst.lpc=99214414&sst.navt=n&sst.ude=0&sst.sw_exp=1&gaf=2&_s=1&tag_exp=115616985~115938465~115938469~120213116~120385423~124411064~124896445~125040403~125040411&sid=1798516513&sct=1&seg=0&dl=https%3A%2F%2Fabout.gitlab.com%2F&dt=500%20%7C%20GitLab%20%7C%20about.gitlab.com&_tu=BA&en=page_view&_fv=1&_nsi=1&_ss=1&gap.sstd=5&tfd=5521&richsstsse url=https://analytics.gitlab.com/g/collect?v=2&tid=G-EVTFNG2S5Z&gtm=45je6cg1v9121622676za20ozb72277150zd72277150xf1&_p=1798516511735&gcs=G111&gcd=13t3t3t3t5l1&npa=0&dma=0&gdid=dYWJhMj&ecid=852069844&_eu=AAAAAGA&_fplc=0&cid=409241378.1798516516&frm=0&pscdl=noapi&rcb=3&sr=1280x720&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uam=&uamb=0&uap=Linux&uapv=&uaw=0&ul=en-us&ur=US-FL&sst.rnd=511548861.1798516516&sst.gch=0&sst.tft=1798516511735&sst.lpc=99214414&sst.navt=n&sst.ude=0&sst.sw_exp=1&gaf=2&_s=1&tag_exp=115616985~115938465~115938469~120213116~120385423~124411064~124896445~125040403~125040411&sid=1798516513&sct=1&seg=0&dl=https%3A%2F%2Fabout.gitlab.com%2F&dt=500%20%7C%20GitLab%20%7C%20about.gitlab.com&_tu=BA&en=page_view&_fv=1&_nsi=1&_ss=1&gap.sstd=5&tfd=5521&richsstsse
+2026-12-29T03:55:16.876001Z  WARN manuk_page: page fetch failed: content blocker: https://analytics.gitlab.com/g/collect?v=2&tid=G-ENFH3X7M5Y&gtm=45je6cg1v886122411za20ozb72277150zd72277150xf1&_p=1798516511735&gcs=G111&gcd=13t3t3t3t5l1&npa=0&dma=0&gdid=dYWJhMj&ecid=1512352376&_eu=AAAAACA&_fplc=0&cid=409241378.1798516516&frm=0&ibt=1&ngs=1&pscdl=noapi&rcb=15&sr=1280x720&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uam=&uamb=0&uap=Linux&uapv=&uaw=0&ul=en-us&ur=US-FL&sst.rnd=511548861.1798516516&sst.gch=0&sst.tft=1798516511735&sst.lpc=99214414&sst.navt=n&sst.ude=0&sst.sw_exp=1&_s=1&tag_exp=115938465~115938468~119404696~120213116~120385422~125040403~125040411&dl=https%3A%2F%2Fabout.gitlab.com%2F&sid=1798516513&sct=1&seg=0&dt=500%20%7C%20GitLab%20%7C%20about.gitlab.com&_tu=BA&en=page_view&_fv=1&_ss=1&gap.sstd=5&ep.page_exclude_localization=about.gitlab.com%2F&up.browser_width_height=1280x720&tfd=5555&richsstsse url=https://analytics.gitlab.com/g/collect?v=2&tid=G-ENFH3X7M5Y&gtm=45je6cg1v886122411za20ozb72277150zd72277150xf1&_p=1798516511735&gcs=G111&gcd=13t3t3t3t5l1&npa=0&dma=0&gdid=dYWJhMj&ecid=1512352376&_eu=AAAAACA&_fplc=0&cid=409241378.1798516516&frm=0&ibt=1&ngs=1&pscdl=noapi&rcb=15&sr=1280x720&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uam=&uamb=0&uap=Linux&uapv=&uaw=0&ul=en-us&ur=US-FL&sst.rnd=511548861.1798516516&sst.gch=0&sst.tft=1798516511735&sst.lpc=99214414&sst.navt=n&sst.ude=0&sst.sw_exp=1&_s=1&tag_exp=115938465~115938468~119404696~120213116~120385422~125040403~125040411&dl=https%3A%2F%2Fabout.gitlab.com%2F&sid=1798516513&sct=1&seg=0&dt=500%20%7C%20GitLab%20%7C%20about.gitlab.com&_tu=BA&en=page_view&_fv=1&_ss=1&gap.sstd=5&ep.page_exclude_localization=about.gitlab.com%2F&up.browser_width_height=1280x720&tfd=5555&richsstsse
+2026-12-29T03:55:22.260669Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:22.270287Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s

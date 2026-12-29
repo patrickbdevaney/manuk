@@ -1,0 +1,9 @@
+  styles: 2 external stylesheet(s) applied
+  images: 2 decoded
+Rendered: Wikipedia, the free encyclopedia
+  url:    https://en.wikipedia.org/wiki/Main_Page
+  size:   1280x720px  (content height 3703px)
+  visible_words=1425
+  frame:  20.9 ms (CPU raster; GPU present needs a display)
+  rss:    194.9 MB (process resident)
+  wrote:  /tmp/fl-h12/h49.png

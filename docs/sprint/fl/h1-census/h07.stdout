@@ -1,0 +1,8 @@
+  images: 100 decoded
+Rendered: BBC News - Breaking news, video and the latest top stories from the U.S. and around the world
+  url:    https://www.bbc.com/news
+  size:   1280x720px  (content height 6151px)
+  visible_words=1785
+  frame:  29.4 ms (CPU raster; GPU present needs a display)
+  rss:    380.3 MB (process resident)
+  wrote:  /tmp/fl-h12/h07.png

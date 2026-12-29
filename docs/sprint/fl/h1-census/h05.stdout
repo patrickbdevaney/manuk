@@ -1,0 +1,9 @@
+  styles: 2 external stylesheet(s) applied
+  images: 2 decoded
+Rendered: Google
+  url:    https://www.google.com/
+  size:   1280x720px  (content height 458px)
+  visible_words=22
+  frame:  7.5 ms (CPU raster; GPU present needs a display)
+  rss:    68.7 MB (process resident)
+  wrote:  /tmp/fl-h12/h05.png

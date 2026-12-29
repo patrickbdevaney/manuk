@@ -1,0 +1,20 @@
+2026-12-29T03:58:05.301876Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.622471Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.721048Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.915454Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.937872Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.947232Z ERROR page.console: [Unauth1DS] WCP consent unavailable; using conservative telemetry defaults.
+2026-12-29T03:58:06.966233Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:06.985381Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.104830Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.124438Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.151679Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.171284Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.192641Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:07.212403Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:08.579136Z  WARN page.console: No previously cached ECS telemetry config exists - fallback to sending event
+2026-12-29T03:58:08.604442Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:11.751908Z  WARN page.console: Microsoft Clarity tag limit of 128 reached. Skipping additional tags.
+2026-12-29T03:58:11.751962Z  WARN page.console: Attempted to set 193 Clarity tags, but only 128 were set due to the 128 tag limit.
+2026-12-29T03:58:12.012811Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:12.024982Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s

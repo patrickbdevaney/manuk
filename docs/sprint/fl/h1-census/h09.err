@@ -1,0 +1,153 @@
+2026-12-29T03:50:28.115362Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.448527Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.458637Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.498446Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.518106Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.537778Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.559551Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:31.580825Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:37.214101Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:37.236716Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:37.733911Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/1?v=17&platform=next-gen&url=https%3A%2F%2Fwww.theguardian.com%2Finternational&ref=&visibilityState=visible&tz=300&navigationType=navigate&contentType=network%20front&frontsTestExposure=%7B%22variant%22%3A%22b%22%2C%22dt%22%3A1798516231500%2C%22path%22%3A%22%2Finternational%22%7D&viewId=my864klhhf04ny63cv6a url=https://ophan.theguardian.com/img/1?v=17&platform=next-gen&url=https%3A%2F%2Fwww.theguardian.com%2Finternational&ref=&visibilityState=visible&tz=300&navigationType=navigate&contentType=network%20front&frontsTestExposure=%7B%22variant%22%3A%22b%22%2C%22dt%22%3A1798516231500%2C%22path%22%3A%22%2Finternational%22%7D&viewId=my864klhhf04ny63cv6a
+2026-12-29T03:50:37.734045Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&inPrivateBrowsingMode=false url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&inPrivateBrowsingMode=false
+2026-12-29T03:50:37.734920Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&edition=US url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&edition=US
+2026-12-29T03:50:37.734969Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&experiences=dotcom-rendering url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&experiences=dotcom-rendering
+2026-12-29T03:50:37.735012Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&attentionMs=0 url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&attentionMs=0
+2026-12-29T03:50:37.735064Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&abTestRegister=%7B%22growth-auxia-banner%22%3A%7B%22variantName%22%3A%22variant%22%2C%22complete%22%3Afalse%7D%2C%22fronts-and-curation-editorial-test%22%3A%7B%22variantName%22%3A%22b%22%2C%22complete%22%3Afalse%7D%7D url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&abTestRegister=%7B%22growth-auxia-banner%22%3A%7B%22variantName%22%3A%22variant%22%2C%22complete%22%3Afalse%7D%2C%22fronts-and-curation-editorial-test%22%3A%7B%22variantName%22%3A%22b%22%2C%22complete%22%3Afalse%7D%7D
+2026-12-29T03:50:38.359902Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.361717Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.363494Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.365254Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.367066Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.368843Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:38.712360Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:38.721856Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:39.125351Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:39.142654Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:39.159514Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:39.187470Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:40.010448Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&componentEvent=%7B%22component%22%3A%7B%22componentType%22%3A%22CONSENT%22%2C%22id%22%3A%22ACCEPT_REJECT-1534629%22%7D%2C%22action%22%3A%22VIEW%22%7D url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&componentEvent=%7B%22component%22%3A%7B%22componentType%22%3A%22CONSENT%22%2C%22id%22%3A%22ACCEPT_REJECT-1534629%22%7D%2C%22action%22%3A%22VIEW%22%7D
+2026-12-29T03:50:40.135577Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:40.139986Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:40.410589Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:42.419682Z  WARN manuk_page: page fetch failed: content blocker: https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&componentEvent=%7B%22component%22%3A%7B%22componentType%22%3A%22CUSTOM_SUBNAV%22%2C%22id%22%3A%22International%22%7D%2C%22action%22%3A%22VIEW%22%2C%22value%22%3A%22c8c90809-70ed-4bde-8611-7f88040c2d92%22%7D url=https://ophan.theguardian.com/img/2?viewId=my864klhhf04ny63cv6a&componentEvent=%7B%22component%22%3A%7B%22componentType%22%3A%22CUSTOM_SUBNAV%22%2C%22id%22%3A%22International%22%7D%2C%22action%22%3A%22VIEW%22%2C%22value%22%3A%22c8c90809-70ed-4bde-8611-7f88040c2d92%22%7D
+2026-12-29T03:50:42.420832Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Failed to fetch
+globalThis.__deliverFetch@event_loop_prelude.js:832:39
+globalThis.__deliver@event_loop_prelude.js:1068:41
+@event_loop_deliver.js:1:10
+
+2026-12-29T03:50:42.881149Z  WARN manuk_page: load budget exhausted with page fetches still in flight round=3
+2026-12-29T03:50:44.775070Z  WARN page.console: Support header timed out; showing sign-in text.
+2026-12-29T03:50:46.493978Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--highlights-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.494035Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--highlights-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.494082Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--highlights-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.494104Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--highlights-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.494217Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494234Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494249Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494264Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494292Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494305Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494327Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494343Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494357Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494370Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494382Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494420Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494432Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494445Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494458Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494470Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494481Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494494Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494507Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494519Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494531Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.494543Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-nav-link-text)'. Fallback to black.
+2026-12-29T03:50:46.495205Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-veggie-burger-icon)'. Fallback to black.
+2026-12-29T03:50:46.495227Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-veggie-burger-icon)'. Fallback to black.
+2026-12-29T03:50:46.495261Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-veggie-burger-icon)'. Fallback to black.
+2026-12-29T03:50:46.495280Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--masthead-veggie-burger-icon)'. Fallback to black.
+2026-12-29T03:50:46.495912Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--card-media-waveform)'. Fallback to no stroke.
+2026-12-29T03:50:46.495966Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--card-media-waveform)'. Fallback to no stroke.
+2026-12-29T03:50:46.496549Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496576Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496639Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496659Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496721Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496740Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496800Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496818Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496853Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496871Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496906Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.496924Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.497030Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.497048Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498416Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--feature-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498442Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--feature-card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498548Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498567Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498625Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498644Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498702Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.498720Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--card-quote-icon)'. Fallback to black.
+2026-12-29T03:50:46.499866Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.499892Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500193Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500213Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500440Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500467Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500600Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500621Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--link-kicker-text)'. Fallback to black.
+2026-12-29T03:50:46.500668Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500677Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500683Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500691Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500715Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500723Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500732Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:46.500742Z  WARN usvg::parser::style: Failed to parse stroke value: 'var(--straight-lines)'. Fallback to no stroke.
+2026-12-29T03:50:47.250527Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.276446Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.277188Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.277939Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.282799Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.285655Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.286598Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.287198Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.287797Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.288620Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.289164Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.292557Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.293100Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.293672Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:50:47.344439Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

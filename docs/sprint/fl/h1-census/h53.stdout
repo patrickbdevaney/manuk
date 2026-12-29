@@ -1,0 +1,9 @@
+  styles: 1 external stylesheet(s) applied
+  images: 1 decoded
+Rendered: Instagram
+  url:    https://www.instagram.com/
+  size:   1280x720px  (content height 835px)
+  visible_words=58
+  frame:  3.1 ms (CPU raster; GPU present needs a display)
+  rss:    250.5 MB (process resident)
+  wrote:  /tmp/fl-h12/h53.png

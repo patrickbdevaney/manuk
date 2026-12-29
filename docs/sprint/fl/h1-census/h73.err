@@ -1,0 +1,622 @@
+2026-12-29T03:58:35.990230Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:58:38.554498Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:40.615217Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:40.638071Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:40.655498Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:40.672196Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:41.221694Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221756Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221776Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221792Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221808Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221825Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.221841Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833400Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833459Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833480Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833498Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833516Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833534Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:41.833551Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131192Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131254Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131277Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131296Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131321Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131347Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.131366Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658351Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658412Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658430Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658445Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658460Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658474Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:43.658489Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.184747Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Primary - /Business] Plan Comparison Page" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.185054Z  WARN page.console: [CFQ Metric] "Core - [Primary - /Business] Plan Comparison Page" — path guard did not match (/) — not firing. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.185519Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - Homepage Hero – Free Trial CTA Click" — watching .section_n-hero a[data-trackingid="homepage_bottom_plank_trial_cta"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.185976Z  WARN page.console: [Coframe][Sign - Homepage – Get a Demo CTA Click] binder attached; watching a[href*="_tk=cf_DBXS-001_v3"], a[href*="_tk=cf_DBXS-036-v1"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.187954Z  WARN page.console: [DBX-076] Metric binder loaded [object Object] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.188089Z  WARN page.console: [DBX-076] Not attaching listener because this is not the /contact-sales surface 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.202360Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Secondary - /Plans] Billing Toggle Interaction" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.203225Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-006 Share Large Files Hero – Get Started CTA Click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.203355Z  WARN page.console: [CFQ Metric] "Core - DBX-006 Share Large Files Hero – Get Started CTA Click" — path guard did not match (/) — not monitoring. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.203910Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-005 Cloud Storage Hero – Get Started CTA Click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.204025Z  WARN page.console: [CFQ Metric] "Core - DBX-005 Cloud Storage Hero – Get Started CTA Click" — path guard did not match (/) — not monitoring. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.204393Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - HP Scroll - Below Fold" — starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.204929Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - HP Scroll - 50% of Page" — starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.250391Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250471Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250490Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250507Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250522Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250538Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.250553Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:44.683698Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - HP Scroll - 75% of Page" — starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.792437Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - HP Scroll - To Footer" — starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.886910Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - DBXS-018 Demo Form Submit (/lp/get-a-demo)" — Marketo onSuccess + form-success box + dataLayer 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.887691Z  WARN page.console: [Coframe] watcher loaded for: DBXS-018 Demo Form Start 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.888115Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-075 Global Nav – Enterprise/Business Click" — starting delegated click monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.888864Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - DBXS-021 Exposed – Get a Demo CTA Click" — requires session flag: dbxs021_module_exposed 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.889238Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - Clicks - Start Free Trial CTA (/products/dropbox-sign/pricing)" — starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.889883Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - Clicks - Get a Demo CTA (/products/dropbox-sign)" — starting delegated click monitoring for #cf-hero-demo-cta 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.891017Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-080 Benefits Blade Zone – Scrolled Into Viewport" — waiting for blade or 1500ms settle before observing... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.891704Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-080 Benefits Blade – Engagement (Card / Dot / Swipe)" — delegated blade-engagement monitoring started (blades: #cf-three-benefits-blade, #cf-five-benefits-blade) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.891883Z  WARN page.console: [CFQ Metric] "Core - DBX-080 Benefits Blade – Engagement (Card / Dot / Swipe)" — listeners attached at document level (survives late blade injection) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.892329Z  WARN page.console: [CFQ Metric] "Core - Scroll Depth 50% (/features/share/send-large-files)" — not on /features/share/send-large-files (path: /) — binder inert 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.892672Z  WARN page.console: [CFQ Metric] "Core - Clicks - Dropbox Transfer Link (/features/share/send-large-files)" — not on /features/share/send-large-files (path: /) — binder inert 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.893035Z  WARN page.console: [CFQ Metric] "Core - Scroll Depth 75% (/features/share/send-large-files)" — path guard: not on /features/share/send-large-files (actual: /) — binder inert. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.893446Z  WARN page.console: [CFQ Metric] "Core - Scroll To Footer (/features/share/send-large-files)" — path guard: not on /features/share/send-large-files (actual: /) — binder inert. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.894319Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Contact Sales CTA (/enterprise)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.894480Z  WARN page.console: [CFQ Metric] "Core - Clicks - Contact Sales CTA (/enterprise)" — not on /enterprise (/) — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.894824Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Sticky Contact Sales Bar CTA (/enterprise)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.894909Z  WARN page.console: [CFQ Metric] "Core - Clicks - Sticky Contact Sales Bar CTA (/enterprise)" — not on /enterprise (/) — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.895273Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Plans] DBX-087 FAQ See More Click" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.895691Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Plans] DBX-087 FAQ Row Expand Click" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.896160Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Plans] DBX-087 Competitive Module Scrolled Into Viewport" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.896618Z  WARN page.console: [CFQ Metric] "Core - Scroll To Footer (/plans)" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.897026Z  WARN page.console: [CFQ Metric] "Core - Scroll Depth 75% (/plans)" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.897438Z  WARN page.console: [CFQ Metric] "Core - Scroll Depth 50% (/plans)" — not a /plans path, skipping. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.897887Z  WARN page.console: [CFQ Metric] js_binder loaded - "Core - Clicks - Plan Card CTA (/business)" - starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.898544Z  WARN page.console: [CFQ Metric] "Core - Clicks - Plan Card CTA (/business)" - WARNING: no plan card CTAs found yet; delegated listener will still catch them once rendered 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.898895Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Any Card 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.899224Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Startups (/products/api/startups) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.899564Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Sales (/solutions/sales) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.899895Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Human Resources (/solutions/hr-onboarding) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.900213Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Financial Technology (/solutions/fintech) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.900557Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — Real Estate (/solutions/real-estate-tech) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.900888Z  WARN page.console: [DBXS-050] binder init: Sign - DBXS-050 Segment Card Click — On-Demand Services (/solutions/on-demand-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.902085Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Plans Page View (/plans)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.902280Z  WARN page.console: [CFQ Metric] "Core - Plans Page View (/plans)" — path guard did not match (/) — not firing. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.903486Z  WARN page.console: [DBXS-059] binder skipped, path:  
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.903808Z  WARN page.console: [DBXS-059] binder skipped, path:  
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.905621Z  WARN page.console: [CFQ Metric] "Sign - DBXS-067 Specialist CTA Click — Scroll to Form (/lp/financial-services)" — not on target path, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.906090Z  WARN page.console: [CFQ Metric] "Sign - DBXS-067 Specialist Form Submit (/lp/financial-services)" — not on target path, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.906957Z  WARN page.console: [CFQ Metric] "Scroll Reach - Simple and Seamless Signing Section Viewed (/products/api/startups)" — not on /products/api/startups, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.907429Z  WARN page.console: [CFQ Metric] "Sign - Hero Send for Signature Form Submit (/products/api/startups)" — not on /products/api/startups, binder idle 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.908188Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-112 Cloud Storage Hero – Start Free Trial Click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.908276Z  WARN page.console: [CFQ Metric] "Core - DBX-112 Cloud Storage Hero – Start Free Trial Click" — path guard did not match (/) — not monitoring. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.908648Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-112 Cloud Storage Hero – Compare Plans Click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.908737Z  WARN page.console: [CFQ Metric] "Core - DBX-112 Cloud Storage Hero – Compare Plans Click" — path guard did not match (/) — not monitoring. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.909087Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Checkout Start (any page)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.909513Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - DBX-112 Cloud Storage Hero – Any CTA Click (Combined)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.909606Z  WARN page.console: [CFQ Metric] "Core - DBX-112 Cloud Storage Hero – Any CTA Click (Combined)" — path guard did not match (/) — not monitoring. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.909929Z  WARN page.console: [CFQ Metric] js_binder loaded — "core_slf_hero_secondary_cta_click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.910298Z  WARN page.console: [CFQ Metric] js_binder loaded — "core_slf_hero_primary_cta_click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.910665Z  WARN page.console: [CFQ Metric] js_binder loaded — "core_slf_transfer_cta_click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.911111Z  WARN page.console: [CFQ Metric] js_binder loaded — "core_slf_hero_any_cta_click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.911475Z  WARN page.console: [CFQ Metric] js_binder loaded — "core_slf_plans_link_click" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.911845Z  WARN page.console: [CFQ Metric] js_binder loaded — "Clicks - Find Your Plan CTA (/products/dropbox-sign/pricing)" — starting monitoring (delegated click listener)... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.912415Z  WARN page.console: [CFQ Metric] "Clicks - Find Your Plan CTA (/products/dropbox-sign/pricing)" — 0 CTA(s) currently in DOM; delegated listener covers late-rendered/re-rendered CTAs 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.912796Z  WARN page.console: [CFQ Metric] js_binder loaded — "Clicks - Quiz Result Start Free Trial CTA (/products/dropbox-sign/pricing)" — starting monitoring (delegated click listener, capture phase)... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.913180Z  WARN page.console: [CFQ Metric] js_binder loaded — "Clicks - Quiz Result Contact Sales CTA (/products/dropbox-sign/pricing)" — starting monitoring (delegated click listener, capture phase)... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.913574Z  WARN page.console: [DBXS-079] Sign - Blog Hero – Get a Demo CTA Click: listener bound 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.913933Z  WARN page.console: [DBXS-079] Sign - Blog Hero – Start Free Trial CTA Click: listener bound 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.914281Z  WARN page.console: [DBXS-051] Sign - Global Nav – Why Dropbox Sign Menu Link Click: binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.914656Z  WARN page.console: [CFQ Metric] js_binder loaded — "Sign - Global Nav – Why Dropbox Sign? Menu Link Click (sitewide)" — delegated click listener on document 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.914919Z  WARN page.console: [CFQ Metric] "Sign - Global Nav – Why Dropbox Sign? Menu Link Click (sitewide)" — found 0 Why Dropbox Sign? toggle(s) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.916346Z  WARN page.console: [CFQ Metric] js_binder loaded — "DBXS-085 - Sign - Clicks - Essentials / Standard Plan Trial CTA (/products/dropbox-sign/pricing)" — starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.916712Z  WARN page.console: [DBXS-051] DBXS-051 - Global Nav – Products Menu Link Click: binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.917105Z  WARN page.console: [DBXS-051] DBXS-051 - Global Nav – Why Dropbox Sign? Menu Open: binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.917402Z  WARN page.console: [DBXS-051] DBXS-051 - Global Nav – Why Dropbox Sign? Menu Open: found 0 toggle(s), observer started 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.917749Z  WARN page.console: [DBXS-051] DBXS-051 - Global Nav – What You Can Do + Explore Features Link Click: binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.918159Z  WARN page.console: [CFQ Metric] js_binder loaded: "Core - [Secondary - /Plans] DBX-096 Plan Finder – Result CTA Click (Standard)", delegated click listener on button[data-uxa-log="find_your_plan_result_cta"] (tier=standard) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.918565Z  WARN page.console: [CFQ Metric] js_binder loaded: "Core - [Secondary - /Plans] DBX-096 Help Me Choose – Modal Open", delegated click listener on button[data-uxa-log="find_your_plan_open_cta"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.919015Z  WARN page.console: [CFQ Metric] js_binder loaded: "Core - [Secondary - /Plans] DBX-096 Plan Finder – Result CTA Click (Plus)", delegated click listener on button[data-uxa-log="find_your_plan_result_cta"] (tier=plus) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.919627Z  WARN page.console: [CFQ Metric] js_binder loaded: "Core - [Secondary - /Plans] DBX-096 Plan Finder – Result CTA Click (Any Plan)", delegated click listener on button[data-uxa-log="find_your_plan_result_cta"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.920187Z  WARN page.console: [CFQ Metric] js_binder loaded: "Core - [Secondary - /Plans] DBX-096 Plan Finder – Result CTA Click (Advanced)", delegated click listener on button[data-uxa-log="find_your_plan_result_cta"] (tier=advanced) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.921026Z  WARN page.console: [CFQ Metric] "Sign - Get a Demo LP Page View (/lp/get-a-demo)" — not on target path, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.921385Z  WARN page.console: [cf-metric] DBXS-064 Expand - Send & sign: listening for expand clicks on #cf-feature-cat-header-send-sign 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.921733Z  WARN page.console: [cf-metric] DBXS-064 Expand - Security & compliance: listening for expand clicks on #cf-feature-cat-header-security-compliance 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.922066Z  WARN page.console: [cf-metric] DBXS-064 Expand - Templates & bulk: listening for expand clicks on #cf-feature-cat-header-templates-bulk 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.922409Z  WARN page.console: [cf-metric] DBXS-064 Expand - Integrations: listening for expand clicks on #cf-feature-cat-header-integrations 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.922737Z  WARN page.console: [cf-metric] DBXS-064 Expand - Team & brand controls: listening for expand clicks on #cf-feature-cat-header-team-brand-controls 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.923052Z  WARN page.console: [cf-metric] DBXS-064 Expand - Reporting & support: listening for expand clicks on #cf-feature-cat-header-reporting-support 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.923410Z  WARN page.console: [CFQ Metric] js_binder loaded - "DBXS-064 - Sign - Clicks - Any Plan CTA Combined (Trial / Purchase / Contact Sales) (/products/dropbox-sign/pricing)" - starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.924204Z  WARN page.console: [CFQ Metric] js_binder loaded — "Clicks - Plan-Guidance CTA, Get a demo / Speak with a specialist (/products/dropbox-sign/pricing)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.924340Z  WARN page.console: [CFQ Metric] "Clicks - Plan-Guidance CTA, Get a demo / Speak with a specialist (/products/dropbox-sign/pricing)" — delegated click listener attached on document (capture phase) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.924659Z  WARN page.console: [CF metric] Clicks - Test Mode Get Started CTA (/products/dropbox-sign-api/pricing) binder start 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.925222Z  WARN page.console: [CF Sign - DBXS-086 Hero API Callout Click] binder started on https://www.dropbox.com/ 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.925650Z  WARN page.console: [CFQ Metric] "Sign - DBXS-111 Proof Strip Viewed (/form/contact-us-general)" - not on /form/contact-us-general, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.926064Z  WARN page.console: [CFQ Metric] "Sign - DBXS-111 Form Start or Specialist Click After Proof View (/form/contact-us-general)" - not on /form/contact-us-general, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.926453Z  WARN page.console: [DBX-155 AI click] binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:44.926861Z  WARN page.console: [DBX-155 scroll past AI] binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.012547Z  WARN page.console: [DBX-155 scroll past AI] observing dwg_feature_highlight_plank-d63e1b1e3f 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.013068Z  WARN page.console: [HP Try Dropbox free] binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.013544Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Scroll Depth 75% (/ homepage)" — monitoring scroll depth at 75% 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.015657Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Scroll Depth 50% (/ homepage)" — monitoring scroll depth at 50% 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.016103Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Scroll To Footer (/ homepage)" — monitoring footer visibility (fallback 95% depth) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.016489Z  WARN page.console: [CFQ Metric] "Core - Scroll To Footer (/ homepage)" — observing footer [object HTMLElement] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.016820Z  WARN page.console: [CFQ Metric] js_binder loaded - "DBXS-112 - Sign - Scroll Reach - End of Comparison Table (/products/dropbox-sign/pricing)" - starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.017135Z  WARN page.console: [CFQ Metric] js_binder loaded - "DBXS-112 - Sign - Clicks - Contact Sales / Get a Demo CTA (/products/dropbox-sign/pricing)" - starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.017491Z  WARN page.console: [CFQ Metric] js_binder loaded - "DBXS-112 - Sign - Scroll Reach - Comparison Table Reached (/products/dropbox-sign/pricing)" - starting scroll monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.017803Z  WARN page.console: [CFQ Metric] js_binder loaded - "DBXS-112 - Sign - Show Only Differences Toggle Click (/products/dropbox-sign/pricing)" - starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.018146Z  WARN page.console: [CF Sign - DBXS-113 API Callout Click (Pill + Card)] binder started on https://www.dropbox.com/ 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.018513Z  WARN page.console: [CF metric] Sign API Pricing - Get Started Click - Essentials binder start 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.018829Z  WARN page.console: [CF metric] Sign API Pricing - Plan CTA Click (Get started + Contact sales) binder start 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.019145Z  WARN page.console: [CF metric] Sign API Pricing - Get Started Click - Standard binder start 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.019520Z  WARN page.console: [CF metric] Core - [Secondary - /Plans] Show Only Differences Toggle Click: not on /plans, skipping / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.019880Z  WARN page.console: [CF metric] Core - [Secondary - /Plans] DBX-140 AI Tools Blade Scrolled Into Viewport: not on /plans, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.020240Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Secondary - /Enterprise] Contact Sales Form Submission Attempt" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.020396Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Enterprise] Contact Sales Form Submission Attempt" — not /enterprise or /contact-sales — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.020763Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Secondary - /Enterprise] Contact Sales Form Validation Failure" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.020846Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Enterprise] Contact Sales Form Validation Failure" — not /enterprise or /contact-sales — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.021193Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Primary - /Enterprise] Contact Sales Form Submission (Inline + /contact-sales)" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.021279Z  WARN page.console: [CFQ Metric] "Core - [Primary - /Enterprise] Contact Sales Form Submission (Inline + /contact-sales)" — not /enterprise or /contact-sales — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.021673Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Secondary - /Enterprise] Contact Sales Form Viewed (Iframe Loaded)" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.021770Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Enterprise] Contact Sales Form Viewed (Iframe Loaded)" — not /enterprise or /contact-sales — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.022129Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Secondary - /Enterprise] Contact Sales Thank-You Page View" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.022269Z  WARN page.console: [CFQ Metric] "Core - [Secondary - /Enterprise] Contact Sales Thank-You Page View" — not /contact-sales/thank-you — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.022611Z  WARN page.console: [Coframe][Sign - DBXS-124 Hero Get a Demo CTA Click] binder attached; watching .section_n-hero a[href*="/form/contact-us-general"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.022982Z  WARN page.console: [Coframe][Sign - DBXS-124 Modal Dismissed] binder attached; waiting for cf:dbxs124-modal-dismiss 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.023362Z  WARN page.console: [Coframe][Sign - DBXS-124 Modal Contact Sales Form Submit] binder loaded, waiting for MktoForms2 form 19596 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.023737Z  WARN page.console: [Coframe][Sign - DBXS-124 Modal Opened] binder attached; waiting for cf:dbxs124-modal-open 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.024094Z  WARN page.console: [Coframe][Sign - DBXS-124 Combined Contact Sales Form Submit (Page + Modal)] binder loaded, waiting for MktoForms2 form 19596 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.024538Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Hero Try Dropbox Free CTA (/dropbox)" — listening for hero primary CTA clicks 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.024994Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Any /plans Link (/dropbox)" — listening for clicks on any /plans link 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.025708Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Contact Sales Link (/dropbox)" — listening for clicks on any /contact-sales link 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.026096Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Any Plan (/features/share/send-large-files)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.026496Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Advanced (/features/share/send-large-files)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.026868Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Advanced (/features/cloud-storage)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.027255Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Any Plan (/features/cloud-storage)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.027646Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Any Plan (/features/productivity/electronic-signature)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.028028Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Advanced (/features/productivity/electronic-signature)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.028402Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Advanced (/features/share)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.028768Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Any Plan (/features/share)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.029962Z  WARN page.console: [CFQ Metric][DBXS-122 card click] js_binder loaded - "Sign - DBXS-122 Clicks - HubSpot Promo Card CTA (/blog)" - starting delegated monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.030443Z  WARN page.console: [CFQ Metric][DBXS-122 onward] js_binder loaded - "Sign - DBXS-122 HubSpot Card Click → Onward Click on Next Page (No Exit)" - no recent HubSpot card click in this session; idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.031828Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-121 Clicks - Closing Band Get a Demo CTA (/)", watching section.section_cta a[href*="/form/contact-us-general"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.032185Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-121 Clicks - Closing Band Free Trial CTA (/)", watching section.section_cta a.button-secondary, section.section_cta a[href*="/products/dropbox-sign/pricing"], section.section_cta a[href*="signUp"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.032570Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-121 Closing Band Scrolled Into Viewport (/)", looking for section.section_cta 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.033176Z  WARN page.console: [CFQ Metric] "Sign - DBXS-121 Closing Band Scrolled Into Viewport (/)" closing band not found yet, waiting via MutationObserver 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.033600Z  WARN page.console: [CFQ Metric] "Sign - DBXS-152 G2 Badge Section Scrolled Into Viewport (/dropbox-sign-esignature-api)" — not target page, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.033933Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-125 Clicks - Solution Card Free Trial CTA (/)", watching section.section_n-pricing a[href*="/products/dropbox-sign/pricing"], section.section_n-pricing a[href*="signUp"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.034296Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-125 Clicks - Any Get a Demo / Contact Sales Link, Arm-Agnostic (/)", watching any homepage link to the demo / contact sales forms 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.034693Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-125 Clicks - Plan-Guidance Get a Demo Link (/)", watching #cf-dbxs125-demo-line links and _tk=cf_DBXS-125-v* 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.035054Z  WARN page.console: [CFQ Metric] js_binder loaded "Sign - DBXS-125 Clicks - Solution Card API Get Started CTA (/)", watching section.section_n-pricing a[href*="/products/dropbox-sign-api/pricing"] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.035493Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Plan Cards Scrolled Into Viewport (/features/cloud-storage)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.035643Z  WARN page.console: [CFQ Metric] "Core - Plan Cards Scrolled Into Viewport (/features/cloud-storage)" — not on /features/cloud-storage, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.036006Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Standard (/features/cloud-storage)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.036392Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Standard (/features/productivity/electronic-signature)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.036807Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Plan Cards Scrolled Into Viewport (/features/share)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.036946Z  WARN page.console: [CFQ Metric] "Core - Plan Cards Scrolled Into Viewport (/features/share)" — not on /features/share, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.037289Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Standard (/features/share)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.037710Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Plan Cards Scrolled Into Viewport (/features/productivity/electronic-signature)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.037869Z  WARN page.console: [CFQ Metric] "Core - Plan Cards Scrolled Into Viewport (/features/productivity/electronic-signature)" — not on /features/productivity/electronic-signature, skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.038236Z  WARN page.console: [CFQ Metric] "Core - Clicks - Pre-footer Primary CTA (/business)" — not on /business (/), skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.038612Z  WARN page.console: [CFQ Metric] "Core - Pre-footer Plank Scrolled Into Viewport (/business)" — not on /business (/), skipping 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.038930Z  WARN page.console: [DBX-155 register click] binder attached 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.039349Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - [Primary - /Protect] Contact Sales Form Submission (EN + JA)" — starting monitoring... / 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.039481Z  WARN page.console: [CFQ Metric] "Core - [Primary - /Protect] Contact Sales Form Submission (EN + JA)" — not /protect/contact-sales — binder idle. 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.040281Z  WARN page.console: [CFQ Metric] js_binder loaded — "Core - Clicks - Plan Card CTA, Plus (/features/cloud-storage)" — starting monitoring... 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.041833Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Primary CTA Click (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.042232Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Dropbox (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.042593Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Book a Demo CTA Click (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.042974Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Sign (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.043346Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Dropbox (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.043745Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Sign (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.044166Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Replay (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.044584Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Primary CTA Click (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.045002Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Dropbox (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.045414Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Book a Demo CTA Click (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.045822Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Dropbox (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.046192Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Replay (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.046611Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Replay (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.046958Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Book a Demo CTA Click (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.047337Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Dropbox (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.047712Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Sign (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.048066Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Dropbox (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.048418Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Sign (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.048765Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Replay (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.049102Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Primary CTA Click (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.053539Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Dropbox (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.053989Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Sign (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.054365Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Primary CTA Click (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.054706Z  WARN page.console: [CFQ Metric] monitoring Core - Hero Book a Demo CTA Click (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.055077Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - DocSend (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.055449Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Sign (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.055803Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Dropbox (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.056151Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - DocSend (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.056516Z  WARN page.console: [CFQ Metric] monitoring Core - Product CTA Click - Any Product (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.056866Z  WARN page.console: [CFQ Metric] monitoring Core - Book a Demo CTA Click - Any Main-content Placement (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.057202Z  WARN page.console: [CFQ Metric] monitoring Core - High-intent CTA Click - Plans or Book a Demo (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.057563Z  WARN page.console: [CFQ Metric] monitoring Core - Plans CTA Click (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.057904Z  WARN page.console: [CFQ Metric] monitoring Core - Integrations CTA Click (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.058423Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Selection - Any Product (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.058869Z  WARN page.console: [CFQ Metric] monitoring Core - Product Module Reached (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.059409Z  WARN page.console: [CFQ Metric] monitoring Core - High-Intent CTA Click (/business/solutions/media) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.059825Z  WARN page.console: [CFQ Metric] monitoring Core - Product Module Viewed - Any (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.060285Z  WARN page.console: [CFQ Metric] monitoring Core - High-intent CTA Click - Plans or Book a Demo (/business/solutions/construction) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.060682Z  WARN page.console: [CFQ Metric] monitoring Core - Integrations Section Viewed (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.061186Z  WARN page.console: [CFQ Metric] monitoring Core - Product Discovery Viewed (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.061654Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Interaction - Any Selection (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.062051Z  WARN page.console: [CFQ Metric] monitoring Core - AI Section Viewed (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.062488Z  WARN page.console: [CFQ Metric] monitoring Core - Scroll Depth 75% (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.062859Z  WARN page.console: [CFQ Metric] monitoring Core - Product Section Engagement (/business/solutions/creatives) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.063259Z  WARN page.console: [CFQ Metric] monitoring Core - Product Pill Interaction - Any Product (/business/solutions/professional-services); variant-only diagnostic, excludes default selection and active-pill re-clicks 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.063652Z  WARN page.console: [CFQ Metric] monitoring Core - High-Intent CTA Click - Plans or Book a Demo (/business/solutions/professional-services) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.064085Z  WARN page.console: [CFQ Metric] monitoring Core - Product Section Viewed (/business/solutions/professional-services); any visible product content reaches viewport, once per load 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.064631Z  WARN page.console: [CFQ Metric] Monitoring: Sign - Clicks - Any Free Trial CTA Including Plan Finder (/products/dropbox-sign/pricing) 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.066304Z  WARN page.console: [CFQ Metric] Sign - Clicks - Sticky Nav Talk to a Specialist CTA (/lp/financial-services) - starting delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.066737Z  WARN page.console: [CFQ Metric] Sign - DBXS-133 Clicks - Quickstart Get a demo (/products/dropbox-sign-api) - starting delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.067134Z  WARN page.console: [CFQ Metric] Sign - DBXS-133 Clicks - Quickstart View documentation (/products/dropbox-sign-api) - starting delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.067551Z  WARN page.console: [CFQ Metric] Core - DBX-269 Plus Card Viewed (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.067922Z  WARN page.console: [CFQ Metric] Core - DBX-269 Advanced Card Viewed (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.068244Z  WARN page.console: [CFQ Metric] Core - DBX-269 Standard Card Viewed (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.068608Z  WARN page.console: [CFQ Metric] Core - DBX-269 Plans Plank Viewed (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.068930Z  WARN page.console: [CFQ Metric] Core - DBX-269 Advanced CTA Click (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.069256Z  WARN page.console: [CFQ Metric] Core - DBX-269 Any Plan CTA Click (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.069600Z  WARN page.console: [CFQ Metric] Core - DBX-269 Standard CTA Click (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.069932Z  WARN page.console: [CFQ Metric] Core - DBX-269 Plus CTA Click (/) monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.070249Z  WARN page.console: [CFQ Metric] Sign - Clicks - Get a Demo / Get a Quote Links (/products/dropbox-sign-api/pricing) delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.070605Z  WARN page.console: [CFQ Metric] Sign - Modal Dismissed Without Submit (/products/dropbox-sign-api/pricing) monitoring open-to-closed transition 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.071029Z  WARN page.console: [CFQ Metric] Sign - Modal Opened (/products/dropbox-sign-api/pricing) monitoring modal state 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.071455Z  WARN page.console: [CFQ Metric] Sign - Combined Contact Sales Form Submit (API Pricing Modal + Contact Page) monitoring Marketo success 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.071841Z  WARN page.console: [CFQ Metric] Sign - Modal Contact Sales Form Start (/products/dropbox-sign-api/pricing) monitoring real field input 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.072209Z  WARN page.console: [CFQ Metric] Sign - Clicks - Modal Contact Sales Submit Button (/products/dropbox-sign-api/pricing) monitoring submit-button clicks, not success 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.072579Z  WARN page.console: [CFQ Metric] Sign - Modal Contact Sales Form Submit (/products/dropbox-sign-api/pricing) monitoring Marketo onSuccess 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.072964Z  WARN page.console: [CFQ Metric] Sign - Clicks - Modal Fallback Contact Page Link (/products/dropbox-sign-api/pricing) monitoring fallback link 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.073296Z  WARN page.console: [CFQ Metric] Sign - DBXS-218 Clicks - Explore Dropbox Sign Below Cards (/) delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.073673Z  WARN page.console: [CFQ Metric] Sign - DBXS-218 Clicks - Feature Module Product Link, Combined (/) delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.074036Z  WARN page.console: [CFQ Metric] Sign - DBXS-218 Clicks - web app Inline Link (/) delegated click monitoring 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.074402Z  WARN page.console: [CFQ Metric] Sign - Product Page View (/products/dropbox-sign) monitoring exact product path 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:45.095421Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.120531Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.180779Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180835Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180852Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180866Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180879Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180892Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.180905Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:45.766783Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.800640Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.816355Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.828474Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.843072Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.855731Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.868370Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.880256Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.892144Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.904186Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.916173Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.927766Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.940292Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.952430Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.964246Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.976290Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:45.987925Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.000336Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.013382Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.027332Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.040151Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.053129Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.065178Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.077234Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.089381Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.101792Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.114568Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.126805Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.143034Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:46.159543Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=no object store named selfInstrumentation
+DOMException@event_loop_prelude.js:8025:25
+idbErr@dom_event.js:499:26
+mkDatabase/db.transaction@dom_event.js:1170:52
+value@dom_event.js:768:37
+x@https://www.dropbox.com/ inline#250:4149:1162197
+A/</</<@https://www.dropbox.com/ inline#250:4149:1161722
+u/<@https://www.dropbox.com/ inline#250:4149:1155011
+_@https://www.dropbox.com/ inline#250:4149:1153526
+o@https://www.dropbox.com/ inline#250:4149:1153724
+p/</<@https://www.dropbox.com/ inline#250:4149:1153783
+p/<@https://www.dropbox.com/ inline#250:4149:1153664
+A/<@https://www.dropbox.com/ inline#250:4149:1162161
+A@https://www.dropbox.com/ inline#250:4149:1161598
+62993/ew</n.maybeScheduleNextRequest/this.nextRequest</</<@https://www.dropbox.com/ inline#250:4149:1194265
+u/<@https://www.dropbox.com/ inline#250:4149:1182655
+ea@https://www.dropbox.com/ inline#250:4149:1181072
+o@https://www.dropbox.com/ inline#250:4149:1181272
+
+2026-12-29T03:58:46.239913Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241553Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241581Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241597Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241611Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241625Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:46.241639Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.261349Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=1
+2026-12-29T03:58:47.352995Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353056Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353074Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353088Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353101Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353115Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:47.353128Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.422531Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:49.442269Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:49.455232Z  WARN page.console: [CFQ Metric] "Core - DBX-080 Benefits Blade Zone – Scrolled Into Viewport" — observing control below-hero section [object HTMLDivElement] 
+ u@dynamic.js:28:7240
+2026-12-29T03:58:49.511137Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.511195Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.514448Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.514470Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.514485Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.514500Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:49.514514Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040035Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040095Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040113Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040128Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040143Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040157Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:51.040172Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193415Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193448Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193453Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193457Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193462Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193465Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.193469Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T03:58:52.744270Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:58:52.755790Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s

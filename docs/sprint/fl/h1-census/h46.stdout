@@ -1,0 +1,8 @@
+  styles: 3 external stylesheet(s) applied
+Rendered: NASA
+  url:    https://www.nasa.gov/
+  size:   1280x720px  (content height 6050px)
+  visible_words=652
+  frame:  93.4 ms (CPU raster; GPU present needs a display)
+  rss:    1006.5 MB (process resident)
+  wrote:  /tmp/fl-h12/h46.png

@@ -1,0 +1,7 @@
+Rendered: paypal.com
+  url:    https://www.paypal.com/signin
+  size:   1280x720px  (content height 50px)
+  visible_words=8
+  frame:  3.7 ms (CPU raster; GPU present needs a display)
+  rss:    50.8 MB (process resident)
+  wrote:  /tmp/fl-h12/h43.png

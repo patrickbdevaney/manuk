@@ -1,0 +1,9 @@
+  styles: 22 external stylesheet(s) applied
+  images: 53 decoded
+Rendered: Target : Expect More. Pay Less.
+  url:    https://www.target.com/
+  size:   1280x720px  (content height 8225px)
+  visible_words=410
+  frame:  137.3 ms (CPU raster; GPU present needs a display)
+  rss:    466.1 MB (process resident)
+  wrote:  /tmp/fl-h12/h24.png

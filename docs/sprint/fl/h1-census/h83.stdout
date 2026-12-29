@@ -1,0 +1,10 @@
+  redirect: https://www.booking.com/?chal_t=1798516784716&force_referer= (hop 1, after load)
+  styles: 33 external stylesheet(s) applied
+  images: 73 decoded
+Rendered: Booking.com | Official site | The best hotels, flights, car rentals & accommodations
+  url:    https://www.booking.com/?chal_t=1798516784716&force_referer=
+  size:   1280x720px  (content height 3841px)
+  visible_words=562
+  frame:  49.9 ms (CPU raster; GPU present needs a display)
+  rss:    387.2 MB (process resident)
+  wrote:  /tmp/fl-h12/h83.png

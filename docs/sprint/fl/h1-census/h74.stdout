@@ -1,0 +1,9 @@
+  styles: 1 external stylesheet(s) applied
+  images: 2 decoded
+Rendered: Google Maps
+  url:    https://www.google.com/maps
+  size:   1280x720px  (content height 908px)
+  visible_words=15
+  frame:  71.6 ms (CPU raster; GPU present needs a display)
+  rss:    201.8 MB (process resident)
+  wrote:  /tmp/fl-h12/h74.png

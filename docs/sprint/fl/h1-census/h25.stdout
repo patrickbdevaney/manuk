@@ -1,0 +1,9 @@
+  styles: 2 external stylesheet(s) applied
+  images: 109 decoded
+Rendered: Web browser - Wikipedia
+  url:    https://en.wikipedia.org/wiki/Web_browser
+  size:   1280x720px  (content height 11026px)
+  visible_words=4800
+  frame:  23.4 ms (CPU raster; GPU present needs a display)
+  rss:    222.3 MB (process resident)
+  wrote:  /tmp/fl-h12/h25.png

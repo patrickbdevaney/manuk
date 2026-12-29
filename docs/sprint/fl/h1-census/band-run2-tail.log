@@ -1,0 +1,47 @@
+Running as unit: run-r7590eaa4bd5048f0be4bd4c53800dda8.scope; invocation ID: 8f4a2133d97248e180ea0a2d8ad902f2
+h93 ref-retry: failed (no reference after first capture)
+h93 r1 search         noref    no usable Chrome reference cold=21.8s rss=189.0 p95=15.59
+h93 r2 search         noref    no usable Chrome reference cold=23.6s rss=190.9 p95=29.84
+h93 r3 search         noref    no usable Chrome reference cold=22.1s rss=189.9 p95=22.65
+h94 r1 search         degraded D=11.4 ink_ratio=5.86 cold=14.3s rss=184.9 p95=2.45
+h94 r2 search         broken   engine:rc=1 cold=3.3s rss=None p95=None
+h94 r3 search         degraded D=11.4 ink_ratio=5.87 cold=13.8s rss=183.8 p95=3.19
+h95 ref-retry: failed (no reference after first capture)
+h95 r1 search         noref    no usable Chrome reference cold=15.0s rss=291.4 p95=0.74
+h95 r2 search         noref    no usable Chrome reference cold=15.2s rss=298.8 p95=4.26
+h95 r3 search         noref    no usable Chrome reference cold=16.4s rss=356.3 p95=1.13
+h96 r1 dev            usable   D=7.7 ink_ratio=0.59 cold=3.3s rss=51.6 p95=3.89
+h96 r2 dev            usable   D=7.7 ink_ratio=0.59 cold=3.3s rss=52.3 p95=4.05
+h96 r3 dev            usable   D=7.7 ink_ratio=0.59 cold=3.4s rss=51.5 p95=3.93
+h97 r1 dev            broken   D=108.9 ink_ratio=1.03 cold=5.6s rss=197.3 p95=2.26
+h97 r2 dev            broken   D=108.9 ink_ratio=1.03 cold=5.7s rss=197.2 p95=1.96
+h97 r3 dev            broken   D=108.9 ink_ratio=1.03 cold=5.4s rss=197.4 p95=2.37
+h98 r1 dev            usable   D=9.5 ink_ratio=0.99 cold=32.4s rss=353.3 p95=6.5
+h98 r2 dev            usable   D=9.5 ink_ratio=0.99 cold=31.4s rss=347.9 p95=11.61
+h98 r3 dev            usable   D=9.5 ink_ratio=0.99 cold=32.3s rss=332.3 p95=13.02
+h99 r1 dev            broken   D=168.0 ink_ratio=2.67 cold=26.4s rss=315.8 p95=4.72
+h99 r2 dev            broken   D=168.0 ink_ratio=2.67 cold=22.8s rss=314.8 p95=6.29
+h99 r3 dev            broken   D=168.0 ink_ratio=2.67 cold=24.6s rss=317.0 p95=18.88
+h100 r1 gov            usable   D=15.8 ink_ratio=0.97 cold=11.0s rss=210.4 p95=6.69
+h100 r2 gov            usable   D=15.8 ink_ratio=0.97 cold=10.4s rss=212.6 p95=4.97
+h100 r3 gov            usable   D=15.8 ink_ratio=0.97 cold=10.0s rss=212.0 p95=4.04
+
+chrome_ver=145.0.7632.116 runs=3 sites=8
+
+overall usable%: 50.0-50.0
+overall degraded%: 0.0-16.7
+overall broken%: 33.3-50.0
+scored sites per run: [6, 6, 6]; no-reference sites: [2, 2, 2]
+
+category usable% (min-max over runs) | n
+dev            50-50 | 4
+gov            100-100 | 1
+search         0-0 | 1
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 3.9850000000000003-4.97
+cold start s, process->PNG (median site): 12.83-15.11
+MB per tab (median site): 203.85000000000002-212.6
+scroll frame p95 ms (worst site, all runs): 29.84
+reference retries: 2 attempted, 0 recovered; h93=failed, h95=failed
+TAIL_RC=0

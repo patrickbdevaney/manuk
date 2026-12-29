@@ -1,0 +1,45 @@
+2026-12-29T03:51:39.647008Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:51:42.243548Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=TypeError: can't access property "prototype", b is undefined at https://www.youtube.com/ inline#39:185:266
+@https://www.youtube.com/ inline#39:185:266
+@https://www.youtube.com/ inline#39:185:214
+@https://www.youtube.com/ inline#39:291:440
+2026-12-29T03:51:43.820611Z  WARN manuk_page: framing refused by X-Frame-Options / frame-ancestors url=https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en&passive=true&service=youtube&uilel=3&flowName=WebLiteSignIn&flowEntry=ServiceLogin&dsh=S1228745542:1798516303670764
+2026-12-29T03:51:44.479490Z  WARN manuk_js::sm::dom_bindings: a dynamically loaded <script> threw error=TypeError: can't access property "prototype", b is undefined at dynamic.js:185:266
+@dynamic.js:185:266
+@dynamic.js:185:214
+@dynamic.js:291:440
+2026-12-29T03:51:45.696401Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.696709Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.696915Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.697157Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.697347Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.697503Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.697678Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.697912Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.698099Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.698248Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.698752Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.698938Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699111Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699276Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699496Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699615Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699716Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699822Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.699976Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.700077Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.700171Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.700257Z  WARN page.console: custom element connectedCallback: TypeError: this.async is not a function
+2026-12-29T03:51:45.721677Z  WARN manuk_js::sm::dom_bindings: a dynamically loaded <script> threw error=TypeError: can't access property "prototype", J is undefined at dynamic.js:735:310
+e82@dynamic.js:735:310
+_.vj2@dynamic.js:763:31
+_.aS/<@dynamic.js:774:200
+@dynamic.js:3955:11
+@dynamic.js:40102:4
+2026-12-29T03:51:46.697499Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en
+2026-12-29T03:51:46.781811Z  WARN manuk_page: framing refused by X-Frame-Options / frame-ancestors url=https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en&passive=true&service=youtube&uilel=3&flowName=WebLiteSignIn&flowEntry=ServiceLogin&dsh=S252302475:1798516306706836
+2026-12-29T03:51:46.802882Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en
+2026-12-29T03:51:46.922451Z  WARN manuk_page: framing refused by X-Frame-Options / frame-ancestors url=https://accounts.google.com/v3/signin/identifier?continue=https://www.youtube.com/signin?action_handle_signin%3Dtrue%26app%3Ddesktop%26hl%3Den%26next%3D%252Fsignin_passive%26feature%3Dpassive&hl=en&passive=true&service=youtube&uilel=3&flowName=WebLiteSignIn&flowEntry=ServiceLogin&dsh=S2066088604:1798516306816813
+2026-12-29T03:51:46.997794Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:51:47.008924Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:51:47.100649Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

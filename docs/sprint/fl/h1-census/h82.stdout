@@ -1,0 +1,9 @@
+  styles: 2 external stylesheet(s) applied
+  images: 1 decoded
+Rendered: Google Flights
+  url:    https://www.google.com/travel/flights/unsupported?ucpp=CiVodHRwczovL3d3dy5nb29nbGUuY29tL3RyYXZlbC9mbGlnaHRz
+  size:   1280x720px  (content height 720px)
+  visible_words=66
+  frame:  5.3 ms (CPU raster; GPU present needs a display)
+  rss:    139.9 MB (process resident)
+  wrote:  /tmp/fl-h12/h82.png

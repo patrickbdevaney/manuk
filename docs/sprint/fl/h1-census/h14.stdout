@@ -1,0 +1,9 @@
+  styles: 14 external stylesheet(s) applied
+  images: 45 decoded
+Rendered: Twitch
+  url:    https://www.twitch.tv/
+  size:   1280x720px  (content height 720px)
+  visible_words=114
+  frame:  99.2 ms (CPU raster; GPU present needs a display)
+  rss:    422.1 MB (process resident)
+  wrote:  /tmp/fl-h12/h14.png

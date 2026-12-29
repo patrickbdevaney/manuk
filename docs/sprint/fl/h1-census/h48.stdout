@@ -1,0 +1,9 @@
+  redirect: https://european-union.europa.eu/index_en (hop 1, after load)
+  styles: 7 external stylesheet(s) applied
+Rendered: Your gateway to the EU, News, Highlights | European Union
+  url:    https://european-union.europa.eu/index_en
+  size:   1280x720px  (content height 3310px)
+  visible_words=609
+  frame:  100.5 ms (CPU raster; GPU present needs a display)
+  rss:    213.4 MB (process resident)
+  wrote:  /tmp/fl-h12/h48.png

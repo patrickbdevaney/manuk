@@ -1,0 +1,9 @@
+  styles: 27 external stylesheet(s) applied
+  images: 32 decoded
+Rendered: Mastodon.social
+  url:    https://mastodon.social/
+  size:   1280x720px  (content height 5870px)
+  visible_words=993
+  frame:  42.8 ms (CPU raster; GPU present needs a display)
+  rss:    313.6 MB (process resident)
+  wrote:  /tmp/fl-h12/h34.png

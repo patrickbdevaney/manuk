@@ -1,0 +1,65 @@
+2026-12-29T03:53:07.472364Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:53:09.748029Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:09.760544Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:09.784299Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:10.004995Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:10.024975Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.084457Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.096709Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.108454Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.122733Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.768467Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.780888Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.792808Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.806454Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.818601Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.830967Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.844865Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.856651Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.868377Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.881055Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.892900Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:12.905302Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:14.436609Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:14.457070Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:14.482076Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:15.404114Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:15.418973Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:15.889204Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:15.913992Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:15.977973Z  WARN manuk_js::sm::dom_bindings: a dynamically loaded <script> threw error=TypeError: n.pop().toJSON is not a function at dynamic.js:1:1045
+L@dynamic.js:1:1045
+X@dynamic.js:1:2450
+n@dynamic.js:1:3484
+ft@dynamic.js:1:16481
+it<@dynamic.js:1:16624
+@dynamic.js:1:30351
+@dynamic.js:1:30371
+2026-12-29T03:53:16.400548Z  WARN page.console: [GPT] Slot.getTargeting is deprecated, use Slot.getConfig('targeting') instead.
+https://goo.gle/gpt-message#201
+2026-12-29T03:53:16.621498Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:16.638998Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:16.890646Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.363515Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.381864Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.397727Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.652605Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.662040Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:17.918822Z  WARN manuk_page: page fetch failed: content blocker: https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.target.com url=https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.target.com
+2026-12-29T03:53:17.920092Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&ids=1&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D url=https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&ids=1&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D
+2026-12-29T03:53:17.920164Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&bsc=1&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D url=https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&bsc=1&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D
+2026-12-29T03:53:17.920294Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&vlp=1&tvp=1&slot-0-%2F7079046%2Ftgt%2Fhomepage%40sskinny=&slot-1-%2F7079046%2Ftgt%2Fhomepage%40clpu=&slot-2-%2F7079046%2Ftgt%2Fhomepage%40mega=&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D url=https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=21728514&cmp=DV1026531&url=https%3A%2F%2Ftarget.com&vlp=1&tvp=1&slot-0-%2F7079046%2Ftgt%2Fhomepage%40sskinny=&slot-1-%2F7079046%2Ftgt%2Fhomepage%40clpu=&slot-2-%2F7079046%2Ftgt%2Fhomepage%40mega=&token=Uq3%2BQsrjpy5rsv8AYkX4LF4QrgEV0KvwZqU7HxQ2nCPVFK1ixBdrItE8tt3nJHCIPPOujLZnqzYr4zSiFvUH%2BBVnLOg0gCMOSe6toBNEnh0Z3RyJvTpVSbFJ2qJBP14YO%2F2vlccQ70n6PdzM7TaH6cU%3D
+2026-12-29T03:53:17.921591Z  WARN manuk_page: page fetch failed: content blocker: https://www.googleadservices.com/pagead/conversion/1069118966/?random=1798516398916&cv=11&fst=1798516398916&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45892e6cg1v895464010za204zd895464010xecxf4&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938466~115938468~119404697~119860443~120213116~120385422~123322201~124411063~125040403~125040411&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.target.com%2F&rcb=6&evjid=ri5VU1VT2OZmXOxnMA&label=ER9JCOaw-d0CEPbr5f0D&gtm_ee=1&frm=0&tiba=Target%20%3A%20Expect%20More.%20Pay%20Less.&gdid=dNzdkNz&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1584789433.1798516399&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uamb=0&uam=&uap=Linux&uapv=&uaw=0&ec_mode=a&oid=GG_1687696721.1798516399&oidsrc=3&ecsid=194247458.1798516399&_tu=ABA&gtb=2&mt=1&gcl_ctr=1~0~0~0&data=event%3Dconversion&gap.gtb=2&category=acrcp_v1_512&emd=tvd.1&eme=tv.1~&gap.ch=4&ept=5&epp=5~22~63~74 url=https://www.googleadservices.com/pagead/conversion/1069118966/?random=1798516398916&cv=11&fst=1798516398916&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45892e6cg1v895464010za204zd895464010xecxf4&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938466~115938468~119404697~119860443~120213116~120385422~123322201~124411063~125040403~125040411&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.target.com%2F&rcb=6&evjid=ri5VU1VT2OZmXOxnMA&label=ER9JCOaw-d0CEPbr5f0D&gtm_ee=1&frm=0&tiba=Target%20%3A%20Expect%20More.%20Pay%20Less.&gdid=dNzdkNz&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1584789433.1798516399&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uamb=0&uam=&uap=Linux&uapv=&uaw=0&ec_mode=a&oid=GG_1687696721.1798516399&oidsrc=3&ecsid=194247458.1798516399&_tu=ABA&gtb=2&mt=1&gcl_ctr=1~0~0~0&data=event%3Dconversion&gap.gtb=2&category=acrcp_v1_512&emd=tvd.1&eme=tv.1~&gap.ch=4&ept=5&epp=5~22~63~74
+2026-12-29T03:53:17.921855Z  WARN manuk_page: page fetch failed: content blocker: https://www.googleadservices.com/pagead/conversion/1069118966/?random=1798516398916&cv=11&fst=1798516398916&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45892e6cg1v895464010za204zd895464010xecxf4&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938466~115938468~119404697~119860443~120213116~120385422~123322201~124411063~125040403~125040411&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.target.com%2F&rcb=6&label=ER9JCOaw-d0CEPbr5f0D&gtm_ee=1&frm=0&tiba=Target%20%3A%20Expect%20More.%20Pay%20Less.&gdid=dNzdkNz&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1584789433.1798516399&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uamb=0&uam=&uap=Linux&uapv=&uaw=0&ec_mode=a&oid=GG_1687696721.1798516399&oidsrc=3&ecsid=194247458.1798516399&_tu=ABA&gtb=2&mt=2&gcl_ctr=1~0~0~0&data=event%3Dconversion&gap.gtb=2&emd=tvd.1&eme=tv.1~&gap.ch=1&ept=63&epp=5~22~63~74 url=https://www.googleadservices.com/pagead/conversion/1069118966/?random=1798516398916&cv=11&fst=1798516398916&fmt=7&bg=ffffff&guid=ON&async=1&en=conversion&gtm=45892e6cg1v895464010za204zd895464010xecxf4&gcd=13l3l3l3l1l1&dma=0&tag_exp=115938466~115938468~119404697~119860443~120213116~120385422~123322201~124411063~125040403~125040411&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.target.com%2F&rcb=6&label=ER9JCOaw-d0CEPbr5f0D&gtm_ee=1&frm=0&tiba=Target%20%3A%20Expect%20More.%20Pay%20Less.&gdid=dNzdkNz&hn=www.googleadservices.com&npa=0&pscdl=noapi&auid=1584789433.1798516399&uaa=x86_64&uab=64&uafvl=Manuk%3B1.0.0%7CNot.A%252FBrand%3B24.0.0.0&uamb=0&uam=&uap=Linux&uapv=&uaw=0&ec_mode=a&oid=GG_1687696721.1798516399&oidsrc=3&ecsid=194247458.1798516399&_tu=ABA&gtb=2&mt=2&gcl_ctr=1~0~0~0&data=event%3Dconversion&gap.gtb=2&emd=tvd.1&eme=tv.1~&gap.ch=1&ept=63&epp=5~22~63~74
+2026-12-29T03:53:18.823647Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T03:53:19.663920Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:20.688546Z  WARN usvg::parser::image: '/icons-illustrations/v2/light/bullseye-tm.svg' is not a path to an image.
+2026-12-29T03:53:20.688654Z  WARN usvg::parser::image: '/icons-illustrations/v2/light/bullseye-tm.svg' is not a path to an image.
+2026-12-29T03:53:20.688774Z  WARN usvg::parser::image: '/icons-illustrations/v2/light/bullseye-tm.svg' is not a path to an image.
+2026-12-29T03:53:20.688809Z  WARN usvg::parser::image: '/icons-illustrations/v2/light/bullseye-tm.svg' is not a path to an image.
+2026-12-29T03:53:20.689261Z  WARN usvg::parser::svgtree: Failed to parse transform value: 'rotate(180deg)'.
+2026-12-29T03:53:20.689336Z  WARN usvg::parser::svgtree: Failed to parse transform value: 'rotate(180deg)'.
+2026-12-29T03:53:20.932352Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:53:21.074836Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:21.088449Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:53:21.100432Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s

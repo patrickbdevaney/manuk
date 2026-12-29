@@ -1,0 +1,9 @@
+  styles: 1 external stylesheet(s) applied
+  images: 248 decoded
+Rendered: Latest news, sport and opinion from the Guardian
+  url:    https://www.theguardian.com/international
+  size:   1280x720px  (content height 12855px)
+  visible_words=2995
+  frame:  73.8 ms (CPU raster; GPU present needs a display)
+  rss:    351.9 MB (process resident)
+  wrote:  /tmp/fl-h12/h09.png

@@ -1,0 +1,3 @@
+2026-12-29T03:55:49.640484Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:55:58.388384Z  WARN manuk_net: timed out after 8.0s url=https://ct.ddc.paypal.com/i.js
+2026-12-29T03:55:58.388468Z  WARN manuk_page: external script fetch failed

@@ -1,0 +1,9 @@
+  styles: 6 external stylesheet(s) applied
+  images: 37 decoded
+Rendered: Official MapQuest - Maps, Driving Directions, Live Traffic
+  url:    https://www.mapquest.com/
+  size:   1280x720px  (content height 2868px)
+  visible_words=315
+  frame:  26.8 ms (CPU raster; GPU present needs a display)
+  rss:    308.2 MB (process resident)
+  wrote:  /tmp/fl-h12/h78.png

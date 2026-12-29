@@ -1,0 +1,159 @@
+2026-12-29T03:56:48.935347Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-29T03:56:50.498711Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:50.958274Z  WARN manuk_page: @container re-pass panicked; keeping the pass-1 styles
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:51.473293Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:51.914412Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:52.356088Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:52.786899Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:53.212368Z  WARN manuk_page: @container re-pass panicked; keeping the pass-1 styles
+2026-12-29T03:56:54.216203Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:54.227806Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:54.771484Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:56:54.863846Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:54.884862Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:54.923021Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:54.977297Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:55.056252Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:55.694520Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:56.311588Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:56.923921Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:57.516896Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:58.143055Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:56:58.314920Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:58.347395Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:58.804555Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:59.272682Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:56:59.700755Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:00.141767Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:00.163140Z  WARN mozjs::rust: Warning at https://www.pinterest.com/ inline#6:1:13917: Script terminated by timeout at:
+38556/</a.prototype._expandRectByRootMargin@https://www.pinterest.com/ inline#6:1:13917
+38556/</a.prototype._getRootRect@https://www.pinterest.com/ inline#6:1:13812
+38556/</a.prototype._checkForIntersections@https://www.pinterest.com/ inline#6:1:12050
+a/this._checkForIntersections</i<@https://www.pinterest.com/ inline#6:1:15679
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+
+2026-12-29T03:57:00.163326Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=30 elapsed_ms=5375 budget_ms=5000
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:00.787894Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:01.277488Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:01.314568Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:01.339004Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:01.405017Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:01.900635Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:02.222880Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:02.240699Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:02.258116Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:02.753766Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:03.237082Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:03.257204Z  WARN manuk_page: load budget exhausted mid-round — the remaining fetch results are not settled. Each settle runs the page's own JS, and this page is not converging. round=0
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:03.728562Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:04.234299Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:04.277460Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:04.303591Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:04.810996Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:05.310170Z  WARN manuk_page: @container re-pass panicked; keeping the pass-1 styles
+
+thread 'main' (3028768) panicked at /home/patrickd/manuk/target/release/build/stylo-30cd8b2d1ddba1b2/out/properties.rs:81349:51:
+index out of bounds: the len is 1 but the index is 1
+2026-12-29T03:57:05.807773Z  WARN manuk_page: Stylo cascade panicked; falling back to MinimalCascade for this page
+2026-12-29T03:57:06.306149Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.306283Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.306557Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.306807Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.307049Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.307285Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.307536Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.307869Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.308460Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.310343Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.312262Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.313898Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321022Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321105Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321147Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321190Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321230Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.321269Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:57:06.383508Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:06.400055Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s

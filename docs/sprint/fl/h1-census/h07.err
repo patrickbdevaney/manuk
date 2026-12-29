@@ -1,0 +1,174 @@
+2026-12-29T03:50:12.364689Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:50:13.828305Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:15.099841Z  WARN page.console: uncaught (reported): Minified React error #418; visit https://reactjs.org/docs/error-decoder.html?invariant=418 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.bbc.com/news inline#84:1:51305
+ay@https://www.bbc.com/news inline#84:1:51305
+iA/n<@https://www.bbc.com/news inline#84:1:104345
+iA@https://www.bbc.com/news inline#84:1:110562
+iD@https://www.bbc.com/news inline#84:1:103513
+iz@https://www.bbc.com/news inline#84:1:103325
+iP@https://www.bbc.com/news inline#84:1:98396
+P@https://www.bbc.com/news inline#84:1:2054
+L@https://www.bbc.com/news inline#84:1:2574
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:50:15.100011Z  WARN page.console: uncaught (reported): Minified React error #418; visit https://reactjs.org/docs/error-decoder.html?invariant=418 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.bbc.com/news inline#84:1:50851
+ag@https://www.bbc.com/news inline#84:1:50851
+u@https://www.bbc.com/news inline#84:1:125465
+iD@https://www.bbc.com/news inline#84:1:103454
+iz@https://www.bbc.com/news inline#84:1:103325
+iP@https://www.bbc.com/news inline#84:1:98396
+P@https://www.bbc.com/news inline#84:1:2054
+L@https://www.bbc.com/news inline#84:1:2574
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:50:15.100232Z  WARN page.console: uncaught (reported): Minified React error #418; visit https://reactjs.org/docs/error-decoder.html?invariant=418 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.bbc.com/news inline#84:1:50971
+ag@https://www.bbc.com/news inline#84:1:50971
+u@https://www.bbc.com/news inline#84:1:125465
+iD@https://www.bbc.com/news inline#84:1:103454
+iz@https://www.bbc.com/news inline#84:1:103325
+iP@https://www.bbc.com/news inline#84:1:98396
+P@https://www.bbc.com/news inline#84:1:2054
+L@https://www.bbc.com/news inline#84:1:2574
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:50:15.100665Z  WARN page.console: uncaught (reported) x10 (same site): Minified React error #418; visit https://reactjs.org/docs/error-decoder.html?invariant=418 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.bbc.com/news inline#84:1:50971
+2026-12-29T03:50:15.100781Z  WARN page.console: uncaught (reported): Minified React error #423; visit https://reactjs.org/docs/error-decoder.html?invariant=423 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.bbc.com/news inline#84:1:125124
+u@https://www.bbc.com/news inline#84:1:125124
+iD@https://www.bbc.com/news inline#84:1:103454
+iz@https://www.bbc.com/news inline#84:1:103325
+iE@https://www.bbc.com/news inline#84:1:100094
+iP@https://www.bbc.com/news inline#84:1:98649
+P@https://www.bbc.com/news inline#84:1:2054
+L@https://www.bbc.com/news inline#84:1:2574
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:50:16.704143Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.850499Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.894671Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.912011Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.952420Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.969679Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:16.995007Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:17.408829Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:17.425354Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:17.449457Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.098886Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.594037Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.672094Z  WARN page.console: [GPT] Slot.getTargeting is deprecated, use Slot.getConfig('targeting') instead.
+https://goo.gle/gpt-message#201
+2026-12-29T03:50:18.816998Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.833666Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.851362Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.872124Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.892382Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.909941Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.928433Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:18.945737Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:19.460294Z  WARN manuk_js::sm::dom_bindings: a dynamically loaded <script> threw error=SyntaxError: illegal character U+0001 at dynamic.js:1:7
+2026-12-29T03:50:19.596309Z  WARN manuk_page: page fetch failed: content blocker: https://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js url=https://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js
+2026-12-29T03:50:19.596471Z  WARN manuk_page: page fetch failed: content blocker: https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.bbc.com url=https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.bbc.com
+2026-12-29T03:50:19.597484Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&ids=1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D url=https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&ids=1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D
+2026-12-29T03:50:19.597560Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com%2Fnews&bsc=1&abs=1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D url=https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com%2Fnews&bsc=1&abs=1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D
+2026-12-29T03:50:19.597663Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Finterstitial%40interstitial=1x1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D url=https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Finterstitial%40interstitial=1x1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D
+2026-12-29T03:50:19.597720Z  WARN manuk_page: page fetch failed: content blocker: https://aax.amazon-adsystem.com/e/dtb/bid/123845.6/0/prebid?adunitid=csopq_300x250_8324030 url=https://aax.amazon-adsystem.com/e/dtb/bid/123845.6/0/prebid?adunitid=csopq_300x250_8324030
+2026-12-29T03:50:19.597768Z  WARN manuk_page: page fetch failed: content blocker: https://pagead2.googlesyndication.com/pagead/ping?e=1 url=https://pagead2.googlesyndication.com/pagead/ping?e=1
+2026-12-29T03:50:19.984544Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.017370Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.035821Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.054410Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.572192Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.583691Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.593524Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.603444Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.615129Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.680975Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.689620Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.719265Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.723390Z  WARN page.console: [GPT] PubAdsService.getTargetingKeys is deprecated, use googletag.getConfig('targeting') instead.
+https://goo.gle/gpt-message#200
+2026-12-29T03:50:20.758279Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.767965Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.777906Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.786549Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.871487Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.881386Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.891275Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.901989Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.911889Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:20.922059Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.027429Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=self.setTimeout is not a function
+c@event_loop_prelude.js line 2505 > Function:4:92875
+anonymous/i/r<@event_loop_prelude.js line 2505 > Function:4:509238
+i@event_loop_prelude.js line 2505 > Function:4:509192
+next@event_loop_prelude.js line 2505 > Function:4:509336
+Pe@event_loop_prelude.js line 2505 > Function:4:500484
+anonymous/<@event_loop_prelude.js line 2505 > Function:4:509392
+
+2026-12-29T03:50:21.070936Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.094275Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.104128Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.114934Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.127645Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.136742Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.154197Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.164897Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.177085Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.189710Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:21.852571Z  WARN manuk_js::sm::dom_bindings: a dynamically loaded <script> threw error=TypeError: n.pop().toJSON is not a function at dynamic.js:1:786
+L@dynamic.js:1:786
+X@dynamic.js:1:2191
+n@dynamic.js:1:3225
+ft@dynamic.js:1:16222
+it<@dynamic.js:1:16365
+@dynamic.js:1:30092
+@dynamic.js:1:30112
+2026-12-29T03:50:22.201007Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.213159Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.227891Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.237752Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.297159Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.307446Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.317330Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.327620Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.337676Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.347429Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.357861Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.383737Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.394392Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.404446Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.413639Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.422355Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.431581Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.440032Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.441227Z  WARN manuk_page: settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d) ran=5
+2026-12-29T03:50:22.442029Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Ftop%40top=728x90%2C970x90%2C970x250%2C990x1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D url=https://pub.doubleverify.com/dvtag/signals/vlp/pub.json?ctx=29028254&cmp=DV1298722&url=https%3A%2F%2Fbbc.com&vlp=1&tvp=1&slot-0-%2F4817%2Fbbccom%2Fnews%2Fnews_home%2Findex%2Ftop%40top=728x90%2C970x90%2C970x250%2C990x1&token=%2FRtlZO77a%2BsYZVfDQuata969vM3NqD%2Fv89g0oasM8NFf0E4zpKPtoscYkkCpr%2FeYhRRGQyG8vBo8ZbtbGvezBo1u4D7eNyHhk2sXYehMg7bh%2BgVLVwPdz1v4mg9%2FIzB7xmP5UMJH7X1QhYwYqOAJER%2F8xoB27MM%3D
+2026-12-29T03:50:22.442132Z  WARN manuk_page: page fetch failed: content blocker: https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js url=https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js
+2026-12-29T03:50:22.442361Z  WARN manuk_page: page fetch failed: content blocker: https://aax.amazon-adsystem.com/e/dtb/bid/771938.08/0/prebid?adunitid=vekcq_300x250_2166588 url=https://aax.amazon-adsystem.com/e/dtb/bid/771938.08/0/prebid?adunitid=vekcq_300x250_2166588
+2026-12-29T03:50:22.442441Z  WARN manuk_page: page fetch failed: content blocker: https://pagead2.googlesyndication.com/pagead/ping?e=1 url=https://pagead2.googlesyndication.com/pagead/ping?e=1
+2026-12-29T03:50:22.444806Z  WARN manuk_page: page fetch failed: content blocker: https://analytics.id5-tech.io/v1/config/id5-api-js/2010 url=https://analytics.id5-tech.io/v1/config/id5-api-js/2010
+2026-12-29T03:50:22.444953Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T03:50:22.650607Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.676392Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.700046Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.720077Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.744406Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.764553Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.803983Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:22.912961Z  WARN page.console: [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+2026-12-29T03:50:23.147771Z  WARN page.console: [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+2026-12-29T03:50:23.360575Z  WARN page.console: [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+2026-12-29T03:50:23.429949Z  WARN page.console: [GPT] Could not determine ad location for slot dotcom-slot-top because the element is hidden (e.g., via display: none on the slot or an ancestor). Avoid requesting ads for hidden slots, or keep pre-render wrappers in layout (e.g., visibility: hidden) before requesting.
+https://goo.gle/gpt-message#218
+2026-12-29T03:50:24.851989Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:50:24.865037Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s

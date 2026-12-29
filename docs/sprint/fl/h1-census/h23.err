@@ -1,0 +1,46 @@
+2026-12-29T03:52:51.856348Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.065990Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.077977Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.103349Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.586246Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.595904Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:55.968430Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:56.092155Z ERROR page.console: TypeMismatchError: Failed to execute 'getRandomValues' on 'Crypto': the provided ArrayBufferView is not an integer-typed array DOMException@event_loop_prelude.js:8025:25
+__mkCryptoErr@event_loop_prelude.js:5942:24
+getRandomValues@event_loop_prelude.js:5991:21
+c@https://www.walmart.com/ inline#109:1:692291
+o@https://www.walmart.com/ inline#109:1:2202751
+d@https://www.walmart.com/ inline#109:1:2202770
+lM@https://www.walmart.com/ inline#107:1:132743
+918318/t.useState@https://www.walmart.com/ inline#107:1:204946
+d@https://www.walmart.com/ inline#109:1:2128684
+m@https://www.walmart.com/ inline#109:1:2129003
+eE@https://www.walmart.com/ inline#109:1:2658114
+lk@https://www.walmart.com/ inline#107:1:129828
+i@https://www.walmart.com/ inline#107:1:188244
+uD@https://www.walmart.com/ inline#107:1:167922
+uI@https://www.walmart.com/ inline#107:1:167793
+uE@https://www.walmart.com/ inline#107:1:164562
+ux@https://www.walmart.com/ inline#107:1:163117
+x@https://www.walmart.com/ inline#107:1:206583
+R@https://www.walmart.com/ inline#107:1:207103
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:52:56.094964Z  WARN page.console: uncaught (reported): Minified React error #423; visit https://reactjs.org/docs/error-decoder.html?invariant=423 for the full message or use the non-minified dev environment for full errors and additional helpful warnings. at https://www.walmart.com/ inline#107:1:189596
+i@https://www.walmart.com/ inline#107:1:189596
+uD@https://www.walmart.com/ inline#107:1:167922
+uI@https://www.walmart.com/ inline#107:1:167793
+uE@https://www.walmart.com/ inline#107:1:164562
+ux@https://www.walmart.com/ inline#107:1:163117
+x@https://www.walmart.com/ inline#107:1:206583
+R@https://www.walmart.com/ inline#107:1:207103
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:53:04.304729Z  WARN manuk_net: timed out after 8.0s url=https://b.www.walmart.com/rum.js?bh=beacon.lightest.walmart.com
+2026-12-29T03:53:04.304805Z  WARN manuk_page: settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d) ran=1
+2026-12-29T03:53:04.309295Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T03:53:04.364528Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

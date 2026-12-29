@@ -1,0 +1,9 @@
+  styles: 4 external stylesheet(s) applied
+  images: 19 decoded
+Rendered: Chrome for Developers
+  url:    https://developer.chrome.com/
+  size:   1280x720px  (content height 5384px)
+  visible_words=415
+  frame:  62.3 ms (CPU raster; GPU present needs a display)
+  rss:    328.4 MB (process resident)
+  wrote:  /tmp/fl-h12/h99.png

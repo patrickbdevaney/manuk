@@ -1,0 +1,8 @@
+  images: 1 decoded
+Rendered: Sign in to your Microsoft account
+  url:    https://login.live.com/
+  size:   1280x720px  (content height 726px)
+  visible_words=31
+  frame:  46.7 ms (CPU raster; GPU present needs a display)
+  rss:    159.2 MB (process resident)
+  wrote:  /tmp/fl-h12/h17.png

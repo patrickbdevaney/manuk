@@ -1,0 +1,61 @@
+2026-12-29T03:57:29.321345Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:57:31.986932Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:32.001622Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:57:34.094693Z ERROR page.console: TypeError: can't access property "length", t.cssRules is undefined R@https://www.hulu.com/welcome inline#2167:21:757826
+r@https://www.hulu.com/welcome inline#2167:21:757775
+A@https://www.hulu.com/welcome inline#2167:21:757791
+Y/n<@https://www.hulu.com/welcome inline#2167:21:763217
+s/<@https://www.hulu.com/welcome inline#2167:21:749607
+Y@https://www.hulu.com/welcome inline#2167:21:762858
+88184@https://www.hulu.com/welcome inline#2167:21:172159
+n@https://www.hulu.com/welcome inline#2154:1:135
+54492@https://www.hulu.com/welcome inline#2165:1:191
+n@https://www.hulu.com/welcome inline#2154:1:135
+40790@https://www.hulu.com/welcome inline#2167:1:181011
+n@https://www.hulu.com/welcome inline#2154:1:135
+78290@https://www.hulu.com/welcome inline#2167:21:28489
+n@https://www.hulu.com/welcome inline#2154:1:135
+71868@https://www.hulu.com/welcome inline#2167:21:23467
+n@https://www.hulu.com/welcome inline#2154:1:135
+4249@https://www.hulu.com/welcome inline#2167:21:57891
+n@https://www.hulu.com/welcome inline#2154:1:135
+97124@https://www.hulu.com/welcome inline#2170:1:191664
+n@https://www.hulu.com/welcome inline#2154:1:135
+56055@https://www.hulu.com/welcome inline#2172:1:26765
+n@https://www.hulu.com/welcome inline#2154:1:135
+36812@https://www.hulu.com/welcome inline#2173:1:113
+n@https://www.hulu.com/welcome inline#2154:1:135
+12659/<@https://www.hulu.com/welcome inline#2173:1:261
+onEntrypoint/<@https://www.hulu.com/welcome inline#2159:1:2978
+
+2026-12-29T03:57:35.097144Z ERROR page.console: TypeError: can't access property "length", t.cssRules is undefined R@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:757826
+r@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:757775
+A@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:757791
+Y/n<@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:763217
+s/<@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:749607
+Y@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:762858
+88184@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:172159
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+54492@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#417:1:191
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+40790@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:1:181011
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+78290@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:28489
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+71868@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:23467
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+4249@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#419:21:57891
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+97124@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#422:1:191664
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+56055@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#424:1:26765
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+36812@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#425:1:113
+n@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#406:1:135
+12659/<@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#425:1:261
+onEntrypoint/<@https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52 inline#411:1:2978
+
+2026-12-29T03:57:38.176361Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://www.hulu.com/max-carousel?cnbl=true&preview=cmbj7d3v3hgj7y52
+2026-12-29T03:57:38.550944Z  WARN page.console: Something went wrong: TypeError: can't access property "contentWindow", iframe is null @https://www.hulu.com/welcome inline#608:12:3
+
+2026-12-29T03:57:40.055081Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

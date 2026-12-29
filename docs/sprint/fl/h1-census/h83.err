@@ -1,0 +1,50 @@
+2026-12-29T03:59:44.548500Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.108839Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.121565Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.152129Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.162248Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.162352Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.162561Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.162815Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.163800Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.163848Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.163881Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.287961Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288058Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288126Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288226Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288574Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288610Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.288640Z  WARN tiny_skia::painter: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:45.345188Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.436464Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:45.585485Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:59:56.285518Z  WARN manuk_page: page fetch failed: reached unexpected EOF url=https://www.booking.com/js_errors
+2026-12-29T03:59:56.351133Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://www.booking.com/page/v0/chunk-metadata?chunk=b0630d18&mfe=b-index-lp-web-mfe&lang=en-us&namespace=YTKZcfCJ
+2026-12-29T03:59:56.922477Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T03:59:59.561347Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.577573Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.577725Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.577815Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.577920Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578006Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578098Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578236Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578327Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578407Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578482Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578711Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.578935Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.579161Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.579399Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.579621Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.579837Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.580062Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.580281Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.580527Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.580775Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.581049Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.581241Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.581282Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.604404Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:59:59.660167Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

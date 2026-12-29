@@ -1,0 +1,9 @@
+  styles: 2 external stylesheet(s) applied
+  images: 8 decoded
+Rendered: X
+  url:    https://x.com/
+  size:   1280x720px  (content height 731px)
+  visible_words=72
+  frame:  14.0 ms (CPU raster; GPU present needs a display)
+  rss:    297.2 MB (process resident)
+  wrote:  /tmp/fl-h12/h31.png

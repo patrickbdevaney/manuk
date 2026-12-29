@@ -1,0 +1,9 @@
+  styles: 5 external stylesheet(s) applied
+  images: 43 decoded
+Rendered: Pinterest
+  url:    https://www.pinterest.com/
+  size:   1280x720px  (content height 4840px)
+  visible_words=332
+  frame:  40.1 ms (CPU raster; GPU present needs a display)
+  rss:    317.5 MB (process resident)
+  wrote:  /tmp/fl-h12/h55.png

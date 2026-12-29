@@ -1,0 +1,8 @@
+2026-12-29T04:02:38.481023Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+Error: fetching https://search.yahoo.com/
+
+Caused by:
+    0: request to https://search.yahoo.com/ failed
+    1: client error (SendRequest)
+    2: connection error
+    3: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/manual/_03_howto/index.html#unexpected-eof

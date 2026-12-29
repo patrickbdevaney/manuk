@@ -1,0 +1,114 @@
+2026-12-29T04:00:38.175591Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T04:00:50.595135Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:50.600898Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:50.602567Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:50.604205Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:50.609190Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:56.114111Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:56.115874Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:56.117534Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:56.119177Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:00:56.124288Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:01.180046Z  WARN mozjs::rust: Warning at https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/chunks/DYJ59R5Z.js:1:1712: Script terminated by timeout at:
+tt@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/chunks/DYJ59R5Z.js:1:1712
+u@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/chunks/DLtKKQzk.js:1:934
+vg<@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/nodes/2.BQWr0BxQ.js:2:12177
+i@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/chunks/DLtKKQzk.js:1:1152
+Sg@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/nodes/2.BQWr0BxQ.js:2:16277
+@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/nodes/2.BQWr0BxQ.js:2:16782
+At</<@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/entry/app.Bmvo3I7V.js:2:3631
+Oe/<@https://static01.nytimes.com/newsgraphics/_l-HTaf6CYlN-Q/_app.D2wqq1PM9mHKKBLk7G6K54h0MatoGWVDQfxc-muCByA/immutable/chunks/BbnpLjGo.js:1:1627
+
+
+2026-12-29T04:01:01.180341Z ERROR page.console: undefined
+2026-12-29T04:01:01.189073Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=0 elapsed_ms=10705 budget_ms=5000
+2026-12-29T04:01:06.156001Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:06.157761Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:06.159535Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:06.161277Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:06.163367Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:11.071614Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:11.073428Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:11.075143Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:11.076886Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:11.078881Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:15.787686Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:01:15.867334Z  WARN manuk_js::sm::dom_bindings: a page module failed error=InternalError: module record has unexpected status: New
+2026-12-29T04:01:15.871350Z  WARN page.console: userinfo data unavailable
+2026-12-29T04:01:15.946495Z ERROR page.console: undefined
+2026-12-29T04:01:15.951761Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Custom element with tag nyt-betamax is already defined
+on@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:29768
+qn@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:33336
+@https://static01.nyt.com/video-static/betamax-releases/player-Blf4F5S6.js:1:49117
+
+2026-12-29T04:01:15.951845Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Custom element with tag nyt-betamax-pool is already defined
+on@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:29768
+qn@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:33336
+@module.js:1:3517
+
+2026-12-29T04:01:15.982771Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:15.984473Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:15.986079Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:15.987651Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:15.989496Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:20.785627Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:20.787538Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:20.789427Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:20.791307Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:20.793505Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:25.699529Z  WARN mozjs::rust: Warning at dom_event.js:204:23: Script terminated by timeout at:
+globalThis.__dispatchEvent@dom_event.js:204:23
+@event_loop_tick.js:1:699
+@event_loop_tick.js:1:837
+
+
+2026-12-29T04:01:25.699617Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=0 elapsed_ms=9756 budget_ms=5000
+2026-12-29T04:01:25.735223Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:25.737192Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:25.739055Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:25.740910Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:25.743073Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:30.864217Z  WARN page.console: et2 snippet should only load once per page
+2026-12-29T04:01:30.941121Z  WARN page.console: uncaught (reported): can't access property "includes", i.currentSrc is undefined at module.js:1:40657
+Jn/<@module.js:1:40657
+Mn/</<@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:22056
+me.prototype.c@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:18487
+ce@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:16467
+Mn/<@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:22023
+Ze@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:14619
+qr@https://static01.nyt.com/video-static/betamax-releases/shared-BoGvhZRR.js:1:13370
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T04:01:31.153146Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:31.155117Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:31.156794Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:31.158409Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:31.160333Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:36.535345Z  WARN manuk_page: page fetch failed: content blocker: https://als-svc.nytimes.com/als?uri=https%3A%2F%2Fwww.nytimes.com%2Fpages%2Findex.html&typ=hp&prop=nyt&plat=web url=https://als-svc.nytimes.com/als?uri=https%3A%2F%2Fwww.nytimes.com%2Fpages%2Findex.html&typ=hp&prop=nyt&plat=web
+2026-12-29T04:01:36.825010Z  WARN mozjs::rust: Warning at https://www.nytimes.com/ inline#7842:1:22: unreachable code after return statement
+
+2026-12-29T04:01:36.837373Z  WARN mozjs::rust: Warning at https://www.nytimes.com/ inline#7842:1:22: unreachable code after return statement
+
+2026-12-29T04:01:41.826763Z  WARN manuk_page: load budget exhausted mid-round — the remaining fetch results are not settled. Each settle runs the page's own JS, and this page is not converging. round=0
+2026-12-29T04:01:46.679157Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:46.681021Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:46.682827Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:46.684602Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:46.686698Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:52.020542Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:52.022599Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:52.024631Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:52.026620Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:52.028941Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:57.076604Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:57.078695Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:57.080729Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:57.082806Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:01:57.085203Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:02:02.327239Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:02:02.328998Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:02:02.330704Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:02:02.332381Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load
+2026-12-29T04:02:02.334326Z ERROR style::stylesheets::rule_parser: Saw @import rule, but no way to trigger the load

@@ -1,0 +1,45 @@
+2026-12-29T03:56:01.639355Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:56:02.576005Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=TypeError: can't access property "setLocaleData", wp.i18n is undefined at https://www.nasa.gov/ inline#4739:2:1
+@wp-i18n-js-after:2:1
+2026-12-29T03:56:02.577598Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=ReferenceError: jQuery is not defined at https://www.nasa.gov/ inline#4767:1:415
+@https://www.nasa.gov/ inline#4767:1:415
+2026-12-29T03:56:02.578008Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=ReferenceError: jQuery is not defined at https://www.nasa.gov/ inline#4768:2:1
+@jquery-ui-core-js-before:2:1
+2026-12-29T03:56:03.161824Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:03.173410Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:03.510856Z  WARN page.console: uncaught (reported): can't access property "split", a.target.currentSrc is undefined at https://www.nasa.gov/ inline#213:59:362
+a@https://www.nasa.gov/ inline#213:59:362
+globalThis.__invokeListener@dom_event.js:198:18
+invoke@dom_event.js:343:39
+globalThis.__dispatchEvent@dom_event.js:364:40
+P[name]@event_loop_prelude.js:1271:79
+globalThis.__manukMedia/el.play@event_loop_prelude.js:4045:16
+startVideo@https://www.nasa.gov/ inline#4776:202:28
+init@https://www.nasa.gov/ inline#4776:221:14
+globalThis.__invokeListener@dom_event.js:198:18
+invoke@dom_event.js:343:39
+globalThis.__dispatchEvent@dom_event.js:364:40
+P[name]@event_loop_prelude.js:1271:79
+g.__fireDOMContentLoaded@dom_event.js:235:28
+@dynamic.js:1:38
+
+2026-12-29T03:56:03.522556Z  WARN page.console: uncaught (reported): event is not defined at https://www.nasa.gov/ inline#4780:2:186
+@https://www.nasa.gov/ inline#4780:2:186
+callIfLoaded@https://www.nasa.gov/ inline#7:2:675
+initializeOnLoaded/<@https://www.nasa.gov/ inline#7:2:827
+globalThis.__invokeListener@dom_event.js:198:18
+invoke@dom_event.js:343:39
+globalThis.__dispatchEvent@dom_event.js:364:40
+P[name]@event_loop_prelude.js:1271:79
+trigger@https://www.nasa.gov/ inline#196:1:5721
+@https://www.nasa.gov/ inline#196:1:42241
+e@https://www.nasa.gov/ inline#186:2:27028
+l/</t<@https://www.nasa.gov/ inline#186:2:27330
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:56:09.816724Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:56:09.816924Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:56:09.824122Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:56:09.876919Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

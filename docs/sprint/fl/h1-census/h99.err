@@ -1,0 +1,54 @@
+2026-12-29T04:02:47.644793Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T04:02:51.180111Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.828707Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.836993Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.844884Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.852354Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.859990Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.867343Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:53.868218Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=a.ready is not a function
+getCookieNotificationBarElement@dynamic.js:365:340
+
+2026-12-29T04:02:53.868261Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=a.ready is not a function
+Zs@dynamic.js:351:25
+
+2026-12-29T04:02:55.211182Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=a.ready is not a function
+Zs@dynamic.js:351:25
+
+2026-12-29T04:02:56.088714Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.096488Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.107443Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.115001Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.122870Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.130320Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.664567Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.673218Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.681565Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:56.689817Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:57.580637Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:57.592262Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:57.602037Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:59.388095Z  WARN manuk_page: settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d) ran=26
+2026-12-29T04:02:59.390376Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T04:03:05.725145Z  WARN mozjs::rust: Warning at dynamic.js:90:82: Script terminated by timeout at:
+_ds.Xg@dynamic.js:90:82
+_ds.ii@dynamic.js:175:94
+Exa@dynamic.js:4:66
+connectedCallback/<@dynamic.js:17:438
+Kp@dynamic.js:222:163
+b@dynamic.js:220:47
+globalThis.__invokeListener@dom_event.js:198:18
+invoke@dom_event.js:343:39
+globalThis.__dispatchEvent@dom_event.js:364:40
+P[name]@event_loop_prelude.js:1271:79
+br/this.Rc<@dynamic.js:261:52
+_ds.Zh/this.ua@dynamic.js:101:201
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+
+2026-12-29T04:03:05.725284Z  WARN manuk_js::sm::event_loop: event loop hit its TIME budget — the page is not converging fast enough to be worth more of the user's clock. Painting what we have. count=14 elapsed_ms=5423 budget_ms=5000 reflow_n=79 reflow_ms=5401
+2026-12-29T04:03:12.097997Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:03:12.108755Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:03:12.118417Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s

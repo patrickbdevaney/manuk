@@ -1,0 +1,119 @@
+2026-12-29T04:00:02.989558Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.043531Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=InvalidAccessError: Failed to execute 'measure' on 'Performance': 'fetchStart' is empty — that phase was not observed.
+DOMException@event_loop_prelude.js:8025:25
+__utErr@event_loop_prelude.js:4927:24
+__utResolve@event_loop_prelude.js:5017:21
+measure@event_loop_prelude.js:5072:60
+@https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US inline#103:2:775
+@https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US inline#103:2:831
+2026-12-29T04:00:08.129046Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.140347Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.158898Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.177587Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.196489Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.215159Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.217360Z  WARN page.console: Setting secure=true because sameSite=None requires secure cookies
+2026-12-29T04:00:08.236170Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:08.380977Z  WARN page.console: uncaught (reported): Failed to execute 'measure' on 'Performance': 'fetchStart' is empty — that phase was not observed.
+DOMException@event_loop_prelude.js:8025:25
+__utErr@event_loop_prelude.js:4927:24
+__utResolve@event_loop_prelude.js:5017:21
+measure@event_loop_prelude.js:5072:60
+r<@https://www.aliexpress.us/?gatewayAdapt=glo2usa&_randl_shipto=US inline#106:2:1090
+flush@mutation.js:73:27
+@event_loop_micro.js:1:70
+@event_loop_micro.js:1:113
+
+2026-12-29T04:00:10.361375Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:10.930163Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:11.788528Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://acs.aliexpress.us/h5/mtop.aliexpress.address.shipto.division.get/1.0/?jsv=2.5.1&appKey=12574478&t=1798516810384&sign=480fcaffacacc321e2022454fa4a0e2e&api=mtop.aliexpress.address.shipto.division.get&v=1.0&type=jsonp&dataType=jsonp&callback=mtopjsonp1&data=%7B%22_lang%22%3A%22en_US%22%2C%22useLocalAddress%22%3Afalse%2C%22clientType%22%3A%22pc%22%7D
+2026-12-29T04:00:12.101514Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:12.382609Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:12.622140Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:12.854574Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.097429Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.100228Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error={"api":"mtop.aliexpress.address.shipto.division.get","data":{},"ret":["FAIL_SYS_ILLEGAL_ACCESS::非法请求"],"traceId":"2101c28d17985168117991829e0cce","v":"1.0","retType":-1}
+2026-12-29T04:00:13.124085Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:13.133835Z  WARN page.console: uncaught (reported): c.getBoundingClientRect is not a function at dynamic.js:1:41166
+Ie@dynamic.js:1:41166
+yr/</<@dynamic.js:1:64203
+anonymous/<@dynamic.js line 1 > Function:32:1
+1266/je</t.prototype.apply/<@dynamic.js:1:39271
+anonymous@dynamic.js line 1 > Function:23:5
+f@dynamic.js:1:67201
+1266/Oe</t.prototype.run/<@dynamic.js:1:38241
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T04:00:13.168968Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.191598Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.464163Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.465129Z  WARN page.console: uncaught (reported) x10 (same site): Failed to execute 'measure' on 'Performance': 'fetchStart' is empty — that phase was not observed.
+2026-12-29T04:00:13.548866Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://acs.aliexpress.us/h5/mtop.aliexpress.trade.cart.count/1.0/?jsv=2.5.1&appKey=12574478&t=1798516811837&sign=9c14d5eab6524534cc7b21ad478f9123&api=mtop.aliexpress.trade.cart.count&v=1.0&timeout=10000&type=jsonp&dataType=jsonp&callback=mtopjsonp2&data=%7B%22bizParams%22%3A%22%7B%5C%22platformType%5C%22%3A%5C%22DESKTOP%5C%22%7D%22%7D
+2026-12-29T04:00:13.549114Z  WARN manuk_net: DUPLICATE NETWORK REQUEST — the same URL went to the wire twice url=https://acs.aliexpress.us/h5/mtop.ae.cookie.render/1.0/?jsv=2.5.1&appKey=12574478&t=1798516813207&sign=a2efd4ad37ff7035f3b22b29456ba046&api=mtop.ae.cookie.render&v=1.0&timeout=10000&type=jsonp&dataType=jsonp&callback=mtopjsonp3&data=%7B%22count%22%3A%220%22%2C%22bizCode%22%3A%22aliexpress%22%2C%22platform%22%3A%22pc%22%2C%22country%22%3A%22US%22%2C%22locale%22%3A%22en_US%22%2C%22currency%22%3A%22USD%22%2C%22clientAppVersion%22%3A%220%22%2C%22appVersionName%22%3A%22%22%7D
+2026-12-29T04:00:13.609073Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.830331Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.899179Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.919761Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.937821Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:13.971424Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=Only HMAC/HKDF importKey is supported: AES-CBC
+DOMException@event_loop_prelude.js:8025:25
+__mkCryptoErr@event_loop_prelude.js:5942:24
+importKey@event_loop_prelude.js:6064:79
+j/</<@dynamic.js:2:113368
+j/<@dynamic.js:2:114970
+j@dynamic.js:2:265221
+@dynamic.js:2:316342
+@dynamic.js:2:316346
+
+2026-12-29T04:00:14.015480Z  WARN manuk_page: page fetch failed: content blocker: https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js url=https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js
+2026-12-29T04:00:14.899121Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:14.918240Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:15.162165Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:15.544873Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:15.564568Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:15.586332Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:16.282491Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:16.416786Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:16.449161Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:16.458652Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.459080Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.461791Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.462167Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.462562Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.462930Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.463257Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.463611Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.463965Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.467326Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.831861Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:16.854616Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:17.004792Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:17.026262Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:17.056131Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:17.209897Z  WARN manuk_page: settle wall budget spent — the remaining dynamic scripts are not run (USABLE.1.d) ran=5
+2026-12-29T04:00:17.211911Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=1
+2026-12-29T04:00:22.306804Z  WARN mozjs::rust: Warning at dynamic.js:1:43970: Script terminated by timeout at:
+ie/e<@dynamic.js:1:43970
+ie@dynamic.js:1:44957
+c@dynamic.js:1:37580
+jt/</</d<@dynamic.js:1:37729
+tick@event_loop_prelude.js:73:13
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+
+2026-12-29T04:00:22.306870Z  WARN manuk_js::sm::event_loop: event loop PREEMPTED a task that was over budget and not returning — painting what we have. The alternative is a frozen tab that no task-boundary check can reach. count=144 elapsed_ms=5025 budget_ms=5000
+2026-12-29T04:00:23.031864Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:23.032356Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:23.346324Z  WARN page.console: 'et' should been 'EXP','CLK','SLD','INPUT','SYS', 'OTHER'
+2026-12-29T04:00:23.380846Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:25.717690Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.718908Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.718958Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.718999Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.719043Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.719084Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T04:00:25.787648Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:00:25.800938Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s

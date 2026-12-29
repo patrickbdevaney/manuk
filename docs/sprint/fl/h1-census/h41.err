@@ -1,0 +1,307 @@
+2026-12-29T03:55:32.658429Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.272341Z  WARN mozjs::rust: Warning at https://www.bankofamerica.com/ inline#868:1:134134: unreachable code after return statement
+
+2026-12-29T03:55:36.344338Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.354722Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.367162Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.376083Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.422744Z  WARN mozjs::rust: Warning at https://www.bankofamerica.com/ inline#868:1:134134: unreachable code after return statement
+
+2026-12-29T03:55:36.422821Z  WARN mozjs::rust: Warning at https://www.bankofamerica.com/ inline#868:1:721980: unreachable code after return statement
+
+2026-12-29T03:55:36.794808Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:36.804281Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:37.828358Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:37.876165Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=can't access property "addEventListener", e is null
+_bindEvents@https://www.bankofamerica.com/ inline#867:6:144718
+init@https://www.bankofamerica.com/ inline#867:6:140894
+triggerBusinessLogic@https://www.bankofamerica.com/ inline#867:6:208101
+init@https://www.bankofamerica.com/ inline#867:6:208031
+_displayLoginScreen@https://www.bankofamerica.com/ inline#867:6:118116
+init@https://www.bankofamerica.com/ inline#867:6:116549
+init@https://www.bankofamerica.com/ inline#867:6:133689
+initModules@https://www.bankofamerica.com/ inline#866:20:553706
+
+2026-12-29T03:55:39.553759Z ERROR page.console: Error in loading the widget InternalError: too much recursion dash@dom_event.js:4:48
+sdash@dom_event.js:18:21
+set@dom_event.js:228:30
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+
+2026-12-29T03:55:39.557985Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=too much recursion
+dash@dom_event.js:4:48
+sdash@dom_event.js:18:21
+set@dom_event.js:228:30
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+set@dom_event.js:239:22
+K/this.implementThePolyfill/Element.prototype.setAttribute@dynamic.js:10:120
+write@dom_event.js:51:16
+
+2026-12-29T03:55:40.168716Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=can't access property "indexOf", e is null
+l.prototype.getBannerVersionUrl@dynamic.js:7:497441
+l.prototype.addLogoUrls@dynamic.js:7:496622
+u.prototype.initializeBannerVariables@dynamic.js:7:558818
+@dynamic.js:7:613622
+e/<@dynamic.js:7:1977
+F/<@dynamic.js:7:947
+F@dynamic.js:7:698
+@dynamic.js:7:611874
+@dynamic.js:7:617820
+e/<@dynamic.js:7:1977
+n@dynamic.js:7:752
+
+2026-12-29T03:55:40.722010Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:55:44.034712Z  WARN mozjs::rust: Warning at dynamic.js:0:1: asm.js type error: Asm.js optimizer disabled by 'asmjs' runtime option
+
+2026-12-29T03:55:44.034785Z  WARN mozjs::rust: Warning at dynamic.js:10:858: asm.js is deprecated and should no longer be used. Please recompile using WebAssembly to get the best performance.
+
+2026-12-29T03:55:44.035042Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=can't access property "value", Object.getOwnPropertyDescriptor(...) is undefined
+nt/this.Pu@dynamic.js:4:99436
+nt/this.Wu@dynamic.js:4:99531
+nt/this.apply@dynamic.js:4:99735
+Re/this.initialize@dynamic.js:4:138485
+init@dynamic.js:10:416352
+@dynamic.js:10:422146
+@dynamic.js:10:422162
+
+2026-12-29T03:55:45.106901Z  WARN manuk_page: page fetches exceeded the load budget — settling with what arrived round=0
+2026-12-29T03:55:46.383258Z  WARN usvg::parser::style: Failed to parse stroke value: ''. Fallback to no stroke.
+2026-12-29T03:55:46.432669Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

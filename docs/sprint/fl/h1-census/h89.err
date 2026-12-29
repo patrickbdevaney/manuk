@@ -1,0 +1,438 @@
+2026-12-29T04:02:08.296346Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T04:02:11.320354Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:11.367196Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:11.924467Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:11.944301Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.071812Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.092655Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.720357Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.740625Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.907912Z  WARN page.console: TCF not available
+2026-12-29T04:02:12.937748Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.955420Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.975885Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:12.996292Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.016904Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.034409Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.052253Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.072732Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.094319Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.113793Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.136235Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.158124Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.180932Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.198775Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.218994Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.238357Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.261200Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.282358Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.304672Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.320928Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.340889Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.358904Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.381289Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.402448Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.424594Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.441611Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.464169Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.484768Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.507609Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.523850Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.550928Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.569076Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.590686Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.612096Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:13.616152Z ERROR page.console: TypeError: can't access property "length", t.cssRules is undefined A@https://www.washingtonpost.com/ inline#192:12:262604
+n@https://www.washingtonpost.com/ inline#192:12:262559
+I@https://www.washingtonpost.com/ inline#192:12:262575
+58681/Q/r<@https://www.washingtonpost.com/ inline#192:12:268059
+58681/c/<@https://www.washingtonpost.com/ inline#192:12:255931
+58681/Q/t<@https://www.washingtonpost.com/ inline#192:12:267703
+Q@https://www.washingtonpost.com/ inline#192:12:268313
+71144@https://www.washingtonpost.com/ inline#192:12:100395
+p@https://www.washingtonpost.com/ inline#189:1:173
+91109@https://www.washingtonpost.com/ inline#192:12:99536
+p@https://www.washingtonpost.com/ inline#189:1:173
+35104@https://www.washingtonpost.com/ inline#192:6:663552
+p@https://www.washingtonpost.com/ inline#189:1:173
+99117@https://www.washingtonpost.com/ inline#192:6:661159
+p@https://www.washingtonpost.com/ inline#189:1:173
+9654@https://www.washingtonpost.com/ inline#192:12:6577
+p@https://www.washingtonpost.com/ inline#189:1:173
+29074@https://www.washingtonpost.com/ inline#192:12:20362
+p@https://www.washingtonpost.com/ inline#189:1:173
+57661@https://www.washingtonpost.com/ inline#192:12:174555
+p@https://www.washingtonpost.com/ inline#189:1:173
+91118/<@https://www.washingtonpost.com/ inline#192:12:175262
+onEntrypoint/<@https://www.washingtonpost.com/ inline#191:1:32174
+
+2026-12-29T04:02:13.616263Z ERROR page.console: A client-side exception has occurred, see here for more info: https://nextjs.org/docs/messages/client-side-exception-occurred
+2026-12-29T04:02:14.482807Z ERROR page.console: [Google One Tap] GSI script failed to load [object Object]
+2026-12-29T04:02:14.483286Z ERROR page.console: [Google One Tap] Early GSI preload failed Error: Google Identity Services script failed to load Pr/Y</r.onerror@https://www.washingtonpost.com/ inline#115:1:75763
+invoke@dom_event.js:325:38
+globalThis.__dispatchEvent@dom_event.js:364:40
+@dispatch.js:1:16
+
+2026-12-29T04:02:15.125854Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.145428Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.180448Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.193657Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.209807Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.211095Z ERROR page.console: TypeError: window.navigator.javaEnabled is not a function value@dynamic.js:1:29532
+window.jentis.tracker</this.evaluateFrontendVariable@dynamic.js:1:355516
+window.jentis.tracker</this.getValueOfVariable@dynamic.js:1:349424
+window.jentis.tracker</this.resolveTriggerVariablesForBackend@dynamic.js:1:360319
+window.jentis.tracker</this.trackSynchronCase@dynamic.js:1:309371
+window.jentis.tracker</this.executeState@dynamic.js:1:294366
+window.jentis.tracker</this.createListenerForStates/</<@dynamic.js:1:290631
+new_jentis_session/</<@dynamic.js:1:69545
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T04:02:15.222267Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.299889Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.310365Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.318915Z  WARN page.console: [GPT] PubAdsService.getTargeting is deprecated, use googletag.getConfig('targeting') instead.
+https://goo.gle/gpt-message#200
+2026-12-29T04:02:15.417504Z ERROR page.console: --ZEUS_LOGGER-- script loading failed [object Object]
+2026-12-29T04:02:15.500277Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:15.507868Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=can't access property "getInitialProps", t is undefined
+e/<@https://www.washingtonpost.com/ inline#191:1:122283
+h@https://www.washingtonpost.com/ inline#191:1:148905
+d/<.value<@https://www.washingtonpost.com/ inline#191:1:148684
+R/</<@https://www.washingtonpost.com/ inline#191:1:149311
+t@https://www.washingtonpost.com/ inline#191:1:154865
+u@https://www.washingtonpost.com/ inline#191:1:155071
+67752/e.exports/</<@https://www.washingtonpost.com/ inline#191:1:155130
+67752/e.exports/<@https://www.washingtonpost.com/ inline#191:1:155011
+E@https://www.washingtonpost.com/ inline#191:1:122827
+P@https://www.washingtonpost.com/ inline#191:1:122093
+ef/<@https://www.washingtonpost.com/ inline#191:1:13998
+
+2026-12-29T04:02:16.081911Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.093096Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.104619Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.114469Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.125649Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.155499Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.168408Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.169593Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=self.setTimeout is not a function
+n@event_loop_prelude.js line 2505 > Function:4:67754
+anonymous/s/i<@event_loop_prelude.js line 2505 > Function:4:652987
+s@event_loop_prelude.js line 2505 > Function:4:652941
+next@event_loop_prelude.js line 2505 > Function:4:653085
+je@event_loop_prelude.js line 2505 > Function:4:644233
+anonymous/<@event_loop_prelude.js line 2505 > Function:4:653141
+
+2026-12-29T04:02:16.190856Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.200814Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.214840Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.230218Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.249323Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.259767Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.271459Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.281472Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.292470Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.303686Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.315623Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.484969Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:16.767605Z  WARN manuk_page: page fetch failed: content blocker: https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.washingtonpost.com url=https://securepubads.g.doubleclick.net/pagead/ppub_config?ippd=www.washingtonpost.com
+2026-12-29T04:02:16.767929Z  WARN manuk_page: page fetch failed: content blocker: https://sponsorship-lines.zeustechnology.com/washingtonpost/washingtonpost/lineItems.json url=https://sponsorship-lines.zeustechnology.com/washingtonpost/washingtonpost/lineItems.json
+2026-12-29T04:02:16.768169Z  WARN manuk_page: page fetch failed: content blocker: https://mab.chartbeat.com/mab_strategy/headline_testing/get_strategy/?host=washingtonpost.com&domain=washingtonpost.com&path=%2F url=https://mab.chartbeat.com/mab_strategy/headline_testing/get_strategy/?host=washingtonpost.com&domain=washingtonpost.com&path=%2F
+2026-12-29T04:02:16.768895Z  WARN manuk_page: page fetch failed: content blocker: https://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js url=https://c.amazon-adsystem.com/bao-csm/aps-comm/aps_csm.js
+2026-12-29T04:02:16.769148Z  WARN manuk_page: page fetch failed: content blocker: https://api.permutive.app/ctx/v1/state?url=https%3A%2F%2Fwww.washingtonpost.com&k=b1345a23-4810-46bd-a111-1ae9732b6d57 url=https://api.permutive.app/ctx/v1/state?url=https%3A%2F%2Fwww.washingtonpost.com&k=b1345a23-4810-46bd-a111-1ae9732b6d57
+2026-12-29T04:02:16.770459Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=24768166&cmp=DV1412056&url=https%3A%2F%2Fwashingtonpost.com&ids=1&token=6a%2BWsO62mywtF2zrlmxnEpVWeInCGw%2FEXyHETh%2B%2BmngBBwDWyUhrhR4KZhjpQx2vL0S7q3OiKQ5pqDlp2nIV8PogZHDBqP5dUe9WT6AYD3umQDVZM4JbOLotWx5syLQ%2BSwYvU6FjSj8UP5elh66399fUluLm%2F0Y%3D url=https://pub.doubleverify.com/dvtag/signals/ids/pub.json?ctx=24768166&cmp=DV1412056&url=https%3A%2F%2Fwashingtonpost.com&ids=1&token=6a%2BWsO62mywtF2zrlmxnEpVWeInCGw%2FEXyHETh%2B%2BmngBBwDWyUhrhR4KZhjpQx2vL0S7q3OiKQ5pqDlp2nIV8PogZHDBqP5dUe9WT6AYD3umQDVZM4JbOLotWx5syLQ%2BSwYvU6FjSj8UP5elh66399fUluLm%2F0Y%3D
+2026-12-29T04:02:16.770535Z  WARN manuk_page: page fetch failed: content blocker: https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=24768166&cmp=DV1412056&url=https%3A%2F%2Fwashingtonpost.com&bsc=1&abs=1&token=6a%2BWsO62mywtF2zrlmxnEpVWeInCGw%2FEXyHETh%2B%2BmngBBwDWyUhrhR4KZhjpQx2vL0S7q3OiKQ5pqDlp2nIV8PogZHDBqP5dUe9WT6AYD3umQDVZM4JbOLotWx5syLQ%2BSwYvU6FjSj8UP5elh66399fUluLm%2F0Y%3D url=https://pub.doubleverify.com/dvtag/signals/bsc/pub.json?ctx=24768166&cmp=DV1412056&url=https%3A%2F%2Fwashingtonpost.com&bsc=1&abs=1&token=6a%2BWsO62mywtF2zrlmxnEpVWeInCGw%2FEXyHETh%2B%2BmngBBwDWyUhrhR4KZhjpQx2vL0S7q3OiKQ5pqDlp2nIV8PogZHDBqP5dUe9WT6AYD3umQDVZM4JbOLotWx5syLQ%2BSwYvU6FjSj8UP5elh66399fUluLm%2F0Y%3D
+2026-12-29T04:02:17.446379Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:17.458827Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:17.473778Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:17.501553Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:17.512847Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:19.002480Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:19.011359Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:19.025325Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:19.051045Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:20.728482Z  WARN manuk_js::sm::dom_bindings: UNHANDLED PROMISE REJECTION — a page's async code threw and nothing was listening. Every modern framework renders inside an async function, so this is where their failures go to die. error=int32
+_.$b@https://news.google.com/swg/ui/v1/serviceiframe?_=1798516937992&publicationId=washingtonpost.com inline#24:50:332
+_.Sc@https://news.google.com/swg/ui/v1/serviceiframe?_=1798516937992&publicationId=washingtonpost.com inline#24:60:143
+_.Um@https://news.google.com/swg/ui/v1/serviceiframe?_=1798516937992&publicationId=washingtonpost.com inline#24:237:321
+Mja@dynamic.js:31:313
+init/<@dynamic.js:65:44
+b@https://news.google.com/swg/ui/v1/serviceiframe?_=1798516937992&publicationId=washingtonpost.com inline#24:174:40
+
+2026-12-29T04:02:20.888279Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.896674Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.897553Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.898869Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.899725Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.900007Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.901064Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.901259Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.901994Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.902252Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.903128Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.903344Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.904076Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.904226Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.904918Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.905067Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.919335Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:20.924173Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.926457Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/rail_1', undefined, 'slug_flex_ss_bb_hp').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:20.927184Z ERROR page.console: [GPT] Invalid arguments: googletag.defineSlot('/701/desktop_web/homepage/header', undefined, 'slug_header').
+https://goo.gle/gpt-message#96
+2026-12-29T04:02:21.607979Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.608240Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.609943Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.609995Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.610086Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.610109Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.610127Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.610189Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.610210Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.610239Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618268Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.618336Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.618476Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.618518Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.618592Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618614Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618632Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618688Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618711Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.618728Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619348Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619375Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619392Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619447Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619470Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.619487Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620094Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620123Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620141Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620194Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620216Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620232Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620840Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620867Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620884Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620949Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620970Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.620987Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621586Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621613Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621630Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621683Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621704Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.621721Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624533Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624567Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624584Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624637Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624659Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.624676Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627467Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627502Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627520Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627574Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627596Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.627612Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630388Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.630444Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.630518Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630541Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630558Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630623Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630645Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.630662Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639099Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.639159Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.639236Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639260Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639278Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639340Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639366Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.639383Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642159Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.642215Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.642342Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642371Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642390Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642445Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642467Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.642484Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645243Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.645296Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.645375Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645401Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645419Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645472Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645504Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.645522Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648332Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.648388Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.648462Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648486Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648537Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648622Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648628Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.648632Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650558Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.650582Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.650619Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650624Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650628Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650651Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650655Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.650658Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652560Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.652586Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.652623Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652627Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652631Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652652Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652656Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.652659Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654546Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.654569Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.654605Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654610Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654613Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654636Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654640Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.654643Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656490Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.656510Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.656543Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656548Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656551Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656572Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656576Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.656579Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658420Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.658439Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.658471Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658476Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658479Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658499Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658503Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.658506Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660379Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.660407Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.660443Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660447Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660451Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660471Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660475Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.660478Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663269Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.663289Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.663353Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663361Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663364Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663388Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663392Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.663395Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665239Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.665258Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.665290Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665321Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665330Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665367Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665373Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.665378Z  WARN usvg::parser::paint_server: Failed to parse stop-color value: 'var(--wpds-colors-gray400)'.
+2026-12-29T04:02:21.667240Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.667268Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-gray0)'. Fallback to black.
+2026-12-29T04:02:21.667307Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667354Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667405Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667415Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667425Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667435Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667444Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667453Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667462Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667472Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667482Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667490Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667499Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667507Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667540Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667549Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667625Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667641Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667649Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667655Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667662Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667669Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667675Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667686Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667697Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667704Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667795Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667806Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667816Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667832Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667838Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667844Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667872Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667880Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667889Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667897Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667903Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667908Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667966Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.667982Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668029Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668050Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668092Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668101Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668117Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668124Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668158Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668164Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668168Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668173Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668188Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668193Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668197Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668202Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668242Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668264Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668342Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668373Z  WARN usvg::parser::svgtree: Failed to parse color value: 'var(--wpds-colors-gray40)'.
+2026-12-29T04:02:21.668485Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.668554Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.669907Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.669983Z  WARN usvg::parser::style: Failed to parse fill value: 'var(--wpds-colors-primary, #111)'. Fallback to black.
+2026-12-29T04:02:21.744731Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:21.759417Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:21.779885Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:22.772205Z  WARN page.console: uncaught (reported): O.document.open is not a function at https://www.washingtonpost.com/ inline#205:1:1240
+t@https://www.washingtonpost.com/ inline#205:1:1240
+@https://www.washingtonpost.com/ inline#205:1:2228
+globalThis.setTimeout/<@event_loop_prelude.js:63:55
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T04:02:26.677772Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T04:02:26.688409Z  WARN manuk_net::cachestorage: caches: could not write the store error=OS keyring did not answer in 3 s

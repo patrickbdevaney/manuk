@@ -1,0 +1,26 @@
+2026-12-29T03:56:43.806237Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.161127Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.173459Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.363803Z  WARN page.console: Reflect is already polyfilled.
+2026-12-29T03:56:45.390661Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.409149Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.436153Z  WARN manuk_js::sm::dom_bindings: a page <script> threw error=TypeMismatchError: Failed to execute 'getRandomValues' on 'Crypto': the provided ArrayBufferView is not an integer-typed array
+DOMException@event_loop_prelude.js:8025:25
+__mkCryptoErr@event_loop_prelude.js:5942:24
+getRandomValues@event_loop_prelude.js:5991:21
+u@https://www.tiktok.com/ inline#137:6:117897
+p@https://www.tiktok.com/ inline#137:6:158546
+444471@https://www.tiktok.com/ inline#137:6:158240
+i@https://www.tiktok.com/ inline#120:1:163
+583623@https://www.tiktok.com/ inline#129:1:9991
+i@https://www.tiktok.com/ inline#120:1:163
+405164@https://www.tiktok.com/ inline#138:1:241742
+i@https://www.tiktok.com/ inline#120:1:163
+@https://www.tiktok.com/ inline#138:1:601648
+i.O@https://www.tiktok.com/ inline#120:1:26018
+@https://www.tiktok.com/ inline#138:1:601666
+b@https://www.tiktok.com/ inline#120:1:28029
+@https://www.tiktok.com/ inline#138:1:71
+2026-12-29T03:56:45.745801Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.765015Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:56:45.816282Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s

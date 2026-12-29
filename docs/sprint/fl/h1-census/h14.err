@@ -1,0 +1,49 @@
+2026-12-29T03:52:00.760520Z  WARN manuk_net: cookie store locked: cookies stay in memory only error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.030284Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.044203Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.056687Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.068221Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.079501Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.138349Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.149978Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.267454Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:02.277811Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:03.928087Z  WARN page.console: 22:52:03 - (VideoTransformer) WebGPU unavailable
+2026-12-29T03:52:05.190718Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:05.216080Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:06.298293Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:09.355157Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:09.368672Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:09.431630Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:10.278325Z  WARN manuk_js::sm::event_loop: event loop yielded for a fetch the host never took — the page is not converging. Painting what we have. count=1000 unserved=1 elapsed_ms=243
+2026-12-29T03:52:11.060463Z  WARN page.console: 22:52:11 - (VideoTransformer) WebGPU unavailable
+2026-12-29T03:52:11.336608Z  WARN page.console: MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 Playing listeners added. Use emitter.setMaxListeners() to increase limit c@dynamic.js:1:38888
+137007/o.prototype.addListener@dynamic.js:1:41435
+10387/</ra</t.on@dynamic.js:1:132350
+10387/</n8</t.addEventListener@dynamic.js:1:348617
+10387/</ib</t.addEventListener@dynamic.js:1:366397
+addEventListener@https://www.twitch.tv/ inline#204:7:234587
+664589/ng</<@https://www.twitch.tv/ inline#204:7:172886
+iF@https://www.twitch.tv/ inline#165:1:484869
+sU@https://www.twitch.tv/ inline#165:1:513840
+sT@https://www.twitch.tv/ inline#165:1:496718
+n5@https://www.twitch.tv/ inline#165:1:445677
+sF/<@https://www.twitch.tv/ inline#165:1:512284
+sF@https://www.twitch.tv/ inline#165:1:512290
+sE@https://www.twitch.tv/ inline#165:1:495723
+S@https://www.twitch.tv/ inline#165:5:34534
+I@https://www.twitch.tv/ inline#165:5:35054
+globalThis.MessageChannel/p2.postMessage/<@event_loop_prelude.js:5203:84
+@event_loop_tick.js:1:778
+@event_loop_tick.js:1:837
+
+2026-12-29T03:52:11.718200Z  WARN manuk_page: load budget exhausted mid-round — the remaining fetch results are not settled. Each settle runs the page's own JS, and this page is not converging. round=0
+2026-12-29T03:52:12.049415Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:12.840187Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.840337Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.840377Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.840428Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.840462Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.840509Z  WARN tiny_skia::mask: empty paths and horizontal/vertical lines cannot be filled
+2026-12-29T03:52:12.886126Z  WARN manuk_net::webstorage: localStorage: not persisted error=OS keyring did not answer in 3 s
+2026-12-29T03:52:12.897694Z  WARN manuk_net::idb: indexedDB: not persisted error=OS keyring did not answer in 3 s
