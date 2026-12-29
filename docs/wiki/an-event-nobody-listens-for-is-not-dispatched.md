@@ -25,3 +25,8 @@ FL.P1.9: the engine's own listeners count too. The capture `keydown` listener th
 requests made every keydown observed, so typing never took the fast path. `__quietKey` now ignores that one
 function (`__manukEscapeListener`) for keys other than Escape. An engine listener added to `__listeners` must
 either be excluded the same way or it silently turns the path off. Off switch `MANUK_NO_KEYDOWN_QUIET=1`.
+
+FL.P1.9.a: the input-path events (`input`, `beforeinput`, `focus`, `focusin`, `blur`, `focusout`, `selectionchange`,
+`change`) are skipped the same way, in `PageContext::dispatch` and `dispatch_input_event`. A skip must keep the typed
+insertion (`__insertTyped`, one definition shared with the loud path) and counts a `select` listener against `input`,
+because the insertion queues `select`. Off switch `MANUK_NO_QUIET_INPUT=1`.

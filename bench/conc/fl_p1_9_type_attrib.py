@@ -8,7 +8,8 @@ navigate /form, observe, type (the call timed), after 3 untimed repeats. Server 
   type_submit, type_settle, type_effect_diff, webmcp_poll (= call_total - call_ask).
 type_dispatch is split into the engine's sub-stages: type_focus, type_select_all, type_keys (keydown+keyup), type_beforeinput,
 type_input_event, type_input_relayout, type_trailing_events (selectionchange+change), type_final_relayout.
-Two arms per run, interleaved: on (default) and off (MANUK_NO_KEYDOWN_QUIET=1, the Escape listener counts again).
+Two arms per run, interleaved: on (default) and off (the switch named by FL_P19_OFF, default MANUK_NO_KEYDOWN_QUIET: the Escape listener counts
+again; FL.P1.9.a uses MANUK_NO_QUIET_INPUT, so input/beforeinput/focus/... dispatch even when unheard).
 One row per timed call (TSV, chrome_ver first, one column per stage). usage: [R=3] [K=15]. The sum check is scripts/fl_p1_9_gate.py."""
 import json, os, re, subprocess, sys, tempfile, threading, time, statistics
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -26,12 +27,13 @@ SUB = ["type_focus", "type_select_all", "type_keys", "type_beforeinput", "type_i
 TOP = ["ask_overhead", "type_pre_call", "type_post_call", "type_tree_resolve", "type_reach", "type_gate", "type_snapshot", "type_submit",
        "type_settle", "type_effect_diff", "webmcp_poll"]
 med = statistics.median
+OFF = os.environ.get("FL_P19_OFF", "MANUK_NO_KEYDOWN_QUIET")
 
 def run_once(arm):
     errf = tempfile.NamedTemporaryFile("w+", delete=False)
     env = dict(os.environ, RUST_LOG="off", MANUK_PHASE_TIMING="1")
-    env.pop("MANUK_NO_KEYDOWN_QUIET", None)
-    if arm == "off": env["MANUK_NO_KEYDOWN_QUIET"] = "1"
+    env.pop(OFF, None)
+    if arm == "off": env[OFF] = "1"
     p = subprocess.Popen([BIN, "--backend", "engine", "--agent-profile=full"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=errf, env=env, text=True)
     i = [0]

@@ -204,3 +204,21 @@ the FL.P1.8 quiet path never applied to any keydown and each character compiled 
 
 Left, not cut here: `input`, `beforeinput` and focus dispatches are still unconditional (about 5 ms together at load 49, 3.5 at load 9);
 `ask_overhead` (the hub wrapper) and the `webmcp_list` poll are outside the engine.
+
+## 7.5. FL.P1.9.a: input-path events nobody listens for are not dispatched (chrome_ver=145.0.7632.116)
+
+`input`, `beforeinput`, `focus`, `focusin`, `blur`, `focusout`, `selectionchange` and `change` now ask `__quietEvent` first, as hover and
+key events already did (7.4). An unheard `input` still inserts the typed text (`__insertTyped`); it stays loud if a `select` listener is on
+the path. `FL_P19_OFF=MANUK_NO_QUIET_INPUT bench/conc/fl_p1_9_type_attrib.py 3 15`, rows in `docs/sprint/fl/p1-9/quiet-input.tsv`, gate
+`scripts/fl_p1_9_a_gate.py`. Two arms interleaved on one binary, load1 ~52. Median of 3 run p50s [min-max], ms.
+
+| stage | off | on |
+|---|---|---|
+| focus (`set_focus`) | 1.74 [1.64-1.78] | 0.80 [0.77-0.83] |
+| `beforeinput` dispatch | 1.33 [1.31-1.40] | 0.11 [0.10-0.11] |
+| `input` event | 1.82 [1.75-1.86] | 0.32 [0.30-0.33] |
+| selectionchange + change after the entry | 0.49 [0.48-0.50] | 0.06 [0.06-0.06] |
+| **engine dispatch total (`type_dispatch`)** | 6.89 [6.88-6.94] | 2.43 [2.31-2.49] |
+| client wall p50 | 18.19 [17.31-19.62] | 15.74 [14.23-19.09] |
+
+The three gated stages together: 4.98 [4.79-5.06] to 1.23 [1.18-1.27] ms. The wall bands overlap, so no wall claim is made.

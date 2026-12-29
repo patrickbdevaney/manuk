@@ -10420,9 +10420,56 @@ unsafe fn el_is_default_namespace(cx: *mut RawJSContext, argc: u32, vp: *mut Val
     true
 }
 
+/// Run `__insertTyped(nid, data)` without compiling a script (FL.P1.9.a).
+unsafe fn insert_typed(
+    cx: *mut RawJSContext,
+    g: mozjs::rust::HandleObject,
+    node: NodeId,
+    data: &str,
+) {
+    rooted!(in(cx) let mut data_v = UndefinedValue());
+    data.to_jsval(&mut wrap_cx(cx), data_v.handle_mut());
+    let argv = [Int32Value(node.0 as i32), data_v.get()];
+    rooted!(in(cx) let mut rval = UndefinedValue());
+    let args = mozjs::jsapi::HandleValueArray {
+        length_: argv.len(),
+        elements_: argv.as_ptr(),
+    };
+    if !mozjs::rust::wrappers2::JS_CallFunctionName(
+        &mut wrap_cx(cx),
+        g,
+        c"__insertTyped".as_ptr(),
+        &args,
+        rval.handle_mut(),
+    ) {
+        mozjs::jsapi::JS_ClearPendingException(cx);
+    }
+}
+
 /// FL.P1.8: the off switch for the quiet-event fast path (`MANUK_NO_QUIET_EVENTS=1`).
 fn quiet_events_on() -> bool {
     std::env::var_os("MANUK_NO_QUIET_EVENTS").is_none()
+}
+
+/// FL.P1.9.a: the bare events a typed entry fires (with `set_focus`'s pair and the commit `change`).
+/// None has a default action inside its dispatch, so an unobserved one can be skipped.
+fn is_input_path_event(ty: &str) -> bool {
+    matches!(
+        ty,
+        "input"
+            | "beforeinput"
+            | "focus"
+            | "focusin"
+            | "blur"
+            | "focusout"
+            | "selectionchange"
+            | "change"
+    )
+}
+
+/// FL.P1.9.a: the off switch for the input-path quiet skip (`MANUK_NO_QUIET_INPUT=1`).
+fn quiet_input_on() -> bool {
+    quiet_events_on() && std::env::var_os("MANUK_NO_QUIET_INPUT").is_none()
 }
 
 /// Ask the realm's `__quietEvent` / `__quietKey` whether a synthesised `ty` at `node` has no observer.
@@ -16081,6 +16128,13 @@ impl PageContext {
         unsafe {
             let _ = new_reflector(raw_cx, dom as *mut Dom, node);
         }
+        // FL.P1.9.a: an input-path event nobody listens for is not dispatched.
+        if quiet_input_on() && is_input_path_event(ty) {
+            rooted!(&in(runtime.cx()) let g = self.global.get());
+            if unsafe { quiet_event(raw_cx, g.handle(), node, ty, None) } {
+                return Ok(true);
+            }
+        }
         let script = format!("__dispatchEvent({}, {})", node.0, js_string_literal(ty));
         rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
         let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"dispatch.js".to_owned(), 1);
@@ -16533,22 +16587,23 @@ impl PageContext {
         unsafe {
             let _ = new_reflector(raw_cx, dom as *mut Dom, node);
         }
+        // FL.P1.9.a: nobody listens: keep the value insertion (`__insertTyped`), skip the script compile,
+        // the dispatch and the drain. The insertion moves the selection, which queues `select`.
+        if quiet_input_on() && is_input_path_event(ty) {
+            let observed = if ty == "input" { "input,select" } else { ty };
+            rooted!(&in(runtime.cx()) let g = self.global.get());
+            if unsafe { quiet_event(raw_cx, g.handle(), node, observed, None) } {
+                if ty == "input" {
+                    unsafe { insert_typed(raw_cx, g.handle(), node, data) };
+                }
+                return Ok(true);
+            }
+        }
         let script = format!(
             "(function(){{\
                var nid={nid};\
-               var target=(globalThis.__nodes && __nodes[nid])||null;\
                var ty={ty};\
-               if(ty==='input' && target && typeof target.setSelectionRange==='function'){{\
-                 try{{\
-                   var v=String(target.value||''),s=Math.min(target.selectionStart||0,v.length);\
-                   var e=Math.min(Math.max(target.selectionEnd||0,s),v.length),d={data};\
-                   target.setRangeText(d,s,e,'end');\
-                 }}catch(e){{\
-                   /* type=email/number/...: the selection API throws InvalidStateError, but a person \
-                      still types into such a field. Append (the caller cleared a prior value). */\
-                   try{{target.value=String(target.value||'')+{data};}}catch(e2){{}}\
-                 }}\
-               }}\
+               if(ty==='input') __insertTyped(nid, {data});\
                var ev=new InputEvent(ty,{{inputType:{it},data:{data},bubbles:true,composed:true,cancelable:ty==='beforeinput'}});\
                return __dispatchEvent(nid,ev);\
              }})()",
@@ -19294,6 +19349,20 @@ const LISTENER_PRELUDE: &str = r#"
             }
         }
         return true;
+    };
+    // What a typed character does to a form control's value: replace the selection, caret after it.
+    globalThis.__insertTyped = function(nid, data) {
+        var target = (globalThis.__nodes && __nodes[nid]) || null;
+        if (!target || typeof target.setSelectionRange !== 'function') return;
+        try {
+            var v = String(target.value || ''), s = Math.min(target.selectionStart || 0, v.length);
+            var e = Math.min(Math.max(target.selectionEnd || 0, s), v.length);
+            target.setRangeText(data, s, e, 'end');
+        } catch (x) {
+            // type=email/number/...: the selection API throws InvalidStateError, but a person still
+            // types into such a field. Append (the caller cleared a prior value).
+            try { target.value = String(target.value || '') + data; } catch (x2) {}
+        }
     };
     // A `keydown` also carries the default editing action (contenteditable insert/delete/line break,
     // the clipboard chords); those still need the full path.
