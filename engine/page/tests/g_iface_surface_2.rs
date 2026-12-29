@@ -63,7 +63,9 @@ const HTML: &str = r#"<!doctype html><html><head>
       'TextMetrics','Clipboard','ServiceWorkerContainer','NavigatorUAData','Permissions',
       // …and the names tick 608 landed, so this gate also guards against losing them.
       'HTMLMetaElement','Navigator','HTMLTableCellElement','CanvasRenderingContext2D','CSSRule',
-      'CSSStyleRule','PerformanceEntry','SVGPathElement'
+      'CSSStyleRule','PerformanceEntry','SVGPathElement',
+      // FL.H1.3.a: `dataset` carries this prototype now.
+      'DOMStringMap'
     ];
     var absent = [];
     NAMES.forEach(function (n) { if (typeof globalThis[n] === 'undefined') { absent.push(n); } });
@@ -79,7 +81,7 @@ const HTML: &str = r#"<!doctype html><html><head>
     ['OffscreenCanvas','TrustedTypePolicyFactory','XMLHttpRequestUpload','ReportingObserver',
      'PerformanceResourceTiming','PerformanceObserverEntryList','StaticRange','CSSKeyframeRule',
      'DeviceMotionEvent','DeviceOrientationEvent','GamepadEvent','TrackEvent',
-     'FormDataEvent','ContentVisibilityAutoStateChangeEvent','CDATASection','DOMStringMap']
+     'FormDataEvent','ContentVisibilityAutoStateChangeEvent','CDATASection']
     // ⭐ `ToggleEvent` CAME OFF THIS LIST AT t1469 — the capability ARRIVED and the list did not
     //    notice. Measured against headless Chrome on the same fixture, byte-identical:
     //      typeof=function | ctor=ok old=closed new=open type=toggle | isEvent=true

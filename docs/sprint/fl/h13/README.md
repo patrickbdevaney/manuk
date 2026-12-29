@@ -49,3 +49,12 @@ Arms ran one after the other (fix first), not interleaved; cold_s is not compara
 ## Gate verdict: NOT MET
 Required >= 3 of the 11 usable in 3/3; got 2 (h35, which was already usable, and h75). The other clauses pass:
 table, 0/10 controls worse, fixture red -> green (`engine/page/tests/fl_h13_attr_restyle.rs`).
+
+## FL.H1.3.a: h53 instagram (`a-scorecard.tsv`)
+Three gaps on one boot path: `data:` URL scripts, `window.DOMStringMap`, and `CSS.supports('content-visibility',
+'hidden')` answering false, so instagram's own `removeProperty('content-visibility')` was skipped.
+h53: degraded 3/3 (ink ratio 0.04, `ab.tsv`) -> usable 3/3 (D 12.4-13.0, ink ratio 1.09). The 10 controls are usable
+3/3 (compared with the `ab.tsv` fix arm, not re-run side by side). h53 cold start went from 6.4-6.6 s on the splash to
+15.9-17.3 s with the app booting. Still visibly different from Chrome: clipped logo, missing input and button
+rounding. chrome_ver=145.0.7632.116.
+

@@ -5645,7 +5645,7 @@ const ALWAYS_SUPPORTED: &str = "color: red";
 /// Measured by asking the engine about **its own computed value** — `CSS.supports(p, cs[p])` over
 /// every property the computed snapshot answers to (139 of them), which needs no expectation column
 /// and so cannot repeat t1177's error of writing *Chrome's* answer into a question about *this*
-/// engine. Four came back false, and they are these four. `text-wrap`, `content-visibility`,
+/// engine. Four came back false, and they are these four. `text-wrap`,
 /// `-webkit-box-orient` and `anchor-name` also answer false and are deliberately **absent**: the
 /// constellation says `missing`/`unknown` for all four, so their NO is honest and must stay.
 ///
@@ -5668,6 +5668,11 @@ const RECOVERED_LONGHANDS: &[&str] = &[
     // denylist above learned the hard way in surface audit #34).
     "-webkit-line-clamp",
     "line-clamp",
+    // gated: fl_h13a_data_url_scripts — FL.H1.3.a. `hidden` is rendered (approximated as
+    // `visibility:hidden`); instagram.com only removes its server-rendered
+    // `content-visibility:hidden` when `CSS.supports` says yes, so a NO left the page blank.
+    // `auto` is not modelled and stays a NO (see `recovered_value_valid`).
+    "content-visibility",
 ];
 
 /// **The value half — because a property name alone is not a capability claim.**
@@ -5747,6 +5752,12 @@ fn recovered_value_valid(prop: &str, value: &str) -> bool {
                         .iter()
                         .any(|k| t.eq_ignore_ascii_case(k))
                 })
+        }
+        "content-visibility" => {
+            toks.len() == 1
+                && ["visible", "hidden"]
+                    .iter()
+                    .any(|k| toks[0].eq_ignore_ascii_case(k))
         }
         // `none` or a positive `<integer>` — the authored form, and all layout consumes.
         "-webkit-line-clamp" | "line-clamp" => {

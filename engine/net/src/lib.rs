@@ -2001,7 +2001,60 @@ fn partition_of(url: &str, initiator: Option<&Url>) -> String {
     }
 }
 
+/// A `data:` URL (RFC 2397) as a response: the bytes are in the string, so no socket is opened.
+/// FL.H1.3: without this every `<script src="data:…">` failed as "external script fetch failed"
+/// (instagram.com ships 42 of them), where Chrome runs it.
+fn data_url_response(url: &str) -> Result<Response> {
+    let parsed = Url::parse(url).context("bad data: URL")?;
+    let rest = &parsed.as_str()["data:".len()..];
+    let (meta, data) = rest
+        .split_once(',')
+        .context("malformed data: URL (no comma)")?;
+    let data = data.split('#').next().unwrap_or(data);
+    let mut bytes = Vec::with_capacity(data.len());
+    let b = data.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |j: usize| b.get(j).and_then(|&c| (c as char).to_digit(16));
+        match (b[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(h), Some(l)) => {
+                bytes.push((h * 16 + l) as u8);
+                i += 3;
+            }
+            (c, ..) => {
+                bytes.push(c);
+                i += 1;
+            }
+        }
+    }
+    let mut mime = meta.trim();
+    let is_base64 = mime.to_ascii_lowercase().ends_with(";base64");
+    if is_base64 {
+        use base64::Engine as _;
+        mime = &mime[..mime.len() - ";base64".len()];
+        bytes.retain(|c| !c.is_ascii_whitespace());
+        bytes = base64::engine::general_purpose::STANDARD
+            .decode(&bytes)
+            .context("bad base64 in data: URL")?;
+    }
+    let mime = if mime.is_empty() {
+        "text/plain;charset=US-ASCII"
+    } else {
+        mime
+    };
+    Ok(Response {
+        status: 200,
+        headers: vec![("content-type".into(), mime.into())],
+        body: bytes.into(),
+        final_url: parsed,
+        http_version: HttpVersion::Other,
+    })
+}
+
 async fn fetch_scoped(url: &str, initiator: Option<&Url>) -> Result<Response> {
+    if url.starts_with("data:") {
+        return data_url_response(url);
+    }
     if humanblock::blocks(url, initiator.map(|u| u.as_str())) {
         bail!("content blocker: {url}");
     }

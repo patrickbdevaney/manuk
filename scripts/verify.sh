@@ -211,6 +211,7 @@ _launch gl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_li
 _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_selector
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
 _launch fh12c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h12c_anim_list_cycle
+_launch fh13a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h13a_data_url_scripts
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
 _launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
 _launch glsd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_event_stops_at_document
@@ -624,6 +625,11 @@ head_ "FL.H1.2.c · a shorter animation-* list cycles; it never panics the casca
 # pinterest.com / notion.so: indexing the short list panicked Stylo and dropped the page to MinimalCascade.
 FH12C=$(_out fh12c | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
 if [ -n "$FH12C" ]; then ok "animation list cycling: $FH12C"; else bad "fl_h12c_anim_list_cycle failed — a short animation-* list panics the Stylo cascade"; fi
+
+head_ "FL.H1.3.a · data: URL scripts run, DOMStringMap exists, content-visibility unhide works"
+# instagram.com: 42 data: scripts, an instanceof on DOMStringMap, and a CSS.supports that gates its unhide.
+FH13A=$(_out fh13a | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
+if [ -n "$FH13A" ]; then ok "server-rendered app unhides: $FH13A"; else bad "fl_h13a_data_url_scripts failed — a data: script did not run, or the app stays hidden"; fi
 
 head_ "G_IFRAME · an <iframe> has a box, shows its document, and cannot touch its parent"
 # 23% of the corpus, and usage == damage: `iframe` was in NO replaced-element list, so it laid out at
