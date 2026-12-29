@@ -466,6 +466,7 @@
 ## A removed style source restyles before paint
 `docs/wiki/a-removed-style-source-restyles-before-paint.md`
 
+  - L12 · The same hole for attribute writes (FL.H1.3)
 
 ## A restyle that just ran must leave the cascade fingerprint current
 `docs/wiki/a-restyle-that-just-ran-must-leave-the-cascade-fingerprint-current.md`
@@ -4157,4 +4158,4 @@
 
 
 ---
-3228 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3229 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
