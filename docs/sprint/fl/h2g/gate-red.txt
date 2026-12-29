@@ -1,0 +1,5 @@
+INTERIM control (no script): document shown 1.48s
+INTERIM block15: FAIL document shown never, scrolls while loading False
+INTERIM defer15: FAIL document shown never, scrolls while loading False
+INTERIM block6: FAIL document shown never, scrolls while loading False, script's change 6.64s
+INTERIM_GATE FAIL

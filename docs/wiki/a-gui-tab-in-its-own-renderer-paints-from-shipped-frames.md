@@ -9,3 +9,15 @@ shell `goto`s it so history stays the shell's). A renderer that dies while nobod
 Reload (`goto_no_history` -> `start_fetch` -> `iso_load`) respawns a crashed tab's renderer.
 
 Not yet in an isolated tab: find, selection, form focus/autofill, devtools, session restore of scroll — they all read `App.page`.
+
+## The early paint of a slow load (FL.H2.g)
+A tab load whose document has external (or 256 KiB of inline) script sends `Up::Interim` before the scripts: the parsed
+document with its stylesheets and none of its code (`Page::interim` removes scripts, `on*` attributes and frame
+sources, and leaves the pending CSP/script/CSS seeds of the real load untouched), four viewports tall. `IsoPane` shows
+it and scrolls it locally; the same scroll input queues behind the load, so the real page arrives where the reader is.
+It stays up until the new page's first frame.
+
+**The renderer's network seam is synchronous and serial.** `manuk_net::fetch*` inside a sandboxed renderer blocks the
+calling thread on one socket under one mutex, and the broker reads nothing else while serving it. So a `tokio` timer
+does not fire during a slow fetch, `join_all` of fetches runs them one at a time, and anything the user should see
+during a slow request must be sent before the request is made.

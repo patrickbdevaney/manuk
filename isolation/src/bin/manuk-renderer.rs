@@ -819,6 +819,7 @@ fn serve_tab(
     fonts: &FontContext,
     req: TabReq,
     commit: &dyn Fn(String, String),
+    interim: &dyn Fn(u32, u32, &[u8]),
 ) -> TabReply {
     let err = |e: &str| TabReply::Err { error: e.into() };
     let clicked = |(navigate, post): Nav, history, title| TabReply::Clicked {
@@ -857,8 +858,28 @@ fn serve_tab(
                     let html = resp.decoded_text();
                     let title = manuk_page::title_in_html(&html).unwrap_or_default();
                     commit(final_url.clone(), title);
-                    let mut p = manuk_net::runtime()
-                        .block_on(Page::load_async(&html, &final_url, fonts, w as f32));
+                    // FL.H2.g: an early paint four viewports tall, unless it would be a blank one.
+                    let mut show = |p: &Page| {
+                        let c = p.paint_scrolled(fonts, w, h.saturating_mul(4).min(8192), 0.0);
+                        let first = &c.rgba_bytes()
+                            [..(w as usize * h as usize * 4).min(c.rgba_bytes().len())];
+                        let same = first
+                            .chunks_exact(4)
+                            .filter(|px| *px == &first[..4])
+                            .count();
+                        if same * 200 >= first.len() / 4 * 199 {
+                            return false;
+                        }
+                        interim(c.width(), c.height(), c.rgba_bytes());
+                        true
+                    };
+                    let mut p = manuk_net::runtime().block_on(Page::load_async_interim(
+                        &html,
+                        &final_url,
+                        fonts,
+                        w as f32,
+                        Some(&mut show),
+                    ));
                     *tab = GuiTab {
                         vw: w as f32,
                         vh: h as f32,
@@ -1139,9 +1160,20 @@ fn main() {
                 }
             }
             Down::Tab(req) => {
-                let reply = serve_tab(&mut page, &mut tab, &fonts, req, &|url, title| {
-                    let _ = chan.send(&Up::Commit { url, title });
-                });
+                let reply = serve_tab(
+                    &mut page,
+                    &mut tab,
+                    &fonts,
+                    req,
+                    &|url, title| {
+                        let _ = chan.send(&Up::Commit { url, title });
+                    },
+                    &|w, h, rgba| {
+                        use base64::Engine as _;
+                        let rgba = base64::engine::general_purpose::STANDARD.encode(rgba);
+                        let _ = chan.send(&Up::Interim { w, h, rgba });
+                    },
+                );
                 if send(&Up::Tab(reply)).is_err() {
                     break;
                 }

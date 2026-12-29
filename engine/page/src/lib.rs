@@ -4555,6 +4555,50 @@ fn set_pending_external_css(css: HashMap<String, String>) {
     PENDING_EXTERNAL_CSS.with(|p| *p.borrow_mut() = Some(css));
 }
 
+/// FL.H2.g: how long a navigation may be blank before the page as built so far is shown.
+const INTERIM_AFTER: std::time::Duration = std::time::Duration::from_millis(500);
+/// FL.H2.g: inlined script text past which running it is expected to take long enough to show the document first.
+const INTERIM_SCRIPT_BYTES: usize = 256 * 1024;
+/// FL.H2.g: how long the interim paint waits for stylesheets still in flight. After that it paints with what has
+/// arrived: a partly styled page can be read, a blank window cannot. A sandboxed renderer's requests are served one
+/// at a time, so the scripts queue behind these sheets anyway.
+const INTERIM_CSS_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
+
+fn expects_slow_scripts(dom: &Dom) -> bool {
+    let mut inline = 0;
+    dom.descendants(dom.root())
+        .filter(|&n| dom.tag_name(n) == Some("script"))
+        .any(|n| {
+            inline += dom.text_content(n).len();
+            inline >= INTERIM_SCRIPT_BYTES
+                || dom.element(n).is_some_and(|e| e.attr("src").is_some())
+        })
+}
+
+/// FL.H2.g: hand `interim` the parsed document as it looks before any script. Clears `interim` once it has
+/// shown something.
+async fn paint_interim(
+    interim: &mut Option<&mut dyn FnMut(&Page) -> bool>,
+    html: &str,
+    final_url: &str,
+    fonts: &FontContext,
+    viewport_width: f32,
+    css_inflight: &mut Vec<(String, tokio::task::JoinHandle<Option<String>>)>,
+    early_css: &mut HashMap<String, String>,
+) {
+    let deadline = std::time::Instant::now() + INTERIM_CSS_WAIT;
+    harvest_finished_css(css_inflight, early_css);
+    while !css_inflight.is_empty() && std::time::Instant::now() < deadline {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        harvest_finished_css(css_inflight, early_css);
+    }
+    let Some(show) = interim.as_mut() else { return };
+    let page = Page::interim(html, final_url, early_css, fonts, viewport_width);
+    if show(&page) {
+        *interim = None;
+    }
+}
+
 /// Does this document contain a `<script>` that `from_dom` will execute **before** anything else
 /// gets a turn — i.e. one that can observe an unstyled layout?
 ///
@@ -5551,6 +5595,23 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) -> Page {
+        Page::load_async_interim(html, final_url, fonts, viewport_width, None).await
+    }
+
+    /// FL.H2.g: [`load_async`](Self::load_async) with a **progressive first paint**. When the document has
+    /// external scripts or [`INTERIM_SCRIPT_BYTES`] of inline ones, `interim` is handed the parsed document with its stylesheets and **no script run**, before the
+    /// blocking and deferred scripts finish. It returns `false` if it showed nothing (a blank canvas), and
+    /// is then asked once more after the blocking scripts.
+    pub async fn load_async_interim(
+        html: &str,
+        final_url: &str,
+        fonts: &FontContext,
+        viewport_width: f32,
+        mut interim: Option<&mut dyn FnMut(&Page) -> bool>,
+    ) -> Page {
+        if std::env::var_os("MANUK_NO_INTERIM_PAINT").is_some() {
+            interim = None;
+        }
         // ── **THE PHASE LEDGER DID NOT SUM TO THE LOAD, AND SAID IT DID** (tick 678). ────────────
         //
         // `finish_loading`'s ledger (below) was built at t670 on the stated principle that *"the
@@ -5710,6 +5771,21 @@ impl Page {
         // construction — the same shape `Prefetched.css` has on the shell path.
         #[allow(unused_mut)]
         let mut early_css: HashMap<String, String> = HashMap::new();
+        // FL.H2.g: scripts are about to be fetched and run, so show the document first. Asked here, before the
+        // first script request goes out, because a sandboxed renderer's requests are served one at a time and
+        // synchronously: once a slow script is on the wire nothing else gets through until it answers.
+        if interim.is_some() && expects_slow_scripts(&dom) {
+            paint_interim(
+                &mut interim,
+                html,
+                final_url,
+                fonts,
+                viewport_width,
+                &mut css_inflight,
+                &mut early_css,
+            )
+            .await;
+        }
         // Fold this document's `<meta>` policy into whatever the caller seeded from the response
         // headers, and leave the result seeded for `from_dom` — the script FETCH below needs it
         // now, and the inline-script check needs it a few lines later.
@@ -5860,6 +5936,15 @@ impl Page {
         // rule is worth stating rather than remembering: **every path that used to run all the scripts
         // must still run all the scripts.** There is exactly one caller allowed to split them, and it is
         // the shell, because it is the only one with a human waiting.
+        // FL.H2.g: nothing has been shown yet (the parsed document painted blank): the blocking scripts
+        // may have built the content, so show that before the deferred ones run.
+        if nav_started.elapsed() >= INTERIM_AFTER {
+            if let Some(show) = interim.as_mut() {
+                if show(&page) {
+                    interim = None;
+                }
+            }
+        }
         page.run_deferred_scripts(fonts, viewport_width);
         nav_phase(
             "deferred scripts",
@@ -11067,6 +11152,55 @@ impl Page {
         viewport_width: f32,
     ) -> Page {
         Page::from_prefetched_inner(pre, fonts, viewport_width)
+    }
+
+    /// FL.H2.g: the document as parsed, styled by `css`, with **nothing of the page's own run**: scripts,
+    /// `on*` handlers and frame sources are removed before construction, so no script context exists. The
+    /// seeds a pending real navigation holds (CSP, stylesheets, external scripts) are left as they were.
+    pub fn interim(
+        html: &str,
+        final_url: &str,
+        css: &HashMap<String, String>,
+        fonts: &FontContext,
+        viewport_width: f32,
+    ) -> Page {
+        let mut dom = manuk_html::parse(html);
+        let nodes: Vec<NodeId> = dom.flat_descendants(dom.root());
+        for n in nodes {
+            match dom.tag_name(n) {
+                Some("script") => {
+                    dom.detach(n);
+                    continue;
+                }
+                Some("iframe") => {
+                    dom.remove_attr(n, "src");
+                    dom.remove_attr(n, "srcdoc");
+                }
+                _ => {}
+            }
+            let handlers: Vec<String> = dom
+                .element(n)
+                .map(|el| {
+                    el.attrs
+                        .iter()
+                        .map(|a| a.name.to_string())
+                        .filter(|a| a.len() > 2 && a.starts_with("on"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for h in handlers {
+                dom.remove_attr(n, &h);
+            }
+        }
+        let csp = PENDING_CSP.with(|p| p.borrow().clone());
+        let external = PENDING_EXTERNAL_SCRIPTS.with(|p| std::mem::take(&mut *p.borrow_mut()));
+        let seeded = PENDING_EXTERNAL_CSS.with(|p| p.borrow_mut().take());
+        set_pending_external_css(css.clone());
+        let page = Page::from_dom(dom, final_url, fonts, viewport_width);
+        PENDING_CSP.with(|p| *p.borrow_mut() = csp);
+        PENDING_EXTERNAL_SCRIPTS.with(|p| *p.borrow_mut() = external);
+        PENDING_EXTERNAL_CSS.with(|p| *p.borrow_mut() = seeded);
+        page
     }
 
     /// Build a page from an already-parsed [`Dom`] (shared by [`load`](Self::load) and

@@ -66,6 +66,13 @@ pub enum Up {
         url: String,
         title: String,
     },
+    /// FL.H2.g: a tab load's parsed document painted before its scripts finished: `w*h*4` RGBA (base64), taller than
+    /// the viewport so it can be scrolled while the load goes on. Precedes the `TabReply::Loaded`.
+    Interim {
+        w: u32,
+        h: u32,
+        rgba: String,
+    },
     Loaded {
         url: String,
         title: String,

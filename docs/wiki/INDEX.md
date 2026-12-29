@@ -197,6 +197,7 @@
 ## A GUI tab in its own renderer paints from shipped frames
 `docs/wiki/a-gui-tab-in-its-own-renderer-paints-from-shipped-frames.md`
 
+  - L13 · The early paint of a slow load (FL.H2.g)
 
 ## A handled rejection is not an unhandled one
 `docs/wiki/a-handled-rejection-is-not-an-unhandled-one.md`
@@ -4166,4 +4167,4 @@
 
 
 ---
-3233 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3234 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

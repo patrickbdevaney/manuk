@@ -59,10 +59,15 @@ pub fn new_tab() -> IsoTab {
 
 /// A `w`×`h` window canvas with `frame` placed `top` px from the top (below the chrome band).
 pub fn compose(frame: &Frame, w: u32, h: u32, top: u32) -> Canvas {
+    compose_from(frame, 0, w, h, top)
+}
+
+/// [`compose`] starting `skip` rows down the frame.
+fn compose_from(frame: &Frame, skip: u32, w: u32, h: u32, top: u32) -> Canvas {
     let mut buf = vec![255u8; (w as usize) * (h as usize) * 4];
     let copy_w = (frame.w.min(w) as usize) * 4;
-    for row in 0..frame.h {
-        let dy = top + row;
+    for row in skip..frame.h {
+        let dy = top + (row - skip);
         if dy >= h {
             break;
         }
@@ -111,6 +116,10 @@ pub struct IsoPane {
     pub scroll_y: f32,
     /// Loads sent and not yet answered.
     loading: u32,
+    /// FL.H2.g: the early paint of a slow load, and how far the user has scrolled it.
+    interim: Option<(Frame, f32)>,
+    /// Page-region height of the last paint.
+    view_h: u32,
 }
 
 enum Cmd {
@@ -164,6 +173,8 @@ enum Ev {
     Loaded(Result<(), String>, Option<String>, Snap),
     /// The load in flight has its document: `(url, title)`. Not the answer to a command.
     Committed(String, String),
+    /// The load in flight painted its document before its scripts finished. Not the answer to a command.
+    Interim(Frame),
     Frame(Option<Frame>, Snap),
     Input(InputOutcome, Snap),
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
@@ -224,6 +235,11 @@ impl IsoPane {
                     move || (shared.lock().unwrap_or_else(|e| e.into_inner()))()
                 };
                 {
+                    let (itx, iwake) = (etx.clone(), wake.clone());
+                    t.on_interim = Some(Box::new(move |f| {
+                        let _ = itx.send(Ev::Interim(f));
+                        iwake();
+                    }));
                     let (etx, wake) = (etx.clone(), wake.clone());
                     t.on_commit = Some(Box::new(move |url, title| {
                         let _ = etx.send(Ev::Committed(url, title));
@@ -332,6 +348,8 @@ impl IsoPane {
             sync: std::env::var("MANUK_ISO_SYNC").is_ok_and(|v| v == "1"),
             drop_keys: std::env::var("MANUK_ISO_DROP_KEYS").is_ok_and(|v| v == "1"),
             loading: 0,
+            interim: None,
+            view_h: 0,
             runs: Vec::new(),
             content_height: 0.0,
             scroll_y: 0.0,
@@ -370,6 +388,14 @@ impl IsoPane {
             }
             return;
         }
+        if let Ev::Interim(f) = ev {
+            // Only the newest load's early paint is shown.
+            if self.loading == 1 {
+                self.interim = Some((f, 0.0));
+                u.changed = true;
+            }
+            return;
+        }
         if !matches!(ev, Ev::Pumped(..)) {
             self.pending = self.pending.saturating_sub(1);
         }
@@ -395,6 +421,10 @@ impl IsoPane {
             }
             Ev::Loaded(r, downloaded, s) => {
                 self.loading = self.loading.saturating_sub(1);
+                // The early paint stays up until the new page's own frame arrives; with none coming, drop it.
+                if r.is_err() || downloaded.is_some() {
+                    self.interim = None;
+                }
                 match r {
                     Ok(()) if downloaded.is_some() => u.downloaded = downloaded,
                     Ok(()) => {
@@ -409,6 +439,9 @@ impl IsoPane {
             }
             Ev::Frame(f, s) => {
                 self.frame_inflight = false;
+                if self.loading == 0 {
+                    self.interim = None;
+                }
                 if let Some(f) = f {
                     self.scroll_y = f.scroll_y;
                     self.last = Some(f);
@@ -439,7 +472,7 @@ impl IsoPane {
                 self.dirty = true;
                 s
             }
-            Ev::Committed(..) => unreachable!("handled above"),
+            Ev::Committed(..) | Ev::Interim(_) => unreachable!("handled above"),
             Ev::Dead(changed, s) => {
                 if changed {
                     self.dirty = true;
@@ -487,6 +520,7 @@ impl IsoPane {
         self.loading += 1;
         self.runs.clear();
         self.scroll_y = 0.0;
+        self.interim = None;
         self.send(Cmd::Load {
             url: url.into(),
             w,
@@ -498,6 +532,16 @@ impl IsoPane {
     pub fn key(&mut self, key: &str, down: bool, shift: bool, meta: bool) -> PaneUpdate {
         if self.drop_keys {
             return PaneUpdate::default();
+        }
+        if down {
+            let page = self.view_h as f32 * 0.9;
+            match key {
+                "PageDown" => self.scroll_interim(page),
+                "PageUp" => self.scroll_interim(-page),
+                "ArrowDown" => self.scroll_interim(48.0),
+                "ArrowUp" => self.scroll_interim(-48.0),
+                _ => {}
+            }
         }
         self.send(Cmd::Key {
             key: key.into(),
@@ -515,7 +559,16 @@ impl IsoPane {
     pub fn click_nav(&mut self, x: f32, y: f32) -> PaneUpdate {
         self.send(Cmd::Click { x, y })
     }
+    /// FL.H2.g: scroll the early paint while the load goes on. The same input is queued for the renderer, so the
+    /// page arrives at the position the user reached.
+    fn scroll_interim(&mut self, dy: f32) {
+        if let Some((f, y)) = self.interim.as_mut() {
+            *y = (*y + dy).clamp(0.0, f.h.saturating_sub(self.view_h) as f32);
+        }
+    }
+
     pub fn scroll_by(&mut self, dy: f32) -> PaneUpdate {
+        self.scroll_interim(dy);
         self.dirty = true;
         self.send(Cmd::Scroll { dy })
     }
@@ -537,6 +590,14 @@ impl IsoPane {
     /// Asks the worker for a fresh frame when something changed since the last request.
     pub fn paint(&mut self, w: u32, h: u32, top: u32) -> Canvas {
         let ph = h.saturating_sub(top).max(1);
+        self.view_h = ph;
+        // FL.H2.g: while a load has an early paint up, show that; a frame asked for now would only be answered
+        // after the load, at a scroll position older than the input queued behind it.
+        if let Some((f, y)) = &self.interim {
+            if self.loading > 0 {
+                return compose_from(f, *y as u32, w, h, top);
+            }
+        }
         let size_changed = self.last.as_ref().is_some_and(|f| f.w != w || f.h != ph);
         if (self.dirty || size_changed || self.last.is_none())
             && !self.frame_inflight
@@ -556,6 +617,9 @@ impl IsoPane {
                     }
                 }
             }
+        }
+        if let Some((f, y)) = &self.interim {
+            return compose_from(f, *y as u32, w, h, top);
         }
         match &self.last {
             Some(f) => compose(f, w, h, top),

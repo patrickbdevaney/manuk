@@ -1,0 +1,40 @@
+https://duckduckgo.com/	1	new	true	-	4.87
+https://duckduckgo.com/	1	off	true	-	0.45
+https://login.live.com/	1	new	true	-	1.31
+https://login.live.com/	1	off	true	-	0.31
+https://www.facebook.com/	1	new	true	2.74	4.15
+https://www.facebook.com/	1	off	true	-	2.67
+https://en.wikipedia.org/wiki/Main_Page	1	new	true	2.18	3.39
+https://en.wikipedia.org/wiki/Main_Page	1	off	true	-	0.45
+https://outlook.live.com/mail/	1	new	true	0.71	2.04
+https://outlook.live.com/mail/	1	off	true	-	0.76
+https://www.tripadvisor.com/	1	new	false	-	1.03
+https://www.tripadvisor.com/	1	off	false	-	0.30
+https://duckduckgo.com/	2	new	true	-	0.84
+https://duckduckgo.com/	2	off	true	-	1.44
+https://login.live.com/	2	new	true	-	0.46
+https://login.live.com/	2	off	true	-	0.44
+https://www.facebook.com/	2	new	true	1.86	3.44
+https://www.facebook.com/	2	off	true	-	3.07
+https://en.wikipedia.org/wiki/Main_Page	2	new	true	0.40	0.70
+https://en.wikipedia.org/wiki/Main_Page	2	off	true	-	0.47
+https://outlook.live.com/mail/	2	new	true	0.16	0.66
+https://outlook.live.com/mail/	2	off	true	-	0.76
+https://www.tripadvisor.com/	2	new	false	-	0.38
+https://www.tripadvisor.com/	2	off	false	-	0.30
+https://duckduckgo.com/	3	new	true	-	1.19
+https://duckduckgo.com/	3	off	true	-	1.12
+https://login.live.com/	3	new	true	-	0.68
+https://login.live.com/	3	off	true	-	0.51
+https://www.facebook.com/	3	new	true	2.21	3.67
+https://www.facebook.com/	3	off	true	-	2.93
+https://en.wikipedia.org/wiki/Main_Page	3	new	true	0.39	0.63
+https://en.wikipedia.org/wiki/Main_Page	3	off	true	-	0.46
+https://outlook.live.com/mail/	3	new	true	0.17	0.63
+https://outlook.live.com/mail/	3	off	true	-	0.69
+https://www.tripadvisor.com/	3	new	false	-	0.12
+https://www.tripadvisor.com/	3	off	false	-	0.29
+test cost ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.35s
+

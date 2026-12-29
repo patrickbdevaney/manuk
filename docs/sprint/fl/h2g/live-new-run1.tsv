@@ -1,0 +1,4 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t045	read_scroll	1	1	18	scroll_diff=0.322	145.0.7632.116
+manuk	t046	read_scroll	1	1	21	scroll_diff=0.967	145.0.7632.116
+manuk	t072	read_scroll	1	0	8	first frame blank	145.0.7632.116

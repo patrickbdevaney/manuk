@@ -5519,6 +5519,8 @@ impl App {
             {
                 let u = tab.key(&name, true, shift, meta);
                 self.apply_iso_update(u);
+                // FL.H2.g: an early paint scrolls here, with no reply from the busy renderer to repaint on.
+                self.rerender();
                 return true;
             }
         }

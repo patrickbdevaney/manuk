@@ -12,6 +12,7 @@ pub mod orb;
 pub mod proto;
 pub mod sandbox;
 
+use base64::Engine as _;
 use std::io::{BufReader, BufWriter};
 #[cfg(unix)]
 use std::os::unix::{io::AsRawFd, process::CommandExt};
@@ -341,7 +342,18 @@ impl Renderer {
         &mut self,
         m: &Down,
         fetcher: &mut dyn Fetcher,
+        commit: Option<&mut CommitHook>,
+    ) -> Result<Up, RendererError> {
+        self.call_hooked(m, fetcher, commit, None)
+    }
+
+    /// [`Renderer::call_committing`] that also hands `interim` each early paint (`Up::Interim`) of a slow load.
+    pub fn call_hooked(
+        &mut self,
+        m: &Down,
+        fetcher: &mut dyn Fetcher,
         mut commit: Option<&mut CommitHook>,
+        mut interim: Option<&mut InterimHook>,
     ) -> Result<Up, RendererError> {
         self.send(m)?;
         loop {
@@ -354,6 +366,26 @@ impl Renderer {
                 Up::Commit { url, title } => {
                     if let Some(f) = commit.as_mut() {
                         f(url, title);
+                    }
+                }
+                Up::Interim { w, h, rgba } => {
+                    // The renderer is untrusted: a frame whose bytes do not match its size is dropped.
+                    let bytes = base64::engine::general_purpose::STANDARD
+                        .decode(rgba)
+                        .ok()
+                        .filter(|b| {
+                            Some(b.len())
+                                == (w as usize)
+                                    .checked_mul(h as usize)
+                                    .and_then(|n| n.checked_mul(4))
+                        });
+                    if let (Some(f), Some(rgba)) = (interim.as_mut(), bytes) {
+                        f(Frame {
+                            w,
+                            h,
+                            rgba,
+                            scroll_y: 0.0,
+                        });
                     }
                 }
                 Up::Fetch { url, initiator } => {
@@ -1373,6 +1405,8 @@ pub enum TabState {
 
 /// Told the URL and title of a tab load as soon as its document arrives.
 pub type CommitHook = Box<dyn FnMut(String, String) + Send>;
+/// Handed the early paint of a load that is still running its scripts.
+pub type InterimHook = Box<dyn FnMut(Frame) + Send>;
 
 /// One GUI tab backed by its own sandboxed `manuk-renderer`. The renderer ships frames and takes input; when it dies
 /// the tab (and only this tab) shows a crash page, and `reload` respawns it.
@@ -1393,6 +1427,8 @@ pub struct IsoTab {
     pub drop_post_initiator: bool,
     /// FL.H2.e: called (on the thread driving the tab) when a load commits.
     pub on_commit: Option<CommitHook>,
+    /// FL.H2.g: called the same way with the early paint of a slow load.
+    pub on_interim: Option<InterimHook>,
 }
 
 fn crash_reason(e: &RendererError) -> String {
@@ -1451,6 +1487,7 @@ impl IsoTab {
             pending_post_initiator: None,
             drop_post_initiator: false,
             on_commit: None,
+            on_interim: None,
         }
     }
 
@@ -1464,10 +1501,11 @@ impl IsoTab {
             .as_mut()
             .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
         r.set_deadline(hang_deadline(matches!(req, proto::TabReq::Load { .. })));
-        match r.call_committing(
+        match r.call_hooked(
             &Down::Tab(req),
             self.fetcher.as_mut(),
             self.on_commit.as_mut(),
+            self.on_interim.as_mut(),
         ) {
             Ok(Up::Tab(t)) => Ok(t),
             Ok(other) => Err(RendererError::Protocol(format!("unexpected {other:?}"))),

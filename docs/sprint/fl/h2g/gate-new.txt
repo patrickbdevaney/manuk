@@ -1,0 +1,15 @@
+INTERIM control (no script): document shown 1.53s
+INTERIM block15: PASS document shown 1.37s, scrolls while loading True
+INTERIM defer15: PASS document shown 1.43s, scrolls while loading True
+INTERIM block6: PASS document shown 1.38s, scrolls while loading True, script's change 6.94s
+INTERIM_GATE PASS
+INTERIM control (no script): document shown 1.55s
+INTERIM block15: PASS document shown 1.75s, scrolls while loading True
+INTERIM defer15: PASS document shown 1.60s, scrolls while loading True
+INTERIM block6: PASS document shown 1.58s, scrolls while loading True, script's change 7.07s
+INTERIM_GATE PASS
+INTERIM control (no script): document shown 0.92s
+INTERIM block15: PASS document shown 0.81s, scrolls while loading True
+INTERIM defer15: PASS document shown 0.85s, scrolls while loading True
+INTERIM block6: PASS document shown 0.82s, scrolls while loading True, script's change 6.42s
+INTERIM_GATE PASS
