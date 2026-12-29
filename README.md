@@ -25,14 +25,14 @@ someone's everyday browser.
 
 Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (a Chrome-backed MCP server, Playwright
 MCP), with three runs per number, reported as a min-max band, and the bars written before the runs. A difference inside
-the band is not counted as a difference. Figures as of 2026-12-27.
+the band is not counted as a difference. Figures as of 2026-12-29.
 
 | at a glance | Manuk engine | Chrome-driven |
 |---|---|---|
 | **time per browser action** (p50 per tool call, browser only) | **15 ms** | 1,072 ms |
-| **memory per agent**, 5 agents (peak PSS) | **117 MB** | 482 MB |
+| **memory per agent**, 5 agents (peak PSS) | **73 MB** | 482 MB |
 | **agents that fit in 8 GB** with every task succeeding | **93-100+** | 37-39 (best Chrome setup) |
-| **whole task with a model** (gpt-oss-120b on Groq, median) | **5.5 s** | 10.8 s |
+| **whole task with a model** (gpt-oss-120b on Groq, median) | **3.9 s** | 10.2 s |
 | **completed tasks per minute**, 20 agents each driven by a model | **323** | 128 |
 | **60-flow full-browser suite**, passes per run | **60 / 60 / 60** | 57 / 57 / 54 (Playwright) |
 
@@ -50,20 +50,25 @@ budget, and finds how many agents fit before tasks start failing
 | completed scripted tasks per minute, 100 agents | **1,318**, success 1.00 | out of memory | out of memory |
 | memory per completed task, 50 agents | **~10 MB** | 26 MB (needed a 24 GB budget) | - |
 
-**Agents with a model, end to end.** With gpt-oss-120b on Groq driving, a whole task takes a median **5.5 s** on the
-engine against **10.8 s** through a Chrome-backed MCP server and 10.5 s through Playwright. The browser is about 4% of
-the engine arm's wall time, against 47% for the Chrome-backed server. With 20 agents at once the engine completes
+**Agents with a model, end to end.** With gpt-oss-120b on Groq driving, a whole task takes a median **3.9 s** on the
+engine against **10.2 s** through a Chrome-backed MCP server (2.61x) and 8.1 s through Playwright, with the time lost to
+the free tier's rate limits taken out of every arm. The browser is 0.10 s of the engine's task, about 6% of its wall
+time, against 51% for the Chrome-backed server, so the model is now almost all of what is left. With Gemini driving
+through the Antigravity CLI, all 18 task runs passed on each arm and the Chrome-backed server took **1.54x** as long per
+task (11.4 s on the engine, 17.7 s on Chrome). With 20 agents at once the engine completes
 **323 tasks per minute** (20.1x one agent, at 261 MB peak memory for all 20) against 128 for the Chrome-backed server
 (at 4.5 GB). With Haiku on the project's own 40-task suite, the engine passes **40, 40 and 38** of 40 per run, and every
 task passes in at least 2 of 3 runs. In a warm, three-run comparison on that suite it used **40.5% fewer billed tokens**
 than Playwright MCP, passing 100% of tasks against 96.7%. Sources:
-[`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md).
+[`docs/sprint/w7/AGENT-SCORECARD.md`](docs/sprint/w7/AGENT-SCORECARD.md) and
+[`docs/sprint/fl/A6-TURNAROUND.md`](docs/sprint/fl/A6-TURNAROUND.md).
 
 **A full browser, not a subset.** The 60-flow full-browser suite (rules frozen before the first run) covers persisted
 profiles, logins and session reuse, uploads and downloads, popups and new tabs, iframes, shadow DOM, single-page apps
 and PDFs. The engine passes **60 of 60 in every run**, with **0 engine-attributed failures**; Playwright with Chrome
 passes 54-57 (most of its misses are PDF flows). In a 1,000-flow reliability soak on one process tree the engine had **0
-crashes and 0 hangs**.
+crashes and 0 hangs**, and replaying the soak reproduced **1,000 of 1,000 flows identically in each of 3 runs**
+([`docs/sprint/fl/A5E-REPLAY.md`](docs/sprint/fl/A5E-REPLAY.md)).
 
 **One action, the browser alone** ([`docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md`](docs/sprint/fl/fl0aa/AGENT-SCORECARD-N1.md),
 one agent, scripted traces):
@@ -72,11 +77,16 @@ one agent, scripted traces):
 |---|---|---|---|
 | time per tool call, p50 | **14.8 ms** [13.5-17.3] | 1,072 ms | 2.8 ms |
 | memory, 1 agent (peak PSS) | **69 MB** | 651 MB | 19 MB |
-| memory per agent, 5 agents | **117 MB** | 482 MB | 13 MB |
+| memory per agent, 5 agents | **72.9 MB** [65.3-77.3] | 482 MB | 12.7 MB |
 
-That is about 70x less time per action and about a quarter of the memory per agent of the Chrome-backed server.
+That is about 70x less time per action and about 15% of the memory per agent of the Chrome-backed server (re-measured
+on 2026-12-29, down from 117 MB in November; [`docs/sprint/fl/fl0ab/README.md`](docs/sprint/fl/fl0ab/README.md)).
 Lightpanda does no layout, which is why its numbers are smaller; getting within 2x of it while keeping a real layout
-engine is an open target (today about 5x).
+engine is an open target (today about 5x on time and 5.7x on memory). Recent cuts: events that no page listens for
+(hover, pointer, key, input and focus) are no longer dispatched, which took a click's event cost from 3.6 to 1.05 ms
+and typing's event dispatch from 6.9 to 2.4 ms per entry, and the layout cache no longer keeps a private style copy
+per node (peak anonymous memory on a heavy page 47.7 to 34.8 MB). The per-call headline above is not yet re-measured
+with these.
 
 ## For people: the desktop browser
 
@@ -95,12 +105,16 @@ blocking. Measured against the same Chrome on a corpus of real sites
 Recent work made heavy pages cheaper to keep alive: a one-class style toggle on a 31,700-node page now restyles from 1
 root instead of 179, and the peak memory of a large news page fell from 4.6-4.9 GB to about 1.1 GB.
 
-**Where it is still catching up.** On the 52-site everyday-website test, **42-44%** of sites render as usable against
-Chrome and **20-23%** are scored broken. At least five of the broken ones are artefacts of the reference (Chrome's own
-screenshot shows a bot wall, a consent overlay or an error page while Manuk renders the real page), but the target is
-broken at or below 5% on a 100-site corpus, and that is the main human-browser work. On the 100-task human usability
-suite (read and scroll, open menus, search, fill forms, follow links, play video), driven through the GUI input path,
-about a quarter of tasks pass today. Open targets and every limit:
+**Where it is still catching up.** On the 100-site everyday-website corpus (2026-12-28, three runs), **39-41%** of
+sites render as usable against Chrome, up from 33-35% on 2026-12-20, and **22-26%** are scored broken; 18-19 sites per
+run have no usable Chrome reference (Chrome's own capture shows a bot wall, a consent overlay or an error page). A
+census of every non-usable site by cause ([`docs/sprint/fl/MECHANISMS-100.md`](docs/sprint/fl/MECHANISMS-100.md)) led to
+fixes since that band that turned six sites usable in paired three-run checks (OpenStreetMap, Instagram, Office,
+Fastmail, PyPI and developer.chrome.com), not yet re-banded. The target is broken at or below 5%, and that is
+the main human-browser work. On the 100-task human usability suite (read and scroll, open menus, search, fill forms,
+follow links, play video), driven through the GUI input path, about a quarter of tasks pass today. The GUI now performs
+script navigations, form submits and history changes after every page event, and the window title and address follow
+the document from the moment it arrives; on the 14 navigation tasks that took 6 to 8 passing, against 11 for Chrome. Open targets and every limit:
 [`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md) and [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md).
 
 ## Security
@@ -113,15 +127,21 @@ about a quarter of tasks pass today. Open targets and every limit:
 - **A crypto inventory with a gate.** One list of every algorithm Manuk uses ([`docs/security/crypto-inventory.tsv`](docs/security/crypto-inventory.tsv)),
   checked in CI by `scripts/crypto-inventory.sh`, which fails if a new crypto crate appears outside that list or if a
   handshake with a post-quantum-capable server settles for a classical-only key exchange.
-- **Secrets sealed at rest.** The cookie jar and the credential vault are encrypted with 256-bit keys
-  (XChaCha20-Poly1305 / ChaCha20-Poly1305) from the OS keyring; with no key nothing is persisted, and a wrong key locks
-  the store rather than overwriting it. 256-bit symmetric keys keep a large margin against quantum search.
+- **Post-quantum signatures for agent identity.** Agent identity keys can be hybrid Ed25519 + ML-DSA-65 (FIPS 204):
+  a signature verifies only if both halves do, and an SLH-DSA (FIPS 205) root key, which rests only on hash-function
+  security, certifies them. Web Bot Auth emits the hybrid algorithm with `MANUK_BOTAUTH_HYBRID=1`; the default output is
+  unchanged. Tested against the NIST ACVP vectors.
+- **Data sealed at rest.** The cookie jar, the credential vault and persisted web storage (`localStorage`, IndexedDB and
+  Cache Storage) are encrypted with 256-bit keys (XChaCha20-Poly1305 / ChaCha20-Poly1305) from the OS keyring; with no
+  key nothing is persisted, and a wrong key or a tampered file starts empty rather than being overwritten. 256-bit
+  symmetric keys keep a large margin against quantum search.
 - **Isolation and fuzzing.** On Linux, GUI tabs run by default in per-site sandboxed renderer processes (a broker owns
   fetch, cookies and cache); `MANUK_ISOLATE=0` turns that off. It needs Landlock and the `manuk-renderer` binary beside
   `manuk`, and the current release download ships only `manuk`, so it runs in-process. Isolated tabs do not yet play
   media, fill or save passwords, feed screen readers, host the in-window agent, follow `<meta refresh>` or update the
   address bar on `history.pushState`. Agent sessions (`manuk-mcp`, `agent-run`) opt in with `MANUK_ISOLATE=1`; the
-  40-task suite passes the same in isolated mode. 10 fuzz targets run nightly and have found and fixed crashes in media
+  40-task suite passes the same in isolated mode. Off Linux, isolation reports itself unavailable and tabs run
+  in-process. 10 fuzz targets run nightly and have found and fixed crashes in media
   demuxing, audio headers, URL policy and CSS parsing.
 - **Agent safety.** Origin grants, refusal of private network addresses, cross-origin value tracking, keyring-backed
   secrets that never enter the model's context, and withholding of text a person cannot see. On the hidden-instruction
@@ -148,12 +168,16 @@ each step adopted only if it wins outside the run-to-run band:
 - **Done:** full optimisation on the hot text, parsing and hashing crates (up to 3% less CPU for 0.5% more binary
   size), and the `mimalloc` allocator as an opt-in build feature (6-15% less CPU, but 30% more memory, so not yet the
   default) ([`docs/perf/BUILD-PROFILES.md`](docs/perf/BUILD-PROFILES.md)).
+- **Done:** runtime CPU feature detection, so one baseline x86-64 binary uses AVX2 where present: the pixel
+  premultiply kernel went from 10.4 to 3.3 ms on a 4-megapixel image, bit-identical to the scalar path over all 65,536
+  inputs, and the page corpus renders pixel-identical on an emulated CPU without AVX
+  ([`docs/perf/PEAK-7.md`](docs/perf/PEAK-7.md)).
 - **In progress:** profile-guided optimisation and BOLT, trained on a different set of pages from the ones it is
   measured on.
-- **Next:** parallel style computation across cores; multithreaded SIMD painting (`vello_cpu`); a hybrid renderer where
-  the CPU prepares geometry and the GPU fills pixels, falling back to the CPU with identical output; runtime CPU feature
-  detection so one binary uses AVX2 where present and still runs on any x86-64; and targeted work on the cascade, layout
-  and script hot paths the profile names. Hand-written assembly only for a kernel a profile singles out.
+- **Next:** parallel style computation across cores; a hybrid renderer where the CPU prepares geometry and the GPU
+  fills pixels, falling back to the CPU with identical output; and targeted work on the cascade, layout and script hot
+  paths the profile names. Multithreaded painting waits until paint is at least 10% of CPU (today 6%). Hand-written
+  assembly only for a kernel a profile singles out.
 
 ## Use it
 
@@ -325,32 +349,36 @@ bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.
   measurement to the 100-site corpus.
 
 **Agents**
-- Per-action time within 2x of Lightpanda while keeping real layout (today about 5x), and memory per agent within 2x.
-- End to end at least 3x the Chrome-backed MCP server with a fast model (today 2.61x), with local and other fast-inference
-  drivers added to the measurement.
-- 1,000-flow soak with 100% identical replay (today 0 crashes and 0 hangs, replay not yet 100%).
+- Per-action time within 2x of Lightpanda while keeping real layout (today about 5x), and memory per agent within 2x
+  (today 5.7x).
+- End to end at least 3x the Chrome-backed MCP server with a fast model (today 2.61x on Groq, 1.54x with Gemini), with
+  Cerebras and other fast-inference drivers added to the measurement. The model is now about 94% of each engine task,
+  so what is left to win is in fewer model turns and less time per turn.
+- Done: the 1,000-flow soak replays 100% identically, with 0 crashes and 0 hangs.
 
 **Engine performance** (see [Performance engineering](#performance-engineering))
-- Profile-guided optimisation and BOLT; parallel style; multithreaded SIMD painting; a CPU-plus-GPU raster path with
-  CPU fallback; runtime SIMD dispatch; a mimalloc configuration that keeps its CPU win without the memory cost.
+- Profile-guided optimisation and BOLT; parallel style; a CPU-plus-GPU raster path with CPU fallback; a mimalloc
+  configuration that keeps its CPU win without the memory cost. Runtime SIMD dispatch is done.
 
 **Post-quantum security**
-- Seal web storage (`localStorage`, IndexedDB, Cache Storage) at rest, as cookies and credentials already are.
-- Hybrid Ed25519 + ML-DSA-65 (FIPS 204) signatures for agent identity and action receipts, with an SLH-DSA (FIPS 205)
-  root key, which rests only on hash-function security.
+- Done: web storage sealed at rest; hybrid Ed25519 + ML-DSA-65 agent identity keys with an SLH-DSA root.
+- Next: hybrid signatures on action receipts, and the hybrid identity on by default.
 - Watch list: post-quantum certificates on the web PKI (Merkle Tree Certificates, ML-DSA X.509), HQC as a second KEM.
 
 **Platform and foundation**
 - Per-site renderer isolation on by default in release downloads, for agent sessions, and on Windows and macOS.
-- Windows and macOS release builds (Linux x86_64 is the supported platform today).
-- Our own JavaScript engine: a Rust engine with register bytecode, aiming at 97% of test262 before it ships in the GUI,
-  selectable per context alongside SpiderMonkey on a measured security-versus-speed policy.
+- Windows and macOS release builds (Linux x86_64 is the supported platform today; Windows now builds in CI, without
+  renderer isolation).
+- Our own JavaScript engine: a Rust engine with register bytecode, 5.9x to 50x the speed of Boa and ahead of SpiderMonkey's interpreter
+  on 3 of 4 kernels, with regular expressions now in. It passes 13.7% of executed test262 tests at the pinned revision
+  today, with staged bars of 50%, 89%, 95% and 97% before it ships in the GUI, selectable per context alongside
+  SpiderMonkey on a measured security-versus-speed policy.
 - More WebDriver BiDi modules, and testing with Puppeteer, Selenium and Playwright's BiDi channel.
 
 ## Getting started
 
 Requirements: a Rust toolchain; SpiderMonkey's build prerequisites for the `spidermonkey` feature. Linux x86_64 is the
-supported platform. macOS and Windows builds are tracked in CI as a known gap and do not build yet.
+supported platform. Windows builds in CI (tabs run in-process there); macOS builds are tracked in CI as a known gap.
 
 ```bash
 # Render a page to PNG, headless (no GPU or display required)
