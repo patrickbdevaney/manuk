@@ -9,6 +9,8 @@ only when no node on the target-to-root path has a `__listeners` entry, an `on<t
 `on<type>` attribute, and `window` has neither a listener nor `on<type>`. The host then skips the dispatch
 and its drain.
 
+- A hover or press burst asks once, for all its types (`events_quiet`): when the whole burst is
+  unobserved the host also skips the rect map and the reflow scope, which grow with the page.
 - Only `pointer*`, `mouse*` and key events. `click` and friends always dispatch (activation behaviour).
 - A skipped press or key event still sets sticky user activation.
 - A `keydown` with a default editing action (contenteditable insert/delete/Shift+Enter, any Ctrl/Meta

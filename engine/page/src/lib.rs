@@ -11706,6 +11706,15 @@ impl Page {
         #[cfg(feature = "spidermonkey")]
         {
             let Some(ctx) = &self.js else { return };
+            // FL.P1.8: nobody listens for the press: no geometry maps, no reflow scope, no scripts.
+            if manuk_js::events_quiet(
+                ctx,
+                &mut self.dom,
+                node,
+                "pointerdown,mousedown,pointerup,mouseup",
+            ) {
+                return;
+            }
             let rects: HashMap<manuk_dom::NodeId, [f32; 4]> = self
                 .root_box
                 .node_rects(&self.dom)
@@ -13567,6 +13576,21 @@ impl Page {
         #[cfg(feature = "spidermonkey")]
         {
             let Some(ctx) = self.js.as_ref() else { return };
+            // FL.P1.8: the whole hover burst is skipped when neither the old nor the new chain is
+            // observed. The type lists cover both chains' events, which over-asks and stays safe.
+            const HOVER: &str = "pointerout,pointerleave,mouseout,mouseleave,pointerover,\
+                                 pointerenter,mouseover,mouseenter,pointermove,mousemove";
+            let chains: Vec<manuk_dom::NodeId> = [previous, new]
+                .into_iter()
+                .flatten()
+                .filter(|&n| self.dom.is_alive(n))
+                .collect();
+            if chains
+                .into_iter()
+                .all(|n| manuk_js::events_quiet(ctx, &mut self.dom, n, HOVER))
+            {
+                return;
+            }
             let rects: std::collections::HashMap<manuk_dom::NodeId, [f32; 4]> = self
                 .root_box
                 .node_rects(&self.dom)

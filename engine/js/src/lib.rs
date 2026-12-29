@@ -2244,6 +2244,27 @@ pub fn dispatch_mouse(
     Ok(true)
 }
 
+/// See [`PageContext::events_quiet`].
+#[cfg(feature = "_sm")]
+pub fn events_quiet(
+    ctx: &PageContext,
+    dom: &mut manuk_dom::Dom,
+    node: manuk_dom::NodeId,
+    types: &str,
+) -> bool {
+    with_runtime(|rt| Ok::<_, JsError>(ctx.events_quiet(rt, dom, node, types))).unwrap_or(false)
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn events_quiet(
+    _ctx: &PageContext,
+    _dom: &mut manuk_dom::Dom,
+    _node: manuk_dom::NodeId,
+    _types: &str,
+) -> bool {
+    false
+}
+
 /// [`dispatch_mouse`] with an explicit `buttons` mask — `1` on `mousedown`, `0` on `mouseup`.
 #[cfg(feature = "_sm")]
 #[allow(clippy::too_many_arguments)]

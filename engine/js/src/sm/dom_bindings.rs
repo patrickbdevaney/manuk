@@ -16693,6 +16693,28 @@ impl PageContext {
         Ok(proceed)
     }
 
+    /// FL.P1.8: true when nothing on `node`'s path (or the window) would observe any of the
+    /// comma-separated `types`, so the host can skip the whole burst, geometry maps included.
+    pub fn events_quiet(
+        &self,
+        runtime: &mut Runtime,
+        dom: &mut Dom,
+        node: NodeId,
+        types: &str,
+    ) -> bool {
+        if !quiet_events_on() {
+            return false;
+        }
+        set_current_dom(dom as *mut Dom);
+        let raw_cx = unsafe { runtime.cx().raw_cx() };
+        rooted!(&in(runtime.cx()) let global = self.global.get());
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+        unsafe {
+            let _ = new_reflector(raw_cx, dom as *mut Dom, node);
+            quiet_event(raw_cx, global.handle(), node, types, None)
+        }
+    }
+
     /// Drain this document's queued `fetch`/XHR requests as `(id, url, method, headers, body)` so
     /// the host can perform them over the real network and settle each via [`resolve_fetch`].
     pub fn take_fetches(
@@ -19232,23 +19254,33 @@ const LISTENER_PRELUDE: &str = r#"
     // True only when no node on the path, the window, nor an `on*` property/attribute has a handler for
     // `type`; then the host skips the dispatch (script compile + event-loop drain) entirely. The one
     // side effect a skipped dispatch must keep is sticky user activation.
-    globalThis.__quietEvent = function(nid, type) {
+    // `types` may be a comma-separated list: true only if none of them is observed (one path walk for
+    // a whole burst of hover or press events).
+    globalThis.__quietEvent = function(nid, types) {
         var n = (globalThis.__nodes && __nodes[nid]) || null;
         if (!n) return false;
-        var on = 'on' + type;
+        var list = types.split(','), i, type, wl = globalThis.__winListeners;
         for (var cur = n; cur; cur = cur.parentNode) {
-            var key = cur.__nodeId + ':' + type + ':';
-            var c = __listeners[key + 'c'], b = __listeners[key + 'b'];
-            if ((c && c.length) || (b && b.length)) return false;
-            if (typeof cur[on] === 'function') return false;
-            if (cur.getAttribute && cur.getAttribute(on) !== null) return false;
+            for (i = 0; i < list.length; i++) {
+                type = list[i];
+                var key = cur.__nodeId + ':' + type + ':';
+                var c = __listeners[key + 'c'], b = __listeners[key + 'b'];
+                if ((c && c.length) || (b && b.length)) return false;
+                if (typeof cur['on' + type] === 'function') return false;
+                if (cur.getAttribute && cur.getAttribute('on' + type) !== null) return false;
+            }
         }
-        var wl = globalThis.__winListeners;
-        if (wl && wl[type] && wl[type].length) return false;
-        if (typeof globalThis[on] === 'function') return false;
-        if (type === 'mousedown' || type === 'mouseup' || type === 'pointerdown' ||
-            type === 'pointerup' || type === 'keydown' || type === 'keyup') {
-            (globalThis.__ua || (globalThis.__ua = { active: false, sticky: false })).sticky = true;
+        for (i = 0; i < list.length; i++) {
+            type = list[i];
+            if (wl && wl[type] && wl[type].length) return false;
+            if (typeof globalThis['on' + type] === 'function') return false;
+        }
+        for (i = 0; i < list.length; i++) {
+            type = list[i];
+            if (type === 'mousedown' || type === 'mouseup' || type === 'pointerdown' ||
+                type === 'pointerup' || type === 'keydown' || type === 'keyup') {
+                (globalThis.__ua || (globalThis.__ua = { active: false, sticky: false })).sticky = true;
+            }
         }
         return true;
     };
