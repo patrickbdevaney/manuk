@@ -10420,6 +10420,62 @@ unsafe fn el_is_default_namespace(cx: *mut RawJSContext, argc: u32, vp: *mut Val
     true
 }
 
+/// FL.P1.8: the off switch for the quiet-event fast path (`MANUK_NO_QUIET_EVENTS=1`).
+fn quiet_events_on() -> bool {
+    std::env::var_os("MANUK_NO_QUIET_EVENTS").is_none()
+}
+
+/// Ask the realm's `__quietEvent` / `__quietKey` whether a synthesised `ty` at `node` has no observer.
+/// Any failure answers `false`, i.e. dispatch normally. `MANUK_QUIET_MUTATE=always` is the gate's
+/// red case: it claims quiet even when a listener exists.
+unsafe fn quiet_event(
+    cx: *mut RawJSContext,
+    g: mozjs::rust::HandleObject,
+    node: NodeId,
+    ty: &str,
+    key: Option<(&str, bool, bool)>,
+) -> bool {
+    if std::env::var("MANUK_QUIET_MUTATE").is_ok_and(|v| v == "always") {
+        return true;
+    }
+    rooted!(in(cx) let mut ty_v = UndefinedValue());
+    ty.to_jsval(&mut wrap_cx(cx), ty_v.handle_mut());
+    rooted!(in(cx) let mut key_v = UndefinedValue());
+    let (name, argv): (&std::ffi::CStr, Vec<Value>) = match key {
+        None => (c"__quietEvent", vec![Int32Value(node.0 as i32), ty_v.get()]),
+        Some((k, chord, shift)) => {
+            k.to_jsval(&mut wrap_cx(cx), key_v.handle_mut());
+            (
+                c"__quietKey",
+                vec![
+                    Int32Value(node.0 as i32),
+                    ty_v.get(),
+                    key_v.get(),
+                    BooleanValue(chord),
+                    BooleanValue(shift),
+                ],
+            )
+        }
+    };
+    rooted!(in(cx) let mut rval = UndefinedValue());
+    let args = mozjs::jsapi::HandleValueArray {
+        length_: argv.len(),
+        elements_: argv.as_ptr(),
+    };
+    if !mozjs::rust::wrappers2::JS_CallFunctionName(
+        &mut wrap_cx(cx),
+        g,
+        name.as_ptr(),
+        &args,
+        rval.handle_mut(),
+    ) {
+        mozjs::jsapi::JS_ClearPendingException(cx);
+        return false;
+    }
+    let v = rval.get();
+    v.is_boolean() && v.to_boolean()
+}
+
 /// Give a node `Array` the `item(i)` that every `NodeList` / `HTMLCollection` has.
 ///
 /// The static collections (`querySelectorAll`, `document.forms`, `getElementsByName`, …) are Arrays
@@ -16129,6 +16185,14 @@ impl PageContext {
         unsafe {
             let _ = new_reflector(raw_cx, dom as *mut Dom, node);
         }
+        if quiet_events_on() {
+            rooted!(&in(runtime.cx()) let g = self.global.get());
+            let chord = mods.ctrl || mods.meta;
+            if unsafe { quiet_event(raw_cx, g.handle(), node, ty, Some((key, chord, mods.shift))) }
+            {
+                return Ok(true);
+            }
+        }
         // A real KeyboardEvent-shaped object: `key` (modern) + `keyCode`/`which` (legacy) — the two
         // ways handlers read the pressed key — plus the four modifier flags (`ctrlKey`/`shiftKey`/
         // `altKey`/`metaKey`, which a command palette reads: `if (e.metaKey && e.key==='k')`) and
@@ -16579,6 +16643,14 @@ impl PageContext {
         let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
         unsafe {
             let _ = new_reflector(raw_cx, dom as *mut Dom, node);
+        }
+        // FL.P1.8: hover/press events nobody listens for are not dispatched. `click` and friends always
+        // are (activation behaviour hangs off them).
+        if (ty.starts_with("pointer") || (ty.starts_with("mouse"))) && quiet_events_on() {
+            rooted!(&in(runtime.cx()) let g = self.global.get());
+            if unsafe { quiet_event(raw_cx, g.handle(), node, ty, None) } {
+                return Ok(true);
+            }
         }
         let pointer = if ty.starts_with("pointer") {
             "pointerType:'mouse', pointerId:1, isPrimary:true, "
@@ -19155,6 +19227,43 @@ const LISTENER_PRELUDE: &str = r#"
         for (var i = 0; i < arr.length; i++) {
             if (arr[i].fn === fn) { arr.splice(i, 1); return; }
         }
+    };
+    // FL.P1.8: would a host-synthesised hover/pointer/mouse/key event at `nid` be observed by anyone?
+    // True only when no node on the path, the window, nor an `on*` property/attribute has a handler for
+    // `type`; then the host skips the dispatch (script compile + event-loop drain) entirely. The one
+    // side effect a skipped dispatch must keep is sticky user activation.
+    globalThis.__quietEvent = function(nid, type) {
+        var n = (globalThis.__nodes && __nodes[nid]) || null;
+        if (!n) return false;
+        var on = 'on' + type;
+        for (var cur = n; cur; cur = cur.parentNode) {
+            var key = cur.__nodeId + ':' + type + ':';
+            var c = __listeners[key + 'c'], b = __listeners[key + 'b'];
+            if ((c && c.length) || (b && b.length)) return false;
+            if (typeof cur[on] === 'function') return false;
+            if (cur.getAttribute && cur.getAttribute(on) !== null) return false;
+        }
+        var wl = globalThis.__winListeners;
+        if (wl && wl[type] && wl[type].length) return false;
+        if (typeof globalThis[on] === 'function') return false;
+        if (type === 'mousedown' || type === 'mouseup' || type === 'pointerdown' ||
+            type === 'pointerup' || type === 'keydown' || type === 'keyup') {
+            (globalThis.__ua || (globalThis.__ua = { active: false, sticky: false })).sticky = true;
+        }
+        return true;
+    };
+    // A `keydown` also carries the default editing action (contenteditable insert/delete/line break,
+    // the clipboard chords); those still need the full path.
+    globalThis.__quietKey = function(nid, type, key, chord, shift) {
+        if (type === 'keydown') {
+            if (chord) return false;
+            if (Array.from(key).length === 1 || key === 'Backspace' || key === 'Delete' || (key === 'Enter' && shift)) {
+                for (var n = (globalThis.__nodes && __nodes[nid]) || null; n; n = n.parentNode) {
+                    if (n.nodeType === 1 && n.isContentEditable) return false;
+                }
+            }
+        }
+        return __quietEvent(nid, type);
     };
     // Invoke one listener entry, honouring `once` and the EventListener-object form.
     globalThis.__invokeListener = function(entry, node, ev, key) {

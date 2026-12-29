@@ -321,6 +321,10 @@
 `docs/wiki/an-element-load-never-reaches-the-window.md`
 
 
+## An event nobody listens for is not dispatched
+`docs/wiki/an-event-nobody-listens-for-is-not-dispatched.md`
+
+
 ## An executed `<script src>` element keeps no child nodes
 `docs/wiki/an-executed-script-src-element-keeps-no-children.md`
 
@@ -4158,4 +4162,4 @@
 
 
 ---
-3229 sections across 231 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3229 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

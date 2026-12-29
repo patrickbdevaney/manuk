@@ -1,0 +1,20 @@
+# An event nobody listens for is not dispatched
+
+Every host-synthesised event used to cost a script compile, a `__dispatchEvent` walk and an event-loop
+drain, even when nothing could observe it. A click fires about a dozen hover and press events before
+`click`, so on a small page they were most of the click.
+
+`__quietEvent(nid, type)` (in `LISTENER_PRELUDE`, `engine/js/src/sm/dom_bindings.rs`) answers "no observer"
+only when no node on the target-to-root path has a `__listeners` entry, an `on<type>` function or an
+`on<type>` attribute, and `window` has neither a listener nor `on<type>`. The host then skips the dispatch
+and its drain.
+
+- Only `pointer*`, `mouse*` and key events. `click` and friends always dispatch (activation behaviour).
+- A skipped press or key event still sets sticky user activation.
+- A `keydown` with a default editing action (contenteditable insert/delete/Shift+Enter, any Ctrl/Meta
+  chord) takes the full path: the default action lives in the same script.
+- Queued tasks drain at the next real dispatch or settle, not at the skipped event.
+- A new listener registry that `__dispatchEvent` consults must be added to `__quietEvent` too.
+
+Off switch `MANUK_NO_QUIET_EVENTS=1`. Gate `engine/page/tests/g_quiet_events.rs`, red with
+`MANUK_QUIET_MUTATE=always`.
