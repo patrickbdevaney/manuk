@@ -67,3 +67,40 @@ Largest directories (all fail): language/expressions 11087, language/statements 
 **Reading the number.** Because the harness blocks first, this run cannot rank *feature* gaps beyond "the parser and the language core"; the cluster table is the honest ceiling of what is visible. After the harness parses (FL.J1.b.a) the next run exposes the real feature clusters. No conformance or speed-vs-conformance claim should cite ownjs: its 5x-Boa kernel rows (above) are for a subset that passes 0% of test262.
 
 **The gate can go red (shown):** `python3 -I bench/own-js/t262.py --selfcheck` runs 5 canaries (pass, throw, failed assert, a negative test that matches, a negative test that does not) through the real harness and through an always-pass mutant: real = PASS,FAIL,FAIL,PASS,FAIL; mutant = PASS x5 -> "mutant detected", exit 0 (it exits 1 if the mutant is indistinguishable). An earlier selfcheck run exited 1 because the canary used `new`, which ownjs rejects: the harness reports engine gaps rather than hiding them.
+
+## FL.J1.b.c result: test262 at HEAD on the corpus SM/V8 were scored on (measured 2026-12-29, chrome_ver=145.0.7632.116; no browser runs)
+Corpus: `~/wpt-full-705f393/third_party/test262`, pinned by its `vendored.toml` to rev `2e58f87d8350ad51224617a041c6e041d52f8444`. Same rule as FL.J1.b (`test/built-ins` + `test/language`, minus Temporal, intl402, `*_FIXTURE*`; `flags:[module]` = SKIP; bare `$262`). Binary: `target/release/ownjs` rebuilt from HEAD (`cargo build --release -p manuk-ownjs`, engine/ownjs last changed `de6525778`). Raw per-file output: `docs/sprint/fl/j1/t262-ownjs-2e58f87d.txt`.
+Command: `python3 -I bench/own-js/t262.py --root ~/wpt-full-705f393/third_party/test262 --out docs/sprint/fl/j1/t262-ownjs-2e58f87d.txt --runs 3 --jobs 4`.
+Reproducibility: 3 runs, **byte-identical** per-file output (sha256 prefix `9e4ada5ac9e0` each run), `IDENTICAL 43095 files`.
+Selfcheck: `python3 -I bench/own-js/t262.py --selfcheck` -> real `PASS,FAIL,FAIL,PASS,FAIL`, always-pass mutant `PASS x5`, `SELFCHECK ok`, exit 0.
+
+| denominator | count |
+|---|---|
+| defined (corpus files) | 43095 |
+| skipped (`flags:[module]`) | 830 |
+| executed (pass + fail + panic) | 42265 |
+| pass | 5776 |
+| fail | 36482 |
+| panic (counted separately, not a pass) | 7 |
+
+**Pass rate: 13.67% of executed (5776/42265); 13.40% of defined.** The FL.J1.b figure of 0.00% (0/42266 executed) was taken at rev 380d42b7 with a harness that could not parse `assert.js`; it is superseded, not comparable. Boa 0.22 (95.09%) was measured on the old corpus only and is not re-measured here, so no ownjs-vs-Boa claim is made on this rev. Ship bar (>= 97%) still NOT met.
+
+**First-blocker clusters** (first error per failing file, from the output file; counts include the negative-test variants where noted):
+| count | first error | reading |
+|---|---|---|
+| 3921 | `Uncaught [object Object]` | a thrown object the harness cannot print a message for; not triaged yet (FL.J1.b.c.b) |
+| 3498 (+729 negative) | `unexpected character '#'` | private names / hashbang (not separated yet) |
+| 1733 | `expected ';' found {` | not triaged |
+| 1696 | `expected ';' found function` | not triaged |
+| 1638 | `ReferenceError: arguments is not defined` | no `arguments` object |
+| 1481 | `expected ';' found Ident("C")` | not triaged |
+| 1461 | `ReferenceError: Float64Array is not defined` | typed arrays absent |
+| 1059 | `unexpected character '`'` | template literals |
+| 940 | `expected '(' but found *` | generator syntax |
+| 680 / 514 / 404 / 363 / 355 / 183 | `Date` / `ArrayBuffer` / `Promise` / `eval` / `Proxy` / `Iterator` not defined | missing globals |
+
+Largest directories with failing files: `language/expressions` 11087, `language/statements` 9379, `built-ins/Object` 3411, `built-ins/Array` 3082, `built-ins/RegExp` 1879.
+
+**Panics (7, counted separately):** the six line-continuation/`S7.8.4_A4.2` lexer cases (FL.J1.b.b, unchanged), plus `built-ins/Array/length/S15.4.2.2_A2.1_T1.js`. That seventh is not a lexer bug: `new Array(4294967295)` eagerly allocates a 2^32-slot array (34,359,738,360 bytes); under the harness's 4 GB address-space cap the allocator aborts (`memory allocation of 34359738360 bytes failed`, exit 134 when run under `ulimit -v 4194304`). An abort on page-reachable input is a crash (CONSTITUTION I6). Follow-up FL.J1.b.c.a.
+
+**The gate can go red (shown):** `--selfcheck` above exits 0 only because the real harness and the always-pass mutant disagree; the 3-run identity check fails if output is nondeterministic (it was not).
