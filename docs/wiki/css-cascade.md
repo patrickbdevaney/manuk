@@ -5218,3 +5218,12 @@ one if its pref is ever turned on: it substitutes attribute text that nothing ha
 - Cost (release, per cascade): 53 us median and 3.4 ms at worst (34,641 declarations) over 56 saved pages, none of
   which had a declaration rewritten.
 - Gate: `shell/tests/w7s5t_css_nesting.rs`.
+
+## INDEXED `animation-*` LISTS: USE `_mod`, NEVER `_at` (FL.H1.2.c)
+
+Stylo's `ComputedValues` keeps each `animation-*` longhand at the length the author wrote. `animation-name` sets the
+number of animations; the other lists repeat to match it. `ui.animation_direction_at(i)` indexes the raw list and
+panics when it is shorter, which dropped all of pinterest.com and notion.so to MinimalCascade through
+`catch_unwind`. Use `animation_*_mod(i)` for every list except `animation-name`. The same applies to any other
+coordinated list (`transition-*`, `animation-timeline`/`range`) if it is ever read by index.
+Gate: `engine/page/tests/fl_h12c_anim_list_cycle.rs`.

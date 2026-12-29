@@ -210,6 +210,7 @@ _launch gdoc cargo test -q -p manuk-page --features stylo,spidermonkey --test g_
 _launch gl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_lifecycle
 _launch gsl cargo test -q -p manuk-page --features stylo,spidermonkey --test g_selector
 _launch gan cargo test -q -p manuk-page --features stylo,spidermonkey --test g_animation
+_launch fh12c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h12c_anim_list_cycle
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
 _launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
 _launch glsd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_event_stops_at_document
@@ -618,6 +619,11 @@ head_ "G_ANIMATION · an animated element renders its END state, not its first f
 # an element the author deliberately hid must STAY hidden.
 GAN=$(_out gan | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
 if [ -n "$GAN" ]; then ok "animation end-state: $GAN"; else bad "G_ANIMATION failed — fade-in content is invisible, or deliberately-hidden content was revealed"; fi
+
+head_ "FL.H1.2.c · a shorter animation-* list cycles; it never panics the cascade"
+# pinterest.com / notion.so: indexing the short list panicked Stylo and dropped the page to MinimalCascade.
+FH12C=$(_out fh12c | grep -oE 'test result: ok\. [0-9]+ passed' | head -1)
+if [ -n "$FH12C" ]; then ok "animation list cycling: $FH12C"; else bad "fl_h12c_anim_list_cycle failed — a short animation-* list panics the Stylo cascade"; fi
 
 head_ "G_IFRAME · an <iframe> has a box, shows its document, and cannot touch its parent"
 # 23% of the corpus, and usage == damage: `iframe` was in NO replaced-element list, so it laid out at

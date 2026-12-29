@@ -1769,6 +1769,7 @@
   - L5176 · END OF INPUT CLOSES AN AT-RULE BLOCK, SO THERE IS NO BRACE TO DROP (W7.S5.t.css_parse)
   - L5190 · STYLO RECURSES PER NESTED BLOCK, SO BOUND WHAT IT IS HANDED (W7.S5.t.css_parse.20261211.a)
   - L5205 · var() BUILDS DEPTH AT COMPUTED-VALUE TIME, SO ANALYSE THE REFERENCE GRAPH FIRST (W7.S5.t.css_parse.20261211.a.a)
+  - L5222 · INDEXED animation-* LISTS: USE _mod, NEVER _at (FL.H1.2.c)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -4162,4 +4163,4 @@
 
 
 ---
-3229 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3230 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

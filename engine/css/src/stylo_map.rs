@@ -916,7 +916,7 @@ pub fn to_computed_style(cv: &ComputedValues) -> ComputedStyle {
     let placed_mid_flight = {
         let ui = cv.get_ui();
         let n = ui.animation_name_count();
-        (0..n).any(|i| ui.animation_delay_at(i).seconds() < 0.0)
+        (0..n).any(|i| ui.animation_delay_mod(i).seconds() < 0.0)
     };
     if s.has_animation && s.opacity == 0.0 && !placed_mid_flight {
         s.opacity = 1.0;

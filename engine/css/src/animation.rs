@@ -457,6 +457,8 @@ where
     }
     let now = time_ms();
     for i in 0..n {
+        // `animation-name` sets the length; every other list repeats to match it (`_mod`), so
+        // never index them with `_at`: a shorter list panics and drops the page's whole cascade.
         let name = ui.animation_name_at(i);
         let Some(atom) = name.as_atom() else { continue };
         // ⚠⚠⚠ **A PAUSED ANIMATION IS NOT AN ABSENT ONE (t1308).** This used to `continue`, on the
@@ -479,8 +481,8 @@ where
         let Some(anim) = stylist.lookup_keyframes(atom, element) else {
             continue;
         };
-        let dir = ui.animation_direction_at(i);
-        let fill = ui.animation_fill_mode_at(i);
+        let dir = ui.animation_direction_mod(i);
+        let fill = ui.animation_fill_mode_mod(i);
         let live = is_live();
         if !live {
             SAW_ANIMATION.with(|s| s.set(true));
@@ -491,19 +493,19 @@ where
                 i,
                 name_str(&atom),
                 now,
-                ui.animation_duration_at(i).seconds(),
-                ui.animation_delay_at(i).seconds(),
-                ui.animation_iteration_count_at(i).0,
-                matches!(ui.animation_play_state_at(i), AnimationPlayState::Paused),
+                ui.animation_duration_mod(i).seconds(),
+                ui.animation_delay_mod(i).seconds(),
+                ui.animation_iteration_count_mod(i).0,
+                matches!(ui.animation_play_state_mod(i), AnimationPlayState::Paused),
             )
         } else {
             now
         };
         let Some(p) = iteration_progress(
             now,
-            ui.animation_duration_at(i).seconds(),
-            ui.animation_delay_at(i).seconds(),
-            ui.animation_iteration_count_at(i).0,
+            ui.animation_duration_mod(i).seconds(),
+            ui.animation_delay_mod(i).seconds(),
+            ui.animation_iteration_count_mod(i).0,
             dir == AnimationDirection::Alternate,
             dir == AnimationDirection::AlternateReverse,
             dir == AnimationDirection::Reverse,
@@ -512,7 +514,7 @@ where
         ) else {
             continue;
         };
-        let easing = ui.animation_timing_function_at(i);
+        let easing = ui.animation_timing_function_mod(i);
         if let Some(s) = bracket(anim, guard, p, &easing) {
             out.push(s);
         }
