@@ -175,37 +175,43 @@ Source: `docs/sprint/fl/A6-TURNAROUND.md`, raw `docs/sprint/fl/a6/`. Script `ben
 bands are [min-max] of per-rep medians. Seconds are unthrottled (Groq 429 waits are subtracted and reported separately). Haiku via the
 API directly was not run (no key on the box; FL.A6.a).
 
-| A6 arm | median s/task [band] | browser share [band] | N=20 passed tasks/min [band] | N=20 / N=1 | N=20 peak PSS MB |
-|---|---|---|---|---|---|
-| A6 engine-proc-full | 5.49 [5.15-7.63] | 4.28 [3.22-48.54] % | 323.44 [323.01-323.68] | 20.1x | 261 |
-| A6 chrome-mcp | 10.78 [8.64-11.59] | 46.95 [45.74-61.91] % | 127.50 [126.57-128.93] | 18.4x | 4503 |
-| A6 pw-proc | 10.53 [10.14-11.32] | 25.98 [13.93-34.23] % | 123.96 [28.51-129.26] | 17.6x | 4890 |
+| A6 arm | median s/task [band] | browser share [band] | N=20 passed tasks/min [band] | N=20 / N=1 | N=20 peak PSS MB | model+browser s/task [band] | median 429 throttle s/task |
+|---|---|---|---|---|---|---|---|
+| A6 engine-proc-full | 3.90 [3.55-5.87] | 6.18 [4.10-53.01] % | 323.44 [323.01-323.68] | 20.1x | 261 | 3.89 [3.54-5.86] | 34.46 |
+| A6 chrome-mcp | 10.16 [7.09-11.59] | 51.09 [49.79-65.01] % | 127.50 [126.57-128.93] | 18.4x | 4503 | 10.14 [7.08-11.57] | 25.15 |
+| A6 pw-proc | 8.07 [7.40-8.94] | 30.74 [18.44-42.36] % | 123.96 [28.51-129.26] | 17.6x | 4890 | 7.60 [6.92-8.44] | 121.45 |
 
-Bars: browser share <= 10% met on the median (one rep is 48.54%: a model-chosen `wait_for` timeout of 15 s on text that could not
-appear); >= 3x Chrome end to end NOT MET (1.96x); near-linear to N=20 met (20.1x). Mutation `A6_MUTATE=sleep1`: browser share 7.1% -> 56.8%.
+Re-scored 2026-12-29 (FL.A6.b, same raw rows, `a6.py report --rebill`): the rejected 429 requests' round trips used to be counted as
+harness time, which inflated every arm's s/task (engine 5.49, chrome 10.78, pw 10.53 before). Throttle is the free-tier quota wait and is
+excluded from s/task. It is larger on arms that send more requests per minute, so it is shown, not hidden.
+
+Bars: browser share <= 10% met on the median (one rep is 53.01%: a model-chosen `wait_for` timeout of 15 s on text that could not
+appear); >= 3x Chrome end to end NOT MET (2.61x; 2.07x vs Playwright MCP); near-linear to N=20 met (20.1x). Mutation `A6_MUTATE=sleep1`: browser share 7.1% -> 56.8%.
 
 ## A7 — fast drivers + cache-friendly observations (FL.A7, finish-line row A6/A7), Groq drivers, chrome_ver=145.0.7632.116
 
 Source: `docs/sprint/fl/A7-FAST-DRIVERS.md`, raw `docs/sprint/fl/a7/`. Script `bench/conc/a6.py seq`, `bench/conc/a7_xagent.py`. 3 tasks x 3 reps per arm;
 bands are [min-max] of per-rep medians, seconds unthrottled. Local speculative-decoding MoE and Cerebras NOT run (FL.A7.a, owner key).
 
-| A7 driver / arm | median s/task [band] | runs pass / ok | browser share [band] | provider cached_tokens / prompt tokens [band] |
-|---|---|---|---|---|
-| A7 gpt-oss-120b engine-proc-full | 4.62 [4.16-7.29] | 8 / 8 (+1 infra) | 3.33 [2.27-4.82] % | 56.92 [51.64-61.41] % |
-| A7 gpt-oss-120b chrome-mcp | 10.08 [9.34-10.19] | 9 / 9 | 49.10 [44.75-66.22] % | 56.39 [50.73-59.90] % |
-| A7 gpt-oss-120b pw-proc | 12.44 [10.81-12.59] | 8 / 9 | 26.83 [24.54-28.36] % | 41.84 [40.04-60.50] % |
-| A7 qwen3.8-27b engine-proc-full | 6.29 [6.19-7.13] | 8 / 8 (+1 infra) | 9.09 [8.31-13.13] % | 12.77 [11.87-17.96] % |
-| A7 qwen3.8-27b chrome-mcp | 10.22 [8.65-11.08] | 9 / 9 | 45.10 [41.73-49.42] % | 12.77 [11.87-12.78] % |
-| A7 qwen3.8-27b pw-proc | 11.49 [11.21-12.48] | 9 / 9 | 11.51 [10.38-11.73] % | 0.00 % |
-| A7 gpt-oss-20b (all arms) | not valid: 0-3 passes per arm (Groq HTTP 400 tool-call parse failures) | | | FL.A7.b |
-| A7 gpt-oss-20b, reasoning_effort=low, engine-proc-full | 3.67 [3.22-3.97] | 9 / 9 | 33.54 [6.50-36.74] % | 56.07 [43.48-58.59] % |
-| A7 gpt-oss-20b, reasoning_effort=low, chrome-mcp | 7.47 [7.17-8.61] | 9 / 9 | 60.38 [59.30-68.37] % | 66.18 [55.48-74.82] % |
-| A7 gpt-oss-20b, reasoning_effort=low, pw-proc | 9.74 [5.62-11.05] | 4 / 8 (+1 infra) | 28.16 [20.28-34.49] % | 64.97 [61.71-75.26] % |
+| A7 driver / arm | median s/task [band] | median 429 throttle s/task | runs pass / ok | browser share [band] | provider cached_tokens / prompt tokens [band] |
+|---|---|---|---|---|---|
+| A7 gpt-oss-120b engine-proc-full | 4.25 [3.14-5.09] | 32.03 | 8 / 8 (+1 infra) | 4.13 [3.01-5.85] % | 56.92 [51.64-61.41] % |
+| A7 gpt-oss-120b chrome-mcp | 8.06 [8.00-9.98] | 11.22 | 9 / 9 | 51.66 [51.00-68.50] % | 56.39 [50.73-59.90] % |
+| A7 gpt-oss-120b pw-proc | 8.20 [7.93-11.15] | 73.95 | 8 / 9 | 34.45 [30.71-36.44] % | 41.84 [40.04-60.50] % |
+| A7 qwen3.8-27b engine-proc-full | 4.78 [4.73-5.33] | 115.13 | 8 / 8 (+1 infra) | 11.36 [10.08-17.18] % | 12.77 [11.87-17.96] % |
+| A7 qwen3.8-27b chrome-mcp | 8.97 [7.72-10.14] | 85.19 | 9 / 9 | 49.91 [46.54-54.26] % | 12.77 [11.87-12.78] % |
+| A7 qwen3.8-27b pw-proc | 8.00 [7.58-8.07] | 278.27 | 9 / 9 | 17.16 [15.41-17.18] % | 0.00 % |
+| A7 gpt-oss-20b (all arms) | not valid: 0-3 passes per arm (Groq HTTP 400 tool-call parse failures) | | | | FL.A7.b |
+| A7 gpt-oss-20b, reasoning_effort=low, engine-proc-full | 2.03 [1.94-2.77] | 33.20 | 9 / 9 | 41.46 [9.17-45.01] % | 56.07 [43.48-58.59] % |
+| A7 gpt-oss-20b, reasoning_effort=low, chrome-mcp | 7.17 [5.85-8.61] | 29.62 | 9 / 9 | 67.85 [64.75-75.31] % | 66.18 [55.48-74.82] % |
+| A7 gpt-oss-20b, reasoning_effort=low, pw-proc | 7.19 [4.52-8.12] | 72.80 | 4 / 8 (+1 infra) | 36.60 [28.78-42.94] % | 64.97 [61.71-75.26] % |
+
+Seconds, throttle and browser share above were re-scored by FL.A6.b from the same raw rows (`a6.py report --rebill`).
 
 FL.A7.b.a (chrome_ver=145.0.7632.116, `a6.py seq --arms engine-proc-full chrome-mcp pw-proc --reps 3`, `A6_MODEL=openai/gpt-oss-20b A6_REASONING_EFFORT=low`, keys GROQ_API_KEY_2/7/8 rotated per rep, raw `docs/sprint/fl/a7ba/three-arm-gpt-oss-20b-low/`, `driver.json` records `reasoning_effort: low`). 27 runs, 26 valid, 1 infra: pw-proc `walk` rep 1 returned HTTP 400 "Parsing failed" at low effort. Bands are [min-max] of per-rep medians over valid runs, seconds unthrottled. Per task (a task passes when >= 2 of 3 runs pass): engine-proc-full late/walk/form 3/3 each; chrome-mcp 3/3 each; pw-proc late 3/3, walk 1/3 (rep 3 fail, rep 1 infra), form 0/3. These are the same-effort rows; the earlier gpt-oss-20b rows above ran at the provider default and are not comparable. The infra clause of the gate (infra 0) is NOT met; the band is recorded as measured, not re-rolled.
 
-FL.A7.b.a.a (chrome_ver=145.0.7632.116, `a6.py seq --arms pw-proc engine-proc-full chrome-mcp --reps 3 --keys GROQ_API_KEY_2 GROQ_API_KEY_7 GROQ_API_KEY_8`, `A6_MODEL=openai/gpt-oss-20b A6_REASONING_EFFORT=low`, run after the Groq 100/day cap reset (probe: 97/97/95 requests left at start), raw `docs/sprint/fl/a7baa/residual-low/`, `driver.json` records `reasoning_effort: low`). Infra per arm: **pw-proc 4 of 9, engine-proc-full 0 of 9, chrome-mcp 0 of 9**. The 4 pw-proc infra rows are provider-returned HTTP 400s on gpt-oss-20b's own output: 3x `Parsing failed` (walk reps 1, 2, 3) and 1x `Tool call validation failed` (form rep 2); none is a manuk-side error. Cause of which tool call is not isolated (follow-up row). Run-level pw-proc: 5 ok, 2 pass. Engine and chrome: 18 of 18 valid pass. Median s/task unthrottled: engine-proc-full 3.72 [3.15-4.42], chrome-mcp 8.90 [7.86-9.43], pw-proc 5.52 [2.50-8.80] (5 ok runs only). Combined with FL.A7.b.a: pw-proc infra 5 of 18 at low, engine 0 of 18, chrome 0 of 18. The FL.A7.b.a infra-0 clause stays unmet.
+FL.A7.b.a.a (chrome_ver=145.0.7632.116, `a6.py seq --arms pw-proc engine-proc-full chrome-mcp --reps 3 --keys GROQ_API_KEY_2 GROQ_API_KEY_7 GROQ_API_KEY_8`, `A6_MODEL=openai/gpt-oss-20b A6_REASONING_EFFORT=low`, run after the Groq 100/day cap reset (probe: 97/97/95 requests left at start), raw `docs/sprint/fl/a7baa/residual-low/`, `driver.json` records `reasoning_effort: low`). Infra per arm: **pw-proc 4 of 9, engine-proc-full 0 of 9, chrome-mcp 0 of 9**. The 4 pw-proc infra rows are provider-returned HTTP 400s on gpt-oss-20b's own output: 3x `Parsing failed` (walk reps 1, 2, 3) and 1x `Tool call validation failed` (form rep 2); none is a manuk-side error. Cause of which tool call is not isolated (follow-up row). Run-level pw-proc: 5 ok, 2 pass. Engine and chrome: 18 of 18 valid pass. Median s/task unthrottled (re-scored by FL.A6.b): engine-proc-full 2.61 [2.44-2.66], chrome-mcp 7.38 [5.74-8.78], pw-proc 4.39 [2.12-6.35] (5 ok runs only). Combined with FL.A7.b.a: pw-proc infra 5 of 18 at low, engine 0 of 18, chrome 0 of 18. The FL.A7.b.a infra-0 clause stays unmet.
 
-End to end vs Chrome-backed MCP: 2.18x on gpt-oss-120b, 1.62x on qwen3.8-27b (>= 3x bar from A6 still NOT MET). Cache change (deterministic page ids when nothing is
+End to end vs Chrome-backed MCP (re-scored by FL.A6.b): 1.90x on gpt-oss-120b, 1.88x on qwen3.8-27b; on gpt-oss-20b at low effort 3.53x in one batch (FL.A7.b.a) and 2.83x in the other (FL.A7.b.a.a), so the >= 3x bar from A6 is not met on A6's own driver and not repeatably met on any. Cache change (deterministic page ids when nothing is
 persisted): cross-agent prefix share beyond the tool list 55.3% -> 100.0% (`a7_xagent.py --min 99`: exit 1 on the old binary, 0 on the new); live gpt-oss-120b A/B
 provider-cached 48.45 [41.75-74.92] % -> 67.17 [42.23-70.34] %, bands overlap, not established live; pass 9/9 both.

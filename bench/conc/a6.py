@@ -6,7 +6,8 @@ Subcommands:
   seq   --arms .. --reps R --out DIR        sequential (N=1) tasks, arms interleaved in random order per (task, rep)
   conc  --arm A --n N --tasks-per K --out DIR   N concurrent agents, K tasks each; tasks/min + peak PSS
   mutcheck CLEAN MUT                        exit 1 unless MUT's browser seconds exceed CLEAN's by >= 0.8 s per tool call (A6_MUTATE gate)
-  report DIR                                per-arm median/p90 s/task, browser share, tasks/min table (markdown)
+  report DIR [--rebill]                     per-arm median/p90 s/task, browser share, tasks/min table (markdown)
+  selftest                                  stubbed 429/400/slow-reuse: none may land in harness_s
 Env: MANUK_CHROME_PIN (required), A6_PROVIDER (groq|cerebras, default groq), A6_KEY (name of the key var; default GROQ_API_KEY_2,
 or CEREBRAS_API_KEY for cerebras; a missing key exits 3 before any row is written), A6_MUTATE=sleep1 (1 s added to every
 tool call, inside the tool path: the browser share must rise by ~1 s per tool call).
@@ -63,47 +64,51 @@ def key(name=None):
     return k
 
 
-class Infra(Exception): pass
+class Infra(Exception):
+    def __init__(self, msg, thr=0.0): super().__init__(msg); self.thr = thr
 
 
 def chat(k, body, retries=6):
-    """-> (json, seconds spent in the successful call). A 429 sleeps per retry-after and the wait is billed to inference
-    (the provider's queue is part of what the user waits for) but counted in `limited` so the row can be flagged."""
-    waited = 0; thr = 0.0; reordered = False
+    """-> (json, inference seconds, 429/5xx count, throttle seconds). Throttle = the rejected request's round trip PLUS the sleep
+    (FL.A6.b); it is reported apart from inference so the row can be flagged. A rejected 400 that is retried is provider
+    inference time (the model generated a bad call), so its round trip is added to the inference seconds. Every Infra raised
+    here carries `.thr`, the throttle seconds spent before giving up."""
+    waited = 0; thr = 0.0; bad = 0.0; reordered = False
     for i in range(retries):
         req = urllib.request.Request(URL, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {k}", "User-Agent": "a6-bench/1"})
         t0 = time.time()
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 if reordered: RETRY_STATS["cleared"] += 1
-                return json.load(r), time.time() - t0, waited, thr
+                return json.load(r), time.time() - t0 + bad, waited, thr
         except urllib.error.HTTPError as e:
             if e.code in (429, 503, 500, 502):
                 ra = e.headers.get("retry-after"); w = min(float(ra) if ra and re.match(r"^[\d.]+$", ra) else 2 ** i, 30)
-                time.sleep(w); thr += w; waited += 1; continue
+                time.sleep(w); thr += w if MUTATE == "nobill429" else time.time() - t0; waited += 1; continue
             if e.code == 400 and RETRY_400 and not reordered and body.get("tools"):
-                reordered = True; RETRY_STATS["retried"] += 1; body = dict(body, tools=list(body["tools"])); random.Random(RETRY_STATS["retried"]).shuffle(body["tools"])
+                bad += time.time() - t0; reordered = True; RETRY_STATS["retried"] += 1; body = dict(body, tools=list(body["tools"])); random.Random(RETRY_STATS["retried"]).shuffle(body["tools"])
                 continue
-            raise Infra(f"http {e.code}: {e.read()[:100]!r}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e: raise Infra(f"net {e}"[:100])
-    raise Infra("rate limited after retries")
+            raise Infra(f"http {e.code}: {e.read()[:100]!r}", thr)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e: raise Infra(f"net {e}"[:100], thr)
+    raise Infra("rate limited after retries", thr)
 
 
 def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
     """One agent doing one task. Returns the run row dict; appends per-turn rows."""
     t_start = time.time(); cmd = arm._cmd(); env = {"MANUK_CHROME": harness.chrome_exe()} if arm_name == "chrome-mcp" else {}
     cli = harness.Stdio(cmd, env); cli.hello()
-    traj = []; tm = tb = th = tt_ = 0.0; tin = tout = turns = cest = cany = 0; last = ""; note = ""; status = "ok"
+    traj = []; snaps = []; rows0 = len(turns_out); tm = tb = th = tt_ = 0.0; tin = tout = turns = cest = cany = 0; last = ""; note = ""; status = "ok"
     try:
         tl = cli.call("tools/list", {}).get("result", {}).get("tools", [])
         tools = [{"type": "function", "function": {"name": t["name"], "description": (t.get("description") or "")[:600], "parameters": t.get("inputSchema") or {"type": "object"}}} for t in tl]
         msgs = [{"role": "user", "content": prompt}]
         for ti in range(MAX_TURNS):
+            snap = json.dumps(tools) + json.dumps(msgs)  # the LCP over these runs after the task's clock stops (FL.A6.b)
             t_turn = time.time()
-            rf, rfa = reuse_frac(json.dumps(tools) + json.dumps(msgs), (MODEL, arm_name))
+            if MUTATE == "lcpclock": reuse_frac(snap, ("mutant",))
             r, ms, w429, thr = chat(k, {"model": MODEL, "messages": msgs, "tools": tools, "temperature": 0, **EFFORT})
             u = r.get("usage") or {}; a, b = u.get("prompt_tokens", 0), u.get("completion_tokens", 0); tin += a; tout += b; turns += 1
-            prov = (u.get("prompt_tokens_details") or {}).get("cached_tokens", ""); cest += round(a * rf); cany += round(a * rfa)
+            prov = (u.get("prompt_tokens_details") or {}).get("cached_tokens", ""); snaps.append((snap, a))
             m = r["choices"][0]["message"]; msgs.append({x: v for x, v in m.items() if x in ("role", "content", "tool_calls")}); last = m.get("content") or last
             tb_turn = 0.0; tname = ""; step = dict(model_s=round(ms, 3), calls=[])
             for tc in m.get("tool_calls") or []:
@@ -117,11 +122,15 @@ def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
                 msgs.append({"role": "tool", "tool_call_id": tc["id"], "content": out[:12000]})
             turn_s = time.time() - t_turn; hs = max(0.0, turn_s - ms - thr - tb_turn)
             traj.append(step); tm += ms; tb += tb_turn; th += hs; tt_ += thr
-            turns_out.append([*meta, ti + 1, round(ms, 3), round(thr, 3), round(tb_turn, 3), round(hs, 3), round(turn_s, 3), tname, a, b, f"429x{w429}" if w429 else "200", round(rf * 100, 1), prov, round(a * rf), round(a * rfa), u.get("prompt_time", ""), u.get("completion_time", "")])
+            turns_out.append([*meta, ti + 1, round(ms, 3), round(thr, 3), round(tb_turn, 3), round(hs, 3), round(turn_s, 3), tname, a, b, f"429x{w429}" if w429 else "200", "", prov, "", "", u.get("prompt_time", ""), u.get("completion_time", "")])
             if not m.get("tool_calls"): break
-    except Infra as e: status, note = "infra", str(e)
+    except Infra as e: status, note = "infra", str(e); tt_ += e.thr
     finally: cli.close()
     wall = time.time() - t_start
+    i_pct, i_est, i_any = (TURN_COLS.index(c) for c in ("reuse_pct", "cached_tok_est", "cached_tok_any"))
+    for row, (snap, a) in zip(turns_out[rows0:], snaps):
+        rf, rfa = reuse_frac(snap, (MODEL, arm_name)); row[i_pct] = round(rf * 100, 1)
+        row[i_est] = round(a * rf); row[i_any] = round(a * rfa); cest += row[i_est]; cany += row[i_any]
     ok = status == "ok" and layer2.score(last, expect)
     return dict(status="infra" if status == "infra" else ("pass" if ok else "fail"), success=int(ok), turns=turns, wall_s=round(wall, 3),
                 model_s=round(tm, 3), throttle_s=round(tt_, 3), browser_s=round(tb, 3), harness_s=round(wall - tm - tt_ - tb, 3), tokens_in=tin, tokens_out=tout, cached_tok_est=cest, cached_tok_any=cany, note=note, traj=traj, key_name=None)
@@ -226,21 +235,39 @@ def rd(p):
     L = [l.rstrip("\n").split("\t") for l in open(p)]; return [dict(zip(L[0], r)) for r in L[1:]]
 
 
+def rebill(runs, turns):
+    """Re-score rows written before FL.A6.b: on a turn that hit a 429/5xx, `harness_s` was the rejected requests' round trips.
+    Move it to `throttle_s` (turn and run), in memory; the raw files are not edited. Rows written since need no flag."""
+    k = lambda r: tuple(r[c] for c in ("commit", "model", "mode", "n", "arm", "task", "rep", "agent")); moved = {}
+    for t in turns:
+        if t["http"].startswith("429"):
+            h = float(t["harness_s"]); moved[k(t)] = moved.get(k(t), 0.0) + h
+            t["throttle_s"] = float(t["throttle_s"]) + h; t["harness_s"] = 0.0
+    for r in runs:
+        h = moved.pop(k(r), 0.0); r["throttle_s"] = float(r["throttle_s"]) + h; r["harness_s"] = float(r["harness_s"]) - h
+    # turn rows with no run row would silently drop time from the re-score (a killed batch): refuse
+    if any(moved.values()): sys.exit(f"refusing: {len(moved)} rebilled tasks have no run row")
+
+
 def cmd_report(a):
     """Headline = UNTHROTTLED seconds (wall minus provider 429 waits: free-tier TPM is 8000, which would otherwise be what is measured)."""
     runs = [r for r in rd(os.path.join(a.dir, "a6-runs.tsv")) if r["mode"] == "seq"]; out = []
+    tp = os.path.join(a.dir, "a6-turns.tsv"); turns = [t for t in rd(tp) if t["mode"] == "seq"] if os.path.exists(tp) else []
+    if a.rebill: rebill(runs, turns)
+    mb = lambda r: float(r["model_s"]) + float(r["browser_s"])
     un = lambda r: float(r["wall_s"]) - float(r["throttle_s"])
-    out.append("| arm | runs ok / pass / infra | median s/task unthrottled [per-rep medians min-max] | p90 s/task [per-rep] | median s/task incl. 429 waits | model s | browser s | harness s | browser share of unthrottled wall [per-rep] | turns |\n|---|---|---|---|---|---|---|---|---|---|")
+    out.append("| arm | runs ok / pass / infra | median s/task unthrottled [per-rep medians min-max] | p90 s/task [per-rep] | median s/task incl. 429 waits | model+browser s/task [per-rep medians] | model s | browser s | harness s | throttle s | worst per-turn harness s / mean | browser share of unthrottled wall [per-rep] | turns |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for arm in sorted({r["arm"] for r in runs}):
         rs = [r for r in runs if r["arm"] == arm and r["status"] != "infra"]; reps = sorted({r["rep"] for r in rs})
         med = [statistics.median(un(r) for r in rs if r["rep"] == p) for p in reps]
         p90 = [pct([un(r) for r in rs if r["rep"] == p], 0.9) for p in reps]
         sh = [sum(float(r["browser_s"]) for r in rs if r["rep"] == p) / sum(un(r) for r in rs if r["rep"] == p) * 100 for p in reps]
         f = lambda c: statistics.median(float(r[c]) for r in rs)
-        out.append(f"| {arm} | {len(rs)} / {sum(int(r['success']) for r in rs)} / {sum(r['arm'] == arm and r['status'] == 'infra' for r in runs)} | {band(med)} | {band(p90)} | {statistics.median(float(r['wall_s']) for r in rs):.1f} | {f('model_s'):.2f} | {f('browser_s'):.2f} | {f('harness_s'):.2f} | {band(sh)} % | {statistics.median(int(r['turns']) for r in rs)} |")
-    tp = os.path.join(a.dir, "a6-turns.tsv")
-    if os.path.exists(tp):
-        ts = [t for t in rd(tp) if t["mode"] == "seq" and t.get("cached_tok_est")]
+        hs = [float(t["harness_s"]) for t in turns if t["arm"] == arm]
+        mbm = [statistics.median(mb(r) for r in rs if r["rep"] == p) for p in reps]
+        out.append(f"| {arm} | {len(rs)} / {sum(int(r['success']) for r in rs)} / {sum(r['arm'] == arm and r['status'] == 'infra' for r in runs)} | {band(med)} | {band(p90)} | {statistics.median(float(r['wall_s']) for r in rs):.1f} | {band(mbm)} | {f('model_s'):.2f} | {f('browser_s'):.2f} | {f('harness_s'):.2f} | {f('throttle_s'):.2f} | {max(hs, default=0):.3f} / {statistics.mean(hs) if hs else 0:.3f} | {band(sh)} % | {statistics.median(int(r['turns']) for r in rs)} |")
+    if turns:
+        ts = [t for t in turns if t.get("cached_tok_est")]
         out.append("\n| arm | est. reuse vs previous request per rep | est. reuse vs any earlier request (radix) per rep | prefill s/turn | decode s/turn | browser s/turn | provider-reported cached_tokens / prompt tokens per rep |\n|---|---|---|---|---|---|---|")
         for arm in sorted({t["arm"] for t in ts}):
             at = [t for t in ts if t["arm"] == arm]; reps = sorted({t["rep"] for t in at})
@@ -257,6 +284,50 @@ def cmd_report(a):
     print("\n".join(out))
 
 
+def cmd_selftest(a):
+    """Stubbed provider and MCP server, no quota, no browser. A 429 (0.3 s round trip, 0.2 s retry-after), a retried 400 and a
+    slow reuse estimate must each land outside harness_s. Red controls: A6_MUTATE=nobill429 | lcpclock exit 1."""
+    global URL, RETRY_400, reuse_frac
+    import http.server
+    plan = []
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *x): pass
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"])); code = plan.pop(0) if plan else 200
+            if code != 200: time.sleep(0.3)
+            body = json.dumps({"choices": [{"message": {"role": "assistant", "content": "done"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 1}} if code == 200 else {"error": "stub"}).encode()
+            self.send_response(code); self.send_header("Content-Length", str(len(body)))
+            if code == 429: self.send_header("retry-after", "0.2")
+            self.end_headers(); self.wfile.write(body)
+    class Cli:
+        def __init__(self, *x): pass
+        def hello(self): pass
+        def close(self): pass
+        def call(self, *x): return {"result": {"tools": []}}
+    class Arm:
+        def _cmd(self): return []
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    URL = f"http://127.0.0.1:{srv.server_address[1]}/"; RETRY_400 = False; harness.Stdio = Cli; real = reuse_frac
+    def slow(*x): time.sleep(0.3); return real(*x)
+    reuse_frac = slow; fails = []
+    def one(label, codes, retry400=False):
+        global RETRY_400
+        plan[:] = codes; RETRY_400 = retry400; turns = []
+        if retry400: chat_body = {"tools": [1, 2]}; _, ms, _, thr = chat("k", chat_body); return ms, thr
+        r = run_task("k", "stub", Arm(), "p", "done", [""] * 9, turns)
+        hs = [t[TURN_COLS.index("harness_s")] for t in turns]
+        print(f"{label}: status {r['status']} model {r['model_s']} throttle {r['throttle_s']} harness/turn {hs} harness/task {r['harness_s']}")
+        return r, hs
+    def check(name, ok):
+        if not ok: fails.append(name)
+    r, hs = one("429 then 200", [429]); check("429 round trip + sleep in throttle_s", r["throttle_s"] >= 0.49); check("429 turn harness <= 0.05", hs and max(hs) <= 0.05)
+    r, hs = one("429 x6", [429] * 6); check("exhausted retries keep their throttle_s", r["status"] == "infra" and r["throttle_s"] >= 2.9)
+    ms, thr = one("400 retried", [400], True); print(f"400 retried: model {ms:.3f} throttle {thr:.3f}"); check("rejected 400 round trip in model_s", ms >= 0.3 and thr == 0)
+    srv.shutdown()
+    print("selftest FAIL: " + "; ".join(fails) if fails else "selftest OK")
+    sys.exit(1 if fails else 0)
+
+
 def cmd_mutcheck(a):
     """The A6_MUTATE=sleep1 gate: the injected 1 s per tool call must land in browser_s (not model or harness)."""
     def tot(d):
@@ -271,9 +342,10 @@ def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--ab-retry", action="store_true"); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
     c = sp.add_parser("conc"); c.add_argument("--arm", required=True); c.add_argument("--n", type=int, required=True); c.add_argument("--tasks-per", type=int, default=3); c.add_argument("--rep", type=int, default=1); c.add_argument("--out", required=True); c.add_argument("--traj", required=True); c.add_argument("--scale", type=float, default=1.0)
-    r = sp.add_parser("report"); r.add_argument("dir")
+    r = sp.add_parser("report"); r.add_argument("dir"); r.add_argument("--rebill", action="store_true", help="for rows written before FL.A6.b: move 429-turn harness_s to throttle_s")
+    sp.add_parser("selftest")
     m = sp.add_parser("mutcheck"); m.add_argument("clean"); m.add_argument("mut")
-    a = ap.parse_args(); {"seq": cmd_seq, "conc": cmd_conc, "report": cmd_report, "mutcheck": cmd_mutcheck}[a.cmd](a)
+    a = ap.parse_args(); {"seq": cmd_seq, "conc": cmd_conc, "report": cmd_report, "selftest": cmd_selftest, "mutcheck": cmd_mutcheck}[a.cmd](a)
 
 
 if __name__ == "__main__": main()

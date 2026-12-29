@@ -326,7 +326,7 @@ bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.
 
 **Agents**
 - Per-action time within 2x of Lightpanda while keeping real layout (today about 5x), and memory per agent within 2x.
-- End to end at least 3x the Chrome-backed MCP server with a fast model (today 1.96x), with local and other fast-inference
+- End to end at least 3x the Chrome-backed MCP server with a fast model (today 2.61x), with local and other fast-inference
   drivers added to the measurement.
 - 1,000-flow soak with 100% identical replay (today 0 crashes and 0 hangs, replay not yet 100%).
 
