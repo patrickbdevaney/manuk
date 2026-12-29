@@ -5252,3 +5252,18 @@ Gate: `engine/page/tests/fl_h13a_data_url_scripts.rs`.
 - Grid min-content (`taffy_tree.rs`, `mark_clipped_grid_items`): a scroll-container item in an `auto`/`fr`
   column counts only padding and border; in a `min-content`/`max-content` column it counts its text.
   Measured in Chrome 145.
+
+## Which sheets reach which elements (FL.H1.6)
+
+- A `<link>` with `disabled`, or `rel="alternate stylesheet"`, is not a source, not fetched, and not
+  an "`@import`" when its text is already in `external` (`link_sheet_applies`, page). `link.disabled`
+  reflects, so a theme toggle turns it on. developer.chrome.com ships its dark theme this way.
+- A shadow root's `<style>` (and adopted sheets, materialised as one) is **not** a document source.
+  `cascade_via_stylo_sized` adds them itself, each with its root as `scope`; `RuleIndex` and
+  `PseudoIndex` match a scoped rule only inside that root (`in_scope`). Listed as document sheets,
+  pypi.org's donation widget's `.banner { position:fixed; transform:… }` moved the page's hero away.
+  Still open: `:host`/`::slotted` do not match in the Stylo index, document rules still pierce shadow
+  trees, and `shadow.innerHTML =` removes adopted sheets.
+- `MinimalCascade` has no custom properties, and Stylo's servo build does not hand us background
+  images, so a `var()` background painted **nothing**. The raw value is kept (`background_var`) and
+  substituted from the element's computed custom properties in the recovery step (`resolve_vars`).

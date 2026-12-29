@@ -2042,9 +2042,18 @@ fn cascade_fingerprint(
 /// codebase is not the same as the feature being reachable from the pixels.
 fn collect_style_sources(dom: &Dom, base: &str) -> Vec<StyleSource> {
     let mut out = Vec::new();
+    // ⚠⚠ **A SHADOW ROOT'S `<style>` IS NOT A DOCUMENT SHEET** (FL.H1.6). The cascade collects those
+    // itself, scoped to their root (`collect_shadow_stylesheets`); listing them here as well applied
+    // every one of them to the whole document — pypi.org's donation widget's `.banner` moved the
+    // page's own hero off screen.
+    let in_shadow: std::collections::HashSet<NodeId> = dom
+        .all_shadow_roots()
+        .into_iter()
+        .flat_map(|root| dom.descendants(root))
+        .collect();
     for n in dom.flat_descendants(dom.root()) {
         match dom.tag_name(n) {
-            Some("style") => {
+            Some("style") if !in_shadow.contains(&n) => {
                 let media = dom
                     .element(n)
                     .and_then(|e| e.attr("media"))
@@ -2052,20 +2061,10 @@ fn collect_style_sources(dom: &Dom, base: &str) -> Vec<StyleSource> {
                 out.push(StyleSource::Inline(dom.text_content(n), media));
             }
             Some("link") => {
-                if let Some(el) = dom.element(n) {
-                    let is_sheet = el
-                        .attr("rel")
-                        .map(|r| {
-                            r.split_ascii_whitespace()
-                                .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                        })
-                        .unwrap_or(false);
-                    if is_sheet {
-                        if let Some(href) = el.attr("href").map(str::trim).filter(|h| !h.is_empty())
-                        {
-                            let media = el.attr("media").map(str::to_string);
-                            out.push(StyleSource::External(resolve_url(base, href), media));
-                        }
+                if let Some(el) = dom.element(n).filter(|el| link_sheet_applies(el)) {
+                    if let Some(href) = el.attr("href").map(str::trim).filter(|h| !h.is_empty()) {
+                        let media = el.attr("media").map(str::to_string);
+                        out.push(StyleSource::External(resolve_url(base, href), media));
                     }
                 }
             }
@@ -2073,6 +2072,26 @@ fn collect_style_sources(dom: &Dom, base: &str) -> Vec<StyleSource> {
         }
     }
     out
+}
+
+/// `rel=stylesheet`, whether or not the sheet is switched on.
+fn is_sheet_link(el: &manuk_dom::ElementData) -> bool {
+    el.attr("rel").is_some_and(|r| {
+        r.split_ascii_whitespace()
+            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
+    })
+}
+
+/// A `<link>` whose sheet styles the document. `disabled` and `rel="alternate stylesheet"` are sheets
+/// the page ships **switched off** (developer.chrome.com's dark theme): neither fetched nor applied
+/// until a script turns them on.
+fn link_sheet_applies(el: &manuk_dom::ElementData) -> bool {
+    is_sheet_link(el)
+        && el.attr("disabled").is_none()
+        && !el.attr("rel").is_some_and(|r| {
+            r.split_ascii_whitespace()
+                .any(|t| t.eq_ignore_ascii_case("alternate"))
+        })
 }
 
 /// Enumerate all external subresources (`<link rel=stylesheet>`, `<script src>`,
@@ -2843,12 +2862,7 @@ fn collect_subresources(dom: &Dom, base: &str) -> Vec<Subresource> {
     for n in dom.flat_descendants(dom.root()) {
         match dom.tag_name(n) {
             Some("link") => {
-                let is_sheet = attr(n, "rel")
-                    .map(|r| {
-                        r.split_ascii_whitespace()
-                            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                    })
-                    .unwrap_or(false);
+                let is_sheet = dom.element(n).is_some_and(link_sheet_applies);
                 if is_sheet {
                     if let Some(href) = attr(n, "href").filter(|h| !h.trim().is_empty()) {
                         out.push(Subresource {
@@ -5311,14 +5325,7 @@ fn initial_sheets_with_external(
             }
             Some("link") => {
                 let Some(el) = dom.element(n) else { continue };
-                let is_sheet = el
-                    .attr("rel")
-                    .map(|r| {
-                        r.split_ascii_whitespace()
-                            .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                    })
-                    .unwrap_or(false);
-                if !is_sheet {
+                if !link_sheet_applies(el) {
                     continue;
                 }
                 let Some(href) = el.attr("href").map(str::trim).filter(|h| !h.is_empty()) else {
@@ -8964,10 +8971,7 @@ impl Page {
             .filter(|n| !self.sheet_link_events_done.contains(n))
             .filter_map(|n| {
                 let el = self.dom.element(n)?;
-                let is_sheet = el.attr("rel").is_some_and(|r| {
-                    r.split_ascii_whitespace()
-                        .any(|t| t.eq_ignore_ascii_case("stylesheet"))
-                });
+                let is_sheet = link_sheet_applies(el);
                 let href = el.attr("href").map(str::trim).filter(|h| !h.is_empty())?;
                 if !is_sheet {
                     return None;
@@ -14038,8 +14042,20 @@ impl Page {
         // catch it reliably.
         let mut imported_urls: Vec<&String> = external.keys().collect();
         imported_urls.sort();
+        // A switched-off `<link>`'s sheet may be in `external` (preloaded, or disabled after it
+        // arrived); it is named by the document, so it is not an import.
+        let off: std::collections::HashSet<String> = self
+            .dom
+            .flat_descendants(self.dom.root())
+            .into_iter()
+            .filter_map(|n| self.dom.element(n))
+            .filter(|el| is_sheet_link(el) && !link_sheet_applies(el))
+            .filter_map(|el| el.attr("href"))
+            .map(|h| resolve_url(&self.final_url, h.trim()))
+            .collect();
         let imported: Vec<StyleSource> = imported_urls
             .into_iter()
+            .filter(|url| !off.contains(*url))
             .filter(|url| {
                 !sources
                     .iter()

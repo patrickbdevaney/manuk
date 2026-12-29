@@ -1292,6 +1292,14 @@ pub fn cascade_via_stylo_sized(
     // USABLE.1.b…b.a.a.a: a warm pass re-parsed every sheet (~12 ms on the apnews-shaped page) although
     // the sources are byte-identical. The parsed sheets and the lock they were wrapped with are kept
     // keyed on (sources, quirks); MANUK_NO_SHEET_CACHE=1 bypasses it (the gate's red mutant).
+    // ⚠⚠ **A SHADOW ROOT'S SHEETS GO IN WITH THEIR SCOPE** (FL.H1.6). The caller passes document
+    // sheets only; these are matched against elements inside their own root (`in_scope`). Handed in
+    // unscoped, pypi.org's donation widget's `.banner` moved the page's own hero off screen.
+    let shadow = MinimalCascade::collect_shadow_stylesheets(dom);
+    let shadow_sheets: Vec<Stylesheet> = shadow.iter().map(|s| s.sheet.clone()).collect();
+    // Same bound on deep `var()` chains as the document sheets get (`style=` is already covered).
+    let shadow_safe = bound_var_depth(dom, &shadow_sheets).0;
+    let shadow_sheets = shadow_safe.unwrap_or(shadow_sheets);
     let sheet_key: Option<u64> = if crate::incr::env_on("MANUK_NO_SHEET_CACHE") {
         None
     } else {
@@ -1299,7 +1307,10 @@ pub fn cascade_via_stylo_sized(
         let mut h = std::collections::hash_map::DefaultHasher::new();
         UA_CSS.hash(&mut h);
         format!("{:?}", qm).hash(&mut h);
-        for sh in sheets {
+        for sh in &shadow {
+            sh.scope.map(|n| n.0).hash(&mut h);
+        }
+        for sh in sheets.iter().chain(&shadow_sheets) {
             sh.source().hash(&mut h);
         }
         Some(h.finish())
@@ -1358,7 +1369,14 @@ pub fn cascade_via_stylo_sized(
     // its own `RuleIndex` and merges the winners itself (see `cascade_element`). Stamping the sheet
     // truthfully is what lets that merge sort on origin instead of on position.
     let ua_sheet = Stylesheet::parse(UA_CSS);
-    let all_sheets: Vec<&Stylesheet> = std::iter::once(&ua_sheet).chain(sheets.iter()).collect();
+    let all_sheets: Vec<&Stylesheet> = std::iter::once(&ua_sheet)
+        .chain(sheets.iter())
+        .chain(shadow_sheets.iter())
+        .collect();
+    // Parallel to `all_sheets`: `None` = a UA or document sheet.
+    let scopes: Vec<Option<NodeId>> = std::iter::repeat_n(None, 1 + sheets.len())
+        .chain(shadow.iter().map(|s| s.scope))
+        .collect();
     {
         let guard = lock.read();
         for (i, sheet) in all_sheets.iter().enumerate() {
@@ -1467,7 +1485,7 @@ pub fn cascade_via_stylo_sized(
     let (index, pseudo_index) = if let Some(hit) = cached_index {
         hit
     } else {
-        let mut index = RuleIndex::build(&stylo_sheets, &guard, stylist.device(), qm);
+        let mut index = RuleIndex::build(&stylo_sheets, &scopes, &guard, stylist.device(), qm);
         {
             // The `@container` supplement — author sheets only (the UA sheet has none).
             let author: Vec<&Stylesheet> = sheets.iter().collect();
@@ -1488,6 +1506,7 @@ pub fn cascade_via_stylo_sized(
         // plays for element rules, applied to the path that never got it. See `PseudoIndex`.
         let pseudo_index = std::rc::Rc::new(PseudoIndex::build(
             &stylo_sheets,
+            &scopes,
             &guard,
             stylist.device(),
             qm,
@@ -2427,14 +2446,15 @@ fn finish_passes(
                     cs.mask_image = m
                         .mask_image_var
                         .as_deref()
-                        .and_then(|v| resolve_mask_var(v, &cs.custom_properties));
+                        .and_then(|v| resolve_vars(v, &cs.custom_properties, 0))
+                        .and_then(|v| crate::first_css_url(&v));
                 }
                 // `background-image` (url + gradients), `text-decoration`, and `list-style` are taken
                 // from MinimalCascade for the same reason as `visibility`: Stylo's servo build models
                 // them as generic image/keyword types we would have to reimplement to consume. Dropping
                 // them was not cosmetic — a gradient hero, an underlined link and a bulleted list are
                 // three of the most common things on a web page, and all three rendered as nothing.
-                cs.background_images = m.background_images.clone();
+                cs.background_images = recovered_backgrounds(&m, &cs.custom_properties);
                 cs.background_size = m.background_size;
                 // `background-position` recovered from MinimalCascade so the shipping path places a sprite/
                 // logo where the design put it (Stylo's servo build models it as a generic `Position`).
@@ -2544,9 +2564,10 @@ fn finish_passes(
                             p.mask_image = mp
                                 .mask_image_var
                                 .as_deref()
-                                .and_then(|v| resolve_mask_var(v, &p.custom_properties));
+                                .and_then(|v| resolve_vars(v, &p.custom_properties, 0))
+                                .and_then(|v| crate::first_css_url(&v));
                         }
-                        p.background_images = mp.background_images.clone();
+                        p.background_images = recovered_backgrounds(mp, &p.custom_properties);
                         p.background_size = mp.background_size;
                         p.background_position = mp.background_position;
                         p.background_repeat = mp.background_repeat;
@@ -3359,6 +3380,14 @@ struct RuleIndex {
     /// The next rank an anonymous layer takes. Anonymous layers are ordered among themselves and
     /// against named ones by declaration order, so they share the same counter space.
     next_layer: u16,
+    /// The shadow root of the sheet the walk is inside (`None` = document), carried as state like
+    /// `cur_layer`.
+    cur_scope: Option<NodeId>,
+}
+
+/// A shadow root's rule matches only elements inside that root.
+fn in_scope(dom: &Dom, node: NodeId, scope: Option<NodeId>) -> bool {
+    scope.is_none_or(|root| dom.enclosing_shadow_root(node) == Some(root))
 }
 
 /// **Unlayered author declarations BEAT layered ones, regardless of document order** (CSS Cascade 5
@@ -3534,11 +3563,13 @@ struct IndexedRule {
     /// matching element's nearest ancestor container. Nesting levels AND together; the comma
     /// list inside one level ORs (Stylo's own `container_condition_matches` semantics).
     cq: Vec<ServoArc<Vec<ContainerCondition>>>,
+    scope: Option<NodeId>,
 }
 
 impl RuleIndex {
     fn build(
         sheets: &[ServoArc<StyloStylesheet>],
+        scopes: &[Option<NodeId>],
         guard: &SharedRwLockReadGuard<'_>,
         device: &Device,
         qm: QuirksMode,
@@ -3553,10 +3584,12 @@ impl RuleIndex {
             layer_names: Vec::new(),
             cur_layer: UNLAYERED,
             next_layer: 0,
+            cur_scope: None,
         };
         let mut order = 0usize;
         let mut cq_stack: Vec<ServoArc<Vec<ContainerCondition>>> = Vec::new();
-        for sheet in sheets {
+        for (sheet, &scope) in sheets.iter().zip(scopes) {
+            idx.cur_scope = scope;
             let rank = origin_rank(sheet.contents.read_with(guard).origin);
             let rules = sheet.contents.read_with(guard).rules(guard);
             idx.add_rules(
@@ -3619,6 +3652,7 @@ impl RuleIndex {
                 order: *order,
                 block: block.clone(),
                 cq: cq_stack.to_vec(),
+                scope: self.cur_scope,
             });
             match key {
                 Some((0, v)) => self.by_id.entry(v).or_default().push(i),
@@ -4023,6 +4057,8 @@ impl RuleIndex {
         qm: QuirksMode,
     ) {
         let mut order = self.rules.len();
+        // Document sheets only.
+        self.cur_scope = None;
         for sheet in sheets {
             let src = sheet.source();
             if !src.contains("@container") {
@@ -4128,6 +4164,7 @@ struct PseudoRule {
     /// of two other things staying true — but it should not be mistaken for what is load-bearing.
     order: usize,
     block: ServoArc<stylo::shared_lock::Locked<PropertyDeclarationBlock>>,
+    scope: Option<NodeId>,
 }
 
 /// **The `::before`/`::after` rules, collected ONCE per document instead of per element.**
@@ -4170,16 +4207,19 @@ struct PseudoIndex {
     /// spelling (`p:first-letter`), so both spellings arrive here already parsed — the reason this
     /// pseudo did nothing for 1077 ticks was that nobody ever asked `sel.pseudo_element()` about it.
     first_letter: Vec<PseudoRule>,
+    cur_scope: Option<NodeId>,
 }
 
 impl PseudoIndex {
     fn build(
         sheets: &[ServoArc<StyloStylesheet>],
+        scopes: &[Option<NodeId>],
         guard: &SharedRwLockReadGuard<'_>,
         device: &Device,
         qm: QuirksMode,
     ) -> Self {
         let mut idx = PseudoIndex {
+            cur_scope: None,
             before: Vec::new(),
             after: Vec::new(),
             first_letter: Vec::new(),
@@ -4188,7 +4228,8 @@ impl PseudoIndex {
             idx_first_letter: BucketIndex::default(),
         };
         let mut order = 0usize;
-        for sheet in sheets {
+        for (sheet, &scope) in sheets.iter().zip(scopes) {
+            idx.cur_scope = scope;
             let rank = origin_rank(sheet.contents.read_with(guard).origin);
             let rules = sheet.contents.read_with(guard).rules(guard);
             idx.collect(&rules, guard, device, qm, &mut order, rank);
@@ -4235,6 +4276,7 @@ impl PseudoIndex {
                                 spec: sel.specificity(),
                                 order: *order,
                                 block: sr.block.clone(),
+                                scope: self.cur_scope,
                             });
                         }
                         *order += 1;
@@ -4416,6 +4458,9 @@ fn cascade_pseudo(
     )> = Vec::new();
     for i in picked {
         let r = &all[i as usize];
+        if !in_scope(el.dom, el.node, r.scope) {
+            continue;
+        }
         let mut ctx = MatchingContext::new(
             MatchingMode::ForStatelessPseudoElement,
             None,
@@ -5042,7 +5087,7 @@ fn cascade_one_element(
                 continue;
             }
         }
-        if matches_selector(&r.sel, 0, None, el, &mut ctx) {
+        if in_scope(dom, node, r.scope) && matches_selector(&r.sel, 0, None, el, &mut ctx) {
             // A rule nested under `@container` applies only if EVERY nesting level has a matching
             // condition (comma list within a level = OR — Stylo's `container_condition_matches`
             // semantics). On the unsized first pass (`!cq_active`) they are held off wholesale:
@@ -5841,44 +5886,65 @@ fn honest_supports(cond: &stylo::stylesheets::supports_rule::SupportsCondition) 
     Some(supports_condition(&rewritten.to_css_string()))
 }
 
-/// Substitute `var(--x)` (no fallback handling beyond the simple form) in a `mask` value from the
-/// element's computed custom properties and return its first `url(...)`.
-fn resolve_mask_var(
+/// MinimalCascade has no custom properties: a `var()` background is parsed here, once they are known.
+fn recovered_backgrounds(
+    m: &crate::ComputedStyle,
+    props: &[(std::sync::Arc<str>, std::sync::Arc<str>)],
+) -> Vec<crate::BackgroundImage> {
+    match &m.background_var {
+        Some(v) => resolve_vars(v, props, 0)
+            .map(|v| crate::parse_background_images(&v))
+            .unwrap_or_default(),
+        None => m.background_images.clone(),
+    }
+}
+
+/// Substitute every `var(--x, fallback)` in `v` from the element's computed custom properties
+/// (whose own `var()`s Stylo has already resolved). `None` if one has neither a value nor a fallback.
+fn resolve_vars(
     v: &str,
     props: &[(std::sync::Arc<str>, std::sync::Arc<str>)],
+    depth: u32,
 ) -> Option<String> {
+    if depth > 16 {
+        return None;
+    }
     let mut out = String::new();
     let mut rest = v;
     while let Some(i) = rest.find("var(") {
         out.push_str(&rest[..i]);
         let after = &rest[i + 4..];
-        let end = after.find([',', ')'])?;
-        let name = after[..end].trim();
-        let val = props
-            .iter()
-            .find(|(k, _)| &**k == name)
-            .map(|(_, v)| v.as_ref())?;
-        out.push_str(val);
-        // Skip to the matching close paren of this var(...).
-        let mut depth = 1;
-        let mut j = 0;
+        let (mut open, mut comma, mut close) = (0u32, None, None);
         for (k, c) in after.char_indices() {
             match c {
-                '(' => depth += 1,
-                ')' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        j = k + 1;
-                        break;
-                    }
+                '(' => open += 1,
+                ')' if open == 0 => {
+                    close = Some(k);
+                    break;
                 }
+                ')' => open -= 1,
+                ',' if open == 0 && comma.is_none() => comma = Some(k),
                 _ => {}
             }
         }
-        rest = &after[j..];
+        let close = close?;
+        let name = after[..comma.unwrap_or(close)].trim();
+        match props.iter().find(|(k, _)| &**k == name) {
+            Some((_, val)) => out.push_str(val),
+            None => out.push_str(&resolve_vars(
+                after[comma? + 1..close].trim(),
+                props,
+                depth + 1,
+            )?),
+        }
+        // A pathological chain of tokens must not grow without bound.
+        if out.len() > 1 << 16 {
+            return None;
+        }
+        rest = &after[close + 1..];
     }
     out.push_str(rest);
-    crate::first_css_url(&out)
+    Some(out)
 }
 
 /// Replace every declaration naming a [`PARSE_ONLY_LONGHANDS`] property with [`NEVER_SUPPORTED`],
