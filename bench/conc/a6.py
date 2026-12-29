@@ -6,13 +6,17 @@ Subcommands:
   seq   --arms .. --reps R --out DIR        sequential (N=1) tasks, arms interleaved in random order per (task, rep)
   conc  --arm A --n N --tasks-per K --out DIR   N concurrent agents, K tasks each; tasks/min + peak PSS
   mutcheck CLEAN MUT                        exit 1 unless MUT's browser seconds exceed CLEAN's by >= 0.8 s per tool call (A6_MUTATE gate)
+  seq --driver agy          the same tasks through the Antigravity CLI (`agy -p`, Gemini; FL.A6.g). The arm's MCP server is a
+                            workspace plugin in a per-run temp dir (the owner's agy config is not edited), behind `mcp-proxy`,
+                            which times every tools/call. A6_AGY = the binary; missing or signed-out agy exits 3 with no rows.
+  mcp-proxy LOG -- CMD..    (internal) stdio pass-through that logs each tools/call round trip
   report DIR [--rebill]                     per-arm median/p90 s/task, browser share, tasks/min table (markdown)
   selftest                                  stubbed 429/400/slow-reuse: none may land in harness_s
 Env: MANUK_CHROME_PIN (required), A6_PROVIDER (groq|cerebras, default groq), A6_KEY (name of the key var; default GROQ_API_KEY_2,
 or CEREBRAS_API_KEY for cerebras; a missing key exits 3 before any row is written), A6_MUTATE=sleep1 (1 s added to every
 tool call, inside the tool path: the browser share must rise by ~1 s per tool call).
 """
-import argparse, json, os, random, re, statistics, sys, tempfile, threading, time, urllib.request, urllib.error
+import argparse, json, os, random, re, shutil, signal, statistics, subprocess, sys, tempfile, threading, time, urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -136,6 +140,119 @@ def run_task(k, arm_name, arm, prompt, expect, meta, turns_out):
                 model_s=round(tm, 3), throttle_s=round(tt_, 3), browser_s=round(tb, 3), harness_s=round(wall - tm - tt_ - tb, 3), tokens_in=tin, tokens_out=tout, cached_tok_est=cest, cached_tok_any=cany, note=note, traj=traj, key_name=None)
 
 
+AGY = os.environ.get("A6_AGY", os.path.expanduser("~/.local/bin/agy"))
+AGY_DEFAULT_MODEL = "gemini-4-hydrogen-low"  # lowest one-shot latency of the four Gemini "-low" models `agy models` lists (2026-12-29)
+# Neutral, distinct per arm: agy caches each server's tool schemas by name, so one shared name could serve another arm's list.
+AGY_PLUGIN = {"engine-proc-full": "a6a", "chrome-mcp": "a6b", "pw-proc": "a6c"}
+AGY_CACHE = os.path.expanduser("~/.gemini/antigravity-cli/mcp/")
+
+
+def cmd_mcpproxy(a):
+    """Stdio MCP pass-through. The clock of a tools/call starts before the request is forwarded, so A6_MUTATE=sleep1 is inside it."""
+    ch = subprocess.Popen(a.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    pending = {}
+    def up():
+        for line in sys.stdin.buffer:
+            try: m = json.loads(line)
+            except ValueError: m = None
+            if isinstance(m, dict) and m.get("method") == "tools/call":
+                pending[m.get("id")] = (m["params"].get("name"), time.time())
+                if MUTATE == "sleep1": time.sleep(1.0)
+            ch.stdin.write(line); ch.stdin.flush()
+        ch.stdin.close()
+    threading.Thread(target=up, daemon=True).start()
+    with open(a.log, "a") as log:
+        for line in ch.stdout:
+            try: m = json.loads(line)
+            except ValueError: m = None
+            if isinstance(m, dict) and "method" not in m and m.get("id") in pending:
+                name, t0 = pending.pop(m["id"]); log.write(json.dumps(dict(name=name, t0=t0, t1=time.time())) + "\n"); log.flush()
+            sys.stdout.buffer.write(line); sys.stdout.buffer.flush()
+    ch.wait()
+
+
+def agy_ready(model):
+    """Exit 3 (before any row or directory) unless agy exists, is signed in and lists `model`."""
+    try: p = subprocess.run([AGY, "models"], capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e: print(f"refusing: agy not runnable ({type(e).__name__}) (exit 3, no rows)", file=sys.stderr); sys.exit(3)
+    if p.returncode or model not in [l.split("\t")[0].strip() for l in p.stdout.splitlines()]:
+        print(f"refusing: agy models rc={p.returncode}, {model!r} not available (signed out?) (exit 3, no rows)", file=sys.stderr); sys.exit(3)
+
+
+def agy_parse(events, calls, server, t_end):
+    """-> (turns, offtool). `events` = [(receive time, event)], `calls` = the proxy log. A turn = one agent_response and the tool
+    steps after it (their events can lag, so a turn's own clock can be shorter than model + browser; harness is clamped at 0). browser_s comes from the proxy log only; model_s is agy's own duration of the response step. offtool = every
+    tool step that is not a call to the arm's server or a read of agy's cached schema of it, as (name, succeeded)."""
+    turns, off, steps = [], [], []; start = None
+    for t, ev in events:
+        if ev.get("event") == "init": start = t
+        if ev.get("event") != "step_update": continue
+        s = ev["step_update"]
+        if s.get("state") == "ACTIVE" or s.get("step_type") not in ("agent_response", "tool"): continue
+        if s["step_type"] == "agent_response":
+            u = s.get("usage") or {}; cr = u.get("cache_read_tokens", 0)
+            turns.append(dict(start=turns[-1]["end"] if turns else (start or t), done=t, end=t, model_s=float(s.get("duration_seconds") or 0),
+                              tin=u.get("input_tokens", 0) + cr, tout=u.get("output_tokens", 0), cached=cr, tool="", browser_s=0))
+            continue
+        name = s.get("tool_name", ""); par = (s.get("tool_info") or {}).get("parameters") or {}
+        mine = name == "call_mcp_tool" and par.get("ServerName") == server
+        path = os.path.normpath(str(par.get("Path") or par.get("AbsolutePath") or par.get("DirectoryPath") or "/"))
+        schema = name in ("read_file", "view_file", "list_dir") and (path + "/").startswith(AGY_CACHE + server + "/")
+        if mine and turns: steps.append((par.get("ToolName"), len(turns) - 1))
+        if not (mine or schema): off.append((name, s.get("state") == "DONE" and "error" not in (s.get("tool_info") or {})))
+        if turns: turns[-1]["end"] = t; turns[-1]["tool"] = par.get("ToolName", name) if mine else name
+    if turns: turns[-1]["end"] = max(turns[-1]["end"], min(t_end, events[-1][0]))
+    # Calls are matched to steps by name, in order, not by time: agy's events arrive after the fact, so clock windows mis-bill.
+    for c in sorted(calls, key=lambda c: c["t0"]):
+        j = next((j for j, st in enumerate(steps) if st[0] == c["name"]), None)
+        if turns: turns[steps.pop(j)[1] if j is not None else -1]["browser_s"] += c["t1"] - c["t0"]
+    return turns, off
+
+
+def run_agy_task(arm_name, arm, prompt, expect, meta, turns_out):
+    """One task through `agy -p`. wall_s includes agy's process start (harness), as `claude -p` rows do."""
+    cmd = arm._cmd(); name = AGY_PLUGIN[arm_name]; server = f"{name}_{name}"
+    tmp = tempfile.mkdtemp(prefix="a6agy-"); log = os.path.join(tmp, "calls.jsonl"); work = os.path.join(tmp, "ws"); pl = os.path.join(work, ".agents/plugins", name)
+    os.makedirs(pl)
+    env = {k: os.environ[k] for k in ("MANUK_CHROME_PIN", "A6_MUTATE") if k in os.environ}
+    if arm_name == "chrome-mcp": env["MANUK_CHROME"] = harness.chrome_exe()
+    json.dump({"name": name}, open(os.path.join(pl, "plugin.json"), "w"))
+    json.dump({"mcpServers": {name: {"command": sys.executable, "args": ["-I", os.path.abspath(__file__), "mcp-proxy", log, "--", *cmd], "env": env}}}, open(os.path.join(pl, "mcp_config.json"), "w"))
+    # agy also gates an MCP navigate (seen on browser_navigate) behind execute_url: allow the local fixture server only.
+    host = re.search(r"http://(127\.0\.0\.1:\d+)", prompt)
+    allow = [f"mcp({server}/*)"] + ([f"execute_url({host.group(1)})"] if host else [])
+    settings = {"trustedWorkspaces": [work], "permissions": {"allow": allow, "deny": ["command(*)", "write_file(*)", "read_url(*)"]}}
+    t_start = time.time()
+    p = subprocess.Popen([AGY, "-p", prompt, "--model", MODEL, "--output-format", "stream-json", "--print-timeout", "400s", "--settings", json.dumps(settings)],
+                         cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    def kill():
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except OSError: pass
+    timer = threading.Timer(420, kill); timer.start(); err = []
+    drain = threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True); drain.start()
+    events = []
+    for line in p.stdout:
+        try: events.append((time.time(), json.loads(line)))
+        except ValueError: pass
+    p.wait(); t_end = time.time(); wall = t_end - t_start; timer.cancel(); drain.join(5)
+    res = next((e["result"] for _, e in events if e.get("event") == "result"), {})
+    calls = [json.loads(l) for l in open(log)] if os.path.exists(log) else []
+    turns, off = agy_parse(events, calls, server, t_end)
+    shutil.rmtree(tmp, ignore_errors=True)
+    for i, t in enumerate(turns):
+        ts = t["end"] - t["start"]
+        turns_out.append([*meta, i + 1, round(t["model_s"], 3), 0.0, round(t["browser_s"], 3), round(max(0.0, ts - t["model_s"] - t["browser_s"]), 3), round(ts, 3), t["tool"], t["tin"], t["tout"], "200", "", t["cached"], "", "", "", ""])
+    answer = res.get("response") or ""; infra = res.get("status") != "SUCCESS" or not turns or not answer
+    used = [n for n, ok in off if ok]
+    note = (f"rc={p.returncode} status={res.get('status')} {''.join(err)[:120]}" if infra else
+            (f"offtool succeeded: {','.join(used)}" if used else f"offtool refused: {','.join(n for n, _ in off)}" if off else ""))
+    ok = not infra and not used and layer2.score(answer, expect)
+    tm = sum(t["model_s"] for t in turns); tb = sum(c["t1"] - c["t0"] for c in calls)
+    return dict(status="infra" if infra else ("pass" if ok else "fail"), success=int(ok), turns=len(turns), wall_s=round(wall, 3), model_s=round(tm, 3), throttle_s=0.0,
+                browser_s=round(tb, 3), harness_s=round(wall - tm - tb, 3), tokens_in=sum(t["tin"] for t in turns), tokens_out=sum(t["tout"] for t in turns),
+                cached_tok_est="", cached_tok_any="", note=note)
+
+
 def wr(path, cols, rows):
     new = not os.path.exists(path) or not os.path.getsize(path)
     with open(path, "a") as f:
@@ -174,11 +291,15 @@ def pick_traj(path, arm, task):
 
 
 def cmd_seq(a):
-    global RETRY_400
-    keys = a.keys or (["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"] if PROVIDER == "groq" else [os.environ.get("A6_KEY", KEY_VAR)]); pin = harness.pin(); cm = layer2.commit()
+    global RETRY_400, MODEL
+    agy = a.driver == "agy"
+    if agy:
+        MODEL = os.environ.get("A6_MODEL", AGY_DEFAULT_MODEL); agy_ready(MODEL)
+    keys = [] if agy else a.keys or (["GROQ_API_KEY_2", "GROQ_API_KEY_3", "GROQ_API_KEY_4"] if PROVIDER == "groq" else [os.environ.get("A6_KEY", KEY_VAR)]); pin = harness.pin(); cm = layer2.commit()
     for kn in keys: key(kn)  # every key checked before the output dir or any row exists: missing -> exit 3, no rows
     os.makedirs(a.out, exist_ok=True)
-    json.dump(dict(model=MODEL, reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), chrome_ver=pin, arms=a.arms, reps=a.reps, retry_400=RETRY_400), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
+    meta_drv = dict(driver="agy", agy_version=subprocess.run([AGY, "--version"], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.strip()) if agy else dict(reasoning_effort=EFFORT.get("reasoning_effort", "provider-default"), retry_400=RETRY_400)
+    json.dump(dict(model=MODEL, chrome_ver=pin, arms=a.arms, reps=a.reps, seed=a.seed, **meta_drv), open(os.path.join(a.out, "driver.json"), "w"), indent=1)
     srv = fixtures.serve(); threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f"http://127.0.0.1:{srv.server_address[1]}"
     rng = random.Random(a.seed); groups = [(t, r) for r in range(1, a.reps + 1) for t in layer2.TASKS]; rng.shuffle(groups)
     arms = {n: harness.Arm(n, 1) for n in a.arms}
@@ -187,12 +308,13 @@ def cmd_seq(a):
         prompt = layer2.PREFIX + layer2.TASKS[task][0].format(base=base); order = list(a.arms); rng.shuffle(order)
         for an, retry in [(x, y) for x in order for y in (conds if conds else [RETRY_400])]:
             RETRY_400 = retry  # FL.A7.b.a.a.a.a.a.a: --ab-retry runs without/with back to back (random order) per (task, rep), same key
-            turns, meta = [], [pin, cm, MODEL, "seq", 1, an + ("+retry" if conds and retry else ""), task, rep, 0]; k = key(keys[(rep - 1) % len(keys)])
-            r = run_task(k, an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
+            turns, meta = [], [pin, cm, MODEL, "seq", 1, an + ("+retry" if conds and retry else ""), task, rep, 0]
+            if agy: r = run_agy_task(an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
+            else: r = run_task(key(keys[(rep - 1) % len(keys)]), an, arms[an], prompt, layer2.TASKS[task][1], meta, turns)
             wr(os.path.join(a.out, "a6-turns.tsv"), TURN_COLS, turns)
             wr(os.path.join(a.out, "a6-runs.tsv"), RUN_COLS, [[pin, cm, MODEL, "seq", 1, meta[5], task, rep, 0, r["status"], r["success"], r["turns"], r["wall_s"], r["model_s"], r["throttle_s"], r["browser_s"], r["harness_s"], r["tokens_in"], r["tokens_out"], r["note"], r["cached_tok_est"], r["cached_tok_any"]]])
-            if r["status"] == "pass": open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
-            print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", "retry400", RETRY_STATS, flush=True)
+            if r["status"] == "pass" and not agy: open(os.path.join(a.out, "a6-traj.jsonl"), "a").write(json.dumps(dict(arm=an, task=task, rep=rep, traj=r["traj"], wall_s=r["wall_s"])).replace(base, "{BASE}") + "\n")
+            print(an, task, rep, r["status"], r["wall_s"], f"model {r['model_s']} throttle {r['throttle_s']} browser {r['browser_s']}", "retry400", RETRY_STATS, r["note"], flush=True)
 
 
 def cmd_conc(a):
@@ -266,6 +388,16 @@ def cmd_report(a):
         hs = [float(t["harness_s"]) for t in turns if t["arm"] == arm]
         mbm = [statistics.median(mb(r) for r in rs if r["rep"] == p) for p in reps]
         out.append(f"| {arm} | {len(rs)} / {sum(int(r['success']) for r in rs)} / {sum(r['arm'] == arm and r['status'] == 'infra' for r in runs)} | {band(med)} | {band(p90)} | {statistics.median(float(r['wall_s']) for r in rs):.1f} | {band(mbm)} | {f('model_s'):.2f} | {f('browser_s'):.2f} | {f('harness_s'):.2f} | {f('throttle_s'):.2f} | {max(hs, default=0):.3f} / {statistics.mean(hs) if hs else 0:.3f} | {band(sh)} % | {statistics.median(int(r['turns']) for r in rs)} |")
+    arms_ok = {a_: [r for r in runs if r["arm"] == a_ and r["status"] != "infra"] for a_ in {r["arm"] for r in runs}}
+    base = arms_ok.get("chrome-mcp")
+    if base:
+        for label, fn in (("s/task unthrottled", un), ("model+browser s/task", mb)):
+            def per(rs): return {p: statistics.median(fn(r) for r in rs if r["rep"] == p) for p in {r["rep"] for r in rs}}
+            for arm, rs in sorted(arms_ok.items()):
+                if arm == "chrome-mcp" or not rs: continue
+                b, m = per(base), per(rs); q = [b[p] / m[p] for p in sorted(set(b) & set(m))]
+                mid = statistics.median(b.values()) / statistics.median(m.values())  # as the headline rows: ratio of the medians
+                out.append(f"\nratio chrome-mcp / {arm}, {label}: {mid:.2f}x [{min(q):.2f}-{max(q):.2f} per rep]")
     if turns:
         ts = [t for t in turns if t.get("cached_tok_est")]
         out.append("\n| arm | est. reuse vs previous request per rep | est. reuse vs any earlier request (radix) per rep | prefill s/turn | decode s/turn | browser s/turn | provider-reported cached_tokens / prompt tokens per rep |\n|---|---|---|---|---|---|---|")
@@ -324,6 +456,14 @@ def cmd_selftest(a):
     r, hs = one("429 x6", [429] * 6); check("exhausted retries keep their throttle_s", r["status"] == "infra" and r["throttle_s"] >= 2.9)
     ms, thr = one("400 retried", [400], True); print(f"400 retried: model {ms:.3f} throttle {thr:.3f}"); check("rejected 400 round trip in model_s", ms >= 0.3 and thr == 0)
     srv.shutdown()
+    def step(t, **kw): return (t, {"event": "step_update", "step_update": dict(state="DONE", **kw)})
+    def tool(t, name, **par): return step(t, step_type="tool", tool_name=name, tool_info={"parameters": par})
+    ev = [(0.0, {"event": "init"}), step(2.0, step_type="agent_response", duration_seconds=1.5, usage={"input_tokens": 5, "cache_read_tokens": 3}),
+          tool(2.2, "read_file", Path=AGY_CACHE + "s/nav.json"), tool(3.0, "call_mcp_tool", ServerName="s", ToolName="nav"),
+          step(4.0, step_type="agent_response", duration_seconds=0.5), tool(4.5, "read_url_content", Url="x"), tool(4.6, "read_file", Path=AGY_CACHE + "s/../x")]
+    tn, off = agy_parse(ev, [dict(name="nav", t0=1.3, t1=1.9)], "s", 5.0)
+    check("agy turns", len(tn) == 2 and tn[0]["tin"] == 8 and abs(tn[0]["browser_s"] - 0.6) < 1e-9 and tn[1]["browser_s"] == 0 and tn[0]["tool"] == "nav")
+    check("agy offtool", [n for n, _ in off] == ["read_url_content", "read_file"])
     print("selftest FAIL: " + "; ".join(fails) if fails else "selftest OK")
     sys.exit(1 if fails else 0)
 
@@ -340,12 +480,13 @@ def cmd_mutcheck(a):
 
 def main():
     ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
-    s = sp.add_parser("seq"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--ab-retry", action="store_true"); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
+    s = sp.add_parser("seq"); s.add_argument("--driver", choices=["chat", "agy"], default="chat", help="chat = A6_PROVIDER's API; agy = Antigravity CLI"); s.add_argument("--arms", nargs="+", default=ARMS); s.add_argument("--reps", type=int, default=3); s.add_argument("--out", required=True); s.add_argument("--seed", type=int, default=0); s.add_argument("--ab-retry", action="store_true"); s.add_argument("--keys", nargs="+", default=None, help="key var names, rotated per rep; default groq: GROQ_API_KEY_2..4, cerebras: CEREBRAS_API_KEY")
     c = sp.add_parser("conc"); c.add_argument("--arm", required=True); c.add_argument("--n", type=int, required=True); c.add_argument("--tasks-per", type=int, default=3); c.add_argument("--rep", type=int, default=1); c.add_argument("--out", required=True); c.add_argument("--traj", required=True); c.add_argument("--scale", type=float, default=1.0)
     r = sp.add_parser("report"); r.add_argument("dir"); r.add_argument("--rebill", action="store_true", help="for rows written before FL.A6.b: move 429-turn harness_s to throttle_s")
     sp.add_parser("selftest")
+    x = sp.add_parser("mcp-proxy"); x.add_argument("log"); x.add_argument("argv", nargs="+")
     m = sp.add_parser("mutcheck"); m.add_argument("clean"); m.add_argument("mut")
-    a = ap.parse_args(); {"seq": cmd_seq, "conc": cmd_conc, "report": cmd_report, "selftest": cmd_selftest, "mutcheck": cmd_mutcheck}[a.cmd](a)
+    a = ap.parse_args(); {"seq": cmd_seq, "conc": cmd_conc, "report": cmd_report, "selftest": cmd_selftest, "mcp-proxy": cmd_mcpproxy, "mutcheck": cmd_mutcheck}[a.cmd](a)
 
 
 if __name__ == "__main__": main()

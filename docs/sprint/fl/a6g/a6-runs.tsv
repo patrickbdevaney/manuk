@@ -1,0 +1,19 @@
+chrome_ver	commit	model	mode	n	arm	task	rep	agent	status	success	turns	wall_s	model_s	throttle_s	browser_s	harness_s	tokens_in	tokens_out	note	cached_tok_est	cached_tok_any
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	late	2	0	pass	1	5	13.399	10.173	0.0	0.523	2.703	66634	828			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	late	2	0	pass	1	7	16.764	11.126	0.0	2.142	3.497	94743	589			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	late	2	0	pass	1	5	17.832	11.757	0.0	3.398	2.677	66133	611			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	walk	1	0	pass	1	7	15.165	12.422	0.0	0.119	2.624	93163	575			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	walk	1	0	pass	1	8	18.702	12.843	0.0	2.112	3.746	109219	694			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	walk	1	0	pass	1	7	21.078	13.33	0.0	5.727	2.02	95061	1073			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	late	1	0	pass	1	5	14.663	9.358	0.0	2.803	2.502	65733	459			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	late	1	0	pass	1	5	11.026	8.631	0.0	0.474	1.921	66198	624			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	late	1	0	pass	1	7	17.868	13.803	0.0	1.463	2.602	95522	755			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	form	1	0	pass	1	5	15.227	9.832	0.0	3.205	2.189	65951	493			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	form	1	0	pass	1	6	12.12	9.86	0.0	0.074	2.185	79178	529			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	form	1	0	pass	1	6	13.936	9.99	0.0	1.029	2.917	81180	652			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	walk	2	0	pass	1	8	17.817	13.021	0.0	1.661	3.135	109358	690			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	walk	2	0	pass	1	5	10.339	8.292	0.0	0.08	1.967	66134	460			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	walk	2	0	pass	1	6	26.123	17.126	0.0	6.938	2.059	80728	815			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	pw-proc	form	2	0	pass	1	6	14.394	10.393	0.0	1.035	2.967	81283	661			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	chrome-mcp	form	2	0	pass	1	6	20.075	14.415	0.0	3.478	2.182	80143	741			
+145.0.7632.116	ab55ae394	gemini-4-hydrogen-low	seq	1	engine-proc-full	form	2	0	pass	1	5	10.753	8.464	0.0	0.108	2.181	66401	638			

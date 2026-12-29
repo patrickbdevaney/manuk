@@ -188,6 +188,28 @@ excluded from s/task. It is larger on arms that send more requests per minute, s
 Bars: browser share <= 10% met on the median (one rep is 53.01%: a model-chosen `wait_for` timeout of 15 s on text that could not
 appear); >= 3x Chrome end to end NOT MET (2.61x; 2.07x vs Playwright MCP); near-linear to N=20 met (20.1x). Mutation `A6_MUTATE=sleep1`: browser share 7.1% -> 56.8%.
 
+### A6, Gemini counterpart through Antigravity `agy -p` (FL.A6.g), gemini-4-hydrogen-low, chrome_ver=145.0.7632.116
+
+One batch, 2 reps x 3 tasks x 3 arms (18 runs), 2026-12-29, raw `docs/sprint/fl/a6g/`, `a6.py seq --driver agy --reps 2`, agy 1.6.5,
+`manuk-mcp` built from HEAD ab55ae394. All 18 passed, 0 infra, no tool used outside the arm's MCP server. Bands are [min-max] of the
+two per-rep medians. s/task includes agy's process start (as the `claude -p` rows include Claude's).
+
+| A6 agy arm | pass | median s/task [band] | model+browser s/task [band] | browser s/task | model s/task | browser share [band] | turns |
+|---|---|---|---|---|---|---|---|
+| A6 agy engine-proc-full | 6/6 | 11.44 [10.75-12.12] | 9.25 [8.57-9.93] | 0.11 | 9.25 | 1.90 [1.74-2.06] % | 5.0 |
+| A6 agy chrome-mcp | 6/6 | 17.65 [15.23-20.07] | 15.46 [13.04-17.89] | 3.44 | 12.54 | 22.30 [21.57-23.02] % | 5.5 |
+| A6 agy pw-proc | 6/6 | 17.32 [16.76-17.87] | 14.11 [13.27-14.96] | 1.56 | 11.98 | 9.50 [9.12-9.88] % | 7.0 |
+
+Ratio chrome-mcp / manuk (ratio of medians [per-rep band]): **1.54x [1.26-1.87]** on s/task, 1.67x [1.31-2.09] on model+browser
+(Groq gpt-oss-120b rows above: 2.61x).
+chrome-mcp / Playwright MCP: 1.02x [0.85-1.20]. With this driver the model is most of every arm's time, so the >= 3x bar is not met.
+Read with care: n=6 per arm and one batch; the box was loaded by another job (load average 142 at the start, 22 at the end; arms are
+interleaved in random order). chrome-mcp also spent more **model** time than manuk (12.54 vs 9.25 s, at about the same input tokens per
+turn, 13.3k), which this batch cannot attribute to the browser, so not all of the 1.54x is shown to be the browser's doing.
+agy loads MCP tool schemas lazily (the model reads a schema file before first use); those turns are in the model time on every arm.
+Per turn, model = agy's own response duration, browser = `tools/call` round trips timed by a stdio proxy, harness = the rest.
+Red check: `A6_MUTATE=sleep1` on one engine `walk` run took browser time from 0.14 s (4 calls) to 5.28 s (5 calls).
+
 ## A7 — fast drivers + cache-friendly observations (FL.A7, finish-line row A6/A7), Groq drivers, chrome_ver=145.0.7632.116
 
 Source: `docs/sprint/fl/A7-FAST-DRIVERS.md`, raw `docs/sprint/fl/a7/`. Script `bench/conc/a6.py seq`, `bench/conc/a7_xagent.py`. 3 tasks x 3 reps per arm;
