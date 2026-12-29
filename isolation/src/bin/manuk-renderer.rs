@@ -803,12 +803,14 @@ fn serve_tab(
     tab: &mut GuiTab,
     fonts: &FontContext,
     req: TabReq,
+    commit: &dyn Fn(String, String),
 ) -> TabReply {
     let err = |e: &str| TabReply::Err { error: e.into() };
-    let clicked = |(navigate, post): Nav, history| TabReply::Clicked {
+    let clicked = |(navigate, post): Nav, history, title| TabReply::Clicked {
         navigate,
         post,
         history,
+        title,
     };
     match req {
         TabReq::Crash => std::process::abort(),
@@ -838,6 +840,8 @@ fn serve_tab(
                 Ok(manuk_net::DocOrDownload::Document(resp)) if resp.status < 400 => {
                     let final_url = resp.final_url.to_string();
                     let html = resp.decoded_text();
+                    let title = manuk_page::title_in_html(&html).unwrap_or_default();
+                    commit(final_url.clone(), title);
                     let mut p = manuk_net::runtime()
                         .block_on(Page::load_async(&html, &final_url, fonts, w as f32));
                     *tab = GuiTab {
@@ -848,11 +852,7 @@ fn serve_tab(
                     // Load-time `el.focus()` (autofocus) and `scrollTo`. Load-time navigations stay queued
                     // for the first pump.
                     tab.view_requests(&mut p);
-                    let title = p
-                        .dom()
-                        .find_first("title")
-                        .map(|t| p.dom().text_content(t))
-                        .unwrap_or_default();
+                    let title = manuk_page::title_of(p.dom()).unwrap_or_default();
                     let content_height = p.content_height;
                     *page = Some(p);
                     TabReply::Loaded {
@@ -905,7 +905,12 @@ fn serve_tab(
                 tab.touched = true;
                 let r = tab.click(p, fonts, x, y);
                 tab.restore_zoom(p, fonts);
-                clicked(r, GuiTab::history_ops(p))
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                )
             }
         },
         TabReq::Key {
@@ -925,7 +930,12 @@ fn serve_tab(
                 tab.touched = true;
                 let r = tab.key(p, fonts, &key, down, mods);
                 tab.restore_zoom(p, fonts);
-                clicked(r, GuiTab::history_ops(p))
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                )
             }
         },
         TabReq::Text { text } => match page.as_mut() {
@@ -935,7 +945,12 @@ fn serve_tab(
                 tab.insert(p, fonts, &text, false);
                 let r = tab.drain_nav(p, fonts, true);
                 tab.restore_zoom(p, fonts);
-                clicked(r, GuiTab::history_ops(p))
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                )
             }
         },
         TabReq::Relayout { w, h, zoom } => match page.as_mut() {
@@ -972,6 +987,7 @@ fn serve_tab(
                     post,
                     history,
                     redirect: !tab.touched,
+                    title: manuk_page::title_of(p.dom()).unwrap_or_default(),
                 }
             }
         },
@@ -1089,7 +1105,9 @@ fn main() {
                 }
             }
             Down::Tab(req) => {
-                let reply = serve_tab(&mut page, &mut tab, &fonts, req);
+                let reply = serve_tab(&mut page, &mut tab, &fonts, req, &|url, title| {
+                    let _ = chan.send(&Up::Commit { url, title });
+                });
                 if send(&Up::Tab(reply)).is_err() {
                     break;
                 }

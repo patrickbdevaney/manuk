@@ -11358,16 +11358,7 @@ impl Page {
         #[cfg(not(feature = "spidermonkey"))]
         let boot_errors: Vec<manuk_js::ScriptError> = Vec::new();
 
-        let title = dom
-            .find_first("title")
-            .map(|t| {
-                dom.text_content(t)
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| final_url.to_string());
+        let title = title_of(&dom).unwrap_or_else(|| final_url.to_string());
 
         let content_height = root_box.content_bottom();
         // The tree is now laid out and clean; later mutations mark fresh dirtiness.
@@ -12830,6 +12821,11 @@ impl Page {
         // A script round can mutate ONLY a child frame, leaving the parent clean — so this sits
         // OUTSIDE the parent dirty guard above. It is a flag check per frame when nothing changed.
         self.repaint_child_frames(fonts);
+    }
+
+    /// FL.H2.e: re-read `title` from the DOM (`document.title =` and `<title>` edits after the build).
+    pub fn refresh_title(&mut self) {
+        self.title = title_of(&self.dom).unwrap_or_else(|| self.final_url.to_string());
     }
 
     /// Drain the page's queued `history` ops (`pushState`/`replaceState`/`back`/`forward`/`go`)
@@ -16057,6 +16053,28 @@ async fn prefetch_module_graph(
     sources
 }
 
+/// The document's `<title>`, whitespace-collapsed; `None` when there is none or it is empty.
+pub fn title_of(dom: &Dom) -> Option<String> {
+    dom.find_first("title")
+        .map(|t| {
+            dom.text_content(t)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|t| !t.is_empty())
+}
+
+/// FL.H2.e: the title a document shows at navigation **commit**, before any subresource or script. Parses only up to
+/// the first `</title>`, so a large document costs its head.
+pub fn title_in_html(html: &str) -> Option<String> {
+    let end = html
+        .as_bytes()
+        .windows(8)
+        .position(|w| w.eq_ignore_ascii_case(b"</title>"))?;
+    title_of(&manuk_html::parse(&html[..end + 8]))
+}
+
 /// **DEBT-1 (RELIABILITY).** Everything a page needs from the network, fetched **off the UI
 /// thread** and handed over as plain data.
 ///
@@ -16121,6 +16139,15 @@ pub struct Prefetched {
 /// [`Prefetched`] needs no further network access, so [`Page::from_prefetched`] can build the page
 /// on the UI thread without ever blocking it.
 pub async fn prefetch_document(url: &str) -> Result<Loaded> {
+    prefetch_document_committing(url, |_, _| {}).await
+}
+
+/// [`prefetch_document`] that calls `commit(final_url, title)` as soon as the document itself has arrived, before any
+/// subresource is fetched. Not called for a download or a failed fetch.
+pub async fn prefetch_document_committing(
+    url: &str,
+    commit: impl FnOnce(&str, &str),
+) -> Result<Loaded> {
     match fetch_document(url).await? {
         Loaded::Download {
             filename,
@@ -16135,7 +16162,11 @@ pub async fn prefetch_document(url: &str) -> Result<Loaded> {
             html,
             final_url,
             csp,
-        } => prepare_prefetched(html, final_url, csp).await,
+        } => {
+            let title = title_in_html(&html).unwrap_or_else(|| final_url.clone());
+            commit(&final_url, &title);
+            prepare_prefetched(html, final_url, csp).await
+        }
         other => Ok(other),
     }
 }
@@ -16154,6 +16185,7 @@ pub async fn prefetch_document_post(
     content_type: &str,
     body: Vec<u8>,
     initiator: Option<&str>,
+    commit: impl FnOnce(&str, &str),
 ) -> Result<Loaded> {
     let resp = manuk_net::post_document(url, content_type, body.into(), initiator)
         .await
@@ -16164,7 +16196,10 @@ pub async fn prefetch_document_post(
         tracing::info!(status = resp.status, %url, "form POST returned an error status — showing its body");
     }
     let csp = Csp::from_headers(&resp.headers, Some(&resp.final_url));
-    prepare_prefetched(resp.decoded_text(), resp.final_url.to_string(), csp).await
+    let (html, final_url) = (resp.decoded_text(), resp.final_url.to_string());
+    let title = title_in_html(&html).unwrap_or_else(|| final_url.clone());
+    commit(&final_url, &title);
+    prepare_prefetched(html, final_url, csp).await
 }
 
 /// Turn a fetched document (`html` at `final_url`) into a [`Loaded::Prefetched`] with its external

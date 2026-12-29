@@ -61,6 +61,11 @@ pub enum Up {
     /// A network request over the seam (fetch/request/fetch_document/post_document/cors_preflight/request_streaming).
     Net(NetReq),
     NetResult(NetReply),
+    /// FL.H2.e: a tab load's document has arrived (nothing has run yet). Precedes the `TabReply::Loaded`.
+    Commit {
+        url: String,
+        title: String,
+    },
     Loaded {
         url: String,
         title: String,
@@ -178,6 +183,8 @@ pub enum TabReply {
         post: Option<PostForm>,
         /// `history.pushState`/`replaceState`/`back`/`forward`/`go` the page's script queued, as `(kind, url)`.
         history: Vec<(u8, String)>,
+        /// `document.title` after the input (empty = none).
+        title: String,
     },
     Runs {
         runs: Vec<TextRun>,
@@ -191,6 +198,8 @@ pub enum TabReply {
         history: Vec<(u8, String)>,
         /// The navigation was asked for before any input since the load: a redirect, so it replaces the entry.
         redirect: bool,
+        /// `document.title` after the pump (empty = none).
+        title: String,
     },
     Scrolled {
         scroll_y: f32,

@@ -162,6 +162,8 @@ struct Snap {
 
 enum Ev {
     Loaded(Result<(), String>, Option<String>, Snap),
+    /// The load in flight has its document: `(url, title)`. Not the answer to a command.
+    Committed(String, String),
     Frame(Option<Frame>, Snap),
     Input(InputOutcome, Snap),
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
@@ -196,6 +198,8 @@ pub struct PaneUpdate {
     pub redirect: bool,
     /// The text runs changed: find results need recomputing.
     pub runs_changed: bool,
+    /// The newest load committed: `(url, title)`.
+    pub committed: Option<(String, String)>,
     /// A load finished: the new title.
     pub loaded_title: Option<String>,
     /// A load finished: the URL the page finally came from (after redirects).
@@ -214,6 +218,18 @@ impl IsoPane {
             .name("iso-tab".into())
             .spawn(move || {
                 let mut t = new_tab();
+                let shared = std::sync::Arc::new(std::sync::Mutex::new(wake));
+                let wake = {
+                    let shared = shared.clone();
+                    move || (shared.lock().unwrap_or_else(|e| e.into_inner()))()
+                };
+                {
+                    let (etx, wake) = (etx.clone(), wake.clone());
+                    t.on_commit = Some(Box::new(move |url, title| {
+                        let _ = etx.send(Ev::Committed(url, title));
+                        wake();
+                    }));
+                }
                 let no_pump = std::env::var("MANUK_ISO_NO_PUMP").is_ok_and(|v| v == "1");
                 let mut active_until = std::time::Instant::now();
                 let mut last_pump = std::time::Instant::now();
@@ -337,7 +353,23 @@ impl IsoPane {
         u
     }
 
+    /// Whether a load has been sent and not answered (`title` still belongs to the outgoing page).
+    pub fn is_loading(&self) -> bool {
+        self.loading > 0
+    }
+
+    pub fn is_live(&self) -> bool {
+        matches!(self.state, TabState::Live)
+    }
+
     fn apply(&mut self, ev: Ev, u: &mut PaneUpdate) {
+        if let Ev::Committed(url, title) = ev {
+            // A superseded load's commit must not repaint the address bar.
+            if self.loading == 1 {
+                u.committed = Some((url, title));
+            }
+            return;
+        }
         if !matches!(ev, Ev::Pumped(..)) {
             self.pending = self.pending.saturating_sub(1);
         }
@@ -407,6 +439,7 @@ impl IsoPane {
                 self.dirty = true;
                 s
             }
+            Ev::Committed(..) => unreachable!("handled above"),
             Ev::Dead(changed, s) => {
                 if changed {
                     self.dirty = true;

@@ -99,6 +99,13 @@ impl VisitedHistory {
         v
     }
 
+    /// Retitle an already-recorded visit without counting it again (`document.title` changed).
+    pub fn retitle(&mut self, url: &str, title: &str) {
+        if let Some(e) = self.entries.iter_mut().find(|e| e.url == url) {
+            e.title = title.to_string();
+        }
+    }
+
     /// The omnibox completions for `input`, most-frecent first, capped at `limit`. An empty input
     /// returns the top sites (the dropdown-as-history-list). A non-empty input keeps entries whose
     /// display host **prefix-matches** ahead of ones that merely **contain** the query in the URL or

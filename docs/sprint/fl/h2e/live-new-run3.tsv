@@ -1,0 +1,15 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t001	search	1	1	18	url=https://duckduckgo.com/?ia=web&origin=funnel_home_website&t=h_&we_feature_name=search-from	145.0.7632.116
+manuk	t002	search	1	1	13	url=https://www.bing.com/search?q=manuk+browser&form=QBLH|manuk browser - Search — manuk	145.0.7632.116
+manuk	t006	follow3	1	1	24	3 navigations	145.0.7632.116
+manuk	t007	follow3	1	0	56	link 3 did not navigate	145.0.7632.116
+manuk	t035	follow3	1	0	59	only 0 links located	145.0.7632.116
+manuk	t037	follow3	1	0	73	only 2 links located	145.0.7632.116
+manuk	t039	follow3	1	1	27	3 navigations	145.0.7632.116
+manuk	t050	follow3	1	0	51	link 1 did not navigate	145.0.7632.116
+manuk	t074	search	1	1	15	url=https://www.google.com/maps/search/manuk+browser/@25.8540365,-80.1734656,14z?entry=ttu&g_e	145.0.7632.116
+manuk	t075	search	1	0	37	url_after=https://www.openstreetmap.org/#map=4/38.01/-95.84|OpenStreetMap — manuk	145.0.7632.116
+manuk	t078	search	1	0	50	url_after=https://www.mapquest.com/|Official MapQuest - Maps, Driving Directions, Live Traffic — man	145.0.7632.116
+manuk	t085	search	1	0	45	url_after=https://www.costco.com/|Welcome to Costco Wholesale — manuk	145.0.7632.116
+manuk	t097	follow3	1	0	37	link 3 did not navigate	145.0.7632.116
+manuk	t099	follow3	1	0	50	link 1 did not navigate	145.0.7632.116

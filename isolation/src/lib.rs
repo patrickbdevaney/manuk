@@ -293,6 +293,16 @@ impl Renderer {
 
     /// Send a request and serve the renderer's `Fetch`es until it answers with a terminal message.
     pub fn call(&mut self, m: &Down, fetcher: &mut dyn Fetcher) -> Result<Up, RendererError> {
+        self.call_committing(m, fetcher, None)
+    }
+
+    /// [`Renderer::call`] that hands `commit(url, title)` each `Up::Commit` a load sends on its way.
+    pub fn call_committing(
+        &mut self,
+        m: &Down,
+        fetcher: &mut dyn Fetcher,
+        mut commit: Option<&mut CommitHook>,
+    ) -> Result<Up, RendererError> {
         self.send(m)?;
         loop {
             let up: Up = match proto::read(&mut self.r) {
@@ -301,6 +311,11 @@ impl Renderer {
                 Ok(None) | Err(_) => return Err(self.dead()),
             };
             match up {
+                Up::Commit { url, title } => {
+                    if let Some(f) = commit.as_mut() {
+                        f(url, title);
+                    }
+                }
                 Up::Fetch { url, initiator } => {
                     // The renderer is untrusted: it may only fetch on behalf of its own site.
                     let ok = site_of(&initiator).as_deref() == Some(self.site.as_str())
@@ -1289,6 +1304,9 @@ pub enum TabState {
     Crashed { reason: String },
 }
 
+/// Told the URL and title of a tab load as soon as its document arrives.
+pub type CommitHook = Box<dyn FnMut(String, String) + Send>;
+
 /// One GUI tab backed by its own sandboxed `manuk-renderer`. The renderer ships frames and takes input; when it dies
 /// the tab (and only this tab) shows a crash page, and `reload` respawns it.
 pub struct IsoTab {
@@ -1306,6 +1324,8 @@ pub struct IsoTab {
     pending_post_initiator: Option<String>,
     /// Gate-only mutation: do not tell the broker who submitted a cross-site POST (the CSRF hole the gate guards).
     pub drop_post_initiator: bool,
+    /// FL.H2.e: called (on the thread driving the tab) when a load commits.
+    pub on_commit: Option<CommitHook>,
 }
 
 fn crash_reason(e: &RendererError) -> String {
@@ -1363,6 +1383,7 @@ impl IsoTab {
             skip_crash_page: false,
             pending_post_initiator: None,
             drop_post_initiator: false,
+            on_commit: None,
         }
     }
 
@@ -1376,7 +1397,11 @@ impl IsoTab {
             .as_mut()
             .ok_or_else(|| RendererError::Protocol("no renderer".into()))?;
         r.set_deadline(hang_deadline(matches!(req, proto::TabReq::Load { .. })));
-        match r.call(&Down::Tab(req), self.fetcher.as_mut()) {
+        match r.call_committing(
+            &Down::Tab(req),
+            self.fetcher.as_mut(),
+            self.on_commit.as_mut(),
+        ) {
             Ok(Up::Tab(t)) => Ok(t),
             Ok(other) => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
             Err(e) => {
@@ -1536,11 +1561,15 @@ impl IsoTab {
                 navigate,
                 post,
                 history,
-            } => Ok(InputOutcome {
-                navigate,
-                post,
-                history,
-            }),
+                title,
+            } => {
+                self.title = title;
+                Ok(InputOutcome {
+                    navigate,
+                    post,
+                    history,
+                })
+            }
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }
@@ -1584,15 +1613,19 @@ impl IsoTab {
                 post,
                 history,
                 redirect,
-            } => Ok(PumpOutcome {
-                changed,
-                redirect,
-                input: InputOutcome {
-                    navigate,
-                    post,
-                    history,
-                },
-            }),
+                title,
+            } => {
+                self.title = title;
+                Ok(PumpOutcome {
+                    changed,
+                    redirect,
+                    input: InputOutcome {
+                        navigate,
+                        post,
+                        history,
+                    },
+                })
+            }
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
     }

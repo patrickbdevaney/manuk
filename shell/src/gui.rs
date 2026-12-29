@@ -158,6 +158,12 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 enum NavEvent {
     /// W7.H6.5.b — an isolated tab's worker has a reply for the UI thread.
     IsoReady,
+    /// FL.H2.e: the navigation's document arrived; its subresources and scripts have not.
+    Committed {
+        gen: u64,
+        url: String,
+        title: String,
+    },
     /// W7.H2 — an assistive technology talked to us (initial tree request, or an action).
     Access(accesskit_winit::Event),
     /// The main document finished fetching off-thread: a rendered document or a download, or an
@@ -364,6 +370,12 @@ struct App {
     /// R1 — the current navigation generation. Incremented per navigation; a `NavEvent` with
     /// a stale `gen` (the user navigated again first) is discarded, giving free cancellation.
     nav_gen: u64,
+    /// FL.H2.e: the document title last put on the window, and for which tab.
+    doc_title: Option<(TabId, String)>,
+    /// FL.H2.e: the in-process DOM state the title was last read at: (tab, nav gen, mutation seq).
+    title_key: Option<(TabId, u64, u64)>,
+    /// FL.H2.e: the URL whose visit was recorded at commit, so finishing the load does not count it twice.
+    committed: Option<String>,
     /// Every `<video>` on the current page that has been handed bytes. Cleared on navigation: the
     /// players are keyed by `NodeId` into a DOM that no longer exists after one.
     media: crate::media::MediaSet,
@@ -675,6 +687,9 @@ impl App {
             redirect_hops: 0,
             proxy,
             nav_gen: 0,
+            doc_title: None,
+            title_key: None,
+            committed: None,
             media: crate::media::MediaSet::new(),
             media_last_tick: std::time::Instant::now(),
             live_clock_last: std::time::Instant::now(),
@@ -1399,6 +1414,88 @@ impl App {
         }
     }
 
+    /// FL.H2.e: put a document's title on the window.
+    fn set_doc_title(&mut self, title: &str) {
+        self.doc_title = Some((self.tab_id, title.to_string()));
+        if let Some(win) = &self.window {
+            win.set_title(&format!("{title} — manuk"));
+        }
+    }
+
+    /// FL.H2.e: **navigation commit** — the document has arrived. The title, address bar, tab record and history follow
+    /// it now, not after its scripts and subresources.
+    fn commit_navigation(&mut self, url: String, title: String) {
+        if title_sync_off() {
+            return;
+        }
+        let title = if title.is_empty() { url.clone() } else { title };
+        self.url = url.clone();
+        if !self.omnibox_open {
+            self.omnibox_input = url.clone();
+        }
+        self.set_doc_title(&title);
+        self.browser
+            .set_loaded(self.tab_id, url.clone(), title.clone(), 0.0);
+        self.record_visit(&url, &title);
+        self.committed = Some(url);
+        self.rerender();
+    }
+
+    /// Record a finished load, unless its commit already counted the visit (then only the title is refreshed).
+    fn record_loaded_visit(&mut self, url: &str, title: &str) {
+        if self.committed.take().as_deref() == Some(url) {
+            self.retitle_visit(url, title);
+        } else {
+            self.record_visit(url, title);
+        }
+    }
+
+    fn retitle_visit(&mut self, url: &str, title: &str) {
+        self.visited.retitle(url, title);
+        if let Some(store) = &self.store {
+            if let Err(e) = store.save_history(&self.visited) {
+                tracing::warn!("history save failed: {e:#}");
+            }
+        }
+    }
+
+    /// FL.H2.e: keep the window title following `document.title` after the load. Cheap when nothing moved.
+    fn sync_title(&mut self) {
+        if title_sync_off() {
+            return;
+        }
+        let (title, height) = match self.iso.get(&self.tab_id) {
+            Some(t) if t.is_loading() || !t.is_live() => return,
+            Some(t) => (t.title.clone(), t.content_height),
+            None => {
+                let Some(p) = self.page.as_mut() else { return };
+                let key = (self.tab_id, self.nav_gen, p.dom().mutation_seq());
+                if self.title_key == Some(key) {
+                    return;
+                }
+                self.title_key = Some(key);
+                p.refresh_title();
+                (p.title.clone(), p.content_height)
+            }
+        };
+        let title = if title.is_empty() {
+            self.url.clone()
+        } else {
+            title
+        };
+        if self
+            .doc_title
+            .as_ref()
+            .is_some_and(|(id, t)| *id == self.tab_id && *t == title)
+        {
+            return;
+        }
+        self.set_doc_title(&title);
+        let url = self.url.clone();
+        self.retitle_visit(&url, &title);
+        self.browser.set_loaded(self.tab_id, url, title, height);
+    }
+
     /// Write settings to disk now — called when the user changes one (today: per-origin zoom).
     /// Best-effort: a write failure is logged, never fatal.
     fn persist_settings(&self) {
@@ -1511,9 +1608,16 @@ impl App {
         self.rt.spawn(async move {
             // DEBT-1: fetch the document AND all its subresources (scripts, CSS, images) here,
             // off the UI thread. The UI thread then builds the page with zero network calls.
-            let result = manuk_page::prefetch_document(&url)
-                .await
-                .map_err(|e| format!("{e:#}"));
+            let committer = proxy.clone();
+            let result = manuk_page::prefetch_document_committing(&url, move |url, title| {
+                let _ = committer.send_event(NavEvent::Committed {
+                    gen,
+                    url: url.to_string(),
+                    title: title.to_string(),
+                });
+            })
+            .await
+            .map_err(|e| format!("{e:#}"));
             let _ = proxy.send_event(NavEvent::Fetched { gen, result });
         });
         self.rerender(); // keep the old page visible; chrome stays responsive during the fetch
@@ -1549,11 +1653,19 @@ impl App {
         let url = self.url.clone();
         let proxy = self.proxy.clone();
         self.rt.spawn(async move {
+            let committer = proxy.clone();
             let result = manuk_page::prefetch_document_post(
                 &url,
                 &content_type,
                 body.into_bytes(),
                 Some(&initiator),
+                move |url, title| {
+                    let _ = committer.send_event(NavEvent::Committed {
+                        gen,
+                        url: url.to_string(),
+                        title: title.to_string(),
+                    });
+                },
             )
             .await
             .map_err(|e| format!("{e:#}"));
@@ -1588,9 +1700,7 @@ impl App {
             );
             return;
         };
-        if let Some(win) = &self.window {
-            win.set_title(&format!("{} — manuk", page.title));
-        }
+        self.set_doc_title(&page.title);
         self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         self.viewport.content_height = page.content_height;
         self.browser.set_loaded(
@@ -1600,7 +1710,7 @@ impl App {
             page.content_height,
         );
         // Record the visit for frecency-ranked omnibox autocomplete (persistent across restart).
-        self.record_visit(&page.final_url, &page.title);
+        self.record_loaded_visit(&page.final_url, &page.title);
         self.page = Some(page);
         self.scroll_y = 0.0;
         self.loading = false;
@@ -1764,9 +1874,7 @@ impl App {
             );
             return;
         };
-        if let Some(win) = &self.window {
-            win.set_title(&format!("{} — manuk", page.title));
-        }
+        self.set_doc_title(&page.title);
         self.viewport = Viewport::new(w as f32, (h as f32 - self.chrome_top()).max(1.0));
         self.viewport.content_height = page.content_height;
         self.browser.set_loaded(
@@ -1775,7 +1883,7 @@ impl App {
             page.title.clone(),
             page.content_height,
         );
-        self.record_visit(&page.final_url, &page.title);
+        self.record_loaded_visit(&page.final_url, &page.title);
         self.page = Some(page);
         self.scroll_y = 0.0;
         self.loading = false;
@@ -4218,6 +4326,11 @@ impl App {
             if !self.omnibox_open {
                 self.omnibox_input = self.url.clone();
             }
+            if !title_sync_off() {
+                if let Some(p) = self.page.as_mut() {
+                    p.refresh_title();
+                }
+            }
             let (title, height) = match (self.page.as_ref(), self.iso.get_mut(&self.tab_id)) {
                 (Some(p), None) => (p.title.clone(), p.content_height),
                 (_, Some(t)) => (t.title.clone(), t.content_height),
@@ -4393,17 +4506,28 @@ impl App {
     /// W7.H6.5.b: what an isolated tab's worker reported. Only the ACTIVE tab's load result touches the window
     /// title / toast / navigation; a background tab's reply just refreshes its own pane.
     fn apply_iso_update(&mut self, u: crate::iso_surface::PaneUpdate) {
+        if let Some((url, title)) = u.committed {
+            self.commit_navigation(url, title);
+        }
         if let Some(final_url) = u.loaded_url {
             // The page came from its final URL (after redirects): the address bar and the tab strip follow it.
             self.url = final_url.clone();
             let title = u.loaded_title.clone().unwrap_or_default();
-            self.record_visit(&final_url, &title);
+            let title = if title.is_empty() {
+                final_url.clone()
+            } else {
+                title
+            };
+            self.record_loaded_visit(&final_url, &title);
             self.browser.set_loaded(self.tab_id, final_url, title, 0.0);
         }
         if let Some(title) = u.loaded_title {
-            if let Some(win) = &self.window {
-                win.set_title(&format!("{title} — manuk"));
-            }
+            let title = if title.is_empty() {
+                self.url.clone()
+            } else {
+                title
+            };
+            self.set_doc_title(&title);
         }
         if let Some(path) = u.downloaded {
             self.record_download(std::path::Path::new(&path));
@@ -4504,9 +4628,7 @@ impl App {
         self.viewport.content_height = entry.page.content_height;
         self.scroll_y = entry.scroll;
         self.clamp_scroll();
-        if let Some(win) = &self.window {
-            win.set_title(&format!("{} — manuk", entry.page.title));
-        }
+        self.set_doc_title(&entry.page.title);
         self.page = Some(entry.page);
         tracing::info!(%url, "restored from bfcache (instant Back/Forward)");
         self.rerender();
@@ -5692,6 +5814,11 @@ impl App {
                     }
                 }
             }
+            NavEvent::Committed { gen, url, title } => {
+                if gen == self.nav_gen {
+                    self.commit_navigation(url, title);
+                }
+            }
             NavEvent::IsoReady => {
                 if self.drain_iso() {
                     self.rerender();
@@ -5778,6 +5905,7 @@ impl ApplicationHandler<NavEvent> for App {
             |a| a.user_event_inner(event),
             |a| a.fail_tab("Loading this page hit an internal error."),
         );
+        self.sync_title();
         self.push_a11y();
     }
 
@@ -5849,6 +5977,7 @@ impl ApplicationHandler<NavEvent> for App {
             |a| a.window_event_inner(event_loop, id, event),
             |a| a.fail_tab("This page hit an internal error while handling input."),
         );
+        self.sync_title();
         self.push_a11y();
         // Consent and activation live exactly as long as the input event's dispatch.
         self.consent = None;
@@ -5887,7 +6016,14 @@ impl ApplicationHandler<NavEvent> for App {
         } else {
             event_loop.set_control_flow(winit::event_loop::ControlFlow::Wait);
         }
+        self.sync_title();
     }
+}
+
+/// Gate-only mutation (`MANUK_NO_TITLE_SYNC=1`): the title and address change only when a load has fully finished,
+/// and never after it (the pre-FL.H2.e behaviour).
+fn title_sync_off() -> bool {
+    std::env::var("MANUK_NO_TITLE_SYNC").is_ok_and(|v| v == "1")
 }
 
 /// How often a window with a live page (playing video, armed timers) wakes itself.

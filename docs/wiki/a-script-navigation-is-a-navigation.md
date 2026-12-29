@@ -161,3 +161,15 @@ with `MANUK_ISOLATE=0`. After any new event type, call `drain_nav` / `drain_page
 
 A queued request of the outgoing page must not override a load already under way (`iso_surface.rs`, `loading`).
 Red control: `MANUK_NO_EVENT_NAV_DRAIN=1`.
+
+## The title and address follow the document, from commit on (FL.H2.e)
+
+A window that only names a page once the page is fully built lies for as long as the slowest script takes. Both GUI
+paths now report **commit** (document bytes arrived, nothing run): the in-process fetch through
+`prefetch_document_committing`, the sandboxed renderer through `Up::Commit`, sent before `Page::load_async`. The shell
+sets the title, address, tab record and history there, and the finished load retitles that visit instead of counting a
+second one. After the load, `Page.title` is a build-time snapshot, so `document.title =` must be re-read from the DOM
+(`refresh_title`, gated on `mutation_seq`); the renderer sends it on every input and pump reply.
+
+Red control: `MANUK_NO_TITLE_SYNC=1`. Gates: `bench/human-tasks/title_gate.py`, `isolation/tests/title_commit.rs`.
+Commit does **not** make a slow page usable: input sent to a tab whose load is still running waits for the load.

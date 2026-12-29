@@ -1,0 +1,6 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t097	follow3	1	1	23	3 navigations	145.0.7632.116
+manuk	t097	follow3	2	1	21	3 navigations	145.0.7632.116
+manuk	t097	follow3	3	1	23	3 navigations	145.0.7632.116
+manuk	t097	follow3	4	1	21	3 navigations	145.0.7632.116
+manuk	t097	follow3	5	1	21	3 navigations	145.0.7632.116
