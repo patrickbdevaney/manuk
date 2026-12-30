@@ -5901,7 +5901,7 @@ fn recovered_backgrounds(
 
 /// Substitute every `var(--x, fallback)` in `v` from the element's computed custom properties
 /// (whose own `var()`s Stylo has already resolved). `None` if one has neither a value nor a fallback.
-fn resolve_vars(
+pub fn resolve_vars(
     v: &str,
     props: &[(std::sync::Arc<str>, std::sync::Arc<str>)],
     depth: u32,

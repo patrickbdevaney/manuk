@@ -110212,3 +110212,10 @@ developer.chrome.com was an applied `<link disabled>` dark theme, fastmail.com a
 painted nothing, pypi.org a shadow-root rule leaking onto the page. h84 is a bot wall (the aliexpress.us
 redirect IS followed); h60 throws `t.cssRules is undefined` and paints blank. Paired 3-run scorecard:
 h69, h97, h99 out of broken 3/3, no control worse (docs/sprint/fl/h16/).
+
+## Tick 1516 — FL.H1.2.a: inline SVG paints the page's var() and currentColor
+
+TICK SHAPE: capability
+HYPOTHESIS: the census S cluster paints wrong because usvg receives var()/currentColor it cannot parse.
+RESULT: confirmed in presentation attributes and style attributes; resolved from computed style in
+svg_style.rs. Gate g_svg_css_paint (red with the resolver off: 12 parse warnings). See the wiki topic.

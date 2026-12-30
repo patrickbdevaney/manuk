@@ -55,6 +55,8 @@ spidermonkey-noicu = ["manuk-js/spidermonkey-noicu"]
 # `fmt` so G_SCRIPT_ERROR_HAS_A_LOCATION can assert on the SAME channel a developer reads —
 # the rendered `tracing` line — rather than on an internal that could drift away from it.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "fmt"] }
+# FL.H1.2.a: usvg warns through `log`; G_SVG_CSS_PAINT asserts it has nothing to warn about.
+log = "0.4"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 tokio = { workspace = true, features = ["rt", "macros"] }
 # Parse the decoded sfnt in the live web-font test (A3, #[ignore]d network test).

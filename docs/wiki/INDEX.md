@@ -2424,6 +2424,10 @@
   - L35 · Priced, small, and said so
   - L42 · How it was found, and two things found first
 
+## Inline `<svg>` is rasterised without the cascade, so resolve CSS into the markup first
+`docs/wiki/inline-svg-needs-the-cascade-before-usvg.md`
+
+
 ## What `input.value` MEANS, as opposed to what is stored
 `docs/wiki/input-value-sanitization.md`
 
@@ -4178,4 +4182,4 @@
 
 
 ---
-3237 sections across 234 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3237 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

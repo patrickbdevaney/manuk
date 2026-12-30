@@ -3867,6 +3867,7 @@ dependencies = [
  "fontdb",
  "futures-util",
  "image",
+ "log",
  "manuk-a11y",
  "manuk-css",
  "manuk-dom",

@@ -8,6 +8,7 @@
 /// Inline-`<svg>` interior geometry — the tick-393 spec's other half. See the module docs.
 use manuk_layout::stacking;
 mod svg_geometry;
+mod svg_style;
 
 /// N1 — the one session-history model, shared by the shell, the agent, and BiDi.
 /// Re-export the shared session-history model (moved to `manuk-dom` to break the
@@ -3641,6 +3642,8 @@ pub struct Page {
     /// first decode keeps the stale raster (named residue; re-serialize-on-mutation is the fix).
     inline_svg_cache:
         std::collections::HashMap<manuk_dom::NodeId, std::rc::Rc<manuk_paint::DecodedImage>>,
+    /// FL.H1.2.a: hash of the resolved markup of each inline svg that depends on the cascade.
+    inline_svg_styled: std::collections::HashMap<NodeId, u64>,
     /// The GEOMETRY half of the same spec: each inline `<svg>`'s interior bounding boxes, in the
     /// user space usvg resolved. Filled from the SAME parse as the raster above, so the two halves
     /// describe one document; consumed after every layout by [`svg_geometry::apply`], which needs
@@ -8758,7 +8761,9 @@ impl Page {
             .dom
             .descendants(self.dom.root())
             .filter(|&n| self.dom.tag_name(n) == Some("svg"))
-            .filter(|n| !self.inline_svg_cache.contains_key(n))
+            .filter(|n| {
+                !self.inline_svg_cache.contains_key(n) || self.inline_svg_styled.contains_key(n)
+            })
             .collect();
         if svgs.is_empty() {
             return 0;
@@ -8781,9 +8786,27 @@ impl Page {
             // the string usvg was handed. usvg drops an unresolvable `<use>`, so the icon did not
             // paint at all and the geometry pass was measuring a blank. Inject the definitions the
             // subtree reaches outside itself, inside a `<defs>` so they stay invisible.
-            if let Some(defs) = svg_geometry::external_use_defs(&self.dom, &ids, node) {
+            let mut defs = svg_geometry::external_use_defs(&self.dom, &ids, node);
+            // FL.H1.2.a: `var()` and `currentColor` need the cascade, which usvg never sees. Such an
+            // svg is remembered by the hash of its resolved markup, so a later style change (a
+            // stylesheet that arrives after the first decode) decodes it again.
+            let styled = svg_style::needs_style(&markup)
+                || defs.as_deref().is_some_and(svg_style::needs_style);
+            if styled {
+                markup = svg_style::serialize(&self.dom, &self.styles, node);
+                defs = defs.map(|d| svg_style::resolve_text(&self.dom, &self.styles, node, d));
+            }
+            if let Some(defs) = defs {
                 if let Some(cut) = markup.rfind("</svg>") {
                     markup.insert_str(cut, &defs);
+                }
+            }
+            if styled {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                markup.hash(&mut h);
+                if self.inline_svg_styled.insert(node, h.finish()) == Some(h.finish()) {
+                    continue;
                 }
             }
             // ── THE GEOMETRY HALF, from the SAME markup string as the raster.
@@ -8796,7 +8819,12 @@ impl Page {
                 self.svg_geometry.insert(node, boxes);
             }
             if let Some(img) = decode_svg(markup.as_bytes(), "inline.svg") {
-                self.inline_svg_cache.insert(node, std::rc::Rc::new(img));
+                let img = std::rc::Rc::new(img);
+                // A re-decode replaces the bitmap already bound to the node.
+                if let Some(bound) = self.images.get_mut(&node) {
+                    *bound = img.clone();
+                }
+                self.inline_svg_cache.insert(node, img);
                 new += 1;
             }
         }
@@ -11657,6 +11685,7 @@ impl Page {
             // them here is what lets them PAINT as well as lay out.
             images: inline_images,
             inline_svg_cache: std::collections::HashMap::new(),
+            inline_svg_styled: std::collections::HashMap::new(),
             svg_geometry: svg_geometry::SvgGeometry::new(),
             scroll_offsets: std::collections::HashMap::new(),
             external_css: HashMap::new(),
