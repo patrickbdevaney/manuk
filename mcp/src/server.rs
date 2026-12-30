@@ -7,6 +7,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use manuk_agent::AgentBrowser;
 use serde_json::{json, Map, Value};
+use std::time::Instant;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::hub::Hub;
@@ -70,7 +71,38 @@ type Reply = Result<Output, String>;
 struct Job {
     tool: String,
     args: Map<String, Value>,
-    reply: oneshot::Sender<Reply>,
+    reply: oneshot::Sender<(Reply, Option<Box<Stamps>>)>,
+}
+
+/// FL.P1.9.b: contiguous stamps along one job's path (MANUK_PHASE_TIMING only).
+struct Stamps {
+    /// When the session thread last started waiting for a job.
+    waiting: Instant,
+    got: Instant,
+    /// `Session::call`'s span; a job the hub answered itself has an empty one at `done`.
+    call: (Instant, Instant),
+    done: Instant,
+}
+
+/// The six disjoint stages of one `ask`, in ms; they add up to send -> reply received.
+type AskStages = [(&'static str, f64); 6];
+
+fn ask_stages(sent: Instant, s: &Stamps, received: Instant) -> AskStages {
+    let ms = |a: Instant, b: Instant| b.saturating_duration_since(a).as_secs_f64() * 1000.0;
+    [
+        // sent while the session thread was still doing other work (idle GC, spare realm)
+        ("queue_busy", ms(sent, s.waiting)),
+        ("queue_wake", ms(sent.max(s.waiting), s.got)),
+        ("hub_pre", ms(s.got, s.call.0)),
+        ("session_call", ms(s.call.0, s.call.1)),
+        ("hub_post", ms(s.call.1, s.done)),
+        ("reply_wake", ms(s.done, received)),
+    ]
+}
+
+fn phase_timing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("MANUK_PHASE_TIMING").is_some())
 }
 
 /// W4.E4.a.a.b: set in a pool-forked session, whose first navigation otherwise pays the JS runtime's
@@ -112,6 +144,7 @@ fn session_loop<B: Backend + 'static>(
         loop {
             // FL.P1.3.a: the agent has been quiet: collect the last navigation's dropped realm and trim the heap.
             let gc_due = manuk_js::gc_pending();
+            let waiting = phase_timing().then(Instant::now);
             let job = if gc_due
                 || (spare_on && manuk_js::spare_hint() && !manuk_js::spare_realm_ready())
             {
@@ -139,11 +172,23 @@ fn session_loop<B: Backend + 'static>(
                 rx.recv().await
             };
             let Some(job) = job else { break };
+            let got = waiting.map(|w| (w, Instant::now()));
+            crate::hub::take_run_span();
             let r = s
                 .call(&job.tool, &job.args)
                 .await
                 .map_err(|e| format!("{e:#}"));
-            let _ = job.reply.send(r);
+            let stamps = got.map(|(waiting, got)| {
+                let span = crate::hub::take_run_span();
+                let done = Instant::now();
+                Box::new(Stamps {
+                    waiting,
+                    got,
+                    call: span.unwrap_or((done, done)),
+                    done,
+                })
+            });
+            let _ = job.reply.send((r, stamps));
         }
     }));
 }
@@ -302,8 +347,13 @@ impl ManukMcp {
         }
     }
 
-    async fn ask(&self, tool: &str, args: Map<String, Value>) -> Result<Reply, String> {
+    async fn ask(
+        &self,
+        tool: &str,
+        args: Map<String, Value>,
+    ) -> Result<(Reply, Option<AskStages>), String> {
         let (reply, rx) = oneshot::channel();
+        let sent = phase_timing().then(Instant::now);
         self.tx
             .send(Job {
                 tool: tool.to_string(),
@@ -311,28 +361,38 @@ impl ManukMcp {
                 reply,
             })
             .map_err(|_| "session thread is gone".to_string())?;
-        rx.await
-            .map_err(|_| "session thread dropped the call".to_string())
+        let (r, stamps) = rx
+            .await
+            .map_err(|_| "session thread dropped the call".to_string())?;
+        let stages = sent
+            .zip(stamps)
+            .map(|(sent, s)| ask_stages(sent, &s, Instant::now()));
+        Ok((r, stages))
     }
 
     /// The page's current WebMCP tools; empty when there is no page or the backend cannot say.
     /// With `poll`, `None` means "unchanged since the last listing" (W7.P1.b.a.a); else always `Some`.
-    async fn webmcp(&self, poll: bool) -> Option<Vec<Value>> {
+    async fn webmcp(&self, poll: bool) -> (Option<Vec<Value>>, Option<AskStages>) {
         let mut args = Map::new();
         if poll {
             args.insert("poll".into(), json!(true));
         }
-        Some(match self.ask("webmcp_list", args).await {
+        let (reply, stages) = match self.ask("webmcp_list", args).await {
+            Ok((r, s)) => (Ok(r), s),
+            Err(e) => (Err(e), None),
+        };
+        let list = Some(match reply {
             Ok(Ok(Output::Text(t))) => {
                 // The hub appends a `page:` footer line.
                 let body = t.lines().next().unwrap_or("[]");
                 if body == crate::session::WEBMCP_UNCHANGED {
-                    return None;
+                    return (None, stages);
                 }
                 serde_json::from_str(body).unwrap_or_default()
             }
             _ => Vec::new(),
-        })
+        });
+        (list, stages)
     }
 }
 
@@ -395,7 +455,7 @@ impl ManukMcp {
             .filter(|t| t.name != "checkpoint")
             .map(Tool::to_json)
             .collect();
-        let dynamic = self.webmcp(false).await.unwrap_or_default();
+        let dynamic = self.webmcp(false).await.0.unwrap_or_default();
         self.webmcp_sig.store(
             crate::hub::fnv(Value::Array(dynamic.clone()).to_string().as_bytes()),
             std::sync::atomic::Ordering::SeqCst,
@@ -423,9 +483,10 @@ impl ManukMcp {
             }
             _ => (name.clone(), args),
         };
-        let t_call = std::time::Instant::now();
-        let res = self.ask(&tool, args).await.map_err(|e| (-32603, e))?;
-        manuk_agent::phase_log("call_ask", t_call.elapsed().as_secs_f64() * 1000.0);
+        let t_call = Instant::now();
+        let (res, ask_stages) = self.ask(&tool, args).await.map_err(|e| (-32603, e))?;
+        let ask_ms = t_call.elapsed().as_secs_f64() * 1000.0;
+        let mut poll_stages = None;
         // W3.20: a page that registers or drops a tool announces it, so the client re-lists.
         let mutating = !matches!(
             tool.as_str(),
@@ -443,7 +504,9 @@ impl ManukMcp {
         let mutating =
             mutating && !std::env::var("MANUK_WEBMCP_MUTATE").is_ok_and(|v| v == "no-poll");
         if mutating {
-            if let Some(tools) = self.webmcp(true).await {
+            let (listed, stages) = self.webmcp(true).await;
+            poll_stages = stages;
+            if let Some(tools) = listed {
                 let now = crate::hub::fnv(Value::Array(tools).to_string().as_bytes());
                 if self
                     .webmcp_sig
@@ -456,7 +519,15 @@ impl ManukMcp {
                 }
             }
         }
-        manuk_agent::phase_log("call_total", t_call.elapsed().as_secs_f64() * 1000.0);
+        let total_ms = t_call.elapsed().as_secs_f64() * 1000.0;
+        // Printed only now, so no stage is billed for another's line. `call_total` stays last.
+        for (prefix, stages) in [("ask", ask_stages), ("poll", poll_stages)] {
+            for (name, ms) in stages.into_iter().flatten() {
+                manuk_agent::phase_log(&format!("{prefix}_{name}"), ms);
+            }
+        }
+        manuk_agent::phase_log("call_ask", ask_ms);
+        manuk_agent::phase_log("call_total", total_ms);
         let text = |t: String| json!({"type": "text", "text": t});
         Ok(match res {
             Ok(Output::Text(t)) => result_text(false, vec![text(t)]),

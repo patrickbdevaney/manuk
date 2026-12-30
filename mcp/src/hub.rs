@@ -13,6 +13,16 @@ use serde_json::{json, Map, Value};
 use crate::session::{Output, Session};
 use crate::Backend;
 
+thread_local! {
+    /// FL.P1.9.b: the span of the last `Session::call` on this thread, for the server's stage stamps.
+    static RUN_SPAN: std::cell::Cell<Option<(std::time::Instant, std::time::Instant)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn take_run_span() -> Option<(std::time::Instant, std::time::Instant)> {
+    RUN_SPAN.take()
+}
+
 /// Calls that do not touch page state and are never logged.
 const UNLOGGED: &[&str] = &["screenshot", "storage_state", "webmcp_list"];
 
@@ -278,7 +288,9 @@ impl<B: Backend> Hub<B> {
         tool: &str,
         args: &Map<String, Value>,
     ) -> (Result<Output, String>, u64) {
+        let t0 = std::time::Instant::now();
         let r = s.call(tool, args).await.map_err(|e| format!("{e:#}"));
+        RUN_SPAN.set(Some((t0, std::time::Instant::now())));
         let h = match &r {
             Ok(Output::Text(t)) => fnv(t.as_bytes()),
             Ok(Output::Image { png, .. }) => fnv(png),

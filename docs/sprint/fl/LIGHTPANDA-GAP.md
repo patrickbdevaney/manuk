@@ -227,3 +227,38 @@ The three gated stages together: 4.98 [4.79-5.06] to 1.23 [1.18-1.27] ms. The wa
 
 Walk-click settle sum (`act_click_settle` + `settle`), one binary, fold off/on interleaved, 3 runs x 2 clicks:
 off 1.84-1.95 ms, on 0.17-0.18 ms. Details, grid and mutant rows: `docs/sprint/fl/p1-10/README.md`.
+
+## 7.7. FL.P1.9.b: the `type` call's time outside the session's stages (chrome_ver=145.0.7632.116)
+
+`bench/conc/fl_p1_9_b_attrib.py 3 15`, one row per call in `docs/sprint/fl/p1-9/ask-attrib.tsv` (load1 9.4), gate
+`scripts/fl_p1_9_b_gate.py` (every call closes within 0.5 ms; observed <= 0.02 ms). The sub-stages are contiguous stamps along one
+job's path (`mcp/src/server.rs`), the parents are timed by their own outer clock. Median of 3 run p50s, ms.
+
+Top stage: **ask_queue_busy** at **2.45 ms**: the `type` job sits in the queue while the session thread is doing idle work.
+
+| `ask_overhead` (3.02) | ms | `webmcp_poll` (1.07) | ms |
+|---|---|---|---|
+| `ask_queue_busy` (job sent while the session thread is busy) | 2.45 | `poll_list_read` (building the tool list) | 0.89 |
+| `ask_phase_flush` (writing held timing lines) | 0.48 | `poll_settle` | 0.07 |
+| `ask_call_rest` (rest of `Session::call`) | 0.05 | `poll_call_rest` | 0.05 |
+| `ask_reply_wake` | 0.03 | `poll_reply_wake` | 0.02 |
+| `ask_hub_post`, `ask_hub_pre`, `ask_queue_wake` | <= 0.01 each | `poll_queue_wake`, hub pre/post, queue busy | <= 0.01 each |
+
+**Cause of the top stage.** Three rounds, interleaved (load1 11-24; `ask-attrib-base2/-nospare/-think200.tsv`):
+
+| arm | `ask_overhead` | `ask_queue_busy` |
+|---|---|---|
+| default (30 ms between calls) | 5.66 [4.93-6.25] | 4.52 [4.23-5.42] |
+| `MANUK_SPARE_REALM=0` | 0.81 [0.77-0.81] | 0.00 |
+| 200 ms between calls (`FL_P19B_THINK_MS=200`) | 0.84 [0.82-0.85] | 0.00 |
+
+After 20 ms of quiet the session thread builds the next document's JS realm (FL.P1.1.b). The script's next call arrives 30 ms
+after the last reply, in the middle of that build, and waits for it. A client that pauses longer than the build does not pay
+this; one that pauses 20-35 ms does, and more under load. This is the bimodality FL.P1.9 saw in `ask_overhead`. It says nothing
+about turning the spare realm off: that moves the build into the next `navigate`, which was not measured here.
+
+**What is not product cost.** `ask_phase_flush` only exists with `MANUK_PHASE_TIMING` set. FL.P1.9's `ask_overhead` included it,
+and its `webmcp_poll` also included the `call_ask` line's own write, now moved after the clocks.
+
+**Load.** A first run at load1 41-45 (not committed; poll not yet split) had `ask_queue_busy` at 0.09 p50, 0.38 mean, so the
+collision's size depends on how long the build takes relative to the 30 ms pause, not on load alone.

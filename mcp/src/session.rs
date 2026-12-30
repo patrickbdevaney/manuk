@@ -1565,7 +1565,10 @@ impl<B: Backend> Session<B> {
         }
         if tool == "type" {
             manuk_agent::phase_log("type_post_call", t_post.elapsed().as_secs_f64() * 1000.0);
+            // FL.P1.9.b: writing the held lines is itself inside `Session::call`; name it.
+            let t_flush = std::time::Instant::now();
             manuk_agent::phase_defer_flush();
+            manuk_agent::phase_log("type_phase_flush", t_flush.elapsed().as_secs_f64() * 1000.0);
         }
         r
     }
@@ -3331,13 +3334,24 @@ impl<B: Backend> Session<B> {
     /// W3.20: the page's WebMCP tools as a JSON array (registered, declarative, one synthesized
     /// `fill_form_*` per form). A tool whose description holds paint-hidden text is listed `withheld`.
     async fn webmcp_list(&mut self) -> Result<String> {
+        let t0 = std::time::Instant::now();
         self.b.settle().await;
-        if let Some(list) = self.b.webmcp_native_list() {
-            return Ok(list);
-        }
-        self.b
-            .page_eval("JSON.stringify(window.__manukWebmcp?window.__manukWebmcp.list():[])")
-            .await
+        let t1 = std::time::Instant::now();
+        let list = match self.b.webmcp_native_list() {
+            Some(list) => Ok(list),
+            None => {
+                self.b
+                    .page_eval(
+                        "JSON.stringify(window.__manukWebmcp?window.__manukWebmcp.list():[])",
+                    )
+                    .await
+            }
+        };
+        // FL.P1.9.b: both measured before either line is written.
+        let t2 = std::time::Instant::now();
+        manuk_agent::phase_log("webmcp_settle", (t1 - t0).as_secs_f64() * 1000.0);
+        manuk_agent::phase_log("webmcp_list_read", (t2 - t1).as_secs_f64() * 1000.0);
+        list
     }
 
     async fn webmcp_call(&mut self, name: &str, args: Value) -> Result<String> {
