@@ -1,15 +1,16 @@
+use crate::jsstr::JsString;
 use std::rc::Rc;
 #[derive(Debug, Clone)]
 pub enum Expr {
     Num(f64),
-    Str(String),
+    Str(JsString),
     Bool(bool),
     Null,
     This,
     Ident(String),
     Arr(Vec<Expr>),
     /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter
-    Obj(Vec<(String, Expr, u8)>),
+    Obj(Vec<(JsString, Expr, u8)>),
     Func(Rc<FuncDef>),
     Member(Box<Expr>, String),
     Index(Box<Expr>, Box<Expr>),

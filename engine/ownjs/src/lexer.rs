@@ -1,8 +1,12 @@
+use crate::jsstr::JsString;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tok {
     Num(f64),
-    Str(String),
+    Str(JsString),
     Ident(String),
+    /// a reserved word spelled with a `\u` escape: a valid property name, never a keyword or binding
+    EscKw(&'static str),
     /// (pattern, flags)
     Regex(String, String),
     Kw(&'static str),
@@ -112,15 +116,13 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
             let (s, end) = lex_string(src, i)?;
             i = end;
             t = Tok::Str(s);
-        } else if c.is_ascii_alphabetic() || c == b'_' || c == b'$' {
-            let s = i;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'$') {
-                i += 1;
-            }
-            let w = &src[s..i];
+        } else if c.is_ascii_alphabetic() || matches!(c, b'_' | b'$' | b'\\') || c >= 0x80 {
+            let (w, escaped, end) = lex_ident(src, i)?;
+            i = end;
             t = match KW.iter().find(|k| **k == w) {
+                Some(k) if escaped => Tok::EscKw(k),
                 Some(k) => Tok::Kw(k),
-                None => Tok::Ident(w.to_string()),
+                None => Tok::Ident(w),
             };
         } else {
             let p = PUNCT
@@ -138,6 +140,99 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
         nl: true,
     });
     Ok(out)
+}
+/// ID_Start / ID_Continue, approximated with the Unicode properties std exposes (plus Other_ID_Start and
+/// the combining-mark and connector blocks).
+fn id_start(c: char) -> bool {
+    c.is_alphabetic()
+        || matches!(
+            c,
+            '$' | '_' | '\u{2118}' | '\u{212e}' | '\u{309b}' | '\u{309c}'
+        )
+}
+fn id_part(c: char) -> bool {
+    id_start(c)
+        || c.is_alphanumeric()
+        || matches!(c,
+            '\u{200c}' | '\u{200d}' | '\u{300}'..='\u{36f}' | '\u{483}'..='\u{487}' | '\u{591}'..='\u{5bd}'
+            | '\u{610}'..='\u{61a}' | '\u{64b}'..='\u{669}' | '\u{900}'..='\u{963}' | '\u{1ab0}'..='\u{1aff}'
+            | '\u{1dc0}'..='\u{1dff}' | '\u{203f}' | '\u{2040}' | '\u{2054}' | '\u{20d0}'..='\u{20ff}'
+            | '\u{3099}' | '\u{309a}' | '\u{fe20}'..='\u{fe2f}' | '\u{fe33}' | '\u{fe34}' | '\u{fe4d}'..='\u{fe4f}'
+            | '\u{ff3f}' | '\u{e0100}'..='\u{e01ef}')
+}
+/// IdentifierName at `src[start]`, with `\uXXXX` / `\u{...}` escapes. Returns (name, had an escape, end).
+fn lex_ident(src: &str, start: usize) -> Result<(String, bool, usize), String> {
+    let mut name = String::new();
+    let (mut i, mut escaped) = (start, false);
+    loop {
+        let Some(mut c) = src[i..].chars().next() else {
+            break;
+        };
+        let mut next = i + c.len_utf8();
+        if c == '\\' {
+            let bad = "SyntaxError: invalid escape sequence in identifier";
+            let mut it = src[next..].char_indices().peekable();
+            if it.next().map(|x| x.1) != Some('u') {
+                return Err(bad.into());
+            }
+            let v = unicode_escape(&mut it)?;
+            c = char::from_u32(v).ok_or(bad)?;
+            if !(if name.is_empty() {
+                id_start(c)
+            } else {
+                id_part(c)
+            }) {
+                return Err(bad.into());
+            }
+            next += it.peek().map_or(src.len() - next, |x| x.0);
+            escaped = true;
+        } else if !(if name.is_empty() {
+            id_start(c)
+        } else {
+            id_part(c)
+        }) {
+            break;
+        }
+        name.push(c);
+        i = next;
+    }
+    if name.is_empty() {
+        let c = src[start..].chars().next().unwrap_or(' ');
+        return Err(format!("SyntaxError: unexpected character {:?}", c));
+    }
+    Ok((name, escaped, i))
+}
+type Chars<'a> = std::iter::Peekable<std::str::CharIndices<'a>>;
+/// exactly `n` hex digits
+fn hex(it: &mut Chars, n: u32) -> Result<u32, String> {
+    let mut v = 0;
+    for _ in 0..n {
+        let d = it
+            .next()
+            .and_then(|(_, c)| c.to_digit(16))
+            .ok_or("SyntaxError: invalid hexadecimal escape sequence")?;
+        v = v * 16 + d;
+    }
+    Ok(v)
+}
+/// what follows `\u`: `XXXX` (one code unit) or `{X...}` (a code point up to 0x10FFFF)
+fn unicode_escape(it: &mut Chars) -> Result<u32, String> {
+    if it.next_if(|x| x.1 == '{').is_none() {
+        return hex(it, 4);
+    }
+    let bad = "SyntaxError: invalid Unicode escape sequence";
+    let (mut v, mut n) = (0u32, 0);
+    loop {
+        let (_, c) = it.next().ok_or(bad)?;
+        if c == '}' && n > 0 {
+            return Ok(v);
+        }
+        v = v * 16 + c.to_digit(16).ok_or(bad)?;
+        n += 1;
+        if v > 0x10ffff {
+            return Err(bad.into());
+        }
+    }
 }
 /// Numeric literal at `src[start]`: decimal, `0x` / `0o` / `0b`, legacy octal (`017`), `_` separators.
 /// Returns the value and the end offset.
@@ -233,23 +328,15 @@ fn decimal_tail(
     Some(i)
 }
 /// String literal at the opening quote `src[start]`. Returns the value and the end offset.
-fn lex_string(src: &str, start: usize) -> Result<(String, usize), String> {
+fn lex_string(src: &str, start: usize) -> Result<(JsString, usize), String> {
     let quote = src.as_bytes()[start] as char;
     let mut it = src[start + 1..].char_indices().peekable();
-    let mut s = String::new();
-    // exactly `n` hex digits
-    let hex =
-        |it: &mut std::iter::Peekable<std::str::CharIndices>, n: u32| -> Result<u32, String> {
-            let mut v = 0;
-            for _ in 0..n {
-                let d = it
-                    .next()
-                    .and_then(|(_, c)| c.to_digit(16))
-                    .ok_or("SyntaxError: invalid hexadecimal escape sequence")?;
-                v = v * 16 + d;
-            }
-            Ok(v)
-        };
+    let mut s = JsString::new();
+    let push = |s: &mut JsString, c: char| {
+        for &u in c.encode_utf16(&mut [0; 2]).iter() {
+            s.push_unit(u);
+        }
+    };
     loop {
         let (at, c) = it.next().ok_or("SyntaxError: unterminated string")?;
         if c == quote {
@@ -259,17 +346,17 @@ fn lex_string(src: &str, start: usize) -> Result<(String, usize), String> {
             return Err("SyntaxError: unterminated string".into());
         }
         if c != '\\' {
-            s.push(c);
+            push(&mut s, c);
             continue;
         }
         let (_, e) = it.next().ok_or("SyntaxError: unterminated string")?;
         match e {
-            'n' => s.push('\n'),
-            't' => s.push('\t'),
-            'r' => s.push('\r'),
-            'b' => s.push('\u{8}'),
-            'f' => s.push('\u{c}'),
-            'v' => s.push('\u{b}'),
+            'n' => s.push_unit(10),
+            't' => s.push_unit(9),
+            'r' => s.push_unit(13),
+            'b' => s.push_unit(8),
+            'f' => s.push_unit(12),
+            'v' => s.push_unit(11),
             // line continuation contributes nothing
             '\n' | '\u{2028}' | '\u{2029}' => {}
             '\r' => {
@@ -285,26 +372,18 @@ fn lex_string(src: &str, start: usize) -> Result<(String, usize), String> {
                         None => break,
                     }
                 }
-                s.push(char::from_u32(v).unwrap_or('\u{fffd}'));
+                s.push_unit(v as u16);
             }
-            'x' => s.push(char::from_u32(hex(&mut it, 2)?).unwrap_or('\u{fffd}')),
+            'x' => s.push_unit(hex(&mut it, 2)? as u16),
             'u' => {
-                let mut v = hex(&mut it, 4)?;
-                // a \uD8xx\uDCxx pair is one code point (strings are UTF-8 until FL.J1.d.b)
-                if (0xd800..0xdc00).contains(&v) {
-                    let mut ahead = it.clone();
-                    if ahead.next().map(|x| x.1) == Some('\\')
-                        && ahead.next().map(|x| x.1) == Some('u')
-                    {
-                        if let Ok(lo @ 0xdc00..=0xdfff) = hex(&mut ahead, 4) {
-                            v = 0x10000 + ((v - 0xd800) << 10) + (lo - 0xdc00);
-                            it = ahead;
-                        }
-                    }
+                let v = unicode_escape(&mut it)?;
+                // a `\uXXXX` escape may be a lone surrogate: it is kept as that code unit
+                match char::from_u32(v) {
+                    Some(c) => push(&mut s, c),
+                    None => s.push_unit(v as u16),
                 }
-                s.push(char::from_u32(v).unwrap_or('\u{fffd}'));
             }
-            o => s.push(o),
+            o => push(&mut s, o),
         }
     }
 }

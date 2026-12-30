@@ -126,3 +126,20 @@ test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identic
 
 1196 files gained, 0 lost. Of files including `propertyHelper.js`, 619 pass (2 before) and none now stops at `arguments is not defined` (1339 before). The one remaining panic is the eager `new Array(2**32-1)` (FL.J1.b.c.a). Ship bar (>= 97%) NOT met.
 Not covered: non-ASCII `length`/`charCodeAt` (FL.J1.d.b), `with`, array elisions, strict-mode early errors (FL.J1.d.a.a).
+
+## FL.J1.d.b: strings are UTF-16 code units (2026-12-30, chrome_ver=145.0.7632.116; no browser runs)
+`src/jsstr.rs`: `JsString` is `Latin1(Vec<u8>)` when every code unit is below 256, else `Wide(Vec<u16>)`; the form is canonical, so equality and atom hashing are string equality. Ropes are unchanged (`Flat(JsString)` or `Rope(l, r, units)`). `length`, indexing, `charCodeAt`, `codePointAt`, `fromCodePoint`, comparison, the String methods, `JSON.stringify`/`parse`, property keys and RegExp sources keep lone surrogates; `\u{...}` in strings; non-ASCII and escaped identifiers (an escaped reserved word is a property name only). Iterating a string (`Array.from`, `new Set`) goes by code point. Also fixed on the way: `'x'.hasOwnProperty` (strings now inherit `Object.prototype`), `new` on a builtin method is a TypeError.
+Limits: ID_Start/ID_Continue are approximated from the Unicode properties Rust std exposes plus the main combining-mark blocks, not the full tables. Rust-side text (error messages, `to_string` for tests) turns a lone surrogate into U+FFFD.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `88c64a537317`), raw `docs/sprint/fl/j1/t262-ownjs-d-b.txt`:
+
+| | pass | fail | panic | skip | `built-ins/String` pass | `language/identifiers` pass |
+|---|---|---|---|---|---|---|
+| FL.J1.d.a | 6972 | 35292 | 1 | 830 | 397 / 1223 | 8 / 268 |
+| FL.J1.d.b | 7320 | 34944 | 1 | 830 | 446 / 1223 | 65 / 268 |
+
+348 files gained, 0 lost. Ship bar (>= 97%) NOT met.
+
+`strb` kernel (`strb(20000)`) against the FL.J1.d.a build, 200 interleaved runs each on a loaded machine (load average 57): 6.91 vs 6.36 ms minimum (1.087), 9.91 vs 9.27 ms median (1.068). Within the 10% the node allows; it is a small slowdown, not a speedup.
+
+Gate: `cargo test -p manuk-ownjs` (`tests/utf16.tsv`, expected column printed by node). With the lexer mutated to push UTF-8 bytes for literal characters, 66 of 99 cases fail.

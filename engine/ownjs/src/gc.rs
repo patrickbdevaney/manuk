@@ -2,13 +2,14 @@
 //! so there is no raw pointer and no `unsafe`. Roots are supplied by the VM (registers, globals,
 //! function constants); the VM only collects at instruction boundaries where every live value is in a
 //! register, so natives never need to protect temporaries.
+use crate::jsstr::JsString;
 use crate::value::Value;
 use std::collections::HashMap;
 
 pub enum JsStr {
-    Flat(String),
+    Flat(JsString),
     Rope(u32, u32, u32),
-} // Rope(left, right, utf16-ish len in bytes)
+} // Rope(left, right, length in code units)
 pub enum Kind {
     Plain,
     Array(Vec<Value>),
@@ -39,6 +40,7 @@ pub enum Cell {
     Obj(Box<Obj>),
 }
 pub const NIL: u32 = u32::MAX;
+static EMPTY: JsString = JsString::Latin1(Vec::new());
 
 pub struct Heap {
     pub cells: Vec<Cell>,
@@ -74,8 +76,8 @@ impl Heap {
             (self.cells.len() - 1) as u32
         }
     }
-    pub fn alloc_str(&mut self, s: String) -> u32 {
-        self.alloc(Cell::Str(JsStr::Flat(s)))
+    pub fn alloc_str(&mut self, s: impl Into<JsString>) -> u32 {
+        self.alloc(Cell::Str(JsStr::Flat(s.into())))
     }
     pub fn alloc_rope(&mut self, l: u32, r: u32, len: u32) -> u32 {
         self.alloc(Cell::Str(JsStr::Rope(l, r, len)))
@@ -100,9 +102,9 @@ impl Heap {
         }
     }
     /// Flatten a rope in place (iterative: ropes from `s += x` loops are left-deep and very tall).
-    pub fn flatten(&mut self, h: u32) -> &str {
+    pub fn flatten(&mut self, h: u32) -> &JsString {
         if let Cell::Str(JsStr::Rope(_, _, n)) = &self.cells[h as usize] {
-            let mut out = String::with_capacity(*n as usize);
+            let mut out = JsString::with_capacity(*n as usize);
             let mut stack = vec![h];
             while let Some(c) = stack.pop() {
                 match &self.cells[c as usize] {
@@ -118,7 +120,14 @@ impl Heap {
         }
         match &self.cells[h as usize] {
             Cell::Str(JsStr::Flat(s)) => s,
-            _ => "",
+            _ => &EMPTY,
+        }
+    }
+    /// an already flattened string (see `flatten`)
+    pub fn flat(&self, h: u32) -> &JsString {
+        match &self.cells[h as usize] {
+            Cell::Str(JsStr::Flat(s)) => s,
+            _ => &EMPTY,
         }
     }
     pub fn obj(&self, h: u32) -> &Obj {

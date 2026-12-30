@@ -3,12 +3,6 @@
 //! these). Natives read their callee from `regs[b-2]` (calls place callee, this, args contiguously).
 use super::*;
 
-fn units(s: &str) -> Vec<u16> {
-    s.encode_utf16().collect()
-}
-fn from_units(u: &[u16]) -> String {
-    String::from_utf16_lossy(u)
-}
 /// relative index argument (slice/splice style): negative counts from the end, clamped to 0..=len
 fn rel(vm: &mut Vm, v: Value, len: usize, dflt: usize) -> usize {
     if v.is_undef() {
@@ -35,17 +29,17 @@ fn set_items(vm: &mut Vm, this: Value, v: Vec<Value>) {
         *a = v;
     }
 }
-fn this_str(vm: &mut Vm, this: Value) -> R<String> {
+fn this_str(vm: &mut Vm, this: Value) -> R<JsString> {
     if this.is_undef() || this.is_null() {
         return Err("TypeError: String method called on null or undefined".into());
     }
-    Ok(vm.to_string(this))
+    Ok(vm.to_jsstr(this))
 }
-fn s_arg(vm: &mut Vm, b: usize, c: usize, i: usize) -> String {
+fn s_arg(vm: &mut Vm, b: usize, c: usize, i: usize) -> JsString {
     let v = arg(vm, b, c, i);
-    vm.to_string(v)
+    vm.to_jsstr(v)
 }
-fn ret_str(vm: &mut Vm, s: String) -> R<Value> {
+fn ret_str(vm: &mut Vm, s: impl Into<JsString>) -> R<Value> {
     Ok(vm.new_string(s))
 }
 fn same_value_zero(vm: &mut Vm, a: Value, b: Value) -> bool {
@@ -59,6 +53,7 @@ fn same_value_zero(vm: &mut Vm, a: Value, b: Value) -> bool {
 impl Vm {
     pub(super) fn method(&mut self, o: Value, name: &str, f: Native) {
         let nf = self.native(f);
+        self.methods.insert(self.natives.len() as u32 - 1);
         let a = self.intern(name);
         self.define_own(o.handle(), a, nf, F_NOENUM);
     }
@@ -84,7 +79,7 @@ impl Vm {
         // existing natives become non-enumerable
         for o in [ap, sp] {
             for k in self.own_keys(o.handle(), true) {
-                let a = self.intern(&k);
+                let a = self.intern_js(&k);
                 if let Some(v) = self.lookup(o.handle(), a) {
                     self.define_own(o.handle(), a, v, F_NOENUM);
                 }
@@ -145,6 +140,7 @@ impl Vm {
         self.method(arrf, "isArray", n_is_array);
         let strf = self.get_global("String").unwrap();
         self.method(strf, "fromCharCode", n_from_char_code);
+        self.method(strf, "fromCodePoint", n_from_code_point);
         let numf = self.get_global("Number").unwrap();
         for (n, f) in [
             ("isInteger", n_is_integer as Native),
@@ -205,6 +201,7 @@ impl Vm {
         }
         for (n, f) in [
             ("slice", n_str_slice as Native),
+            ("codePointAt", n_code_point_at),
             ("substring", n_substring),
             ("substr", n_substr),
             ("toUpperCase", n_upper),
@@ -319,7 +316,7 @@ fn n_bound_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     vm.call_value(t, use_this, &args)
 }
 fn n_fn_to_string(vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
-    ret_str(vm, "function () { [native code] }".into())
+    ret_str(vm, "function () { [native code] }")
 }
 fn n_function_ctor(_vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
     Err("EvalError: Function constructor is not supported".into())
@@ -329,11 +326,10 @@ fn n_function_ctor(_vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
 fn n_has_own(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let k = arg(vm, b, c, 0);
     if this.is_str() {
-        let s = vm.to_string(k);
+        let s = vm.to_jsstr(k);
         return Ok(Value::bool(
-            s == "length"
-                || s.parse::<usize>()
-                    .map_or(false, |i| i < vm.heap.flatten(this.handle()).len()),
+            s == JsString::from("length")
+                || canon_index(&s).map_or(false, |i| (i as usize) < vm.heap.str_len(this.handle())),
         ));
     }
     if !this.is_obj() {
@@ -344,8 +340,8 @@ fn n_has_own(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
         if k.is_int() {
             return Ok(Value::bool(k.as_int() >= 0 && (k.as_int() as usize) < n));
         }
-        let s = vm.to_string(k);
-        if s == "length" {
+        let s = vm.to_jsstr(k);
+        if s == JsString::from("length") {
             return Ok(TRUE);
         }
         if let Some(i) = canon_index(&s) {
@@ -376,7 +372,7 @@ fn n_obj_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
     } else {
         "[object Boolean]"
     };
-    ret_str(vm, s.into())
+    ret_str(vm, s)
 }
 fn n_value_of(_vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
     Ok(this)
@@ -400,7 +396,7 @@ fn n_is_prototype_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
 }
 fn n_prop_is_enum(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let k = arg(vm, b, c, 0);
-    let s = vm.to_string(k);
+    let s = vm.to_jsstr(k);
     Ok(Value::bool(
         this.is_obj() && vm.own_keys(this.handle(), false).contains(&s),
     ))
@@ -414,7 +410,7 @@ fn n_assign(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
         let src = vm.regs[b + i];
         if src.is_obj() {
             for k in vm.own_keys(src.handle(), false) {
-                let a = vm.intern(&k);
+                let a = vm.intern_js(&k);
                 let v = vm.get_prop_slow(src, a, None)?;
                 vm.set_prop_slow(target, a, v, None)?;
             }
@@ -427,7 +423,7 @@ fn n_values(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let mut out = vec![];
     if o.is_obj() {
         for k in vm.key_names(o, false) {
-            let a = vm.intern(&k);
+            let a = vm.intern_js(&k);
             out.push(vm.get_prop_slow(o, a, None)?);
         }
     }
@@ -438,7 +434,7 @@ fn n_entries(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let mut out = vec![];
     if o.is_obj() {
         for k in vm.key_names(o, false) {
-            let a = vm.intern(&k);
+            let a = vm.intern_js(&k);
             let v = vm.get_prop_slow(o, a, None)?;
             let kv = vm.new_string(k);
             out.push(vm.new_array(vec![kv, v]));
@@ -460,7 +456,7 @@ fn n_freeze(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let o = arg(vm, b, c, 0);
     if o.is_obj() && !matches!(vm.heap.obj(o.handle()).kind, Kind::Array(_)) {
         for k in vm.own_keys(o.handle(), true) {
-            let a = vm.intern(&k);
+            let a = vm.intern_js(&k);
             let f = vm.flag(o.handle(), a);
             if f & F_ACC == 0 {
                 if let Some(v) = vm.lookup(o.handle(), a) {
@@ -477,7 +473,7 @@ fn n_is_frozen(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
         return Ok(TRUE);
     }
     for k in vm.own_keys(o.handle(), true) {
-        let a = vm.intern(&k);
+        let a = vm.intern_js(&k);
         let f = vm.flag(o.handle(), a);
         if f & F_ACC == 0 && f & F_RO == 0 {
             return Ok(FALSE);
@@ -500,10 +496,10 @@ fn n_array_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
 }
 fn n_string_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     if c == 0 {
-        return ret_str(vm, String::new());
+        return ret_str(vm, "");
     }
     let v = vm.regs[b];
-    let s = vm.to_string(v);
+    let s = vm.to_jsstr(v);
     ret_str(vm, s)
 }
 fn n_number_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
@@ -529,7 +525,46 @@ fn n_from_char_code(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
         let v = vm.regs[b + i];
         u.push(vm.to_i32(v) as u16);
     }
-    ret_str(vm, from_units(&u))
+    ret_str(vm, JsString::from_units(&u))
+}
+fn n_from_code_point(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let mut out = JsString::new();
+    for i in 0..c {
+        let v = vm.regs[b + i];
+        let n = vm.to_num(v);
+        let Some(ch) = (n.fract() == 0.0 && (0.0..=1114111.0).contains(&n)).then_some(n as u32)
+        else {
+            return Err(format!(
+                "RangeError: Invalid code point {}",
+                vm.to_string(v)
+            ));
+        };
+        if ch < 0x10000 {
+            out.push_unit(ch as u16);
+        } else {
+            out.push_unit((0xd800 + ((ch - 0x10000) >> 10)) as u16);
+            out.push_unit((0xdc00 + ((ch - 0x10000) & 0x3ff)) as u16);
+        }
+    }
+    ret_str(vm, out)
+}
+fn n_code_point_at(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let s = this_str(vm, this)?;
+    let i = pos_arg(vm, b, c);
+    if i < 0.0 {
+        return Ok(UNDEF);
+    }
+    let i = i as usize;
+    let Some(hi) = s.get(i) else {
+        return Ok(UNDEF);
+    };
+    let v = match (hi, s.get(i + 1)) {
+        (0xd800..=0xdbff, Some(lo @ 0xdc00..=0xdfff)) => {
+            0x10000 + ((u32::from(hi) - 0xd800) << 10) + (u32::from(lo) - 0xdc00)
+        }
+        _ => u32::from(hi),
+    };
+    Ok(Value::int(v as i32))
 }
 fn n_is_integer(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
@@ -553,9 +588,12 @@ fn n_is_finite(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
     Ok(Value::bool(vm.to_num(v).is_finite()))
 }
+fn js_space(c: char) -> bool {
+    u16::try_from(c as u32).map_or(false, crate::jsstr::is_space)
+}
 fn n_parse_float(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
-    let s = s_arg(vm, b, c, 0);
-    let t = s.trim_start();
+    let s = s_arg(vm, b, c, 0).to_lossy();
+    let t = s.trim_start_matches(js_space);
     let mut end = 0;
     let bytes = t.as_bytes();
     let (mut seen_dot, mut seen_e, mut seen_digit) = (false, false, false);
@@ -603,10 +641,10 @@ fn n_parse_float(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     Ok(Value::dbl(f64::NAN))
 }
 fn n_parse_int(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
-    let s = s_arg(vm, b, c, 0);
+    let s = s_arg(vm, b, c, 0).to_lossy();
     let rv = arg(vm, b, c, 1);
     let mut radix = if rv.is_undef() { 0 } else { vm.to_i32(rv) };
-    let mut t = s.trim_start();
+    let mut t = s.trim_start_matches(js_space);
     let neg = t.starts_with('-');
     if neg || t.starts_with('+') {
         t = &t[1..];
@@ -688,17 +726,17 @@ fn n_to_fixed(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let n = vm.to_num(this);
     if !n.is_finite() || n.abs() >= 1e21 {
         let s = vm.to_string(Value::num(n));
-        return ret_str(vm, if n.is_nan() { "NaN".into() } else { s });
+        return ret_str(vm, if n.is_nan() { "NaN".to_string() } else { s });
     }
     ret_str(vm, format!("{:.*}", d as usize, n))
 }
 fn n_bool_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    ret_str(vm, if this == TRUE { "true" } else { "false" }.into())
+    ret_str(vm, if this == TRUE { "true" } else { "false" })
 }
 
 // ----- Array.prototype -----
 fn n_join_default(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    let s = vm.to_string(this);
+    let s = vm.to_jsstr(this);
     ret_str(vm, s)
 }
 fn n_concat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
@@ -816,10 +854,10 @@ fn n_sort(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
         it.into_iter().partition(|v| !v.is_undef());
     // stable merge sort; the elements stay reachable through the array until the sorted copy is stored
     let mut err = None;
-    let mut keys: Vec<(String, Value)> = vec![];
+    let mut keys: Vec<(JsString, Value)> = vec![];
     if cmp.is_undef() {
-        keys = defined.iter().map(|v| (vm.to_string(*v), *v)).collect();
-        keys.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        keys = defined.iter().map(|v| (vm.to_jsstr(*v), *v)).collect();
+        keys.sort_by(|a, b| a.0.cmp_units(&b.0));
         defined = keys.into_iter().map(|k| k.1).collect();
     } else {
         let mut width = 1;
@@ -870,17 +908,22 @@ fn n_sort(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     Ok(this)
 }
 
-// ----- String.prototype (UTF-16 indexing) -----
+// ----- String.prototype (positions are UTF-16 code units) -----
+/// largest string a builtin will build
+const MAX_STR: usize = 1 << 28;
+fn too_long() -> String {
+    "RangeError: Invalid string length".into()
+}
 fn n_str_slice(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
-    let s = units(&this_str(vm, this)?);
+    let s = this_str(vm, this)?;
     let from = rel(vm, arg(vm, b, c, 0), s.len(), 0);
     let to = rel(vm, arg(vm, b, c, 1), s.len(), s.len());
     ret_str(
         vm,
         if from < to {
-            from_units(&s[from..to])
+            s.slice(from, to)
         } else {
-            String::new()
+            JsString::new()
         },
     )
 }
@@ -896,14 +939,13 @@ fn clamp_idx(vm: &mut Vm, v: Value, len: usize, dflt: usize) -> usize {
     }
 }
 fn n_substring(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
-    let s = units(&this_str(vm, this)?);
+    let s = this_str(vm, this)?;
     let x = clamp_idx(vm, arg(vm, b, c, 0), s.len(), 0);
     let y = clamp_idx(vm, arg(vm, b, c, 1), s.len(), s.len());
-    let (lo, hi) = (x.min(y), x.max(y));
-    ret_str(vm, from_units(&s[lo..hi]))
+    ret_str(vm, s.slice(x.min(y), x.max(y)))
 }
 fn n_substr(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
-    let s = units(&this_str(vm, this)?);
+    let s = this_str(vm, this)?;
     let from = rel(vm, arg(vm, b, c, 0), s.len(), 0);
     let lv = arg(vm, b, c, 1);
     let l = if lv.is_undef() {
@@ -911,50 +953,41 @@ fn n_substr(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     } else {
         clamp_idx(vm, lv, s.len() - from, 0)
     };
-    ret_str(vm, from_units(&s[from..from + l]))
+    ret_str(vm, s.slice(from, from + l))
 }
 fn n_upper(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    let s = this_str(vm, this)?.to_uppercase();
+    let s = this_str(vm, this)?.map_case(true);
     ret_str(vm, s)
 }
 fn n_lower(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    let s = this_str(vm, this)?.to_lowercase();
+    let s = this_str(vm, this)?.map_case(false);
     ret_str(vm, s)
 }
 fn n_trim(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    let s = this_str(vm, this)?.trim().to_string();
+    let s = this_str(vm, this)?.trim();
     ret_str(vm, s)
 }
 fn n_str_last_index_of(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let s = this_str(vm, this)?;
     let n = s_arg(vm, b, c, 0);
-    let (hu, nu) = (units(&s), units(&n));
-    if nu.len() > hu.len() {
-        return Ok(Value::int(-1));
-    }
-    for i in (0..=hu.len() - nu.len()).rev() {
-        if hu[i..i + nu.len()] == nu[..] {
-            return Ok(Value::int(i as i32));
-        }
-    }
-    Ok(Value::int(-1))
+    Ok(Value::int(s.rfind(&n).map_or(-1, |i| i as i32)))
 }
 fn n_starts_with(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
-    let s = units(&this_str(vm, this)?);
-    let n = units(&s_arg(vm, b, c, 0));
+    let s = this_str(vm, this)?.units();
+    let n = s_arg(vm, b, c, 0).units();
     let from = clamp_idx(vm, arg(vm, b, c, 1), s.len(), 0);
     Ok(Value::bool(s[from..].starts_with(&n)))
 }
 fn n_ends_with(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
-    let s = units(&this_str(vm, this)?);
-    let n = units(&s_arg(vm, b, c, 0));
+    let s = this_str(vm, this)?.units();
+    let n = s_arg(vm, b, c, 0).units();
     let end = clamp_idx(vm, arg(vm, b, c, 1), s.len(), s.len());
     Ok(Value::bool(s[..end].ends_with(&n)))
 }
 fn n_str_includes(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let s = this_str(vm, this)?;
     let n = s_arg(vm, b, c, 0);
-    Ok(Value::bool(s.contains(&n)))
+    Ok(Value::bool(s.find(&n, 0).is_some()))
 }
 fn n_replace(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let s = this_str(vm, this)?;
@@ -963,26 +996,44 @@ fn n_replace(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
         let rep = arg(vm, b, c, 1);
         return vm.call_global("%reReplace", &[this, pat, rep]);
     }
-    let p = vm.to_string(pat);
+    let p = vm.to_jsstr(pat);
     let rep = arg(vm, b, c, 1);
-    let Some(at) = s.find(&p) else {
+    let Some(at) = s.find(&p, 0) else {
         return ret_str(vm, s);
     };
     let with = if is_callable(vm, rep) {
         let pv = vm.new_string(p.clone());
         let r = vm.call_value(rep, UNDEF, &[pv, Value::int(at as i32), this])?;
-        vm.to_string(r)
+        vm.to_jsstr(r)
     } else {
-        let r = vm.to_string(rep);
-        r.replace("$&", &p)
+        // only `$&` is substituted for a string pattern
+        let r = vm.to_jsstr(rep);
+        let marker = JsString::from("$&");
+        let (mut out, mut from) = (JsString::new(), 0);
+        while let Some(i) = r.find(&marker, from) {
+            out.push_str(&r.slice(from, i));
+            out.push_str(&p);
+            from = i + 2;
+            if out.len() > MAX_STR {
+                return Err(too_long());
+            }
+        }
+        out.push_str(&r.slice(from, r.len()));
+        out
     };
-    ret_str(vm, format!("{}{}{}", &s[..at], with, &s[at + p.len()..]))
+    let mut out = s.slice(0, at);
+    out.push_str(&with);
+    out.push_str(&s.slice(at + p.len(), s.len()));
+    ret_str(vm, out)
 }
 fn n_str_concat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let mut s = this_str(vm, this)?;
     for i in 0..c {
         let v = vm.regs[b + i];
-        s.push_str(&vm.to_string(v));
+        s.push_str(&vm.to_jsstr(v));
+        if s.len() > MAX_STR {
+            return Err(too_long());
+        }
     }
     ret_str(vm, s)
 }
@@ -990,10 +1041,20 @@ fn n_repeat(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
     let s = this_str(vm, this)?;
     let nv = arg(vm, b, c, 0);
     let n = vm.to_num(nv);
+    let n = if n.is_nan() { 0.0 } else { n.trunc() };
     if n < 0.0 || !n.is_finite() {
         return Err("RangeError: Invalid count value".into());
     }
-    ret_str(vm, s.repeat(n as usize))
+    let mut out = JsString::new();
+    if !s.is_empty() {
+        if n * s.len() as f64 > MAX_STR as f64 {
+            return Err(too_long());
+        }
+        for _ in 0..n as usize {
+            out.push_str(&s);
+        }
+    }
+    ret_str(vm, out)
 }
 fn pad(vm: &mut Vm, this: Value, b: usize, c: usize, start: bool) -> R<Value> {
     let s = this_str(vm, this)?;
@@ -1001,23 +1062,29 @@ fn pad(vm: &mut Vm, this: Value, b: usize, c: usize, start: bool) -> R<Value> {
     let target = vm.to_num(lv).max(0.0) as usize;
     let fv = arg(vm, b, c, 1);
     let fill = if fv.is_undef() {
-        " ".to_string()
+        JsString::from(" ")
     } else {
-        vm.to_string(fv)
+        vm.to_jsstr(fv)
     };
-    let cur = units(&s).len();
+    let cur = s.len();
     if target <= cur || fill.is_empty() {
         return ret_str(vm, s);
     }
-    let fu = units(&fill);
+    if target > MAX_STR {
+        return Err(too_long());
+    }
+    let fu = fill.units();
     let padu: Vec<u16> = (0..target - cur).map(|i| fu[i % fu.len()]).collect();
-    let p = from_units(&padu);
+    let mut p = JsString::from_units(&padu);
     ret_str(
         vm,
         if start {
-            format!("{}{}", p, s)
+            p.push_str(&s);
+            p
         } else {
-            format!("{}{}", s, p)
+            let mut s = s;
+            s.push_str(&p);
+            s
         },
     )
 }
@@ -1095,22 +1162,27 @@ fn n_random(vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
 }
 
 // ----- JSON -----
-fn quote(s: &str, out: &mut String) {
-    out.push('"');
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
+fn put(out: &mut Vec<u16>, s: &str) {
+    out.extend(s.encode_utf16());
+}
+/// QuoteJSONString: a lone surrogate is written as a `\udxxx` escape
+fn quote(s: &JsString, out: &mut Vec<u16>) {
+    put(out, "\"");
+    for r in char::decode_utf16(s.units()) {
+        match r {
+            Ok('"') => put(out, "\\\""),
+            Ok('\\') => put(out, "\\\\"),
+            Ok('\n') => put(out, "\\n"),
+            Ok('\r') => put(out, "\\r"),
+            Ok('\t') => put(out, "\\t"),
+            Ok('\u{8}') => put(out, "\\b"),
+            Ok('\u{c}') => put(out, "\\f"),
+            Ok(c) if (c as u32) < 0x20 => put(out, &format!("\\u{:04x}", c as u32)),
+            Ok(c) => out.extend_from_slice(c.encode_utf16(&mut [0; 2])),
+            Err(e) => put(out, &format!("\\u{:04x}", e.unpaired_surrogate())),
         }
     }
-    out.push('"');
+    put(out, "\"");
 }
 fn is_callable(vm: &Vm, v: Value) -> bool {
     v.is_obj()
@@ -1119,7 +1191,14 @@ fn is_callable(vm: &Vm, v: Value) -> bool {
             Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
         )
 }
-fn ser(vm: &mut Vm, v: Value, ind: &str, cur: &str, depth: usize, out: &mut String) -> R<bool> {
+fn ser(
+    vm: &mut Vm,
+    v: Value,
+    ind: &[u16],
+    cur: &[u16],
+    depth: usize,
+    out: &mut Vec<u16>,
+) -> R<bool> {
     if depth > 200 {
         return Err("TypeError: Converting circular structure to JSON".into());
     }
@@ -1134,68 +1213,68 @@ fn ser(vm: &mut Vm, v: Value, ind: &str, cur: &str, depth: usize, out: &mut Stri
     }
     let r = (|| {
         if v.is_null() {
-            out.push_str("null");
+            put(out, "null");
         } else if v == TRUE {
-            out.push_str("true");
+            put(out, "true");
         } else if v == FALSE {
-            out.push_str("false");
+            put(out, "false");
         } else if v.is_num() {
             let n = v.as_f64();
             if n.is_finite() {
-                out.push_str(&vm.to_string(v));
+                put(out, &vm.to_string(v));
             } else {
-                out.push_str("null");
+                put(out, "null");
             }
         } else if v.is_str() {
-            let s = vm.to_string(v);
+            let s = vm.to_jsstr(v);
             quote(&s, out);
         } else if v.is_undef() || is_callable(vm, v) {
             return Ok(false);
         } else if let Kind::Array(_) = vm.heap.obj(v.handle()).kind {
             let it = items(vm, v)?;
             if it.is_empty() {
-                out.push_str("[]");
+                put(out, "[]");
                 return Ok(true);
             }
-            let inner = format!("{}{}", cur, ind);
-            out.push('[');
+            let inner = [cur, ind].concat();
+            put(out, "[");
             for (i, x) in it.iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    put(out, ",");
                 }
                 if !ind.is_empty() {
-                    out.push('\n');
-                    out.push_str(&inner);
+                    put(out, "\n");
+                    out.extend_from_slice(&inner);
                 }
                 if !ser(vm, *x, ind, &inner, depth + 1, out)? {
-                    out.push_str("null");
+                    put(out, "null");
                 }
             }
             if !ind.is_empty() {
-                out.push('\n');
-                out.push_str(cur);
+                put(out, "\n");
+                out.extend_from_slice(cur);
             }
-            out.push(']');
+            put(out, "]");
         } else {
             let keys = vm.own_keys(v.handle(), false);
-            let inner = format!("{}{}", cur, ind);
-            out.push('{');
+            let inner = [cur, ind].concat();
+            put(out, "{");
             let mut first = true;
             for k in keys {
-                let a = vm.intern(&k);
+                let a = vm.intern_js(&k);
                 let x = vm.get_prop_slow(v, a, None)?;
                 let mark = out.len();
                 if !first {
-                    out.push(',');
+                    put(out, ",");
                 }
                 if !ind.is_empty() {
-                    out.push('\n');
-                    out.push_str(&inner);
+                    put(out, "\n");
+                    out.extend_from_slice(&inner);
                 }
                 quote(&k, out);
-                out.push(':');
+                put(out, ":");
                 if !ind.is_empty() {
-                    out.push(' ');
+                    put(out, " ");
                 }
                 if ser(vm, x, ind, &inner, depth + 1, out)? {
                     first = false;
@@ -1204,10 +1283,10 @@ fn ser(vm: &mut Vm, v: Value, ind: &str, cur: &str, depth: usize, out: &mut Stri
                 }
             }
             if !first && !ind.is_empty() {
-                out.push('\n');
-                out.push_str(cur);
+                put(out, "\n");
+                out.extend_from_slice(cur);
             }
-            out.push('}');
+            put(out, "}");
         }
         Ok(true)
     })();
@@ -1216,22 +1295,37 @@ fn ser(vm: &mut Vm, v: Value, ind: &str, cur: &str, depth: usize, out: &mut Stri
 fn n_json_stringify(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
     let sp = arg(vm, b, c, 2);
-    let ind = if sp.is_num() {
-        " ".repeat(sp.as_f64().clamp(0.0, 10.0) as usize)
+    let ind: Vec<u16> = if sp.is_num() {
+        vec![u16::from(b' '); sp.as_f64().clamp(0.0, 10.0) as usize]
     } else if sp.is_str() {
-        vm.to_string(sp).chars().take(10).collect()
+        vm.to_jsstr(sp).units().into_iter().take(10).collect()
     } else {
-        String::new()
+        vec![]
     };
     let roots = vm.roots.len();
-    let mut out = String::new();
-    let r = ser(vm, v, &ind, "", 0, &mut out);
+    let mut out = vec![];
+    let r = ser(vm, v, &ind, &[], 0, &mut out);
     vm.roots.truncate(roots);
-    Ok(if r? { vm.new_string(out) } else { UNDEF })
+    Ok(if r? {
+        vm.new_string(JsString::from_units(&out))
+    } else {
+        UNDEF
+    })
 }
 struct P<'a> {
-    s: &'a [u8],
+    s: &'a [u16],
     i: usize,
+}
+impl P<'_> {
+    /// the unit at the cursor when it is ASCII
+    fn peek(&self) -> Option<u8> {
+        self.s.get(self.i).and_then(|&u| u8::try_from(u).ok())
+    }
+    fn starts_with(&self, w: &str) -> bool {
+        w.bytes()
+            .enumerate()
+            .all(|(k, c)| self.s.get(self.i + k) == Some(&u16::from(c)))
+    }
 }
 fn perr(p: &P) -> String {
     if p.i >= p.s.len() {
@@ -1239,31 +1333,34 @@ fn perr(p: &P) -> String {
     } else {
         format!(
             "SyntaxError: Unexpected token {} in JSON at position {}",
-            p.s[p.i] as char, p.i
+            String::from_utf16_lossy(&p.s[p.i..p.i + 1]),
+            p.i
         )
     }
 }
 fn ws(p: &mut P) {
-    while p.i < p.s.len() && matches!(p.s[p.i], b' ' | b'\t' | b'\n' | b'\r') {
+    while matches!(p.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
         p.i += 1;
     }
 }
-fn pstr(p: &mut P) -> R<String> {
+fn pstr(p: &mut P) -> R<JsString> {
     p.i += 1;
     let mut out: Vec<u16> = vec![];
     loop {
-        if p.i >= p.s.len() {
+        let Some(&ch) = p.s.get(p.i) else {
             return Err(perr(p));
-        }
-        let ch = p.s[p.i];
+        };
         match ch {
-            b'"' => {
+            0x22 => {
                 p.i += 1;
-                return Ok(from_units(&out));
+                return Ok(JsString::from_units(&out));
             }
-            b'\\' => {
+            0x5c => {
                 p.i += 1;
-                let e = *p.s.get(p.i).ok_or_else(|| perr(p))?;
+                if p.i >= p.s.len() {
+                    return Err(perr(p));
+                }
+                let e = p.peek().unwrap_or(0);
                 p.i += 1;
                 match e {
                     b'n' => out.push(10),
@@ -1271,12 +1368,15 @@ fn pstr(p: &mut P) -> R<String> {
                     b'r' => out.push(13),
                     b'b' => out.push(8),
                     b'f' => out.push(12),
-                    b'/' | b'\\' | b'"' => out.push(e as u16),
+                    b'/' | b'\\' | b'"' => out.push(u16::from(e)),
                     b'u' => {
-                        let h = std::str::from_utf8(p.s.get(p.i..p.i + 4).ok_or_else(|| perr(p))?)
-                            .map_err(|_| perr(p))?;
-                        out.push(u16::from_str_radix(h, 16).map_err(|_| perr(p))?);
-                        p.i += 4;
+                        let mut v = 0;
+                        for _ in 0..4 {
+                            let d = p.peek().and_then(|c| (c as char).to_digit(16));
+                            v = v * 16 + d.ok_or_else(|| perr(p))?;
+                            p.i += 1;
+                        }
+                        out.push(v as u16);
                     }
                     _ => {
                         p.i -= 1;
@@ -1285,12 +1385,9 @@ fn pstr(p: &mut P) -> R<String> {
                 }
             }
             c if c < 0x20 => return Err(perr(p)),
-            _ => {
-                let st = p.i;
-                while p.i < p.s.len() && p.s[p.i] != b'"' && p.s[p.i] != b'\\' && p.s[p.i] >= 0x20 {
-                    p.i += 1;
-                }
-                out.extend(String::from_utf8_lossy(&p.s[st..p.i]).encode_utf16());
+            c => {
+                out.push(c);
+                p.i += 1;
             }
         }
     }
@@ -1300,35 +1397,36 @@ fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
         return Err("RangeError: Maximum call stack size exceeded".into());
     }
     ws(p);
-    let Some(&ch) = p.s.get(p.i) else {
+    if p.i >= p.s.len() {
         return Err(perr(p));
-    };
+    }
+    let ch = p.peek().unwrap_or(0);
     match ch {
         b'{' => {
             p.i += 1;
             let o = vm.new_object();
             vm.roots.push(o);
             ws(p);
-            if p.s.get(p.i) == Some(&b'}') {
+            if p.peek() == Some(b'}') {
                 p.i += 1;
                 return Ok(o);
             }
             loop {
                 ws(p);
-                if p.s.get(p.i) != Some(&b'"') {
+                if p.peek() != Some(b'"') {
                     return Err(perr(p));
                 }
                 let k = pstr(p)?;
                 ws(p);
-                if p.s.get(p.i) != Some(&b':') {
+                if p.peek() != Some(b':') {
                     return Err(perr(p));
                 }
                 p.i += 1;
                 let v = pval(vm, p, depth + 1)?;
-                let a = vm.intern(&k);
+                let a = vm.intern_js(&k);
                 vm.set_prop_slow(o, a, v, None)?;
                 ws(p);
-                match p.s.get(p.i) {
+                match p.peek() {
                     Some(b',') => p.i += 1,
                     Some(b'}') => {
                         p.i += 1;
@@ -1343,7 +1441,7 @@ fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
             let arr = vm.new_array(vec![]);
             vm.roots.push(arr);
             ws(p);
-            if p.s.get(p.i) == Some(&b']') {
+            if p.peek() == Some(b']') {
                 p.i += 1;
                 return Ok(arr);
             }
@@ -1353,7 +1451,7 @@ fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
                     a.push(v);
                 }
                 ws(p);
-                match p.s.get(p.i) {
+                match p.peek() {
                     Some(b',') => p.i += 1,
                     Some(b']') => {
                         p.i += 1;
@@ -1368,27 +1466,28 @@ fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
             let v = vm.new_string(s);
             Ok(v)
         }
-        b't' if p.s[p.i..].starts_with(b"true") => {
+        b't' if p.starts_with("true") => {
             p.i += 4;
             Ok(TRUE)
         }
-        b'f' if p.s[p.i..].starts_with(b"false") => {
+        b'f' if p.starts_with("false") => {
             p.i += 5;
             Ok(FALSE)
         }
-        b'n' if p.s[p.i..].starts_with(b"null") => {
+        b'n' if p.starts_with("null") => {
             p.i += 4;
             Ok(NULL)
         }
         b'-' | b'0'..=b'9' => {
             let st = p.i;
             p.i += 1;
-            while p.i < p.s.len()
-                && matches!(p.s[p.i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
-            {
+            while matches!(
+                p.peek(),
+                Some(b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-')
+            ) {
                 p.i += 1;
             }
-            let t = std::str::from_utf8(&p.s[st..p.i]).unwrap();
+            let t = String::from_utf16_lossy(&p.s[st..p.i]);
             match t.parse::<f64>() {
                 Ok(n)
                     if !t.ends_with('.')
@@ -1408,11 +1507,8 @@ fn pval(vm: &mut Vm, p: &mut P, depth: usize) -> R<Value> {
     }
 }
 fn n_json_parse(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
-    let s = s_arg(vm, b, c, 0);
-    let mut p = P {
-        s: s.as_bytes(),
-        i: 0,
-    };
+    let s = s_arg(vm, b, c, 0).units();
+    let mut p = P { s: &s, i: 0 };
     let roots = vm.roots.len();
     let r = pval(vm, &mut p, 0).and_then(|v| {
         ws(&mut p);
@@ -1476,11 +1572,11 @@ fn n_reduce_right(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
 // ----- RegExp natives (the RegExp object and String methods are in prelude.js) -----
 impl Vm {
     fn regex(&mut self, src: Value, flags: Value) -> R<Rc<crate::regex::Regex>> {
-        let key = (self.to_string(src), self.to_string(flags));
+        let key = (self.to_jsstr(src), self.to_string(flags));
         if let Some(r) = self.re_cache.get(&key) {
             return Ok(Rc::clone(r));
         }
-        let r = Rc::new(crate::regex::Regex::new(&key.0, &key.1)?);
+        let r = Rc::new(crate::regex::Regex::new_units(&key.0.units(), &key.1)?);
         if self.re_cache.len() >= 1000 {
             self.re_cache.clear();
         }
@@ -1495,7 +1591,7 @@ impl Vm {
                 }
             }
         }
-        let u = Rc::new(units(&self.to_string(s)));
+        let u = Rc::new(self.to_jsstr(s).units());
         if s.is_str() {
             self.re_text = Some((s.handle(), Rc::clone(&u)));
         }
@@ -1506,10 +1602,14 @@ impl Vm {
         self.call_value(f, UNDEF, args)
     }
     /// "/source/flags" for a RegExp object (objects have no user-level ToPrimitive here)
-    pub(super) fn regexp_text(&mut self, v: Value) -> Option<String> {
+    pub(super) fn regexp_text(&mut self, v: Value) -> Option<JsString> {
         let (s, f) = (self.intern("%source"), self.intern("%flags"));
         let (s, f) = (self.lookup(v.handle(), s)?, self.lookup(v.handle(), f)?);
-        Some(format!("/{}/{}", self.to_string(s), self.to_string(f)))
+        let mut out = JsString::from("/");
+        out.push_str(&self.to_jsstr(s));
+        out.push_str(&"/".into());
+        out.push_str(&self.to_jsstr(f));
+        Some(out)
     }
     /// [group 0, group 1, ...] of a match, undefined for groups that did not take part
     fn re_groups(&mut self, text: &[u16], slots: &[usize], out: &mut Vec<Value>) {
@@ -1517,7 +1617,7 @@ impl Vm {
             out.push(if g[0] == usize::MAX || g[1] == usize::MAX {
                 UNDEF
             } else {
-                self.new_string(from_units(&text[g[0]..g[1]]))
+                self.new_string(JsString::from_units(&text[g[0]..g[1]]))
             });
         }
     }
@@ -1577,16 +1677,16 @@ fn n_re_all(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let (mut last, mut out) = (0, vec![]);
     for m in ms {
         let pre = if m[0] > last {
-            from_units(&text[last..m[0]])
+            JsString::from_units(&text[last..m[0]])
         } else {
-            String::new()
+            JsString::new()
         };
         last = last.max(m[1]);
         let mut row = vec![Value::int(m[0] as i32), vm.new_string(pre)];
         vm.re_groups(&text, &m, &mut row);
         out.push(vm.new_array(row));
     }
-    out.push(vm.new_string(from_units(&text[last..])));
+    out.push(vm.new_string(JsString::from_units(&text[last..])));
     Ok(vm.new_array(out))
 }
 /// (source, flags, string, limit) -> the pieces of String.prototype.split
@@ -1609,7 +1709,7 @@ fn n_re_split(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     }
     if text.is_empty() {
         if re.find(&text, 0, &mut budget)?.is_none() {
-            out.push(vm.new_string(String::new()));
+            out.push(vm.new_string(""));
         }
         return Ok(vm.new_array(out));
     }
@@ -1626,7 +1726,7 @@ fn n_re_split(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
             at = m[0] + 1;
             continue;
         }
-        out.push(vm.new_string(from_units(&text[p..m[0]])));
+        out.push(vm.new_string(JsString::from_units(&text[p..m[0]])));
         vm.re_groups(&text, &m[2..], &mut out);
         if out.len() >= limit {
             out.truncate(limit);
@@ -1635,17 +1735,17 @@ fn n_re_split(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
         p = m[1];
         at = if m[1] == m[0] { m[1] + 1 } else { m[1] };
     }
-    out.push(vm.new_string(from_units(&text[p..])));
+    out.push(vm.new_string(JsString::from_units(&text[p..])));
     Ok(vm.new_array(out))
 }
 /// GetSubstitution: (replacement, [index, textBefore?, group0, ...], string)
 fn n_re_expand(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
-    let rep = units(&s_arg(vm, b, c, 0));
+    let rep = s_arg(vm, b, c, 0).units();
     let row = items(vm, arg(vm, b, c, 1))?;
     let text = vm.re_units(arg(vm, b, c, 2));
     let index = (vm.to_i32(row[0]) as usize).min(text.len());
     let groups = &row[2..];
-    let matched = units(&vm.to_string(groups[0]));
+    let matched = vm.to_jsstr(groups[0]).units();
     let mut out: Vec<u16> = vec![];
     let mut i = 0;
     let digit = |i: usize| {
@@ -1679,7 +1779,7 @@ fn n_re_expand(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
                 if n >= 1 && n < groups.len() {
                     i += used;
                     if !groups[n].is_undef() {
-                        out.extend(units(&vm.to_string(groups[n])));
+                        out.extend(vm.to_jsstr(groups[n]).units());
                     }
                 } else {
                     out.push('$' as u16);
@@ -1695,5 +1795,5 @@ fn n_re_expand(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
             return Err("RangeError: Invalid string length".into());
         }
     }
-    ret_str(vm, from_units(&out))
+    ret_str(vm, JsString::from_units(&out))
 }

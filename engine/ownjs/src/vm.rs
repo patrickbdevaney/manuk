@@ -1,6 +1,7 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
 use crate::compiler::{compile_script, Func, Op};
 use crate::gc::{Cell, Dict, Heap, Kind, NIL};
+use crate::jsstr::JsString;
 use crate::number;
 use crate::value::*;
 use std::collections::HashMap;
@@ -62,8 +63,8 @@ pub struct Vm {
     /// the value of the throw statement currently unwinding (internal errors carry only a message)
     thrown: Option<Value>,
     error_protos: Vec<Value>,
-    atoms: Vec<String>,
-    atom_map: HashMap<String, u32>,
+    atoms: Vec<JsString>,
+    atom_map: HashMap<JsString, u32>,
     shapes: Vec<Shape>,
     ics: Vec<Ic>,
     funcs: Vec<Rc<Func>>,
@@ -84,6 +85,8 @@ pub struct Vm {
     a_prototype: u32,
     a_dunder: u32,
     natives: Vec<Native>,
+    /// ids of the natives that are methods: `new` on them is a TypeError
+    methods: std::collections::HashSet<u32>,
     roots: Vec<Value>,
     pub gc_runs: usize,
     /// some property has attribute bits or is an accessor: only then do reads/writes pay for the checks
@@ -91,7 +94,7 @@ pub struct Vm {
     /// first register above the running frame: where a native-initiated call may place its frame
     cur_top: usize,
     /// compiled regular expressions, keyed by (source, flags)
-    re_cache: HashMap<(String, String), Rc<crate::regex::Regex>>,
+    re_cache: HashMap<(JsString, String), Rc<crate::regex::Regex>>,
     /// UTF-16 units of the last string a regex ran on (dropped at GC: the handle may be reused)
     re_text: Option<(u32, Rc<Vec<u16>>)>,
 }
@@ -132,6 +135,7 @@ impl Vm {
             a_prototype: 0,
             a_dunder: 0,
             natives: vec![],
+            methods: Default::default(),
             roots: vec![],
             gc_runs: 0,
             special: false,
@@ -188,6 +192,7 @@ impl Vm {
             (math, "min", n_min),
         ] {
             let nf = vm.native(f);
+            vm.methods.insert(vm.natives.len() as u32 - 1);
             let a = vm.intern(n);
             vm.set_prop(o, a, nf);
         }
@@ -201,16 +206,22 @@ impl Vm {
         Value::obj(h)
     }
     pub fn intern(&mut self, s: &str) -> u32 {
+        self.intern_js(&JsString::from(s))
+    }
+    pub(crate) fn intern_js(&mut self, s: &JsString) -> u32 {
         if let Some(a) = self.atom_map.get(s) {
             return *a;
         }
-        self.atoms.push(s.to_string());
+        self.atoms.push(s.clone());
         let a = (self.atoms.len() - 1) as u32;
-        self.atom_map.insert(s.to_string(), a);
+        self.atom_map.insert(s.clone(), a);
         a
     }
     pub fn new_ic(&mut self, name: &str) -> u16 {
-        let atom = self.intern(name);
+        self.new_ic_js(&JsString::from(name))
+    }
+    pub(crate) fn new_ic_js(&mut self, name: &JsString) -> u16 {
+        let atom = self.intern_js(name);
         self.ics.push(Ic {
             atom,
             shape: NO,
@@ -220,7 +231,7 @@ impl Vm {
         });
         (self.ics.len() - 1).min(65535) as u16 // >65535 inline caches in one program is rejected by `eval`
     }
-    pub fn new_string(&mut self, s: String) -> Value {
+    pub fn new_string(&mut self, s: impl Into<JsString>) -> Value {
         Value::str(self.heap.alloc_str(s))
     }
     pub fn add_func(&mut self, mut f: Func, code: Vec<Op>) -> u32 {
@@ -261,38 +272,38 @@ impl Vm {
         o.proto
     }
     /// own property names in `for-in` order (integer keys ascending, then insertion order)
-    fn own_keys(&self, h: u32, all: bool) -> Vec<String> {
+    fn own_keys(&self, h: u32, all: bool) -> Vec<JsString> {
         let o = self.heap.obj(h);
-        let mut out: Vec<String> = vec![];
+        let mut out: Vec<JsString> = vec![];
         if let Kind::Array(a) = &o.kind {
-            out.extend((0..a.len()).map(|i| i.to_string()));
+            out.extend((0..a.len()).map(|i| JsString::from(i.to_string())));
         }
         let atoms: &[u32] = if o.shape == DICT {
             &o.dict.as_ref().unwrap().keys
         } else {
             &self.shapes[o.shape as usize].keys
         };
-        let (mut ints, mut rest): (Vec<(u64, String)>, Vec<String>) = (vec![], vec![]);
+        let (mut ints, mut rest): (Vec<(u32, JsString)>, Vec<JsString>) = (vec![], vec![]);
         for a in atoms {
             if !all && self.flag(h, *a) & F_NOENUM != 0 {
                 continue;
             }
             let s = &self.atoms[*a as usize];
             match canon_index(s) {
-                Some(i) => ints.push((i as u64, s.clone())),
+                Some(i) => ints.push((i, s.clone())),
                 None => rest.push(s.clone()),
             }
         }
-        ints.sort();
+        ints.sort_by_key(|x| x.0);
         out.extend(ints.into_iter().map(|x| x.1));
         out.extend(rest);
         out
     }
     fn for_in_keys(&mut self, v: Value) -> Value {
-        let mut names: Vec<String> = vec![];
+        let mut names: Vec<JsString> = vec![];
         if v.is_str() {
             let n = self.heap.str_len(v.handle());
-            names.extend((0..n).map(|i| i.to_string()));
+            names.extend((0..n).map(|i| JsString::from(i.to_string())));
         } else if v.is_obj() {
             let mut seen = std::collections::HashSet::new();
             let mut cur = v.handle();
@@ -320,7 +331,9 @@ impl Vm {
             }
             if let Kind::Array(a) = &self.heap.obj(cur).kind {
                 let s = &self.atoms[atom as usize];
-                if s == "length" || canon_index(s).map_or(false, |i| (i as usize) < a.len()) {
+                if *s == JsString::from("length")
+                    || canon_index(s).map_or(false, |i| (i as usize) < a.len())
+                {
                     return true;
                 }
             }
@@ -668,11 +681,23 @@ impl Vm {
             return Ok(UNDEF);
         }
         if v.is_str() {
-            let sp = self.string_proto.handle();
-            return match self.lookup(sp, atom) {
-                Some(x) => self.acc_get(sp, atom, x, v),
-                None => Ok(UNDEF),
-            };
+            let name = &self.atoms[atom as usize];
+            if *name == JsString::from("length") {
+                return Ok(Value::int(self.heap.str_len(v.handle()) as i32));
+            }
+            if let Some(i) = canon_index(name) {
+                if let Some(u) = self.heap.flatten(v.handle()).get(i as usize) {
+                    return Ok(self.new_string(JsString::from_units(&[u])));
+                }
+            }
+            let mut cur = self.string_proto.handle();
+            while cur != NIL {
+                if let Some(x) = self.lookup(cur, atom) {
+                    return self.acc_get(cur, atom, x, v);
+                }
+                cur = self.proto_of(cur);
+            }
+            return Ok(UNDEF);
         }
         if v.is_num() || v == TRUE || v == FALSE {
             let p = if v.is_num() {
@@ -788,7 +813,7 @@ impl Vm {
             return 1.0;
         }
         if v.is_str() {
-            return number::from_string(self.heap.flatten(v.handle()));
+            return number::from_string(&self.heap.flatten(v.handle()).to_lossy());
         }
         f64::NAN
     }
@@ -802,16 +827,27 @@ impl Vm {
         }
         (d.trunc().rem_euclid(4294967296.0) as u64 as u32) as i32
     }
+    /// ToString as Rust text (messages, parsing): lone surrogates become U+FFFD
     pub fn to_string(&mut self, v: Value) -> String {
-        if v.is_str() {
-            return self.heap.flatten(v.handle()).to_string();
-        }
         if v.is_num() {
             return if v.is_int() {
                 v.as_int().to_string()
             } else {
                 number::to_string(v.as_f64())
             };
+        }
+        if v.is_str() {
+            return self.heap.flatten(v.handle()).to_lossy();
+        }
+        self.to_jsstr(v).to_lossy()
+    }
+    /// ToString: the code units of `v`
+    pub(crate) fn to_jsstr(&mut self, v: Value) -> JsString {
+        if v.is_str() {
+            return self.heap.flatten(v.handle()).clone();
+        }
+        if v.is_num() {
+            return self.to_string(v).into();
         }
         if v == UNDEF {
             return "undefined".into();
@@ -827,13 +863,13 @@ impl Vm {
         }
         if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
             let items = a.clone();
-            let mut out = String::new();
+            let mut out = JsString::new();
             for (i, x) in items.iter().enumerate() {
                 if i > 0 {
-                    out.push(',');
+                    out.push_unit(u16::from(b','));
                 }
                 if !(x.is_undef() || x.is_null()) {
-                    out.push_str(&self.to_string(*x));
+                    out.push_str(&self.to_jsstr(*x));
                 }
             }
             return out;
@@ -854,7 +890,7 @@ impl Vm {
         if v.is_str() {
             v.handle()
         } else {
-            let s = self.to_string(v);
+            let s = self.to_jsstr(v);
             self.heap.alloc_str(s)
         }
     }
@@ -872,18 +908,26 @@ impl Vm {
         !(v == UNDEF || v == NULL || v == FALSE)
     }
     fn concat(&mut self, a: Value, b: Value) -> R<Value> {
-        // operands that are not strings become temporary Rust Strings, heap-allocated only if a rope needs them
+        // operands that are not strings become temporary strings, heap-allocated only if a rope needs them
+        // an int needs no scan for its width, and is the common non-string operand
+        let text = |vm: &mut Vm, v: Value| {
+            if v.is_int() {
+                JsString::Latin1(v.as_int().to_string().into_bytes())
+            } else {
+                vm.to_jsstr(v)
+            }
+        };
         let pa = if a.is_str() {
             Ok(a.handle())
         } else {
-            Err(self.to_string(a))
+            Err(text(self, a))
         };
         let pb = if b.is_str() {
             Ok(b.handle())
         } else {
-            Err(self.to_string(b))
+            Err(text(self, b))
         };
-        let len = |vm: &Vm, p: &Result<u32, String>| match p {
+        let len = |vm: &Vm, p: &Result<u32, JsString>| match p {
             Ok(h) => vm.heap.str_len(*h),
             Err(s) => s.len(),
         };
@@ -903,7 +947,7 @@ impl Vm {
             return Err("RangeError: Invalid string length".into());
         }
         if tot <= 32 {
-            let mut s = String::with_capacity(tot);
+            let mut s = JsString::with_capacity(tot);
             for p in [&pa, &pb] {
                 match p {
                     Ok(h) => s.push_str(self.heap.flatten(*h)),
@@ -933,8 +977,9 @@ impl Vm {
             if self.heap.str_len(a.handle()) != self.heap.str_len(b.handle()) {
                 return false;
             }
-            let sa = self.heap.flatten(a.handle()).to_string();
-            return sa == self.heap.flatten(b.handle());
+            self.heap.flatten(a.handle());
+            self.heap.flatten(b.handle());
+            return self.heap.flat(a.handle()) == self.heap.flat(b.handle());
         }
         a == b
     }
@@ -960,13 +1005,13 @@ impl Vm {
             return if or_eq { x <= y } else { x < y };
         }
         if a.is_str() && b.is_str() {
-            let sa = self.heap.flatten(a.handle()).to_string();
-            let sb = self.heap.flatten(b.handle());
-            return if or_eq {
-                sa.as_str() <= sb
-            } else {
-                sa.as_str() < sb
-            };
+            self.heap.flatten(a.handle());
+            self.heap.flatten(b.handle());
+            let o = self
+                .heap
+                .flat(a.handle())
+                .cmp_units(self.heap.flat(b.handle()));
+            return if or_eq { o.is_le() } else { o.is_lt() };
         }
         let (x, y) = (self.to_num(a), self.to_num(b));
         if or_eq {
@@ -997,8 +1042,8 @@ impl Vm {
         }
     }
     fn key_atom(&mut self, k: Value) -> u32 {
-        let s = self.to_string(k);
-        self.intern(&s)
+        let s = self.to_jsstr(k);
+        self.intern_js(&s)
     }
 
     fn collect(&mut self, top: usize) {
@@ -1146,16 +1191,16 @@ impl Vm {
         }
         false
     }
-    fn error_text(&mut self, v: Value) -> String {
+    fn error_text(&mut self, v: Value) -> JsString {
         let (an, am) = (self.intern("name"), self.intern("message"));
         let get = |vm: &mut Vm, a: u32| {
             let mut h = v.handle();
             for _ in 0..1000 {
                 if let Some(x) = vm.lookup(h, a) {
                     return if x.is_undef() {
-                        String::new()
+                        JsString::new()
                     } else {
-                        vm.to_string(x)
+                        vm.to_jsstr(x)
                     };
                 }
                 let p = vm.heap.obj(h).proto;
@@ -1164,13 +1209,17 @@ impl Vm {
                 }
                 h = p;
             }
-            String::new()
+            JsString::new()
         };
-        let (n, m) = (get(self, an), get(self, am));
+        let (mut n, m) = (get(self, an), get(self, am));
         match (n.is_empty(), m.is_empty()) {
             (_, true) => n,
             (true, false) => m,
-            _ => format!("{}: {}", n, m),
+            _ => {
+                n.push_str(&": ".into());
+                n.push_str(&m);
+                n
+            }
         }
     }
     /// `pc0` is relative to the function's start
@@ -1658,6 +1707,7 @@ impl Vm {
                             self.heap.obj(callee.handle()).kind,
                             Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
                         )
+                        || matches!(self.heap.obj(callee.handle()).kind, Kind::Native(n) if self.methods.contains(&n))
                     {
                         return Err(format!(
                             "TypeError: {} is not a constructor",
@@ -1756,7 +1806,7 @@ impl Vm {
                     }
                     if ov.is_obj() {
                         let h = ov.handle();
-                        let ks = self.to_string(key);
+                        let ks = self.to_jsstr(key);
                         match (&mut self.heap.obj_mut(h).kind, canon_index(&ks)) {
                             (Kind::Array(a), Some(i)) => {
                                 if (i as usize) < a.len() {
@@ -1764,7 +1814,7 @@ impl Vm {
                                 }
                             }
                             _ => {
-                                let atom = self.intern(&ks);
+                                let atom = self.intern_js(&ks);
                                 self.delete_prop(h, atom);
                             }
                         }
@@ -2000,16 +2050,15 @@ impl Vm {
     fn get_elem_slow(&mut self, v: Value, key: Value) -> R<Value> {
         if v.is_str() && key.is_int() {
             let i = key.as_int();
-            let s = self.heap.flatten(v.handle());
-            return Ok(
-                match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
-                    Some(b) if *b < 128 => {
-                        let t = (*b as char).to_string();
-                        self.new_string(t)
-                    }
-                    _ => UNDEF,
-                },
-            );
+            let u = if i >= 0 {
+                self.heap.flatten(v.handle()).get(i as usize)
+            } else {
+                None
+            };
+            return Ok(match u {
+                Some(u) => self.new_string(JsString::from_units(&[u])),
+                None => UNDEF,
+            });
         }
         if v.is_obj() && key.is_str() {
             if matches!(self.heap.obj(v.handle()).kind, Kind::Array(_)) {
@@ -2025,8 +2074,10 @@ impl Vm {
 }
 
 // ---------- natives ----------
-fn canon_index(s: &str) -> Option<u32> {
-    let b = s.as_bytes();
+fn canon_index(s: &JsString) -> Option<u32> {
+    let JsString::Latin1(b) = s else {
+        return None;
+    };
     if b.is_empty()
         || b.len() > 9
         || !b.iter().all(|c| c.is_ascii_digit())
@@ -2034,7 +2085,7 @@ fn canon_index(s: &str) -> Option<u32> {
     {
         return None;
     }
-    s.parse().ok()
+    Some(b.iter().fold(0, |v, c| v * 10 + u32::from(c - b'0')))
 }
 fn err_ctor(vm: &mut Vm, this: Value, b: usize, c: usize, which: usize) -> R<Value> {
     // called as a function (`Error('x')`) there is no fresh `this`: make the object here
@@ -2048,7 +2099,7 @@ fn err_ctor(vm: &mut Vm, this: Value, b: usize, c: usize, which: usize) -> R<Val
     };
     let m = arg(vm, b, c, 0);
     if !m.is_undef() {
-        let s = vm.to_string(m);
+        let s = vm.to_jsstr(m);
         let (a, sv) = (vm.intern("message"), vm.heap.alloc_str(s));
         vm.set_prop(o, a, Value::str(sv));
     }
@@ -2101,8 +2152,8 @@ impl Vm {
             return Err("TypeError: Property description must be an object".into());
         }
         let h = o.handle();
-        let ks = self.to_string(key);
-        let atom = self.intern(&ks);
+        let ks = self.to_jsstr(key);
+        let atom = self.intern_js(&ks);
         let (value, writable) = (
             self.desc_field(desc, "value")?,
             self.desc_field(desc, "writable")?,
@@ -2202,10 +2253,10 @@ impl Vm {
         }
         Ok(())
     }
-    fn key_names(&mut self, o: Value, all: bool) -> Vec<String> {
+    fn key_names(&mut self, o: Value, all: bool) -> Vec<JsString> {
         if o.is_str() {
             let n = self.heap.str_len(o.handle());
-            let mut v: Vec<String> = (0..n).map(|i| i.to_string()).collect();
+            let mut v: Vec<JsString> = (0..n).map(|i| i.to_string().into()).collect();
             if all {
                 v.push("length".into());
             }
@@ -2237,7 +2288,7 @@ fn n_define_properties(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value
     }
     for k in vm.own_keys(ps.handle(), false) {
         let kv = vm.new_string(k.clone());
-        let a = vm.intern(&k);
+        let a = vm.intern_js(&k);
         let d = vm.get_prop_slow(ps, a, None)?;
         vm.define_from_desc(o, kv, d)?;
     }
@@ -2249,8 +2300,8 @@ fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) 
         return Ok(UNDEF);
     }
     let h = o.handle();
-    let ks = vm.to_string(k);
-    let atom = vm.intern(&ks);
+    let ks = vm.to_jsstr(k);
+    let atom = vm.intern_js(&ks);
     let mut fields: Vec<(&str, Value)> = vec![];
     if let (Kind::Array(a), Some(i)) = (&vm.heap.obj(h).kind, canon_index(&ks)) {
         match a.get(i as usize) {
@@ -2264,7 +2315,7 @@ fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) 
             }
             None => return Ok(UNDEF),
         }
-    } else if let (Kind::Array(a), "length") = (&vm.heap.obj(h).kind, ks.as_str()) {
+    } else if let (Kind::Array(a), true) = (&vm.heap.obj(h).kind, ks == JsString::from("length")) {
         fields = vec![
             ("value", Value::int(a.len() as i32)),
             ("writable", TRUE),
@@ -2306,7 +2357,7 @@ fn n_create(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
     if ps.is_obj() {
         for k in vm.own_keys(ps.handle(), false) {
             let kv = vm.new_string(k.clone());
-            let a = vm.intern(&k);
+            let a = vm.intern_js(&k);
             let d = vm.get_prop_slow(ps, a, None)?;
             vm.define_from_desc(o, kv, d)?;
         }
@@ -2397,10 +2448,10 @@ fn n_pop(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
 }
 fn n_join(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
     let sepv = arg(vm, b, argc, 0);
-    let sep = if sepv.is_undef() {
-        ",".to_string()
+    let sep: JsString = if sepv.is_undef() {
+        ",".into()
     } else {
-        vm.to_string(sepv)
+        vm.to_jsstr(sepv)
     };
     if !this.is_obj() {
         return Err("TypeError: join on non-array".into());
@@ -2409,76 +2460,122 @@ fn n_join(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
         Kind::Array(a) => a.clone(),
         _ => return Err("TypeError: join on non-array".into()),
     };
-    let mut out = String::new();
+    let mut out = JsString::new();
     for (i, x) in items.iter().enumerate() {
         if i > 0 {
             out.push_str(&sep);
         }
         if !(x.is_undef() || x.is_null()) {
-            out.push_str(&vm.to_string(*x));
+            out.push_str(&vm.to_jsstr(*x));
+        }
+        if out.len() > 1 << 28 {
+            return Err("RangeError: Invalid string length".into());
         }
     }
     Ok(vm.new_string(out))
 }
-fn n_char_code_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
-    let i = arg(vm, b, argc, 0);
-    let i = if i.is_undef() { 0 } else { vm.to_i32(i) };
-    if !this.is_str() {
-        return Err("TypeError: charCodeAt on non-string".into());
+/// ToString(this) as a heap string handle, flattened
+fn this_handle(vm: &mut Vm, this: Value, name: &str) -> R<u32> {
+    if this.is_undef() || this.is_null() {
+        return Err(format!(
+            "TypeError: String.prototype.{} called on null or undefined",
+            name
+        ));
     }
-    let s = vm.heap.flatten(this.handle());
-    Ok(
-        match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
-            Some(c) => Value::int(*c as i32),
-            None => Value::dbl(f64::NAN),
-        },
-    )
+    let h = vm.str_handle(this);
+    vm.heap.flatten(h);
+    Ok(h)
+}
+/// ToIntegerOrInfinity of the position argument of `charAt` and friends
+fn pos_arg(vm: &mut Vm, b: usize, argc: usize) -> f64 {
+    let i = arg(vm, b, argc, 0);
+    let n = vm.to_num(i);
+    if n.is_nan() {
+        0.0
+    } else {
+        n.trunc()
+    }
+}
+/// the code unit at the position argument, if it is in range
+fn unit_at(vm: &mut Vm, this: Value, b: usize, argc: usize, name: &str) -> R<Option<u16>> {
+    let h = this_handle(vm, this, name)?;
+    let i = arg(vm, b, argc, 0);
+    let i = if i.is_int() {
+        i.as_int() as f64
+    } else {
+        pos_arg(vm, b, argc)
+    };
+    Ok(if i >= 0.0 {
+        vm.heap.flat(h).get(i as usize)
+    } else {
+        None
+    })
+}
+fn n_char_code_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    Ok(match unit_at(vm, this, b, argc, "charCodeAt")? {
+        Some(c) => Value::int(c as i32),
+        None => Value::dbl(f64::NAN),
+    })
 }
 fn n_char_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
-    let i = arg(vm, b, argc, 0);
-    let i = if i.is_undef() { 0 } else { vm.to_i32(i) };
-    if !this.is_str() {
-        return Err("TypeError: charAt on non-string".into());
-    }
-    let s = vm.heap.flatten(this.handle()).to_string();
-    let t = match (i >= 0).then(|| s.as_bytes().get(i as usize)).flatten() {
-        Some(c) if *c < 128 => (*c as char).to_string(),
-        _ => String::new(),
-    };
+    let t = unit_at(vm, this, b, argc, "charAt")?
+        .map_or_else(JsString::new, |u| JsString::from_units(&[u]));
     Ok(vm.new_string(t))
 }
 fn n_index_of(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
+    let h = this_handle(vm, this, "indexOf")?;
     let nv = arg(vm, b, argc, 0);
-    let n = vm.to_string(nv);
-    if !this.is_str() {
-        return Err("TypeError: indexOf on non-string".into());
-    }
+    let n = vm.to_jsstr(nv);
+    let fv = arg(vm, b, argc, 1);
+    let from = vm.to_num(fv);
+    let from = if from.is_nan() {
+        0.0
+    } else {
+        from.clamp(0.0, vm.heap.str_len(h) as f64)
+    };
+    vm.heap.flatten(h);
     Ok(Value::int(
         vm.heap
-            .flatten(this.handle())
-            .find(&n)
+            .flat(h)
+            .find(&n, from as usize)
             .map_or(-1, |i| i as i32),
     ))
 }
 fn n_split(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
     let sv = arg(vm, b, argc, 0);
+    let limit = arg(vm, b, argc, 1);
     if sv.is_obj() {
-        let limit = arg(vm, b, argc, 1);
         return vm.call_global("%reSplit", &[this, sv, limit]);
     }
-    if !sv.is_str() {
-        return Err("TypeError: split needs a string separator in this slice".into());
-    }
-    let sep = vm.to_string(sv);
-    if !this.is_str() {
-        return Err("TypeError: split on non-string".into());
-    }
-    let s = vm.heap.flatten(this.handle()).to_string();
-    let parts: Vec<String> = if sep.is_empty() {
-        s.chars().map(|c| c.to_string()).collect()
+    let h = this_handle(vm, this, "split")?;
+    let limit = if limit.is_undef() {
+        u32::MAX as usize
     } else {
-        s.split(sep.as_str()).map(|p| p.to_string()).collect()
+        vm.to_i32(limit) as u32 as usize
     };
+    let s = vm.heap.flat(h).clone();
+    let mut parts: Vec<JsString> = vec![];
+    if limit == 0 {
+    } else if sv.is_undef() {
+        parts.push(s);
+    } else {
+        let sep = vm.to_jsstr(sv);
+        if sep.is_empty() {
+            parts.extend((0..s.len().min(limit)).map(|i| s.slice(i, i + 1)));
+        } else {
+            let mut at = 0;
+            while let Some(i) = s.find(&sep, at) {
+                parts.push(s.slice(at, i));
+                at = i + sep.len();
+                if parts.len() >= limit {
+                    break;
+                }
+            }
+            if parts.len() < limit {
+                parts.push(s.slice(at, s.len()));
+            }
+        }
+    }
     let vals: Vec<Value> = parts.into_iter().map(|p| vm.new_string(p)).collect();
     Ok(vm.new_array(vals))
 }

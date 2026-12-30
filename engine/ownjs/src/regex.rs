@@ -623,23 +623,29 @@ impl Compiler {
 
 impl Regex {
     pub fn new(pattern: &str, flags: &str) -> Result<Regex, String> {
+        Regex::new_units(&pattern.encode_utf16().collect::<Vec<_>>(), flags)
+    }
+    /// `pattern` as UTF-16 code units (lone surrogates allowed)
+    pub fn new_units(pattern: &[u16], flags: &str) -> Result<Regex, String> {
         let flags = parse_flags(flags)?;
         Regex::build(pattern, flags).map_err(|e| {
-            let shown: String = pattern.chars().take(80).collect();
+            let shown = String::from_utf16_lossy(&pattern[..pattern.len().min(80)]);
             format!(
                 "SyntaxError: Invalid regular expression: /{}/: {}",
                 shown, e
             )
         })
     }
-    fn build(pattern: &str, flags: Flags) -> P<Regex> {
+    fn build(pattern: &[u16], flags: Flags) -> P<Regex> {
         if pattern.len() > MAX_PATTERN {
             return Err("regular expression too large");
         }
         let p: Vec<u32> = if flags.unicode {
-            pattern.chars().map(|c| c as u32).collect()
+            char::decode_utf16(pattern.iter().copied())
+                .map(|r| r.map_or_else(|e| e.unpaired_surrogate() as u32, |c| c as u32))
+                .collect()
         } else {
-            pattern.encode_utf16().map(|u| u as u32).collect()
+            pattern.iter().map(|&u| u as u32).collect()
         };
         // backreferences need the group count up front
         let (mut total, mut in_class, mut k) = (0, false, 0);

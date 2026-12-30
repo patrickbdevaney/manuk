@@ -4,6 +4,7 @@
 pub mod ast;
 pub mod compiler;
 pub mod gc;
+pub mod jsstr;
 pub mod lexer;
 pub mod number;
 pub mod parser;

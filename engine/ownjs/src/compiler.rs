@@ -1534,7 +1534,7 @@ impl<'a> Cx<'a> {
                 for (k, v, kind) in props {
                     let save = self.f().next;
                     let r = self.expr(v, None)?;
-                    let ic = self.vm.new_ic(k);
+                    let ic = self.vm.new_ic_js(k);
                     if *kind != 0 {
                         self.emit(Op::DefAcc {
                             o: d,
@@ -1640,7 +1640,7 @@ impl<'a> Cx<'a> {
                 match &**x {
                     Expr::Member(o, name) => {
                         let obj = self.expr_keep(o)?;
-                        let v = self.vm.new_string(name.clone());
+                        let v = self.vm.new_string(name.as_str());
                         let k = self.konst(v)?;
                         let kr = self.temp()?;
                         self.emit(Op::LoadK { d: kr, k });

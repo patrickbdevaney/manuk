@@ -1,5 +1,10 @@
 (function () {
   var G = globalThis;
+  function codePoints(s) {
+    var r = [];
+    for (var i = 0; i < s.length; i++) { var c = s.codePointAt(i); r.push(String.fromCodePoint(c)); if (c > 65535) { i++; } }
+    return r;
+  }
   function def(o, name, f) { Object.defineProperty(o, name, { value: f, writable: true, enumerable: false, configurable: true }); }
   function defs(o, table) { for (var k in table) { def(o, k, table[k]); } }
 
@@ -17,7 +22,7 @@
   def(Array, 'from', function (x, fn, t) {
     var src;
     if (x === undefined || x === null) { throw new TypeError(x + ' is not iterable'); }
-    if (typeof x === 'string') { src = x.split(''); }
+    if (typeof x === 'string') { src = codePoints(x); }
     else if (Array.isArray(x)) { src = x.slice(); }
     else if (typeof x._list === 'function') { src = x._list(); }
     else { src = []; var n = x.length | 0; for (var i = 0; i < n; i++) { src.push(x[i]); } }
@@ -218,7 +223,7 @@
   function Set(init) {
     def(this, '_m', new Map());
     if (init !== undefined && init !== null) {
-      var src = Array.isArray(init) ? init : (typeof init === 'string' ? init.split('') : init._list());
+      var src = Array.isArray(init) ? init : (typeof init === 'string' ? codePoints(init) : init._list());
       for (var i = 0; i < src.length; i++) { this._m.set(src[i], src[i]); }
     }
   }

@@ -479,7 +479,7 @@ impl Parser {
             if self.eat_p(".") {
                 let n = match self.next() {
                     Tok::Ident(s) => s,
-                    Tok::Kw(k) => k.to_string(),
+                    Tok::Kw(k) | Tok::EscKw(k) => k.to_string(),
                     t => return Err(format!("bad property {:?}", t)),
                 };
                 e = Expr::Member(Box::new(e), n);
@@ -514,7 +514,7 @@ impl Parser {
             if self.eat_p(".") {
                 let n = match self.next() {
                     Tok::Ident(s) => s,
-                    Tok::Kw(k) => k.to_string(),
+                    Tok::Kw(k) | Tok::EscKw(k) => k.to_string(),
                     t => return Err(format!("bad property {:?}", t)),
                 };
                 c = Expr::Member(Box::new(c), n);
@@ -552,7 +552,7 @@ impl Parser {
                 crate::regex::Regex::new(&pat, &flags)?;
                 Ok(Expr::New(
                     Box::new(Expr::Ident("%RegExp".into())),
-                    vec![Expr::Str(pat), Expr::Str(flags)],
+                    vec![Expr::Str(pat.into()), Expr::Str(flags.into())],
                 ))
             }
             Tok::Kw("true") => Ok(Expr::Bool(true)),
@@ -598,10 +598,10 @@ impl Parser {
                         }
                     }
                     let k = match tok {
-                        Tok::Ident(s) => s,
+                        Tok::Ident(s) => s.into(),
                         Tok::Str(s) => s,
-                        Tok::Num(n) => crate::number::to_string(n),
-                        Tok::Kw(k) => k.to_string(),
+                        Tok::Num(n) => crate::number::to_string(n).into(),
+                        Tok::Kw(k) | Tok::EscKw(k) => k.into(),
                         t => return Err(format!("bad key {:?}", t)),
                     };
                     if kind != 0 {

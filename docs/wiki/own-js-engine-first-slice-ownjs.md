@@ -50,7 +50,7 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - `regex.rs`: own backtracking matcher over UTF-16 units, explicit stack (no recursion on input length), flags `gimsuy`. A quantified single-unit atom costs one stack entry however long the run. A literal is desugared in the parser to `new %RegExp(src, flags)` (fresh object per evaluation; a bad pattern is an early SyntaxError). The lexer decides `/` from the previous token.
 - Page text is untrusted: each JS-level operation (exec, or a whole global replace/split/match) has 10M + 30 x length steps, a 2M-entry backtrack stack, 200 group nesting and 100k instructions; over that it is a catchable RangeError or SyntaxError. This is a divergence from V8, which would keep running (e.g. `/[^!]*$/` over 1 MB ending in `!` is quadratic in both).
 - Recorded-vs-node cases: `engine/ownjs/tests/regex.tsv` (118). A one-off random differential (3 seeds x 20k patterns x exec/replace/split/match) against node 20 had 0 differences after one fix (split ignores `y`).
-- Not supported (SyntaxError): named groups, lookbehind, `d`/`v`, `\p{..}`. `matchAll` returns an array. Regex match indices are UTF-16 while `length`/`indexOf`/`charCodeAt` are still UTF-8 byte based, so they disagree on non-ASCII text.
+- Not supported (SyntaxError): named groups, lookbehind, `d`/`v`, `\p{..}`. `matchAll` returns an array. Regex match indices, `length`, `indexOf` and `charCodeAt` all count UTF-16 code units (FL.J1.d.b).
 
 ## Dispatch and call path (FL.J1.c.a)
 - All bytecode lives in one append-only `Vm::code: Vec<Op>`; `Func::start` is a function's offset (set by `Vm::add_func`). `pc` is absolute, jump operands stay function-relative (`pc = cb + t`, `cb` = running function's start), `Handler::pc` is relative and `exec(fid, base, pc0)` adds the start. Frames and handlers hold a function id (`u32`), not an `Rc<Func>`.
@@ -62,7 +62,15 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 ## ES5 syntax completeness (FL.J1.d.a)
 - Comma: only `Parser::expr` builds `Expr::Seq`; argument, element, property and initialiser positions call `assign`. `(0, o.f)()` is a `Seq` callee, so `this` is undefined.
 - Labels: the compiler's `loops` stack holds every break target. A labelled loop or `switch` takes `pending_labels` in `push_loop`; any other labelled statement pushes a `block` entry that unlabelled `break`/`continue` skip. Labelled jumps reuse `unwind_to_loop`, so `finally` blocks run on the way out.
-- Literals are lexed by `lex_number` / `lex_string` (radix prefixes, legacy octal, `_` separators, octal and `\x`/`\u` escapes, line continuations, U+2028/2029). A surrogate pair of `\u` escapes becomes one code point because strings are still UTF-8 (FL.J1.d.b).
+- Literals are lexed by `lex_number` / `lex_string` (radix prefixes, legacy octal, `_` separators, octal and `\x`/`\u` escapes, line continuations, U+2028/2029). String literals are code units, so a lone `\u` surrogate survives (FL.J1.d.b).
 - `arguments` (`Op::Arguments`) is built only by functions that name it, and must be the function's first op: surplus arguments sit in registers that locals and temporaries reuse. It is unmapped (writes do not alias parameters) and an ordinary object, so `Array.prototype` methods that require a real array will not accept it. The attributes are written into the fresh object's dictionary directly: `define_own` would sweep every inline cache on each call.
 - Tests: `engine/ownjs/tests/es5_syntax.tsv` (node's `String(eval(src))`), `es5_syntax_errors.tsv` (node raises SyntaxError). `bench/own-js/t262.py` now survives a worktree (`.git` is a file there).
 - Not done: `with`, array elisions (`[1,,3]`), strict-mode early errors (octal literals and escapes are accepted in strict code).
+
+## Strings are UTF-16 code units (FL.J1.d.b)
+- `jsstr.rs`: `JsString::Latin1(Vec<u8>)` or `Wide(Vec<u16>)`, canonical (`Wide` only if some unit >= 256), so derived `Eq`/`Hash` are string equality. Build through `from_units` / `push_str` / `push_unit` / `slice`; a hand-built `Wide` breaks atom lookup.
+- Property keys (atoms) are `JsString`, so two lone surrogates are two different keys. Rust `String` (`Vm::to_string`) is for messages and number parsing only, it replaces lone surrogates; language-visible conversions use `to_jsstr`.
+- `concat` of <= 32 units copies; longer makes a rope whose length is in code units.
+- Iterating a string in `prelude.js` must go by code point (`codePoints`), not `split('')`.
+- ID_Start / ID_Continue are approximated from std's Unicode properties.
+- A builtin method's native id is in `Vm::methods`; `new` on it is a TypeError. Register constructors with `native`, methods with `method`.

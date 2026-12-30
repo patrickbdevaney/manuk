@@ -36,7 +36,7 @@ pub fn to_string(x: f64) -> String {
     format!("{}{}", sign, body)
 }
 pub fn from_string(s: &str) -> f64 {
-    let t = s.trim();
+    let t = s.trim_matches(|c: char| u16::try_from(c as u32).map_or(false, crate::jsstr::is_space));
     if t.is_empty() {
         return 0.0;
     }

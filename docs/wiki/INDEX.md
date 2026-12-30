@@ -3302,6 +3302,7 @@
   - L49 · Regular expressions (FL.D1.1.a.d)
   - L55 · Dispatch and call path (FL.J1.c.a)
   - L62 · ES5 syntax completeness (FL.J1.d.a)
+  - L70 · Strings are UTF-16 code units (FL.J1.d.b)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4177,4 +4178,4 @@
 
 
 ---
-3236 sections across 234 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3237 sections across 234 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -216,8 +216,10 @@ test/built-ins/String/15.5.5.5.2-3-2.js
 test/built-ins/String/S15.5.1.1_A1_T10.js
 test/built-ins/String/S15.5.1.1_A1_T16.js
 test/built-ins/String/fromCharCode/S15.5.3.2_A3_T1.js
+test/built-ins/String/fromCodePoint/arguments-is-empty.js
 test/built-ins/String/prototype/charAt/S15.5.4.4_A1_T5.js
 test/built-ins/String/prototype/charAt/S15.5.4.4_A7.js
+test/built-ins/String/prototype/codePointAt/returns-undefined-on-position-less-than-zero.js
 test/built-ins/String/prototype/includes/String.prototype.includes_Success.js
 test/built-ins/String/prototype/indexOf/S15.5.4.7_A1_T7.js
 test/built-ins/String/prototype/indexOf/S15.5.4.7_A3_T1.js
@@ -226,6 +228,7 @@ test/built-ins/String/prototype/replace/S15.5.4.11_A2_T4.js
 test/built-ins/String/prototype/replace/S15.5.4.11_A2_T8.js
 test/built-ins/String/prototype/replace/regexp-capture-by-index.js
 test/built-ins/String/prototype/search/S15.5.4.12_A2_T6.js
+test/built-ins/String/prototype/split/separator-undef.js
 test/built-ins/String/prototype/startsWith/searchstring-not-found-without-position.js
 test/built-ins/String/prototype/substring/S15.5.4.15_A1_T7.js
 test/built-ins/String/prototype/substring/S15.5.4.15_A3_T4.js
@@ -253,6 +256,11 @@ test/language/block-scope/syntax/redeclaration-global/allowed-to-redeclare-var-w
 test/language/comments/mongolian-vowel-separator-multi.js
 test/language/directive-prologue/func-decl-final-runtime.js
 test/language/expressions/assignment/S11.13.1_A4_T2.js
+test/language/expressions/assignment/member-expr-ident-name-const-escaped.js
+test/language/expressions/assignment/member-expr-ident-name-if-escaped.js
+test/language/expressions/assignment/member-expr-ident-name-import-escaped.js
+test/language/expressions/assignment/member-expr-ident-name-private-escaped.js
+test/language/expressions/assignment/member-expr-ident-name-void-escaped.js
 test/language/expressions/bitwise-and/S11.10.1_A3_T2.6.js
 test/language/expressions/call/S11.2.4_A1.4_T4.js
 test/language/expressions/call/scope-var-open.js
@@ -279,6 +287,16 @@ test/language/expressions/logical-not/S9.2_A5_T4.js
 test/language/expressions/logical-or/S11.11.2_A4_T4.js
 test/language/expressions/multiplication/S11.5.1_A2.1_T1.js
 test/language/expressions/multiplication/S11.5.1_A2.1_T3.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-catch-escaped.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-default-escaped-ext.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-if-escaped.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-let-escaped.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-return-escaped.js
+test/language/expressions/object/covered-ident-name-prop-name-literal-try-escaped.js
+test/language/expressions/object/ident-name-method-def-typeof-escaped.js
+test/language/expressions/object/ident-name-method-def-var-escaped.js
+test/language/expressions/object/ident-name-prop-name-literal-const-escaped.js
+test/language/expressions/object/ident-name-prop-name-literal-interface-escaped.js
 test/language/expressions/prefix-decrement/S11.4.5_A4_T4.js
 test/language/expressions/prefix-decrement/whitespace.js
 test/language/expressions/prefix-increment/S11.4.4_A3_T5.js
@@ -301,6 +319,8 @@ test/language/function-code/10.4.3-1-68-s.js
 test/language/function-code/10.4.3-1-69gs.js
 test/language/function-code/10.4.3-1-71-s.js
 test/language/future-reserved-words/final.js
+test/language/identifiers/start-unicode-8.0.0-escaped.js
+test/language/identifiers/val-dollar-sign-via-escape-hex4.js
 test/language/literals/bigint/numeric-separators/numeric-separator-literal-oil-nsl-od-dunder-err.js
 test/language/literals/bigint/octal-invalid-digit.js
 test/language/literals/boolean/S7.8.2_A1_T1.js
@@ -325,7 +345,9 @@ test/language/literals/regexp/named-groups/invalid-numeric-groupspecifier-u.js
 test/language/literals/regexp/named-groups/invalid-unterminated-groupspecifier-u.js
 test/language/literals/string/S7.8.4_A1.1_T2.js
 test/language/literals/string/S7.8.4_A1.2_T1.js
+test/language/punctuators/S7.7_A2_T7.js
 test/language/reserved-words/ident-name-keyword-prop-name.js
+test/language/source-text/6.1.js
 test/language/statementList/fn-regexp-literal.js
 test/language/statements/break/S12.8_A5_T2.js
 test/language/statements/continue/S12.7_A5_T2.js
