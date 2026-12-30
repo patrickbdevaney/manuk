@@ -6661,12 +6661,13 @@ impl Page {
     /// started after `load` sat in the queue forever (R2.1.3: a cookie banner's POST, an
     /// infinite-scroll feed's next page).
     #[cfg(feature = "spidermonkey")]
+    /// Returns `true` only when the settle was folded (nothing was queued, and nothing has been since).
     pub async fn settle_async(
         &mut self,
         fonts: &FontContext,
         viewport_width: f32,
         budget: std::time::Duration,
-    ) {
+    ) -> bool {
         if self.js.is_none() {
             // FL.A1.a: a script-less parent can still hold scripted frames (a bare `<iframe src>` page), and
             // a click inside one queues a `fetch` in the CHILD. Without this the child was never pumped and
@@ -6677,7 +6678,21 @@ impl Page {
                 self.pump_child_frames(fonts, viewport_width, 600, &started, budget)
                     .await;
             }
-            return;
+            return false;
+        }
+        // FL.P1.10: a page with nothing queued skips the three clock slices (each rebuilds the rect map,
+        // scroll geometry and snap candidates to eval one assignment). `MANUK_SETTLE_FOLD=off` disables.
+        if self.settle_is_quiet() {
+            // An image not yet tried may fire `load`/`error` into the page, so it is not quiet afterwards.
+            let no_new_images = self.pending_image_urls().is_empty();
+            self.drain_canvases();
+            self.absorb_script_errors();
+            let root = self.dom.root();
+            if self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root) {
+                self.relayout(fonts, viewport_width);
+            }
+            self.fetch_and_apply_images(fonts, viewport_width).await;
+            return no_new_images;
         }
         let started = std::time::Instant::now();
         // USABLE.1.d: the budget below was only checked BETWEEN steps, and the dynamic-script loop inside a
@@ -6739,6 +6754,49 @@ impl Page {
         if started.elapsed() < budget {
             self.fetch_and_apply_images(fonts, viewport_width).await;
         }
+        false
+    }
+
+    /// FL.P1.10: would every step of [`Self::settle_async`] find nothing to do? Errs towards `false`: any
+    /// frame, animation, unfired stylesheet link, unrun injected script or queued JS work means a full settle.
+    #[cfg(feature = "spidermonkey")]
+    fn settle_is_quiet(&self) -> bool {
+        // Gate mutants (never set in production): `off` = the old full settle, `always` = fold even with
+        // pending work, which loses a late fetch.
+        match std::env::var("MANUK_SETTLE_FOLD").as_deref() {
+            Ok("off") => return false,
+            Ok("always") => return true,
+            _ => {}
+        }
+        if !self.child_pages.is_empty()
+            || manuk_css::animation::saw_animation_pending()
+            || manuk_css::animation::needs_sample()
+            || manuk_css::animation::next_event_in_ms().is_some()
+            || !self.pending_dynamic_scripts(false).is_empty()
+        {
+            return false;
+        }
+        let needs_frames_or_links =
+            self.dom
+                .descendants(self.dom.root())
+                .any(|n| match self.dom.tag_name(n) {
+                    Some("iframe" | "frame") => true,
+                    Some("link") => {
+                        !self.sheet_link_events_done.contains(&n)
+                            && self.dom.element(n).is_some_and(|el| {
+                                link_sheet_applies(el)
+                                    && el.attr("href").is_some_and(|h| !h.trim().is_empty())
+                            })
+                    }
+                    _ => false,
+                });
+        if needs_frames_or_links {
+            return false;
+        }
+        // Three slices of 600 virtual ms: what the skipped rounds would have added to the clock horizon.
+        self.js
+            .as_ref()
+            .is_some_and(|ctx| manuk_js::settle_quiet(ctx, 3 * 600))
     }
 
     /// Is the whole page hidden by a zero `opacity` on `<html>` or `<body>`? (An anti-flicker cover.)
@@ -6804,7 +6862,8 @@ impl Page {
         _fonts: &FontContext,
         _viewport_width: f32,
         _budget: std::time::Duration,
-    ) {
+    ) -> bool {
+        false
     }
 
     /// Without SpiderMonkey there are no dynamic scripts to run.

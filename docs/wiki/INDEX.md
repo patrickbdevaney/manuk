@@ -117,6 +117,10 @@
 `docs/wiki/a-fetch-yield-the-host-never-takes-is-a-give-up.md`
 
 
+## A folded settle must prove every queue empty
+`docs/wiki/a-folded-settle-must-prove-every-queue-empty.md`
+
+
 ## A `@font-face` declares its own weight
 `docs/wiki/a-font-face-declares-its-own-weight.md`
 
@@ -4171,4 +4175,4 @@
 
 
 ---
-3234 sections across 233 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3234 sections across 234 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

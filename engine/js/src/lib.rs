@@ -1299,6 +1299,18 @@ pub fn nav_pending(_ctx: &PageContext) -> bool {
     false
 }
 
+/// FL.P1.10: nothing queued that a settle could run; raises the clock horizon by `bump_ms` when true.
+#[cfg(feature = "_sm")]
+pub fn settle_quiet(ctx: &PageContext, bump_ms: u32) -> bool {
+    with_runtime(|rt| Ok::<_, JsError>(ctx.settle_quiet(rt, bump_ms))).unwrap_or(false)
+        && !dom_bindings::has_element_scrolls()
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn settle_quiet(_ctx: &PageContext, _bump_ms: u32) -> bool {
+    false
+}
+
 /// W3.12: what `ctx`'s page still has queued, as `(timer delays in virtual ms ascending, fetch urls)`.
 #[cfg(feature = "_sm")]
 pub fn pending_work(ctx: &PageContext) -> (Vec<u32>, Vec<String>) {

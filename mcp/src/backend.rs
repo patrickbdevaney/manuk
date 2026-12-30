@@ -326,7 +326,7 @@ impl Backend for AgentBrowser {
         AgentBrowser::reveal(self, node);
     }
     async fn settle(&mut self) {
-        AgentBrowser::settle(self).await
+        AgentBrowser::settle(self).await;
     }
     fn is_idle(&self) -> bool {
         AgentBrowser::is_idle(self)
@@ -335,7 +335,10 @@ impl Backend for AgentBrowser {
         AgentBrowser::begin_act(self)
     }
     async fn settle_line(&mut self) -> String {
-        AgentBrowser::settle(self).await;
+        if AgentBrowser::settle(self).await {
+            // FL.P1.10: a folded settle proved the queues empty; reading them again is a second eval.
+            return manuk_agent::Pending::default().line();
+        }
         self.pending().line()
     }
     async fn click(&mut self, node: NodeId) -> Result<String> {

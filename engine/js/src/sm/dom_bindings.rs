@@ -1132,6 +1132,10 @@ fn ensure_frame_doc(dom: *mut Dom, node: NodeId) -> bool {
 }
 
 /// The `element.scrollTop = n` assignments a script made this round, already clamped.
+pub fn has_element_scrolls() -> bool {
+    PENDING_ELEM_SCROLLS.with(|q| !q.borrow().is_empty())
+}
+
 pub fn take_element_scrolls() -> Vec<(NodeId, f32, f32)> {
     PENDING_ELEM_SCROLLS.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
@@ -16857,6 +16861,27 @@ impl PageContext {
         (unsafe { eval_in_current_global(raw_cx, "!!globalThis.__pendingNav") })
             // An unreadable answer counts as pending: the caller then waits, which is always safe.
             .is_none_or(|v| !v.is_boolean() || v.to_boolean())
+    }
+
+    /// FL.P1.10: nothing queued that a settle could run (no timer, fetch, microtask, promise job, socket op,
+    /// script navigation). When quiet, the virtual clock horizon is raised by `bump_ms` in the same eval, as
+    /// the settle rounds being skipped would have. An unreadable answer counts as not quiet.
+    pub fn settle_quiet(&self, runtime: &mut Runtime, bump_ms: u32) -> bool {
+        let raw_cx = unsafe { runtime.cx().raw_cx() };
+        rooted!(&in(runtime.cx()) let global = self.global.get());
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+        if unsafe { mozjs::jsapi::JS::GetRegularMicroTaskCount(raw_cx) } != 0 {
+            return false;
+        }
+        let js = format!(
+            "(function(){{var g=globalThis;\
+             if((g.__tasks||[]).length||(g.__micro||[]).length||(g.__pendingFetches||[]).length||\
+             (g.__wsOps||[]).length||g.__pendingNav){{return false;}}\
+             for(var k in (g.__fetchCb||{{}})){{return false;}}\
+             g.__timeBudget=Math.max(g.__timeBudget||0,g.__now||0)+{bump_ms};return true;}})()"
+        );
+        (unsafe { eval_in_current_global(raw_cx, &js) })
+            .is_some_and(|v| v.is_boolean() && v.to_boolean())
     }
 
     /// W3.12: the page's own pending work, read from its queues: `"<timer delays ms, comma>|<fetch urls, \x01>"`.

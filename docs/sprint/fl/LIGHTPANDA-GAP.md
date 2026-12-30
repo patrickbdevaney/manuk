@@ -222,3 +222,8 @@ the path. `FL_P19_OFF=MANUK_NO_QUIET_INPUT bench/conc/fl_p1_9_type_attrib.py 3 1
 | client wall p50 | 18.19 [17.31-19.62] | 15.74 [14.23-19.09] |
 
 The three gated stages together: 4.98 [4.79-5.06] to 1.23 [1.18-1.27] ms. The wall bands overlap, so no wall claim is made.
+
+## 7.6. FL.P1.10: the two act settles are folded on an idle page (chrome_ver=145.0.7632.116)
+
+Walk-click settle sum (`act_click_settle` + `settle`), one binary, fold off/on interleaved, 3 runs x 2 clicks:
+off 1.84-1.95 ms, on 0.17-0.18 ms. Details, grid and mutant rows: `docs/sprint/fl/p1-10/README.md`.

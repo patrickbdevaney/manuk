@@ -2491,15 +2491,18 @@ impl<B: Backend> Session<B> {
         self.acting = None;
         // The result waits for the act's own consequences, then says what is still pending.
         Self::act_trace("dispatch", t_act);
-        manuk_agent::phase_defer_flush();
         let settle = self.settled().await;
         Self::act_trace("settle", t_act);
         let r = self.effect(
             before,
             &url_before,
             &format!("verified: target was topmost at dispatch; {outcome}"),
-        )?;
+        );
         Self::act_trace("effect-diff", t_act);
+        // FL.P1.10: the held phase lines are written after `settle` and `effect-diff` are clocked, so
+        // their stderr writes are billed to `tail`, not to the settle.
+        manuk_agent::phase_defer_flush();
+        let r = r?;
         let errs = self.b.act_errors();
         // A click that navigated to an error page did nothing useful either: undo it, then retry like a dead click.
         let landed_on_error = action == "click"

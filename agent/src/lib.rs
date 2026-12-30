@@ -2850,27 +2850,39 @@ impl AgentBrowser {
 
     /// Let the page's async work run: perform the `fetch()`/XHR requests that handlers, scroll
     /// listeners and timers have queued since the last call, bounded by [`SETTLE_BUDGET`].
-    pub async fn settle(&mut self) {
+    ///
+    /// Returns `true` when the page is known to have nothing pending (FL.P1.10): the settle was folded and
+    /// none of the host steps after it ran page script.
+    pub async fn settle(&mut self) -> bool {
         let (fonts, w) = (&self.fonts, self.width as f32);
+        let mut quiet = false;
         if let Some(p) = self.page.as_mut() {
-            p.settle_async(fonts, w, SETTLE_BUDGET).await;
+            quiet = p.settle_async(fonts, w, SETTLE_BUDGET).await;
         }
-        self.service_websockets(SETTLE_BUDGET).await;
+        // A folded settle already saw an empty socket-op queue.
+        quiet &= self.ws_send.is_empty();
+        if !quiet {
+            self.service_websockets(SETTLE_BUDGET).await;
+        }
         self.follow_history_ops();
-        self.apply_focus_requests();
-        self.follow_window_opens().await;
+        quiet &= !self.apply_focus_requests();
+        quiet &= !self.follow_window_opens().await;
+        quiet &= self.tabs.is_empty();
         self.pump_messages();
+        quiet
     }
 
     /// A `window.open(url)` the page ran opens a TAB (FL.A1.d), loaded through the same fenced fetch as every
     /// other request: under a grant, a popup to a non-granted origin is refused like any exfil channel. The
     /// opener stays the active tab; the agent switches with the `tabs` tool, and a page in the new tab can
     /// `postMessage` back through `window.opener`.
-    async fn follow_window_opens(&mut self) {
+    async fn follow_window_opens(&mut self) -> bool {
         let Some(base) = self.page.as_ref().map(|p| p.final_url.clone()) else {
-            return;
+            return false;
         };
-        for (win, raw) in manuk_js::take_window_opens() {
+        let opens = manuk_js::take_window_opens();
+        let any = !opens.is_empty();
+        for (win, raw) in opens {
             // The gate's red case (FL.A1.d): `MANUK_TABS_MUTATE=stub` makes `window.open` a no-op.
             if std::env::var("MANUK_TABS_MUTATE").as_deref() == Ok("stub") {
                 continue;
@@ -2889,6 +2901,7 @@ impl AgentBrowser {
             }
             self.open_tab(win, abs.as_str()).await;
         }
+        any
     }
 
     fn park_active(&mut self) -> TabState {
@@ -3103,12 +3116,16 @@ impl AgentBrowser {
     /// only queued a request, and the shell drains it. This is the agent's drain; without it
     /// `dom.focused()` stays empty and a modal that focuses itself (gomail's New Message dialog) is
     /// not the focused subtree, so the `aria-hidden` root around it hides the whole page.
-    fn apply_focus_requests(&mut self) {
+    fn apply_focus_requests(&mut self) -> bool {
         let (fonts, w) = (&self.fonts, self.width as f32);
-        let Some(p) = self.page.as_mut() else { return };
-        if let Some(&f) = p.take_focus_requests().last() {
-            p.set_focus(f, false, fonts, w);
-        }
+        let Some(p) = self.page.as_mut() else {
+            return false;
+        };
+        let Some(&f) = p.take_focus_requests().last() else {
+            return false;
+        };
+        p.set_focus(f, false, fonts, w);
+        true
     }
 
     /// W4.A4: a `pushState`/`replaceState` the page ran moves the URL without a load (the shell reflects
