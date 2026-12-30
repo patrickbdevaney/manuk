@@ -110244,3 +110244,11 @@ animation during load (a 100s animation read its end state in the page's own loa
 reads time zero). Animations now go live and advance only while a host settles the page
 (`event_loop::SettlePump`). The banner gate pinned a limit since closed (Chrome: b5); the type gate
 held two #[test]s on one SpiderMonkey runtime (SIGSEGV). Red proofs: docs/sprint/fl/p1-8b/red.log.
+
+## Tick 1516 — FL.H1.10.a: wrapped padded inlines, variable bold, outer box-shadow (developer.mozilla.org)
+
+TICK SHAPE: bugfix
+HYPOTHESIS: hydration makes MDN's inline elements lay out as blocks.
+RESULT: refuted for hydration: the 600 px "block" rects were the opening fragment left on the previous
+line. Fixed, with the two paint defects seen on the page. h26's scorecard class follows Chrome's ad
+(docs/sprint/fl/h110a/), so the node's gate is not met.

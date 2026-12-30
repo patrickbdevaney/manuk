@@ -15000,6 +15000,7 @@ impl Ctx<'_> {
             holds_line: false,
             leading: 0.0,
             metrics: None,
+            opens: false,
         });
         *first = false;
         gap.space = None;
@@ -16120,6 +16121,7 @@ impl Ctx<'_> {
                         holds_line: false,
                         leading: 0.0,
                         metrics: None,
+                        opens: true,
                     });
                     *first = false;
                     // ⚠⚠ **THE EDGE SPACER CONSUMES THE SPACE AND MUST NOT CONSUME THE
@@ -16147,6 +16149,7 @@ impl Ctx<'_> {
                         holds_line: pad_l > 0.0,
                         leading: if v_ascent.is_some() { 0.0 } else { v_height },
                         metrics: None,
+                        opens: true,
                     });
                     *first = false;
                     // ⚠⚠ **THE EDGE SPACER CONSUMES THE SPACE AND MUST NOT CONSUME THE
@@ -16207,6 +16210,7 @@ impl Ctx<'_> {
                     // `min_h_down`, a floor that grows the line DOWNWARD. t935 shipped it without,
                     // so the line box came out the right HEIGHT with everything on it 9px too high.
                     metrics: Some((lm_w.ascent, lm_w.descent)),
+                    opens: true,
                 });
                 // ⚠⚠⚠ **A NESTED INLINE ELEMENT'S `::before` / `::after` WAS DROPPED ENTIRELY, AND
                 //    HAD BEEN FOR 1100 TICKS.** Generated content could only enter the flow from
@@ -16252,6 +16256,7 @@ impl Ctx<'_> {
                         holds_line: true,
                         leading: if v_ascent.is_some() { 0.0 } else { v_height },
                         metrics: None,
+                        opens: false,
                     });
                     gap.clear();
                 }
@@ -16324,6 +16329,7 @@ impl Ctx<'_> {
                         // `close_line`; `leading: 0` preserves that byte-for-byte.
                         leading: 0.0,
                         metrics: None,
+                        opens: false,
                     });
                 }
                 // ── ⚠⚠⚠ **AN INLINE THAT CARRIES NO FRAGMENT OF ITS OWN STILL HAS AN INLINE BOX.**
@@ -16368,7 +16374,7 @@ impl Ctx<'_> {
                 {
                     let ts = text_style(&s, self.fonts);
                     let lm = self.fonts.line_metrics(ts.font_key, ts.font_size);
-                    let reporter = || InlineItem::Spacer {
+                    let reporter = |opens: bool| InlineItem::Spacer {
                         width: 0.0,
                         node: Some(node),
                         space_before: None,
@@ -16380,6 +16386,7 @@ impl Ctx<'_> {
                         // floor into `close_line`; `leading: 0` preserves that byte-for-byte.
                         leading: 0.0,
                         metrics: None,
+                        opens,
                     };
                     // ── ⚠⚠⚠ **AN INLINE WHOSE OWN CONTENT IS ONLY `<br>` GETS **ONE** REPORTER, AT
                     //    THE LAST BREAK — not a head and a tail straddling them.**
@@ -16438,7 +16445,7 @@ impl Ctx<'_> {
                         })
                         .flatten();
                     if let Some(i) = last_break {
-                        out.insert(mark_content + i, reporter());
+                        out.insert(mark_content + i, reporter(false));
                     } else {
                         // ── ⚠⚠ **AND THE TWO REPORTERS MUST LAND INSIDE THE CONTENT, NOT OUTSIDE
                         //    THE BREAKS.** Same rule as the branch above, one level out: a `<br>` is
@@ -16475,8 +16482,8 @@ impl Ctx<'_> {
                         let tail = tail.max(head);
                         // Tail first: it has the higher index, so inserting the head afterwards
                         // shifts it right by one and both stay where they were aimed.
-                        out.insert(mark_content + tail, reporter());
-                        out.insert(mark_content + head, reporter());
+                        out.insert(mark_content + tail, reporter(false));
+                        out.insert(mark_content + head, reporter(true));
                     }
                 }
                 // The right margin closes the element, AFTER both branches above have had their
@@ -16493,6 +16500,7 @@ impl Ctx<'_> {
                         holds_line: false,
                         leading: 0.0,
                         metrics: None,
+                        opens: false,
                     });
                     gap.clear();
                 }
@@ -16883,6 +16891,7 @@ impl Ctx<'_> {
                         atomic_baseline: 0.0,
                         valign: VerticalAlign::Baseline,
                         content_bearing: true,
+                        opens: false,
                     });
                 } else if node.map(|n| self.dom.tag_name(n)) == Some(Some("br")) {
                     // The `<br>` that ends a NON-empty line also earns a box: a zero-width
@@ -16940,6 +16949,7 @@ impl Ctx<'_> {
                         atomic_baseline: 0.0,
                         valign: VerticalAlign::Baseline,
                         content_bearing: true,
+                        opens: false,
                     });
                 }
                 y = close_line(
@@ -17022,6 +17032,7 @@ impl Ctx<'_> {
                     atomic_baseline: 0.0,
                     valign: VerticalAlign::Baseline,
                     content_bearing: true,
+                    opens: false,
                 });
                 pen = x + adv;
                 // The tab inherits its run's break behaviour: inside `white-space: pre` the word
@@ -17179,6 +17190,7 @@ impl Ctx<'_> {
                             atomic_baseline: 0.0,
                             valign: word_valign,
                             content_bearing: true,
+                            opens: false,
                         }),
                     )
                 }
@@ -17214,6 +17226,7 @@ impl Ctx<'_> {
                             atomic_baseline: 0.0,
                             valign: VerticalAlign::Baseline,
                             content_bearing: true,
+                            opens: false,
                         }),
                     )
                 }
@@ -17303,6 +17316,7 @@ impl Ctx<'_> {
                             atomic_baseline: own_baseline.unwrap_or(height),
                             valign,
                             content_bearing: true,
+                            opens: false,
                         }),
                     )
                 }
@@ -17320,6 +17334,7 @@ impl Ctx<'_> {
                     holds_line,
                     leading,
                     metrics,
+                    opens,
                 } => {
                     // Inline padding/border: occupies `width`, paints nothing, but its
                     // (empty-text) fragment carries the owning element's geometry.
@@ -17396,6 +17411,7 @@ impl Ctx<'_> {
                             atomic_baseline: 0.0,
                             valign: VerticalAlign::Baseline,
                             content_bearing: holds_line,
+                            opens,
                         }),
                     )
                 }
@@ -17434,7 +17450,13 @@ impl Ctx<'_> {
             }
             let mut place_x: Option<f32> = None;
             if overflows && breakable {
-                // Close the current line, then open a fresh band for this item.
+                // Close the current line, then open a fresh band for this item. Opening edges
+                // waiting for this item's content go with it.
+                let mut k = cur.len();
+                while k > 0 && cur[k - 1].opens {
+                    k -= 1;
+                }
+                let carried = if k > 0 { cur.split_off(k) } else { Vec::new() };
                 y = close_line(
                     &mut frags,
                     &mut atomic_boxes,
@@ -17453,7 +17475,13 @@ impl Ctx<'_> {
                 line_left = l;
                 line_avail = w;
                 last_brk = None;
-                place_x = Some(0.0);
+                pen = 0.0;
+                for mut f in carried {
+                    f.x = pen;
+                    pen += f.width;
+                    cur.push(f);
+                }
+                place_x = Some(pen);
             } else if overflows {
                 // ⚠⚠⚠ **THE BREAK BELONGS TO THE LAST OPPORTUNITY, NOT TO THE ITEM THAT NOTICED THE
                 //    OVERFLOW — AND UNTIL THE OPPORTUNITIES WERE RESTRICTED, THOSE WERE THE SAME
@@ -17480,7 +17508,10 @@ impl Ctx<'_> {
                 //    x of the first one — because they were placed contiguously; `close_line` has
                 //    not run on them yet, so no alignment, justification or atomic translation has
                 //    been committed and there is nothing else to undo.
-                if let Some(k) = last_brk.filter(|&k| k > 0 && k < cur.len()) {
+                if let Some(mut k) = last_brk.filter(|&k| k > 0 && k < cur.len()) {
+                    while k > 1 && cur[k - 1].opens {
+                        k -= 1;
+                    }
                     let tail: Vec<LineFrag> = cur.split_off(k);
                     y = close_line(
                         &mut frags,
@@ -17638,6 +17669,8 @@ struct LineFrag {
     /// geometry box of an empty inline, which is a *reporter* and not content. A line every one of
     /// whose fragments answers `false` is treated as not existing — see `close_line`.
     content_bearing: bool,
+    /// An element's opening edge — see `InlineItem::Spacer::opens`.
+    opens: bool,
 }
 
 /// **UAX #9 rule L2, applied to a line's INLINE BOXES** — reorder them from logical (source) order
@@ -18358,6 +18391,10 @@ enum InlineItem {
         /// the whole of the new leading landed BELOW the baseline: the line box was the right height
         /// and everything on it sat 9px too high.
         metrics: Option<(f32, f32)>,
+        /// **An element's OPENING edge** (left margin, left padding, or the head reporter): its
+        /// content comes after it, so when a line breaks there it moves down with that content.
+        /// Left behind, it stretched the element's rect over both lines (FL.H1.10.a, MDN).
+        opens: bool,
     },
     /// A **forced line break** — `<br>`, or a newline inside `white-space: pre`.
     ///

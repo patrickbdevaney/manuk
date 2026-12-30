@@ -3825,6 +3825,7 @@
   - L4063 · The Latin control arm is free, by construction
   - L4081 · Synthetic bold (W7.H5.4.c)
   - L4084 · swash caches per font by CacheKey, and FontRef::from_index mints a new one every call
+  - L4093 · Opening edges, variable weight (FL.H1.10.a, developer.mozilla.org)
 
 ## Perceive, act, observe — the loop closed, and closing it found three defects
 `docs/wiki/the-agent-drive-loop.md`
@@ -4185,4 +4186,4 @@
 
 
 ---
-3240 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
