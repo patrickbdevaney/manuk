@@ -2164,3 +2164,10 @@ layout: ML-KEM part first). Group order X25519MLKEM768, x25519, secp256r1, secp3
 first group's key_share, so a classical-only server costs one HelloRetryRequest (Chrome also sends an x25519 share). Never
 PQ-only. Gate: `pq::tests` (loopback: hybrid / HRR / red mutant) and `examples/kex_trace` against a Cloudflare trace.
 Capture + JA4 notes: docs/sprint/pqc1/README.md.
+
+## A hang-up before the response head is not a connect error (FL.H1.4)
+
+search.yahoo.com closes about one connection in ten after reading the request. hyper reports
+`SendRequest` with `is_connect() == false`, so the handshake retry never saw it and the whole navigation
+failed. `send_raw_timed` now replays GET/HEAD twice (`DROPPED_RETRIES`) when the cause chain holds
+`IncompleteMessage` or an EOF/reset `io::Error`. POST is never replayed. Gate: `g_dropped_response_retry`.

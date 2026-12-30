@@ -3548,6 +3548,32 @@ async fn send_raw_with_cookies(
 /// **unconsumed** (so callers can either buffer it or stream it).
 /// Extra attempts after a failed connect/TLS handshake on a GET/HEAD.
 const CONNECT_RETRIES: usize = 8;
+/// Extra attempts when a GET/HEAD connection dies after the request went out but before any response.
+const DROPPED_RETRIES: usize = 2;
+
+/// The peer hung up (EOF, reset, `IncompleteMessage`) before a response head, on a connection that did
+/// open: search.yahoo.com does this to roughly one navigation in ten. Timeouts and protocol errors
+/// are not this.
+fn dropped_before_response(e: &hyper_util::client::legacy::Error) -> bool {
+    use std::io::ErrorKind::*;
+    let mut source = std::error::Error::source(e);
+    while let Some(cause) = source {
+        if cause
+            .downcast_ref::<hyper::Error>()
+            .is_some_and(hyper::Error::is_incomplete_message)
+            || cause.downcast_ref::<std::io::Error>().is_some_and(|io| {
+                matches!(
+                    io.kind(),
+                    UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe
+                )
+            })
+        {
+            return true;
+        }
+        source = cause.source();
+    }
+    false
+}
 
 async fn send_raw(
     method: &str,
@@ -3641,8 +3667,9 @@ async fn send_raw_timed(
     let t_req = std::time::Instant::now();
     // A TLS handshake the server drops (EOF/reset before any response) is retried for safe
     // methods, as Chrome does: ebanking.bdm-sa.com resets ~60% of handshakes from any client
-    // (openssl, curl), so one attempt is a coin flip, not a verdict.
-    let retriable = matches!(method, "GET" | "HEAD") && url.scheme() == "https";
+    // (openssl, curl), so one attempt is a coin flip, not a verdict. So is a hang-up after the
+    // request (RFC 9110 9.2.2: idempotent methods may be replayed), a few times only.
+    let idempotent = matches!(method, "GET" | "HEAD");
     let mut spare = req.headers().clone();
     let mut resp = RESOLVE_CLOCK
         .scope(
@@ -3650,13 +3677,17 @@ async fn send_raw_timed(
             CONNECT_CLOCK.scope(connect_ns.clone(), CallerProbe(c.request(req))),
         )
         .await;
-    let mut tries = 0;
-    while retriable && tries < CONNECT_RETRIES {
+    let (mut tries, mut dropped) = (0, 0);
+    while idempotent && tries < CONNECT_RETRIES {
         match &resp {
-            Err(e) if e.is_connect() => {}
+            Err(e) if e.is_connect() && url.scheme() == "https" => {}
+            Err(e) if dropped < DROPPED_RETRIES && dropped_before_response(e) => dropped += 1,
             _ => break,
         }
         tries += 1;
+        if let Err(e) = &resp {
+            tracing::debug!(%url, tries, error = ?e, "retrying the request");
+        }
         tokio::time::sleep(std::time::Duration::from_millis(300 * tries as u64)).await;
         let mut b = Request::builder().method(method).uri(url.as_str());
         if let Some(h) = b.headers_mut() {
