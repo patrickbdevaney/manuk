@@ -58,3 +58,11 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - `Op` must stay 8 bytes (const assert in compiler.rs). `Call { u: true }` sets `this` (a+1) to undefined itself, so a receiver-less call has no `LoadUndef`. `JLtI/JLeI/JNLtI/JNLeI` compare a register with an i16 literal (only literal-on-the-right `<`/`<=`; -0 and non-i16 literals use the register form). `return c ? a : b` outside a try returns from each arm.
 - `Value::num` range-checks before the saturating f64->i32 cast: doubles outside i32 (sums that overflow) skip it.
 - Effect (run.py --runs 5 --no-sm, 2026-12-21): fib27 14.46-15.29 ms, prop1m 35.40-39.34 vs FL.J1 baseline 20.57-22.07 / 44.66-45.41. Details: docs/sprint/fl/j1/fl_j1_c_a.md.
+
+## ES5 syntax completeness (FL.J1.d.a)
+- Comma: only `Parser::expr` builds `Expr::Seq`; argument, element, property and initialiser positions call `assign`. `(0, o.f)()` is a `Seq` callee, so `this` is undefined.
+- Labels: the compiler's `loops` stack holds every break target. A labelled loop or `switch` takes `pending_labels` in `push_loop`; any other labelled statement pushes a `block` entry that unlabelled `break`/`continue` skip. Labelled jumps reuse `unwind_to_loop`, so `finally` blocks run on the way out.
+- Literals are lexed by `lex_number` / `lex_string` (radix prefixes, legacy octal, `_` separators, octal and `\x`/`\u` escapes, line continuations, U+2028/2029). A surrogate pair of `\u` escapes becomes one code point because strings are still UTF-8 (FL.J1.d.b).
+- `arguments` (`Op::Arguments`) is built only by functions that name it, and must be the function's first op: surplus arguments sit in registers that locals and temporaries reuse. It is unmapped (writes do not alias parameters) and an ordinary object, so `Array.prototype` methods that require a real array will not accept it. The attributes are written into the fresh object's dictionary directly: `define_own` would sweep every inline cache on each call.
+- Tests: `engine/ownjs/tests/es5_syntax.tsv` (node's `String(eval(src))`), `es5_syntax_errors.tsv` (node raises SyntaxError). `bench/own-js/t262.py` now survives a worktree (`.git` is a file there).
+- Not done: `with`, array elisions (`[1,,3]`), strict-mode early errors (octal literals and escapes are accepted in strict code).

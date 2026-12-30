@@ -20,6 +20,8 @@ pub enum Expr {
     Bin(&'static str, Box<Expr>, Box<Expr>),
     Logic(bool, Box<Expr>, Box<Expr>), // true = &&
     Cond(Box<Expr>, Box<Expr>, Box<Expr>),
+    /// comma operator: every operand is evaluated, the value is the last one (always >= 2)
+    Seq(Vec<Expr>),
     Assign(&'static str, Box<Expr>, Box<Expr>), // op "=" or "+=" etc.
     Update {
         prefix: bool,
@@ -36,8 +38,9 @@ pub enum Stmt {
     While(Expr, Box<Stmt>),
     DoWhile(Box<Stmt>, Expr),
     Return(Option<Expr>),
-    Break,
-    Continue,
+    Break(Option<String>),
+    Continue(Option<String>),
+    Label(String, Box<Stmt>),
     Block(Vec<Stmt>),
     FuncDecl(Rc<FuncDef>),
     Throw(Expr),

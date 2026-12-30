@@ -110,7 +110,8 @@ def main():
         d = hashlib.sha256("\n".join(ls).encode()).hexdigest(); digs.append(d)
         c = collections.Counter(s for s, _ in res)
         print("run %d: pass=%d fail=%d panic=%d skip=%d sha=%s" % (r + 1, c["PASS"], c["FAIL"], c["PANIC"], c["SKIP"], d[:12]), flush=True)
-        os.utime(os.path.join(REPO, ".git/sprint-working"), None)
+        try: os.utime(os.path.join(REPO, ".git/sprint-working"), None)  # watchdog heartbeat; absent in a worktree
+        except OSError: pass
     open(a.out, "w").write("\n".join(ls) + "\n")
     print("IDENTICAL" if len(set(digs)) == 1 else "NONDETERMINISTIC", len(files), "files")
     sys.exit(0 if len(set(digs)) == 1 else 1)

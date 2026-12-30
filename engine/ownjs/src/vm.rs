@@ -56,6 +56,8 @@ struct Handler {
 }
 pub struct Vm {
     pub heap: Heap,
+    /// argument count of the latest function entry, read by `Op::Arguments`
+    argc: usize,
     handlers: Vec<Handler>,
     /// the value of the throw statement currently unwinding (internal errors carry only a message)
     thrown: Option<Value>,
@@ -133,6 +135,7 @@ impl Vm {
             roots: vec![],
             gc_runs: 0,
             special: false,
+            argc: 0,
             cur_top: 0,
             re_cache: HashMap::new(),
             re_text: None,
@@ -444,12 +447,13 @@ impl Vm {
                 }
                 let fnc = Rc::clone(&self.funcs[fid as usize]);
                 let nb = top + 1;
-                self.ensure(nb + fnc.nregs as usize + 1);
+                self.ensure(nb + (fnc.nregs as usize).max(args.len()) + 1);
                 self.regs[top] = f;
                 self.regs[nb] = this;
-                for i in 0..fnc.nparams as usize {
+                for i in 0..(fnc.nparams as usize).max(args.len()) {
                     self.regs[nb + 1 + i] = args.get(i).copied().unwrap_or(UNDEF);
                 }
+                self.argc = args.len();
                 self.frames.push(Frame {
                     fid,
                     pc: 0,
@@ -486,6 +490,31 @@ impl Vm {
                 d.idx.insert(*k, j);
             }
         }
+    }
+    /// Unmapped `arguments`: an ordinary object (writes do not alias the parameters), indices plus a
+    /// non-enumerable `length` and `callee`.
+    fn arguments_object(&mut self, base: usize) -> Value {
+        let n = self.argc;
+        let o = self.new_object();
+        let h = o.handle();
+        for i in 0..n {
+            let k = self.intern(&i.to_string());
+            self.set_prop(o, k, self.regs[base + 1 + i]);
+        }
+        // a fresh object has no inline-cache entries, so set the attributes directly (no invalidation sweep)
+        let hidden = [
+            (self.intern("length"), Value::num(n as f64)),
+            (self.intern("callee"), self.regs[base - 1]),
+        ];
+        for (k, v) in hidden {
+            self.set_prop(o, k, v);
+        }
+        self.special = true;
+        self.to_dict(h);
+        if let Some(d) = self.heap.obj_mut(h).dict.as_mut() {
+            d.flags.extend(hidden.map(|(k, _)| (k, F_NOENUM)));
+        }
+        o
     }
     fn new_array(&mut self, v: Vec<Value>) -> Value {
         Value::obj(self.heap.alloc_obj(ARRAY_ROOT, Kind::Array(v)))
@@ -1661,6 +1690,7 @@ impl Vm {
                             };
                             let nb = base + a as usize + 1;
                             self.ensure(nb + cn);
+                            self.argc = argc as usize;
                             for i in argc as usize..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
@@ -1768,6 +1798,7 @@ impl Vm {
                             };
                             let nb = base + a as usize + 1;
                             self.ensure(nb + cn);
+                            self.argc = argc as usize;
                             for i in argc as usize..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
@@ -1795,6 +1826,10 @@ impl Vm {
                         }
                         _ => return Err("TypeError: not a function".into()),
                     }
+                }
+                Op::Arguments { d } => {
+                    // no collection here: surplus arguments may sit above this frame's scanned registers
+                    r!(d) = self.arguments_object(base);
                 }
                 Op::MkEnv { d, n } => {
                     if self.heap.should_collect() {

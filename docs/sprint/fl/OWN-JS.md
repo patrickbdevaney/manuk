@@ -114,3 +114,15 @@ Largest directories with failing files: `language/expressions` 11087, `language/
 - Shown red: with `instanceof` forced to false in `vm.rs`, 46 listed files fail and it exits 1; with a stand-in Boa that reports 1 ms, the smoke reads 0/4 and it exits 1.
 
 When a feature node turns new files green, commit the grown `ratchet-pass.txt` with it.
+
+## FL.J1.d.a: ES5 syntax completeness (2026-12-30, chrome_ver=145.0.7632.116; no browser runs)
+Added: comma operator, `void`, `debugger`, labelled statements with `break`/`continue` to a label, the string escapes (octal, `\x`, `\u` pairs, line continuation), `0o`/`0b`/legacy octal literals, numeric separators, the other ES5 white space and line terminators, and an unmapped `arguments` object (`propertyHelper.js`'s `verifyProperty` reads it).
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `b1992fd574f3`), raw `docs/sprint/fl/j1/t262-ownjs-d-a.txt`:
+
+| | pass | fail | panic | skip | pass % of 42265 executed |
+|---|---|---|---|---|---|
+| FL.J1.b.c | 5776 | 36482 | 7 | 830 | 13.67% |
+| FL.J1.d.a | 6972 | 35292 | 1 | 830 | 16.50% |
+
+1196 files gained, 0 lost. Of files including `propertyHelper.js`, 619 pass (2 before) and none now stops at `arguments is not defined` (1339 before). The one remaining panic is the eager `new Array(2**32-1)` (FL.J1.b.c.a). Ship bar (>= 97%) NOT met.
+Not covered: non-ASCII `length`/`charCodeAt` (FL.J1.d.b), `with`, array elisions, strict-mode early errors (FL.J1.d.a.a).

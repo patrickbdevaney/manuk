@@ -1,0 +1,29 @@
+break
+continue
+a:break b
+a:{continue a}
+for(;;){break nope}
+a:a:1
+a:{a:1}
+a:switch(1){case 1:continue a}
+x:for(;;){function f(){break x}}
+09_1
+0_1
+1__0
+1_
+1._0
+1_.0
+0x_1
+0b2
+0o8
+0b
+3in []
+1e
+'\x4'
+'\u12'
+'\u+123'
+'a⏎b'
+var void=1
+debugger=1
+(a,b)=1
+x:continue x

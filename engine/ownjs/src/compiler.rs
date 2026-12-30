@@ -301,6 +301,10 @@ pub enum Op {
         k: u16,
         e: u16,
     },
+    /// d = the `arguments` object of the call that just entered this frame (first op of the function)
+    Arguments {
+        d: u16,
+    },
     Ret {
         r: u16,
     },
@@ -327,10 +331,13 @@ pub struct Func {
 }
 
 type R<T> = Result<T, String>;
+/// A break target: a loop, a `switch` (`sw`), or a labelled non-loop statement (`block`)
 struct Loop {
     breaks: Vec<usize>,
     conts: Vec<usize>,
     sw: bool,
+    block: bool,
+    labels: Vec<String>,
 }
 /// A try statement being compiled: what a return/break/continue leaving it must run first.
 struct TryCtx {
@@ -350,6 +357,8 @@ struct Fs {
     base: u16,
     is_main: bool,
     loops: Vec<Loop>,
+    /// labels of the loop/switch statement about to be compiled
+    pending_labels: Vec<String>,
     tries: Vec<TryCtx>,
 }
 enum Place {
@@ -376,6 +385,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(b, refs, kids);
         }
         Expr::Delete(a) => walk_expr(a, refs, kids),
+        Expr::Seq(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
         Expr::Call(c, args) | Expr::New(c, args) => {
             walk_expr(c, refs, kids);
             args.iter().for_each(|x| walk_expr(x, refs, kids));
@@ -456,7 +466,8 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
                 f.iter().for_each(|x| walk_stmt(x, refs, kids));
             }
         }
-        Stmt::Break | Stmt::Continue | Stmt::Empty => {}
+        Stmt::Label(_, s) => walk_stmt(s, refs, kids),
+        Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty => {}
     }
 }
 /// Capture analysis. Returns the free names of the function; records, per function, which of its own
@@ -477,9 +488,12 @@ fn analyze(
         decl.extend(vars);
         decl.extend(funcs.iter().filter_map(|f| f.name.clone()));
     }
-    let declared: HashSet<String> = decl.iter().cloned().collect();
     let (mut refs, mut kids) = (HashSet::new(), vec![]);
     body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
+    if key.is_some() && refs.contains("arguments") {
+        decl.push("arguments".into());
+    }
+    let declared: HashSet<String> = decl.iter().cloned().collect();
     let mut kid_free = HashSet::new();
     scopes.push(declared.clone());
     for k in &kids {
@@ -557,6 +571,7 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
             }
             Stmt::While(_, b) | Stmt::DoWhile(b, _) => hoist(std::slice::from_ref(b), vars, funcs),
             Stmt::Block(b) => hoist(b, vars, funcs),
+            Stmt::Label(_, s) => hoist(std::slice::from_ref(s), vars, funcs),
             Stmt::ForIn(v, _, _, b) => {
                 if let Some(n) = v {
                     if !vars.contains(n) {
@@ -691,6 +706,7 @@ impl<'a> Cx<'a> {
             base: 0,
             is_main,
             loops: vec![],
+            pending_labels: vec![],
             tries: vec![],
         };
         let mut copies = vec![];
@@ -715,6 +731,26 @@ impl<'a> Cx<'a> {
         let mut funcs = vec![];
         hoist(body, &mut vars, &mut funcs);
         let mut inits = vec![];
+        // the `arguments` object, unless the name is taken by a parameter or a function declaration
+        let mut args_reg = None;
+        let mut args_env = None;
+        let shadowed = def.params.iter().any(|p| p == "arguments")
+            || funcs.iter().any(|f| f.name.as_deref() == Some("arguments"));
+        let uses_args = !is_main && !shadowed && {
+            let (mut refs, mut kids) = (HashSet::new(), vec![]);
+            body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
+            refs.contains("arguments")
+        };
+        if uses_args {
+            match cap_idx(&mut fs, "arguments") {
+                Some(i) => args_env = Some(i),
+                None => {
+                    fs.locals.insert("arguments".into(), fs.next);
+                }
+            }
+            args_reg = Some(fs.next);
+            fs.next += 1;
+        }
         if !is_main {
             for v in &vars {
                 if fs.locals.contains_key(v) || cap_idx(&mut fs, v).is_some() {
@@ -746,6 +782,10 @@ impl<'a> Cx<'a> {
         fs.max = fs.next;
         fs.base = fs.next;
         self.fns.push(fs);
+        // must be first: it reads the argument registers, which locals and temporaries reuse
+        if let Some(d) = args_reg {
+            self.emit(Op::Arguments { d });
+        }
         if let Some(e) = env_reg {
             if own_env {
                 self.emit(Op::MkEnv { d: e, n: env_n });
@@ -754,6 +794,9 @@ impl<'a> Cx<'a> {
             }
             for (r, i) in copies {
                 self.emit(Op::SetEnv { e, i, s: r });
+            }
+            if let (Some(s), Some(i)) = (args_reg, args_env) {
+                self.emit(Op::SetEnv { e, i, s });
             }
         }
         for r in inits {
@@ -932,11 +975,7 @@ impl<'a> Cx<'a> {
             Stmt::While(c, body) => {
                 let j0 = self.emit(Op::Jmp { t: 0 });
                 let top = self.here();
-                self.f().loops.push(Loop {
-                    breaks: vec![],
-                    conts: vec![],
-                    sw: false,
-                });
+                self.push_loop(false);
                 self.stmt(body)?;
                 self.reset_temps();
                 let cont = self.here();
@@ -953,11 +992,7 @@ impl<'a> Cx<'a> {
             }
             Stmt::DoWhile(body, c) => {
                 let top = self.here();
-                self.f().loops.push(Loop {
-                    breaks: vec![],
-                    conts: vec![],
-                    sw: false,
-                });
+                self.push_loop(false);
                 self.stmt(body)?;
                 self.reset_temps();
                 let cont = self.here();
@@ -982,11 +1017,7 @@ impl<'a> Cx<'a> {
                     None
                 };
                 let top = self.here();
-                self.f().loops.push(Loop {
-                    breaks: vec![],
-                    conts: vec![],
-                    sw: false,
-                });
+                self.push_loop(false);
                 self.stmt(body)?;
                 self.reset_temps();
                 let cont = self.here();
@@ -1022,11 +1053,7 @@ impl<'a> Cx<'a> {
                 self.f().base = hidden_top;
                 let j0 = self.emit(Op::Jmp { t: 0 });
                 let top = self.here();
-                self.f().loops.push(Loop {
-                    breaks: vec![],
-                    conts: vec![],
-                    sw: false,
-                });
+                self.push_loop(false);
                 let kr = self.temp()?;
                 self.emit(Op::GetElem {
                     d: kr,
@@ -1085,11 +1112,7 @@ impl<'a> Cx<'a> {
                     }
                 }
                 let jdefault = self.emit(Op::Jmp { t: 0 });
-                self.f().loops.push(Loop {
-                    breaks: vec![],
-                    conts: vec![],
-                    sw: true,
-                });
+                self.push_loop(true);
                 let mut default_at = None;
                 for (i, (_, body)) in cases.iter().enumerate() {
                     let here = self.here();
@@ -1111,42 +1134,78 @@ impl<'a> Cx<'a> {
                 self.f().base = saved_base;
                 self.f().next = saved_base;
             }
-            Stmt::Break => {
-                let idx = self
-                    .f()
-                    .loops
-                    .len()
-                    .checked_sub(1)
-                    .ok_or("break outside loop")?;
+            Stmt::Break(label) => {
+                let loops = &self.fns.last().unwrap().loops;
+                let idx = match label {
+                    None => loops.iter().rposition(|l| !l.block),
+                    Some(n) => loops.iter().rposition(|l| l.labels.contains(n)),
+                }
+                .ok_or("SyntaxError: illegal break statement")?;
                 self.unwind_to_loop(idx)?;
                 let j = self.emit(Op::Jmp { t: 0 });
-                self.f()
-                    .loops
-                    .last_mut()
-                    .ok_or("break outside loop")?
-                    .breaks
-                    .push(j);
+                self.f().loops[idx].breaks.push(j);
             }
-            Stmt::Continue => {
-                let idx = self
-                    .f()
-                    .loops
-                    .iter()
-                    .rposition(|l| !l.sw)
-                    .ok_or("continue outside loop")?;
+            Stmt::Continue(label) => {
+                let loops = &self.fns.last().unwrap().loops;
+                let idx = match label {
+                    None => loops.iter().rposition(|l| !l.sw && !l.block),
+                    Some(n) => loops
+                        .iter()
+                        .rposition(|l| l.labels.contains(n))
+                        .filter(|&i| !loops[i].sw && !loops[i].block),
+                }
+                .ok_or("SyntaxError: illegal continue statement")?;
                 self.unwind_to_loop(idx)?;
                 let j = self.emit(Op::Jmp { t: 0 });
-                self.f()
-                    .loops
-                    .iter_mut()
-                    .rev()
-                    .find(|l| !l.sw)
-                    .ok_or("continue outside loop")?
-                    .conts
-                    .push(j);
+                self.f().loops[idx].conts.push(j);
             }
+            Stmt::Label(..) => self.labelled(s)?,
         }
         Ok(())
+    }
+    fn push_loop(&mut self, sw: bool) {
+        let labels = std::mem::take(&mut self.f().pending_labels);
+        self.f().loops.push(Loop {
+            breaks: vec![],
+            conts: vec![],
+            sw,
+            block: false,
+            labels,
+        });
+    }
+    fn labelled(&mut self, mut s: &Stmt) -> R<()> {
+        let mut labels: Vec<String> = vec![];
+        while let Stmt::Label(name, inner) = s {
+            if labels.contains(name) || self.f().loops.iter().any(|l| l.labels.contains(name)) {
+                return Err(format!(
+                    "SyntaxError: label '{}' has already been declared",
+                    name
+                ));
+            }
+            labels.push(name.clone());
+            s = inner;
+        }
+        if matches!(
+            s,
+            Stmt::While(..)
+                | Stmt::DoWhile(..)
+                | Stmt::For(..)
+                | Stmt::ForIn(..)
+                | Stmt::Switch(..)
+        ) {
+            self.f().pending_labels = labels;
+            return self.stmt(s);
+        }
+        self.f().loops.push(Loop {
+            breaks: vec![],
+            conts: vec![],
+            sw: false,
+            block: true,
+            labels,
+        });
+        self.stmt(s)?;
+        let l = self.f().loops.pop().unwrap();
+        self.patch_here(l.breaks)
     }
     /// Leave (and run the finally blocks of) every try entered inside loop `idx`.
     fn unwind_to_loop(&mut self, idx: usize) -> R<()> {
@@ -1605,6 +1664,7 @@ impl<'a> Cx<'a> {
                 let save = self.f().next;
                 let a = self.expr(x, None)?;
                 self.emit(match *op {
+                    "void" => Op::LoadUndef { d },
                     "-" => Op::Neg { d, a },
                     "!" => Op::Not { d, a },
                     "~" => Op::BitNot { d, a },
@@ -1696,6 +1756,15 @@ impl<'a> Cx<'a> {
                 self.f().next = save;
                 self.patch_here(vec![j])?;
                 Ok(d)
+            }
+            Expr::Seq(items) => {
+                let (last, init) = items.split_last().ok_or("internal: empty sequence")?;
+                let save = self.f().next;
+                for x in init {
+                    self.expr_stmt(x)?;
+                    self.f().next = save;
+                }
+                self.expr(last, dst)
             }
             Expr::Assign(op, target, val) => self.assign(op, target, val, dst),
             Expr::Update {

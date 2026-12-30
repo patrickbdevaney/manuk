@@ -72,6 +72,15 @@ impl Parser {
             Err(format!("expected ';' found {:?}", self.peek()))
         }
     }
+    /// the optional label of `break` / `continue` (same line only) and the statement end
+    fn jump_label(&mut self) -> R<Option<String>> {
+        let label = match self.peek() {
+            Tok::Ident(_) if !self.t[self.p].nl => Some(self.ident()?),
+            _ => None,
+        };
+        self.semi()?;
+        Ok(label)
+    }
     fn block(&mut self) -> R<Vec<Stmt>> {
         self.expect("{")?;
         let mut v = vec![];
@@ -184,13 +193,22 @@ impl Parser {
             }
             Tok::Kw("break") => {
                 self.p += 1;
-                self.semi()?;
-                Ok(Stmt::Break)
+                let label = self.jump_label()?;
+                Ok(Stmt::Break(label))
             }
             Tok::Kw("continue") => {
                 self.p += 1;
+                let label = self.jump_label()?;
+                Ok(Stmt::Continue(label))
+            }
+            Tok::Kw("debugger") => {
+                self.p += 1;
                 self.semi()?;
-                Ok(Stmt::Continue)
+                Ok(Stmt::Empty)
+            }
+            Tok::Ident(name) if self.t[self.p + 1].t == Tok::P(":") => {
+                self.p += 2;
+                Ok(Stmt::Label(name, Box::new(self.stmt()?)))
             }
             Tok::Kw("if") => {
                 self.p += 1;
@@ -318,8 +336,17 @@ impl Parser {
             }
         }
     }
+    /// Expression including the comma operator
     fn expr(&mut self) -> R<Expr> {
-        self.assign()
+        let first = self.assign()?;
+        if !self.is_p(",") {
+            return Ok(first);
+        }
+        let mut v = vec![first];
+        while self.eat_p(",") {
+            v.push(self.assign()?);
+        }
+        Ok(Expr::Seq(v))
     }
     fn assign(&mut self) -> R<Expr> {
         let l = self.cond()?;
@@ -405,6 +432,10 @@ impl Parser {
             Tok::Kw("delete") => {
                 self.p += 1;
                 Ok(Expr::Delete(Box::new(self.unary()?)))
+            }
+            Tok::Kw("void") => {
+                self.p += 1;
+                Ok(Expr::Unary("void", Box::new(self.unary()?)))
             }
             Tok::Kw("typeof") => {
                 self.p += 1;
