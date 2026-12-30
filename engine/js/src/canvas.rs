@@ -887,7 +887,10 @@ pub fn fill_text(
             if let Some(px) = c.borrow_mut().get_mut(&node) {
                 for g in &run.glyphs {
                     let pen = ox + g.x;
-                    if let Some(bmp) = fonts.rasterize(g.glyph_id, g.face, render_size, pen) {
+                    let wght = fonts.variation_weight(g.face, key);
+                    if let Some(bmp) =
+                        fonts.rasterize_styled(g.glyph_id, g.face, render_size, pen, false, wght)
+                    {
                         blit_glyph(
                             px,
                             &bmp,

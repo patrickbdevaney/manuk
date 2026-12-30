@@ -4089,3 +4089,13 @@ run (swash `CoverageBuilder::add` / `FeatureStoreBuilder::build_stage` were ~10%
 `FaceData` now owns one `CacheKey` and `FaceData::font_ref()` builds every `FontRef` with it. Measured
 (PEAK.1.2, chrome_ver=145.0.7632.116, 6 paired runs a side): layout CPU ms ja.wikipedia 2395 -> 1535 median,
 react.dev 493 -> 459. Any new `FontRef` construction must go through `font_ref()`.
+
+## Opening edges, variable weight (FL.H1.10.a, developer.mozilla.org)
+
+- An inline element's opening edge (left margin/padding spacer, leading box, head reporter) is marked
+  `opens`. When a line breaks at or after it, it moves down with its content. Left behind, the element's
+  `getBoundingClientRect` spans both lines.
+- A variable webfont needs `wght` set on BOTH the shaper and the scaler (`variation_weight`: the CSS
+  weight held inside the `@font-face` range), and the glyph cache key carries it. Synthetic bold must
+  stay off for such a face or it is emboldened twice.
+- Paint: an outer `box-shadow` is cut out of the border box (`cut_border_box`), whatever the background.

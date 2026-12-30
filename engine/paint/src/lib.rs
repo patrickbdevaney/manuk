@@ -335,6 +335,9 @@ pub enum DisplayItem {
     /// Painted *beneath* the box's own background.
     Shadow {
         rect: Rect,
+        /// The box's own border box: an outer shadow is never painted inside it, whatever the
+        /// box's background (CSS Backgrounds §7.1.1).
+        cut: Rect,
         color: Rgba,
         radius: f32,
         blur: f32,
@@ -593,6 +596,7 @@ impl DisplayList {
                 }
                 // `spread` inflates the shadow rect before offset/blur (negative shrinks it).
                 items.push(DisplayItem::Shadow {
+                    cut: b.rect,
                     rect: Rect {
                         x: b.rect.x + sh.dx - sh.spread,
                         y: b.rect.y + sh.dy - sh.spread,
@@ -1192,7 +1196,14 @@ impl Canvas {
         let ls = style.letter_spacing;
         for (i, g) in run.glyphs.iter().enumerate() {
             let pen_x = origin_x + g.x + ls * i as f32;
-            let Some(bitmap) = fonts.rasterize(g.glyph_id, g.face, style.font_size, pen_x) else {
+            let Some(bitmap) = fonts.rasterize_styled(
+                g.glyph_id,
+                g.face,
+                style.font_size,
+                pen_x,
+                false,
+                fonts.variation_weight(g.face, style.font_key),
+            ) else {
                 continue;
             };
             if bitmap.width == 0 || bitmap.height == 0 {
@@ -1589,10 +1600,19 @@ impl CpuPainter<'_> {
             } => fill_round_border(pixmap, shift(rect), *widths, *color, *radius, clip),
             DisplayItem::Shadow {
                 rect,
+                cut,
                 color,
                 radius,
                 blur,
-            } => fill_shadow(pixmap, shift(rect), *color, *radius, *blur, clip),
+            } => fill_shadow(
+                pixmap,
+                shift(rect),
+                shift(cut),
+                *color,
+                *radius,
+                *blur,
+                clip,
+            ),
             DisplayItem::Text {
                 x,
                 baseline,
@@ -1723,6 +1743,7 @@ impl CpuPainter<'_> {
                     style.font_size,
                     pen_x,
                     synth_bold,
+                    self.fonts.variation_weight(g.face, style.font_key),
                 ) else {
                     continue;
                 };
@@ -2089,6 +2110,7 @@ fn item_may_touch_viewport(item: &DisplayItem, dy: f32, _w: f32, h: f32) -> bool
 fn fill_shadow(
     pixmap: &mut tiny_skia::Pixmap,
     rect: Rect,
+    cut: Rect,
     color: Rgba,
     radius: f32,
     blur: f32,
@@ -2097,14 +2119,11 @@ fn fill_shadow(
     if rect.width <= 0.0 || rect.height <= 0.0 || color.a == 0 {
         return;
     }
-    if blur <= 0.5 {
-        fill_round_rect(pixmap, rect, color, radius, clip);
-        return;
-    }
     let mask = clip.and_then(|cl| rect_mask(pixmap.width(), pixmap.height(), cl));
     // W7.H7.a: the ring stack is rendered once into a small transparent pixmap (keyed by size,
     // sub-pixel phase, radius, blur, colour) and blitted — a scroll frame repaints the same
     // shadows at the same phase, so the 24 AA ring fills become one pixmap draw.
+    let hard = blur <= 0.5;
     let pad = blur.ceil() as i32 + 2;
     let fx = rect.x.floor();
     let fy = rect.y.floor();
@@ -2119,11 +2138,50 @@ fn fill_shadow(
         width: rect.width,
         height: rect.height,
     };
+    // The border box in the same tile coordinates.
+    let local_cut = Rect {
+        x: local.x + (cut.x - rect.x),
+        y: local.y + (cut.y - rect.y),
+        ..cut
+    };
     let tw = (rect.width.ceil() as i64 + 2 * pad as i64 + 1).max(1);
     let th = (rect.height.ceil() as i64 + 2 * pad as i64 + 1).max(1);
     let cacheable = tw * th <= 4_000_000 && !shadow_cache_disabled();
     if !cacheable {
-        shadow_rings(pixmap, rect, color, radius, blur, mask.as_ref());
+        // Too big to tile: rasterize only what is on the canvas, then cut.
+        let bx0 = (rect.x - pad as f32).floor().max(0.0);
+        let by0 = (rect.y - pad as f32).floor().max(0.0);
+        let bx1 = (rect.x + rect.width + pad as f32)
+            .ceil()
+            .min(pixmap.width() as f32);
+        let by1 = (rect.y + rect.height + pad as f32)
+            .ceil()
+            .min(pixmap.height() as f32);
+        if bx1 <= bx0 || by1 <= by0 {
+            return;
+        }
+        let Some(mut t) = tiny_skia::Pixmap::new((bx1 - bx0) as u32, (by1 - by0) as u32) else {
+            return;
+        };
+        let moved = |r: Rect| Rect {
+            x: r.x - bx0,
+            y: r.y - by0,
+            ..r
+        };
+        if hard {
+            fill_round_rect(&mut t, moved(rect), color, radius, None);
+        } else {
+            shadow_rings(&mut t, moved(rect), color, radius, blur, None);
+        }
+        cut_border_box(&mut t, moved(cut), radius);
+        pixmap.draw_pixmap(
+            bx0 as i32,
+            by0 as i32,
+            t.as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            tiny_skia::Transform::identity(),
+            mask.as_ref(),
+        );
         return;
     }
     let key = (
@@ -2136,6 +2194,7 @@ fn fill_shadow(
         radius.to_bits(),
         blur.to_bits(),
         [color.r, color.g, color.b, color.a],
+        [local_cut.x, local_cut.y, local_cut.width, local_cut.height].map(f32::to_bits),
     );
     thread_local! {
         static CACHE: std::cell::RefCell<std::collections::HashMap<ShadowKey, std::rc::Rc<tiny_skia::Pixmap>>> =
@@ -2145,9 +2204,18 @@ fn fill_shadow(
     let tile = match cached {
         Some(t) => t,
         None => {
-            let Some(t) = shadow_tile(tw as u32, th as u32, local, color, radius, blur, pad) else {
+            let tile = if hard {
+                tiny_skia::Pixmap::new(tw as u32, th as u32).map(|mut t| {
+                    fill_round_rect(&mut t, local, color, radius, None);
+                    t
+                })
+            } else {
+                shadow_tile(tw as u32, th as u32, local, color, radius, blur, pad)
+            };
+            let Some(mut t) = tile else {
                 return;
             };
+            cut_border_box(&mut t, local_cut, radius);
             let t = std::rc::Rc::new(t);
             CACHE.with(|c| {
                 let mut c = c.borrow_mut();
@@ -2171,6 +2239,24 @@ fn fill_shadow(
     } else {
         blit_over(pixmap, &tile, px, py);
     }
+}
+
+/// Erase `cut` (rounded) from a shadow tile: the part of an outer shadow under its own box.
+fn cut_border_box(tile: &mut tiny_skia::Pixmap, cut: Rect, radius: f32) {
+    let Some(path) = round_rect_path(cut, radius) else {
+        return;
+    };
+    let mut paint = tiny_skia::Paint::default();
+    paint.set_color_rgba8(0, 0, 0, 255);
+    paint.anti_alias = true;
+    paint.blend_mode = tiny_skia::BlendMode::DestinationOut;
+    tile.fill_path(
+        &path,
+        &paint,
+        tiny_skia::FillRule::Winding,
+        tiny_skia::Transform::identity(),
+        None,
+    );
 }
 
 /// Premultiplied source-over of `src` onto `dst` at (`px`,`py`), clipped to `dst`; plain integer
@@ -2268,7 +2354,7 @@ fn shadow_tile(
     Some(t)
 }
 
-type ShadowKey = (u32, u32, u32, u32, u32, u32, u32, u32, [u8; 4]);
+type ShadowKey = (u32, u32, u32, u32, u32, u32, u32, u32, [u8; 4], [u32; 4]);
 
 /// `MANUK_NO_SHADOW_CACHE=1` restores the per-frame 24-ring repaint (A/B + mutation switch).
 fn shadow_cache_disabled() -> bool {
@@ -3081,10 +3167,49 @@ mod tests {
             let mut a = tiny_skia::Pixmap::new(300, 200).unwrap();
             a.fill(tiny_skia::Color::WHITE);
             let mut b = a.clone();
-            fill_shadow(&mut a, rect, c, r, blur, None);
-            fill_shadow(&mut a.clone(), rect, c, r, blur, None); // second call hits the cache
+            fill_shadow(
+                &mut a,
+                rect,
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                },
+                c,
+                r,
+                blur,
+                None,
+            );
+            fill_shadow(
+                &mut a.clone(),
+                rect,
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                },
+                c,
+                r,
+                blur,
+                None,
+            ); // second call hits the cache
             let mut a2 = b.clone();
-            fill_shadow(&mut a2, rect, c, r, blur, None);
+            fill_shadow(
+                &mut a2,
+                rect,
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                },
+                c,
+                r,
+                blur,
+                None,
+            );
             shadow_rings(&mut b, rect, c, r, blur, None);
             let mut worst = 0;
             for (p, q) in a2.data().iter().zip(b.data()) {
@@ -3104,7 +3229,20 @@ mod tests {
                 width: 40.0,
                 height: 200.0,
             };
-            fill_shadow(&mut cl, rect, c, r, blur, Some(clip));
+            fill_shadow(
+                &mut cl,
+                rect,
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                },
+                c,
+                r,
+                blur,
+                Some(clip),
+            );
             let px = cl.pixel(100, 60).unwrap();
             assert_eq!(
                 (px.red(), px.green(), px.blue()),
@@ -3381,6 +3519,12 @@ mod tests {
                 y: 20.0,
                 width: 20.0,
                 height: 20.0,
+            },
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 0.0,
             },
             black,
             0.0,

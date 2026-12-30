@@ -268,7 +268,7 @@ pub struct GlyphBitmap {
 /// the other — a cache hit that silently returns correctly-shaped glyphs in the wrong places.
 type RunKey = (FontKey, u32, bool, String);
 /// Key for the glyph raster cache: `(face, size bits, glyph id, subpixel bucket 0..4)`.
-type GlyphKey = (FaceId, u32, u16, u8, bool);
+type GlyphKey = (FaceId, u32, u16, u8, bool, u16);
 
 /// A face's horizontal line metrics, read straight from the `hhea` table.
 ///
@@ -1608,7 +1608,10 @@ impl FontContext {
             // Width is order-independent, so measure without bidi reordering.
             let mut pen = 0.0f32;
             for (face, script, run) in self.segment(text, primary, self.pua_face(key)) {
-                self.shape_run(&run, face, script, size, false, |g, _| pen += g.advance);
+                let wght = self.variation_weight(face, key);
+                self.shape_run(&run, face, script, size, false, wght, |g, _| {
+                    pen += g.advance
+                });
             }
             total = Some(pen);
         }
@@ -1660,6 +1663,7 @@ impl FontContext {
         script: Script,
         size: f32,
         rtl: bool,
+        wght: u16,
         mut emit: impl FnMut(&swash::shape::cluster::Glyph, f32),
     ) -> f32 {
         // ⚠⚠⚠ **SWASH READS `size(0.0)` AS *"FONT UNITS"*, NOT AS ZERO** — its shaper and its scaler
@@ -1712,6 +1716,9 @@ impl FontContext {
             .size(size)
             .script(script)
             .direction(dir)
+            // Without this a variable font draws its default instance for every weight: all of
+            // MDN's bold text (Inter, `font-weight: 100 900`) came out regular.
+            .variations(&[("wght", f32::from(wght))])
             .build();
         shaper.add_str(text);
         let mut pen = 0.0f32;
@@ -1769,7 +1776,8 @@ impl FontContext {
                 let rtl = levels[vr.start].is_rtl();
                 let sub = &text[vr.clone()];
                 for (face, script, run) in self.segment(sub, primary, pua) {
-                    let advance = self.shape_run(&run, face, script, size, rtl, |g, x| {
+                    let wght = self.variation_weight(face, key);
+                    let advance = self.shape_run(&run, face, script, size, rtl, wght, |g, x| {
                         glyphs.push(GlyphPos {
                             glyph_id: g.id,
                             face,
@@ -1801,7 +1809,7 @@ impl FontContext {
         size: f32,
         subpixel_x: f32,
     ) -> Option<Rc<GlyphBitmap>> {
-        self.rasterize_styled(glyph_id, face, size, subpixel_x, false)
+        self.rasterize_styled(glyph_id, face, size, subpixel_x, false, 0)
     }
 
     /// **Does `key` ask for bold that the resolved face cannot supply?** (CSS Fonts §5.2.1
@@ -1816,16 +1824,47 @@ impl FontContext {
         let Some(id) = self.face_id(key) else {
             return false;
         };
-        if let FontFamily::Named(n) = key.family {
-            if let Some(name) = self.family_name_of(n) {
-                if let Some(ids) = self.webfonts.borrow().get(&name.to_ascii_lowercase()) {
-                    if let Some(&(_, Some((lo, hi)))) = ids.iter().find(|(i, _)| *i == id) {
-                        return key.weight.clamp(lo, hi) < 600;
-                    }
-                }
-            }
+        let fid = self.intern(id);
+        // A variable face with a `wght` axis draws the bold itself (see `variation_weight`).
+        if fid.is_some_and(|f| {
+            self.variation_weight(f, key) >= 600 && self.wght_max(f).is_some_and(|m| m >= 600.0)
+        }) {
+            return false;
         }
-        self.db.borrow().face(id).is_some_and(|f| f.weight.0 < 600)
+        match fid.and_then(|f| self.declared_range(f, key)) {
+            Some((lo, hi)) => key.weight.clamp(lo, hi) < 600,
+            None => self.db.borrow().face(id).is_some_and(|f| f.weight.0 < 600),
+        }
+    }
+
+    /// The `font-weight` range the `@font-face` rule declared for `face` in `key`'s family.
+    fn declared_range(&self, face: FaceId, key: FontKey) -> Option<(u16, u16)> {
+        let FontFamily::Named(n) = key.family else {
+            return None;
+        };
+        let name = self.family_name_of(n)?;
+        let webfonts = self.webfonts.borrow();
+        let ids = webfonts.get(&name.to_ascii_lowercase())?;
+        let interned = self.face_by_dbid.borrow();
+        ids.iter()
+            .find(|(i, _)| interned.get(i) == Some(&face))
+            .and_then(|(_, r)| *r)
+    }
+
+    /// The value a variable face's `wght` axis is set to for `key` (CSS Fonts 4 §7.1): the
+    /// requested weight, held inside the range its `@font-face` rule declared. A static face
+    /// ignores it.
+    pub fn variation_weight(&self, face: FaceId, key: FontKey) -> u16 {
+        self.declared_range(face, key)
+            .map_or(key.weight, |(lo, hi)| key.weight.clamp(lo, hi.max(lo)))
+    }
+
+    fn wght_max(&self, face: FaceId) -> Option<f32> {
+        let fd = self.face(face)?;
+        let font = fd.font_ref()?;
+        font.variations()
+            .find(|v| v.tag() == swash::tag_from_bytes(b"wght"))
+            .map(|v| v.max_value())
     }
 
     /// [`rasterize`](Self::rasterize) with optional synthetic bold: the outline is grown by
@@ -1837,10 +1876,11 @@ impl FontContext {
         size: f32,
         subpixel_x: f32,
         synthetic_bold: bool,
+        wght: u16,
     ) -> Option<Rc<GlyphBitmap>> {
         let frac = subpixel_x - subpixel_x.floor();
         let bucket = ((frac * SUBPIXEL_BUCKETS as f32).round() as u8) % SUBPIXEL_BUCKETS;
-        let gk = (face, size.to_bits(), glyph_id, bucket, synthetic_bold);
+        let gk = (face, size.to_bits(), glyph_id, bucket, synthetic_bold, wght);
         if let Some(hit) = self.glyph_cache.borrow_mut().get(&gk) {
             return Some(hit.clone());
         }
@@ -1870,7 +1910,13 @@ impl FontContext {
         let font = fd.font_ref()?;
 
         let mut ctx = self.scale_ctx.borrow_mut();
-        let mut scaler = ctx.builder(font).size(size).hint(true).build();
+        let builder = ctx.builder(font).size(size).hint(true);
+        // `0` = the face's default instance.
+        let mut scaler = if wght == 0 {
+            builder.build()
+        } else {
+            builder.variations(&[("wght", f32::from(wght))]).build()
+        };
         let offset = swash::zeno::Vector::new(bucket as f32 / SUBPIXEL_BUCKETS as f32, 0.0);
         // Prefer a color bitmap/outline (emoji), then a plain alpha outline.
         let embolden = if synthetic_bold {
