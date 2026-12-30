@@ -7,6 +7,7 @@
 
 /// Inline-`<svg>` interior geometry — the tick-393 spec's other half. See the module docs.
 use manuk_layout::stacking;
+mod css_urls;
 mod svg_geometry;
 mod svg_style;
 
@@ -3118,10 +3119,10 @@ fn sheets_of(
             // asked for.
             StyleSource::External(url, m) => external_css
                 .get(url)
-                .map(|css| Stylesheet::parse(&wrap_media(css, m))),
+                .map(|css| Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m))),
             StyleSource::Import(url, w) => external_css
                 .get(url)
-                .map(|css| Stylesheet::parse(&wrap_import(css, w))),
+                .map(|css| Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w))),
         })
         .collect()
 }
@@ -5484,9 +5485,13 @@ fn initial_sheets_with_external(
                 // A sheet that has NOT arrived is simply absent from the map and contributes
                 // nothing — the same fall-through as before, now expressed per-sheet instead of
                 // per-document.
-                if let Some(css) = external.get(&resolve_url(base, href)) {
+                let url = resolve_url(base, href);
+                if let Some(css) = external.get(&url) {
                     let media = el.attr("media").map(str::to_string);
-                    out.push(Stylesheet::parse(&wrap_media(css, &media)));
+                    out.push(Stylesheet::parse(&wrap_media(
+                        &css_urls::rebase(css, &url),
+                        &media,
+                    )));
                 }
             }
             _ => {}
@@ -14444,10 +14449,10 @@ impl Page {
                 StyleSource::Inline(css, m) => Some(Stylesheet::parse(&wrap_media(css, m))),
                 StyleSource::External(url, m) => external
                     .get(url)
-                    .map(|css| Stylesheet::parse(&wrap_media(css, m))),
+                    .map(|css| Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m))),
                 StyleSource::Import(url, w) => external
                     .get(url)
-                    .map(|css| Stylesheet::parse(&wrap_import(css, w))),
+                    .map(|css| Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w))),
             })
             .collect();
         let mut new_styles = cascade_styles(&self.dom, &sheets, viewport_width);

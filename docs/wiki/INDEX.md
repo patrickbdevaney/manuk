@@ -251,6 +251,10 @@
   - L32 · Four details that are easy to get subtly wrong
   - L53 · The gate that predicted this tick
 
+## A linked sheet's `url()` resolves against the sheet (FL.H1.10.c, 2026-12-30)
+`docs/wiki/a-linked-sheets-url-resolves-against-the-sheet.md`
+
+
 ## A live animation re-cascades at a task boundary only when an event is due
 `docs/wiki/a-live-animation-samples-at-a-task-boundary-only-when-an-event-is-due.md`
 
@@ -4190,4 +4194,4 @@
 
 
 ---
-3241 sections across 236 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 237 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
