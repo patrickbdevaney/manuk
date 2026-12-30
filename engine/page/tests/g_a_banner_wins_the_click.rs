@@ -32,13 +32,10 @@
 //! of nested `auto` positioning still sit below `z-index: 1`, and an explicit `z-index: 0` — also
 //! step 8 — still clears in-flow content at 1.
 //!
-//! ⚠⚠ **WHAT THIS DOES NOT FIX, MEASURED AND NAMED.** When the covered content is *itself*
-//! positioned with `z-index: auto`, the two are step-8 **peers** and the spec orders them by tree
-//! order — later wins. `A11yNode::hit_test` breaks an equal-layer tie by smaller area instead, so a
-//! positioned link under an auto overlay still wins the click (Chrome says the overlay). Fixing it
-//! needs a `positioned` bit on `A11yNode`, because area is the right question only for *unrelated*
-//! in-flow boxes — the t853 `<li>`/`<a>` float dust the tie-break was written for. The `l5` row
-//! below asserts the current answer so the limit cannot be mistaken for correctness.
+//! **The `l5` row: two step-8 peers paint in tree order.** When the covered content is *itself*
+//! positioned with `z-index: auto`, the later box in the tree wins (Chrome: `b5`). This row used to
+//! pin the wrong answer (`l5`, the smaller area) as a named limit; `A11yNode::positioned` closed it
+//! (RG.S2), and it now asserts Chrome's answer.
 //!
 //! ⚠⚠⚠ **AND `document.elementFromPoint` IS A SECOND IMPLEMENTATION THAT IGNORES z-index ENTIRELY.**
 //! It is a flat scan over the layout rects resolving by smallest area, consulting `pointer-events`
@@ -47,7 +44,11 @@
 //! implementations of one rule, disagreeing. Named here with its measurement rather than fixed in
 //! the same tick as the paint-order change, because they need separate controls.
 //!
-//! Mutations that must turn this red:
+//! Tree order between peers comes from `stacking::paint_layers` (one layer per positioned box) and,
+//! behind it, from `hit_test`'s same-layer rule; `l5` goes red only when BOTH are removed (hand
+//! `z_index_map` the flat map and drop the tie-break: FL.P1.8.b, docs/sprint/fl/p1-8b/red.log).
+//!
+//! Mutations that turned this red against the flat `stacking_layer` map:
 //!   1. `s.z_index.unwrap_or(parent_z)`      → l1 reads l1 (the original bug)
 //!   2. `None => parent_z + 1024`            → l3's `z-index: -1` underlay rises above the link
 //!   3. explicit arm `n` instead of `n*1024` → the `Deep vs z1` row: a 4-deep `auto` chain outranks
@@ -147,12 +148,10 @@ fn an_auto_z_overlay_wins_the_click_over_in_flow_content() {
         "a nested `auto` chain must stay below an explicit `z-index: 1` — Chrome says z1"
     );
 
-    // ⚠ THE LIMIT, ASSERTED SO IT CANNOT BE MISTAKEN FOR CORRECTNESS. Chrome says `b5`: two
-    //   step-8 peers are ordered by tree order, and `hit_test` breaks an equal-layer tie by area.
+    // Two step-8 peers are ordered by tree order, not by area. Chrome says `b5`.
     assert_eq!(
         hit("Both positioned"),
-        "l5",
-        "if this now reads `b5` the equal-layer tie-break has learned tree order — DELETE this row \
-         and assert Chrome's answer instead, which is the outcome this gate wants"
+        "b5",
+        "two positioned `z-index: auto` boxes paint in tree order: the later overlay wins"
     );
 }

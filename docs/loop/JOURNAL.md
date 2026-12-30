@@ -110234,3 +110234,13 @@ TICK SHAPE: capability
 HYPOTHESIS: h17/h82 get old pages because a feature check fails in the engine.
 RESULT: refuted for the selection (the server reads the User-Agent). But Chrome sent manuk's UA drew the old h17 page
 centred and manuk did not: `layout_abs` never ran table layout. Gate in manuk-layout; h17 usable 3/3.
+
+## Tick 1516 — FL.P1.8.b: a CSS animation is at time zero when the page loads
+
+TICK SHAPE: bugfix
+HYPOTHESIS: the four red manuk-page gates outside the wall are stale expectations.
+RESULT: refuted for two. FL.H3.2.b's idle pump advanced the virtual clock to the end of every finite
+animation during load (a 100s animation read its end state in the page's own load listener; Chrome
+reads time zero). Animations now go live and advance only while a host settles the page
+(`event_loop::SettlePump`). The banner gate pinned a limit since closed (Chrome: b5); the type gate
+held two #[test]s on one SpiderMonkey runtime (SIGSEGV). Red proofs: docs/sprint/fl/p1-8b/red.log.

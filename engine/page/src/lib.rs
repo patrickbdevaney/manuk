@@ -6805,6 +6805,8 @@ impl Page {
         // step runs every queued script with a ~1.8 s drain each (bestbuy: 40+ scripts, 60 s+). Publish it
         // as a wall deadline that loop reads between scripts.
         let _settle_deadline = SettleDeadline::set(started + budget);
+        // Waiting past load is what lets a finite CSS animation reach its `animationend`.
+        let _settle_pump = manuk_js::event_loop::SettlePump::begin();
         // The virtual clock stops at the load horizon, so an interval armed at load (an
         // infinite-scroll feed's 500 ms poll) would never fire again. Each round opens the clock a
         // further SLICE_MS, runs what became due, then performs the requests that produced.

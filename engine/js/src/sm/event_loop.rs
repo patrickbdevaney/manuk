@@ -8859,13 +8859,38 @@ fn task_ran(v: &mozjs::jsval::JSVal) -> bool {
 /// never pumped; the step count is capped so an animation a script restarts cannot spin the drain.
 const MAX_ANIM_PUMPS: u32 = 64;
 
+thread_local! {
+    static SETTLING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Held by the host while it SETTLES a page (waits for it past its load). Only then do CSS
+/// animations go live at a task boundary and the idle pump moves the virtual clock forward to their
+/// `animationstart`/`animationend`. Load itself observes time zero, as Chrome does before the first
+/// frame: without this a 100s animation was at its end state before the page's `load` listener ran.
+pub struct SettlePump(());
+impl SettlePump {
+    pub fn begin() -> Self {
+        SETTLING.with(|s| s.set(s.get() + 1));
+        SettlePump(())
+    }
+}
+/// Is a host currently settling a page (a [`SettlePump`] is held)?
+pub(crate) fn settling() -> bool {
+    SETTLING.with(|s| s.get()) > 0
+}
+impl Drop for SettlePump {
+    fn drop(&mut self) {
+        SETTLING.with(|s| s.set(s.get() - 1));
+    }
+}
+
 /// Run one animation pump if one is due. `Some(true)` = it ran (loop again), `None` = preempted.
 fn pump_animation(
     rt: &mut Runtime,
     global: mozjs::rust::HandleObject,
     pumps: &mut u32,
 ) -> Result<Option<bool>, String> {
-    if *pumps >= MAX_ANIM_PUMPS || std::env::var_os("MANUK_NO_ANIM_PUMP").is_some() {
+    if !settling() || *pumps >= MAX_ANIM_PUMPS || std::env::var_os("MANUK_NO_ANIM_PUMP").is_some() {
         return Ok(Some(false));
     }
     let step =

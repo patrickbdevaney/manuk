@@ -5666,10 +5666,11 @@ unsafe fn doc_manuk_transition_tick(cx: *mut RawJSContext, argc: u32, vp: *mut V
     }
     // A macrotask begins: this is where its (frozen) transition time is read.
     manuk_css::transition::tick_realtime();
-    // A host with no frame loop never calls `Page::tick_transitions`, so this macrotask boundary is
-    // where a page's CSS animations go live and are re-sampled (their start/end events queue from
+    // A host with no frame loop never calls `Page::tick_transitions`, so while it settles a page this
+    // macrotask boundary is where CSS animations go live and are re-sampled (their start/end events queue from
     // the cascade; see `event_loop::pump_animation` for the idle half).
-    if std::env::var_os("MANUK_NO_ANIM_PUMP").is_none()
+    if crate::event_loop::settling()
+        && std::env::var_os("MANUK_NO_ANIM_PUMP").is_none()
         && !manuk_css::animation::is_live()
         && manuk_css::animation::take_saw_animation()
     {

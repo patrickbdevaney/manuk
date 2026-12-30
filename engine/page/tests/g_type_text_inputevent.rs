@@ -26,7 +26,14 @@ const HTML: &str = r#"<!doctype html><body>
   };
 </script></body>"#;
 
+/// One `#[test]` only: the SpiderMonkey runtime is bound to the first thread that creates it, and a
+/// second test on another thread crashed the whole binary (SIGSEGV).
 #[test]
+fn type_text_gate() {
+    typed_chars_are_input_events_with_data_and_caret_at_end();
+    typing_over_existing_text_replaces_the_selection_without_an_empty_input();
+}
+
 fn typed_chars_are_input_events_with_data_and_caret_at_end() {
     let fonts = FontContext::new();
     let mut p = Page::load(HTML, "https://t.test/", &fonts, W);
@@ -63,7 +70,6 @@ const PREFILLED: &str = r#"<!doctype html><body>
   };
 </script></body>"#;
 
-#[test]
 fn typing_over_existing_text_replaces_the_selection_without_an_empty_input() {
     let fonts = FontContext::new();
     let mut p = Page::load(PREFILLED, "https://t.test/", &fonts, W);

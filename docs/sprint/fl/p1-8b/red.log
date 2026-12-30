@@ -1,0 +1,43 @@
+## M1 settling()=true + M2 no tree-order tie-break
+rc=101
+557:test an_auto_z_overlay_wins_the_click_over_in_flow_content ... ok
+559:test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+564:test animation_events_gate ... FAILED
+569:ANIM-EVENTS animationstart:grow:0|animationiteration:grow:1|animationend:grow:2 w0=0.0 wmid=0.0
+571:thread 'animation_events_gate' (3480386) panicked at engine/page/tests/g_animation_events.rs:63:5:
+573:  left: "0.0"
+574: right: "0.0"
+581:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+583:error: test failed, to rerun pass `-p manuk-page --test g_animation_events`
+587:test a_keyframes_animation_resolves_to_an_interpolated_value ... FAILED
+592:KEYFRAME-INTERPOLATION w1=100 w2=100 c1=rgb(100, 100, 100) v1=visible d1=100 ks=100 ks2=100 op50=1 op0=1 e1=100 n1=20 n2=20 n3=50 n4=20 n5=20
+594:thread 'a_keyframes_animation_resolves_to_an_interpolated_value' (3480437) panicked at engine/page/tests/g_keyframe_interpolation.rs:153:5:
+596:  left: "w1=100 w2=100 c1=rgb(100, 100, 100) v1=visible d1=100 ks=100 ks2=100 op50=1 op0=1 e1=100 n1=20 n2=20 n3=50 n4=20 n5=20"
+597: right: "w1=50 w2=60 c1=rgb(50, 50, 50) v1=visible d1=100 ks=50 ks2=0 op50=0.5 op0=1 e1=100 n1=20 n2=20 n3=50 n4=20 n5=0"
+604:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+606:error: test failed, to rerun pass `-p manuk-page --test g_keyframe_interpolation`
+607:error: 2 targets failed:
+## M3 MANUK_NO_ANIM_PUMP=1 (FL.H3.2.b mutant still red through settle)
+rc=101
+557:test animationend_listener_runs_without_a_host_tick ... FAILED
+563:thread 'animationend_listener_runs_without_a_host_tick' (3482288) panicked at engine/page/tests/fl_h32b_animationend_gates_view.rs:38:5:
+565:  left: 0
+566: right: 1
+573:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+575:error: test failed, to rerun pass `-p manuk-page --test fl_h32b_animationend_gates_view`
+576:error: 1 target failed:
+## M4 type gate split back into two #[test]s
+rc=101
+555:error: test failed, to rerun pass `-p manuk-page --test g_type_text_inputevent`
+558:  process didn't exit successfully: `/home/patrickd/manuk/target/debug/deps/g_type_text_inputevent-c007339cd5e3d9ec` (signal: 11, SIGSEGV: invalid memory reference)
+559:error: 1 target failed:
+  process didn't exit successfully: `/home/patrickd/manuk/target/debug/deps/g_type_text_inputevent-c007339cd5e3d9ec` (signal: 11, SIGSEGV: invalid memory reference)
+## M2b flat (area-tie) z map + no 'two positioned paint in tree order' rule
+rc=101
+557:test an_auto_z_overlay_wins_the_click_over_in_flow_content ... FAILED
+563:thread 'an_auto_z_overlay_wins_the_click_over_in_flow_content' (3503974) panicked at engine/page/tests/g_a_banner_wins_the_click.rs:152:5:
+565:  left: "l5"
+566: right: "b5"
+573:test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+575:error: test failed, to rerun pass `-p manuk-page --test g_a_banner_wins_the_click`
+576:error: 1 target failed:

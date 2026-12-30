@@ -1,0 +1,6 @@
+chrome_ver=145.0.7632.116
+keyframe: w1=50 w2=60 c1=rgb(50, 50, 50) v1=visible d1=100 ks=50 ks2=0 op50=0.5 op0=0 e1=100 n1=20 n2=20 n3=50 n4=20 n5=0
+banner: l1=b1 l2=b2 l3=l3 l4=l4 l6=z1 l5=b5
+events: w0=0.0 w500ms=43.3 animationstart:grow:0|animationiteration:grow:1|animationend:grow:2
+type PREFILLED: val=16 rows=b:1:v=11/12/2026:0-10|i:1:v=1:1-1|b:6:v=1:1-1|i:6:v=16:2-2
+type HTML: val=11/ rows=beforeinput:InputEvent:insertText:1:0|input:InputEvent:insertText:1:1|beforeinput:InputEvent:insertText:1:1|input:InputEvent:insertText:1:2|beforeinput:InputEvent:insertText:/:2|input:InputEvent:insertText:/:3
