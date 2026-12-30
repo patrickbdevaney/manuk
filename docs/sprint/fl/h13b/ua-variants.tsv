@@ -1,0 +1,8 @@
+manuk	Mozilla/5.0 (X11; Linux; x86_64) Manuk/1.0.0 (+standards)
+manuk_nosemi	Mozilla/5.0 (X11; Linux x86_64) Manuk/1.0.0 (+standards)
+chrome	Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36
+firefox	Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0
+chrome_only	Mozilla/5.0 (X11; Linux x86_64) Manuk/1.0.0 Chrome/145.0.0.0
+chromecompat	Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Manuk/1.0.0
+gecko_rv	Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Manuk/1.0.0
+like_gecko	Mozilla/5.0 (X11; Linux x86_64) Manuk/1.0.0 (KHTML, like Gecko)

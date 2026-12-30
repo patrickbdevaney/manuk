@@ -110227,3 +110227,10 @@ HYPOTHESIS: the census I cluster drops imported sheets because Stylo has no load
 RESULT: refuted for the fetch (the page layer already fetched them; the warning was Stylo's parser).
 The real defects were order, conditions, late imports and the re-cascade paths. Gate
 fl_h12b_import_order. No census site changed class.
+
+## Tick 1516 — FL.H1.3.b: an absolutely positioned table runs the table algorithm
+
+TICK SHAPE: capability
+HYPOTHESIS: h17/h82 get old pages because a feature check fails in the engine.
+RESULT: refuted for the selection (the server reads the User-Agent). But Chrome sent manuk's UA drew the old h17 page
+centred and manuk did not: `layout_abs` never ran table layout. Gate in manuk-layout; h17 usable 3/3.

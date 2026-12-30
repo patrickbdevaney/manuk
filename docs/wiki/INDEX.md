@@ -3605,6 +3605,7 @@
   - L51 · Why the retraction is not the point — the banking is
   - L65 · The three distinctions worth keeping
   - L79 · ⚠ The anchor-site survey that led here, and the four hypotheses it REFUSED
+  - L106 · An absolutely positioned table must run the table algorithm (FL.H1.3.b)
 
 ## Text ARIA leaves unnamed must still reach the agent, in reading order (DRIVE.1)
 `docs/wiki/text-aria-leaves-unnamed-must-still-reach-the-agent.md`
@@ -4183,4 +4184,4 @@
 
 
 ---
-3238 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3239 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

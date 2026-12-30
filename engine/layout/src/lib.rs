@@ -10361,6 +10361,54 @@ impl Ctx<'_> {
         self.layout_table_box(Some(node), &s, rows, cw, x, y, prev_margin)
     }
 
+    /// The rows of an absolutely positioned `display:table`, laid out by the table algorithm at the
+    /// content box's origin; returns the content and its height. Without this the cells reach
+    /// `layout_children`, which wraps them in a shrink-to-fit anonymous table, so they never fill a
+    /// definite width or height (login.live.com centres its card with exactly that shape).
+    ///
+    /// `None` keeps the generic path: not a table, no rows, collapsed borders (their geometry
+    /// depends on the table's own border, which the caller draws), or a content-sized box on both
+    /// axes (the anonymous table already answers that).
+    fn abs_table_content(
+        &self,
+        node: NodeId,
+        s: &manuk_css::ComputedStyle,
+        content_w: f32,
+        definite_ch: Option<f32>,
+    ) -> Option<(BoxContent, f32)> {
+        if s.display != Display::Table
+            || s.border_collapse
+            || (s.width == Dim::Auto && definite_ch.is_none())
+        {
+            return None;
+        }
+        let rows = self.collect_table_rows(self.dom.children(node).collect());
+        if rows.is_empty() {
+            return None;
+        }
+        // The caller owns the table box's frame, so the inner table has none.
+        let mut t = s.clone();
+        t.width = Dim::Px(content_w);
+        t.min_width = Dim::Auto;
+        t.max_width = Dim::Auto;
+        t.height = definite_ch.map_or(Dim::Auto, Dim::Px);
+        t.margin.left = Dim::Px(0.0);
+        t.margin.right = Dim::Px(0.0);
+        t.margin.top = Dim::Px(0.0);
+        t.margin.bottom = Dim::Px(0.0);
+        t.padding.left = Dim::Px(0.0);
+        t.padding.right = Dim::Px(0.0);
+        t.padding.top = Dim::Px(0.0);
+        t.padding.bottom = Dim::Px(0.0);
+        t.border_width.left = 0.0;
+        t.border_width.right = 0.0;
+        t.border_width.top = 0.0;
+        t.border_width.bottom = 0.0;
+        let r = self.layout_table_box(Some(node), &t, rows, content_w, 0.0, 0.0, 0.0);
+        let height = r.boxx.rect.height;
+        Some((r.boxx.content, height))
+    }
+
     /// The table algorithm itself, over a table box that **may have no DOM element**.
     ///
     /// `node` is `None` for the ANONYMOUS table CSS 2.1 §17.2.1 generates around a run of
@@ -13286,6 +13334,8 @@ impl Ctx<'_> {
             // The content HEIGHT this hands back is the children's INLINE extent, not the block
             // extent `layout_children` returns — the mirror of the swap above.
             (c, used_inline)
+        } else if let Some(table) = self.abs_table_content(node, &s, content_w, definite_ch) {
+            table
         } else {
             self.layout_children(node, 0.0, 0.0, content_w, definite_ch, &mut inner)
         };
@@ -13316,6 +13366,12 @@ impl Ctx<'_> {
         let content_height = match (definite_ch, s.aspect_ratio) {
             (None, Some(r)) if r > 0.0 => ((content_w + bs_extra_w) / r - bs_extra_h).max(0.0),
             _ => definite_ch.unwrap_or_else(|| ch.max(inner.lowest_bottom().max(0.0))),
+        };
+        // A table's specified height is a minimum: rows taller than it grow the box.
+        let content_height = if s.display == Display::Table {
+            content_height.max(ch)
+        } else {
+            content_height
         };
         // ⚠ **§10.4's inline→block half is NOT written here, and that is deliberate rather than
         // forgotten.** I wrote it, and the falsification pass found the gate stayed GREEN with it
@@ -24616,6 +24672,43 @@ mod tests {
                 "container c{i} keeps its own box"
             );
         }
+    }
+
+    /// FL.H1.3.b: an absolutely positioned `display:table` runs the table algorithm, so its cell
+    /// fills a definite width and height and `vertical-align:middle` centres. login.live.com's old
+    /// sign-in page is this shape; its card was drawn at the top-left. Chrome: the cell is the
+    /// table's size and the 400x100 box sits at (200, 250) of 800x600.
+    #[test]
+    fn an_absolutely_positioned_table_stretches_its_cell_to_a_definite_size() {
+        let html = r#"
+            <div class="cb"><div class="t pct" id="t1"><div class="c" id="c1"><div class="i" id="i1"></div></div></div></div>
+            <div class="cb"><div class="t inset" id="t2"><div class="c" id="c2"><div class="i" id="i2"></div></div></div></div>
+            <div class="cb"><div class="t pct" id="t3"><div class="c" id="c3"><div class="tall" id="i3"></div></div></div></div>"#;
+        let css = "div{margin:0;padding:0} .cb{position:relative;width:800px;height:600px} \
+                   .t{display:table;position:absolute} .pct{width:100%;height:100%} \
+                   .inset{left:0;right:0;top:0;bottom:0} \
+                   .c{display:table-cell;vertical-align:middle} \
+                   .i{width:400px;height:100px;margin-left:auto;margin-right:auto} \
+                   .tall{width:400px;height:900px}";
+        let (dom, root) = layout_html(html, css, 800.0);
+        let rects = root.node_rects(&dom);
+        let by = |id: &str| {
+            dom.descendants(dom.root())
+                .find(|&n| dom.element(n).and_then(|e| e.attr("id")) == Some(id))
+                .and_then(|n| rects.get(&n).copied())
+                .unwrap_or_else(|| panic!("{id} has no box"))
+        };
+        for i in 1..=2 {
+            let (t, c, k) = (
+                by(&format!("t{i}")),
+                by(&format!("c{i}")),
+                by(&format!("i{i}")),
+            );
+            assert_eq!((c.width, c.height), (800.0, 600.0), "cell {i} fills");
+            assert_eq!((k.x - t.x, k.y - t.y), (200.0, 250.0), "box {i} centred");
+        }
+        // A specified table height is a minimum: taller content grows the table.
+        assert_eq!(by("t3").height, 900.0);
     }
 
     /// W4 regression: a **floated** table must still get TABLE layout. `layout_table` was only

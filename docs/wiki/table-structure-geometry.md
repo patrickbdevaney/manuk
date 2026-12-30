@@ -102,3 +102,15 @@ closed doors rather than re-opening them. ⭐ The method that produced them is w
 result: **the fidelity dump names a SITE, and a site is not a mechanism** — every hypothesis above
 was killed by a four-line fixture measured against Chrome directly, in minutes, without touching the
 sweep.
+
+## An absolutely positioned table must run the table algorithm (FL.H1.3.b)
+
+Table layout is reached per caller (`layout_block`, the float path). `layout_abs` did not reach it: a
+`position:absolute; display:table` box sent its cells to `layout_children`, which wrapped them in a
+shrink-to-fit anonymous table. A definite table size then never reached the cell, so the
+`vertical-align:middle` centring idiom (login.live.com's old sign-in page) drew at the top-left.
+`Ctx::abs_table_content` runs the table algorithm when width or height is definite; collapsed borders
+and content-sized tables keep the old path. Still open: an in-flow table ignores a percentage height.
+
+When a site serves manuk a different page, screenshot Chrome with manuk's `--user-agent` before blaming
+the page choice: it separates what the server picked from what the engine drew wrong.
