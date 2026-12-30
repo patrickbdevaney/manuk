@@ -68,11 +68,30 @@ struct Where {
 
 #[derive(Default)]
 struct Snap {
-    order: Vec<u64>,
-    by_id: HashMap<u64, Entry>,
+    /// One `(node, entry)` per listed node, in document order, at exact capacity. FL.P1.13: this was
+    /// an id list plus a `HashMap<u64, Entry>` whose table alone was 1.3 MB on a 1,500-row page.
+    entries: Vec<(u64, Entry)>,
+    /// `MANUK_MEM_DIET=off` only: the old id list and map, filled instead of `entries`.
+    old: (Vec<u64>, HashMap<u64, Entry>),
     /// W4.C4.b: the page's visible text. A `div` or bare text run has no accessible name, so the tree
     /// alone cannot show that a click rewrote it; the text does.
     text: String,
+}
+
+/// FL.P1.13: free what a call no longer needs before building its successor (the old snapshot, the
+/// pre-act tree, `before` after its diff). `MANUK_MEM_DIET=off` keeps the old lifetimes: the gate's
+/// off arm. Output is the same either way.
+fn mem_diet() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| !std::env::var_os("MANUK_MEM_DIET").is_some_and(|v| v == "off"))
+}
+
+impl Snap {
+    /// `(node, entry)` in document order.
+    fn iter(&self) -> impl Iterator<Item = (u64, &Entry)> {
+        let old = self.old.0.iter().map(|id| (*id, &self.old.1[id]));
+        self.entries.iter().map(|(id, e)| (*id, e)).chain(old)
+    }
 }
 
 /// W7.P1.b.a.a: the `webmcp_list` poll's reply when the list cannot have changed.
@@ -665,6 +684,15 @@ impl<B: Backend> Session<B> {
 
     /// The a11y tree with everything a human cannot see pruned (R1.4), unless the call opted out.
     fn tree(&self) -> Result<A11yNode> {
+        // FL.P1.13: `clickables()` builds (and frees) its own copy of the whole tree, so it is read
+        // before this call holds one. The last call's side tables are about to be rebuilt.
+        let early = if mem_diet() {
+            self.wh.take();
+            self.grp.take();
+            Some(self.b.clickables())
+        } else {
+            None
+        };
         let mut tree = self.b.tree()?;
         // CPU.4.c: one shield read serves both uses below (it was fetched twice).
         let shield = self.b.shield()?;
@@ -704,7 +732,7 @@ impl<B: Backend> Session<B> {
             }
         }
         // A `div` with a click listener is a button to the page: say so, and name it from its text.
-        let hints = self.b.clickables();
+        let hints = early.unwrap_or_else(|| self.b.clickables());
         // A container that holds operable controls is delegating to them (one listener on the list):
         // marking it would only hide the real buttons behind a giant one.
         fn promote(n: &mut A11yNode, hints: &HashMap<NodeId, String>, done: &mut HashSet<NodeId>) {
@@ -966,13 +994,21 @@ impl<B: Backend> Session<B> {
 
     fn snapshot(&mut self, tree: &A11yNode) -> Snap {
         let mut s = Snap::default();
+        if mem_diet() {
+            s.entries
+                .reserve_exact(tree.iter().filter(|n| worth(n)).count());
+        }
         for n in tree.iter().filter(|n| worth(n)) {
-            s.order.push(n.node.0);
             let mut e = self.ent(n);
             if n.role.is_interactive() {
                 e.cls = self.b.class_attr(n.node).unwrap_or_default();
             }
-            s.by_id.insert(n.node.0, e);
+            if mem_diet() {
+                s.entries.push((n.node.0, e));
+            } else {
+                s.old.0.push(n.node.0);
+                s.old.1.insert(n.node.0, e);
+            }
         }
         s.text = self.page_text().unwrap_or_default();
         s
@@ -1299,15 +1335,15 @@ impl<B: Backend> Session<B> {
 
     fn diff_lines(&mut self, before: &Snap, after: &Snap) -> Vec<String> {
         let mut out = Vec::new();
-        for id in &after.order {
-            let e = &after.by_id[id];
-            match before.by_id.get(id) {
+        let was: HashMap<u64, &Entry> = before.iter().collect();
+        for (id, e) in after.iter() {
+            match was.get(&id).copied() {
                 None => {
-                    let h = self.bind(NodeId(*id), e);
+                    let h = self.bind(NodeId(id), e);
                     out.push(format!("+{}", Self::fmt_entry(h, e, "")));
                 }
                 Some(p) if p != e => {
-                    let h = self.bind(NodeId(*id), e);
+                    let h = self.bind(NodeId(id), e);
                     let mut l = format!("~[h{h}] {}", e.role);
                     if !e.name.is_empty() {
                         let _ = write!(l, " {:?}", e.name);
@@ -1338,7 +1374,7 @@ impl<B: Backend> Session<B> {
                     if p.cls != e.cls
                         && !std::env::var("MANUK_CLASSDIFF_MUTATE").is_ok_and(|v| v == "off") =>
                 {
-                    let h = self.bind(NodeId(*id), e);
+                    let h = self.bind(NodeId(id), e);
                     let mut l = format!("~[h{h}] {}", e.role);
                     if !e.name.is_empty() {
                         let _ = write!(l, " {:?}", e.name);
@@ -1350,9 +1386,10 @@ impl<B: Backend> Session<B> {
                 _ => {}
             }
         }
-        for id in &before.order {
-            if !after.by_id.contains_key(id) {
-                if let Some(h) = self.ids.get(id) {
+        let is: HashSet<u64> = after.iter().map(|(id, _)| id).collect();
+        for (id, _) in before.iter() {
+            if !is.contains(&id) {
+                if let Some(h) = self.ids.get(&id) {
                     out.push(format!("-[h{h}]"));
                 }
             }
@@ -2073,6 +2110,9 @@ impl<B: Backend> Session<B> {
             }
         }
         let budget = budget.unwrap_or(DEFAULT_BUDGET_TOKENS);
+        if mem_diet() && matches!(mode, "full" | "viewport" | "interactive" | "content") {
+            self.snap = None;
+        }
         let now = self.snapshot(&tree);
         let out = match mode {
             "full" | "viewport" | "interactive" | "content" => {
@@ -2259,6 +2299,10 @@ impl<B: Backend> Session<B> {
 
     fn effect_core(&mut self, before: Snap, url_before: &str, evidence: &str) -> Result<String> {
         let url_now = self.b.url();
+        // FL.P1.13: every branch below stores a new snapshot; the last one is dead from here.
+        if mem_diet() {
+            self.snap = None;
+        }
         // An SPA route change (`pushState`) keeps the document: its handles stay good and the result
         // is an ordinary diff, headed by where we went.
         let same_doc = {
@@ -2269,6 +2313,7 @@ impl<B: Backend> Session<B> {
             let tree = self.tree()?;
             let after = self.snapshot(&tree);
             let d = self.diff_lines(&before, &after);
+            let _before = (!mem_diet()).then_some(before);
             self.snap = Some(after);
             self.snap_url = url_now.clone();
             let body = self.diff_or_view(d, &tree, true, DEFAULT_BUDGET_TOKENS / 2, true);
@@ -2277,6 +2322,7 @@ impl<B: Backend> Session<B> {
             ));
         }
         if url_now != url_before {
+            let _before = (!mem_diet()).then_some(before);
             self.new_document();
             let tree = self.tree()?;
             self.seed(&tree)?;
@@ -2302,6 +2348,7 @@ impl<B: Backend> Session<B> {
         let tree = self.tree()?;
         let after = self.snapshot(&tree);
         let d = self.diff_lines(&before, &after);
+        let _before = (!mem_diet()).then_some(before);
         self.snap = Some(after);
         self.snap_url = url_now.clone();
         let body = self.diff_or_view(d, &tree, false, DEFAULT_BUDGET_TOKENS / 2, true);
@@ -2428,7 +2475,8 @@ impl<B: Backend> Session<B> {
         let state_hash = {
             use std::hash::{Hash, Hasher};
             let mut hs = std::collections::hash_map::DefaultHasher::new();
-            (&before.text, &before.order, self.b.url()).hash(&mut hs);
+            let order: Vec<u64> = before.iter().map(|(id, _)| id).collect();
+            (&before.text, &order, self.b.url()).hash(&mut hs);
             hs.finish()
         };
         self.step += 1;
@@ -2489,6 +2537,8 @@ impl<B: Backend> Session<B> {
             a => bail!("unknown action {a:?}: use click, check, select, focus, hover"),
         };
         self.acting = None;
+        // FL.P1.13: the pre-act tree is not read again, and `settle` + the effect diff build their own.
+        let _tree = (!mem_diet()).then_some(tree);
         // The result waits for the act's own consequences, then says what is still pending.
         Self::act_trace("dispatch", t_act);
         let settle = self.settled().await;
