@@ -26,6 +26,8 @@ TOOL = {  # abstract op -> tool names per surface
     "pw": dict(nav="browser_navigate", snap="browser_snapshot", click="browser_click", type="browser_type"),
 }
 MUTATE = os.environ.get("CONC1_MUTATE", "")
+# FL.0.a.c think-gap arm: a fixed untimed gap before EVERY tool call (all arms, Lightpanda included). 0 = the zero-gap instrument.
+THINK_MS = float(os.environ.get("CONC_THINK_MS") or 0)
 
 
 def pin():
@@ -203,8 +205,12 @@ class Agent:
         self.where = []; self.calls = []; self.ctx = ["-", "-", "step"]  # per-call record for AXES.1.a: (trace, step kind, phase, op, ms)
 
     def act(self, op, args):
+        gap = THINK_MS / 1000
+        if gap and MUTATE != "think-timed": time.sleep(gap)  # untimed: the gap is think time, not tool latency
         t0 = time.time()
-        try: return self.cli.tool(self.t[op], args)
+        try:
+            if gap and MUTATE == "think-timed": time.sleep(gap)  # mutant: the gap is billed to the call (must go RED in the gate)
+            return self.cli.tool(self.t[op], args)
         finally:
             ms = (time.time() - t0) * 1000; self.lat.append(ms); self.calls.append((self.ctx[0], self.ctx[1], self.ctx[2], op, ms))
 
@@ -360,7 +366,7 @@ def run_cell(armname, n, run, traces=None, with_iso=True):
     npass = sum(1 for r in results if r[2])
     iso_ok = all(r[2] for r in results if r[1] == "iso") and sum(1 for r in results if r[1] == "iso") == n if with_iso else None
     cold = [a.cold_ms for a in agents if a.cold_ms is not None]
-    row = dict(chrome_ver=pin(), commit=commit(), arm=armname, n=n, run=run, host_load1=os.getloadavg()[0], traces_per_agent=len(allt),
+    row = dict(chrome_ver=pin(), commit=commit(), arm=armname, n=n, run=run, host_load1=os.getloadavg()[0], traces_per_agent=len(allt), think_ms=THINK_MS,
                traces_expected=expected, traces_recorded=len(results), traces_pass=npass, success=round(npass / expected, 4) if expected else 0,
                wall_s=round(wall, 2), ok_per_min=round(npass / wall * 60, 2) if wall else 0,
                p50_ms=pct(lat, .5) and round(pct(lat, .5), 1), p95_ms=pct(lat, .95) and round(pct(lat, .95), 1), actions=len(lat),
@@ -443,7 +449,12 @@ def cmd_capacity(a):
         return cache[n]
     print(capacity_search(a.arm, cs))
 
+def set_think(a):
+    """--think-ms sets the env var, so the caged `cell` subprocess (which re-imports this file) inherits it."""
+    if getattr(a, "think_ms", None) is not None: os.environ["CONC_THINK_MS"] = str(a.think_ms)
+
 def cmd_cell(a):
+    set_think(a)  # the module reads CONC_THINK_MS at import; this process is the caged child, so import already happened
     r = run_cell(a.arm, a.n, a.run); print("ROW " + json.dumps(r), flush=True)
     os._exit(0)  # daemon agent threads may still hold sockets
 
@@ -466,11 +477,13 @@ def cmd_selftest(a):
 def main():
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="c", required=True)
     s = sub.add_parser("cell"); s.add_argument("--arm", required=True); s.add_argument("--n", type=int, required=True); s.add_argument("--run", type=int, default=1)
+    s.add_argument("--think-ms", type=float, default=None, help="FL.0.a.c: untimed think gap (ms) before every tool call; default 0")
     s = sub.add_parser("run"); s.add_argument("--arms", default=",".join(ARMS)); s.add_argument("--ns", default="1,5"); s.add_argument("--runs", type=int, default=3)
     s.add_argument("--out", required=True); s.add_argument("--seed", default="conc1")
+    s.add_argument("--think-ms", type=float, default=None, help="FL.0.a.c: untimed think gap (ms) before every tool call; default 0")
     s = sub.add_parser("capacity"); s.add_argument("--arm", required=True); s.add_argument("--runs", type=int, default=3); s.add_argument("--out", required=True)
     s = sub.add_parser("selftest"); s.add_argument("--arm", default="engine-proc-full"); s.add_argument("--n", type=int, default=3)
-    a = ap.parse_args(); pin()
+    a = ap.parse_args(); pin(); set_think(a)
     {"cell": cmd_cell, "run": cmd_run, "capacity": cmd_capacity, "selftest": cmd_selftest}[a.c](a)
 
 if __name__ == "__main__": main()
