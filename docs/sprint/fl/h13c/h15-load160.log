@@ -1,0 +1,19 @@
+h15 r1 video          degraded D=20.0 ink_ratio=0.12 cold=11.2s rss=188.9 p95=0.66
+h15 r2 video          broken   engine-blank cold=15.0s rss=159.5 p95=3.75
+h15 r3 video          broken   engine-blank cold=15.8s rss=130.1 p95=0.65
+
+chrome_ver=145.0.7632.116 runs=3 sites=1
+
+overall usable%: 0.0-0.0
+overall degraded%: 0.0-100.0
+overall broken%: 0.0-100.0
+scored sites per run: [1, 1, 1]; no-reference sites: [0, 0, 0]
+
+category usable% (min-max over runs) | n
+video          0-0 | 1
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 0.65-3.75
+cold start s, process->PNG (median site): 11.25-15.81
+MB per tab (median site): 130.1-188.9
+scroll frame p95 ms (worst site, all runs): 3.75
