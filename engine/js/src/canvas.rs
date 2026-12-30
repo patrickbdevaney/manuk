@@ -487,6 +487,8 @@ pub fn reset() {
     DIRTY.with(|d| d.borrow_mut().clear());
     SOURCES.with(|s| s.borrow_mut().clear());
     RAW_SOURCES.with(|s| s.borrow_mut().clear());
+    PENDING_IMG_LOAD.with(|q| q.borrow_mut().clear());
+    PENDING_IMG_ERROR.with(|q| q.borrow_mut().clear());
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -514,6 +516,8 @@ thread_local! {
     /// `<img>` nodes whose bitmap became available since the last drain — the queue behind the
     /// `load` event. See [`take_pending_image_loads`].
     static PENDING_IMG_LOAD: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
+    /// FL.H1.10.d: `<img>` nodes whose fetch or decode failed since the last drain.
+    static PENDING_IMG_ERROR: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
 }
 
 /// **Drain the `<img>` nodes whose pixels just arrived — the `load` event's queue.**
@@ -531,9 +535,19 @@ pub fn take_pending_image_loads() -> Vec<u64> {
     PENDING_IMG_LOAD.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
+/// FL.H1.10.d: queue an `<img>` whose pixels will not arrive.
+pub fn queue_image_error(node: u64) {
+    PENDING_IMG_ERROR.with(|q| q.borrow_mut().push(node));
+}
+
+pub fn take_pending_image_errors() -> Vec<u64> {
+    PENDING_IMG_ERROR.with(|q| std::mem::take(&mut *q.borrow_mut()))
+}
+
 /// Is any `load` event waiting? Asked before the host pays for a layout snapshot to deliver it.
 pub fn has_pending_image_loads() -> bool {
     PENDING_IMG_LOAD.with(|q| !q.borrow().is_empty())
+        || PENDING_IMG_ERROR.with(|q| !q.borrow().is_empty())
 }
 
 /// Publish a decoded image so scripts can `drawImage` it. Idempotent: re-publishing the same node at the

@@ -400,6 +400,10 @@
 `docs/wiki/a-one-shot-paint-shows-entrance-animations-finished.md`
 
 
+## A one-shot render keeps pumping after `load`, and a detached image is still a fetch
+`docs/wiki/a-one-shot-render-keeps-pumping-after-load.md`
+
+
 ## A page could not report its own boot failure
 `docs/wiki/a-page-could-not-report-its-own-boot-failure.md`
 
@@ -4194,4 +4198,4 @@
 
 
 ---
-3241 sections across 237 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 238 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

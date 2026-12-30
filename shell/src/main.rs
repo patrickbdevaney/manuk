@@ -407,6 +407,14 @@ fn cmd_render(args: &[String]) -> Result<()> {
                     }
                     p.fire_lifecycle("load", &fonts, width as f32);
                     ph("load_event");
+                    // FL.H1.10.d: `load` handlers start requests of their own (bing.com sends its ~40
+                    // deferred scripts by XHR from `onload`), and the window keeps pumping them.
+                    rt.block_on(p.settle_async(
+                        &fonts,
+                        width as f32,
+                        std::time::Duration::from_secs(8),
+                    ));
+                    ph("post_load_settle");
                     if diag {
                         eprintln!("diag load done at {:?}", t0.elapsed());
                     }

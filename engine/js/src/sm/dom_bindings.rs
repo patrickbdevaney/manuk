@@ -6315,6 +6315,9 @@ unsafe fn doc_create_element(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -
         _ => tag,
     };
     let node = (*dom).create_element(tag);
+    if (*dom).element(node).is_some_and(|e| e.name == "img") {
+        (*dom).note_script_image(node);
+    }
     // **The one marking site.** A `<script>` the page's own script built is allowed to execute when
     // it is inserted; anything a PARSER built (the document, `innerHTML`, `DOMParser`, a `<template>`)
     // is not, and gets no mark. See `SCRIPT_CREATED_BY_SCRIPT` for why the flag is positive.
@@ -15799,7 +15802,13 @@ impl PageContext {
         global: mozjs::rust::HandleObject,
         dom: &mut Dom,
     ) {
-        for id in crate::canvas::take_pending_image_loads() {
+        let loads = crate::canvas::take_pending_image_loads()
+            .into_iter()
+            .map(|id| (id, "__fireImgLoad"));
+        let errors = crate::canvas::take_pending_image_errors()
+            .into_iter()
+            .map(|id| (id, "__fireImgError"));
+        for (id, fire) in loads.chain(errors) {
             let node = NodeId(id);
             // Only `<img>`: the same queue carries `<canvas>` sources, which have no load event.
             if dom.tag_name(node) != Some("img") {
@@ -15812,7 +15821,7 @@ impl PageContext {
             // ⚠ `__fireImgLoad`, not `__dispatchEvent` directly: the `loading="lazy"` question needs
             // the VIEWPORT, and the viewport lives in JS (`innerHeight` + `getBoundingClientRect`).
             // Deciding it here would mean re-deriving both in Rust from the layout map.
-            let script = format!("__fireImgLoad({})", id);
+            let script = format!("{fire}({id})");
             rooted!(&in(runtime.cx()) let mut rval = UndefinedValue());
             let opts = CompileOptionsWrapper::new(runtime.cx_no_gc(), c"img-load.js".to_owned(), 1);
             // W7.H1.a: host-dispatched events run page listeners; unguarded, a listener set that grows
@@ -19330,9 +19339,30 @@ const LISTENER_PRELUDE: &str = r#"
         }
         return true;
     };
+    // FL.H1.10.d: `decode()` promises waiting on a fetch, settled by the two functions below.
+    globalThis.__imgDecodeWaiters = {};
+    globalThis.__imgFailed = {};
+    var __settleDecode = function(nid, ok) {
+        var w = __imgDecodeWaiters[nid];
+        if (!w) { return; }
+        delete __imgDecodeWaiters[nid];
+        for (var i = 0; i < w.length; i++) {
+            if (ok) { w[i][0](); } else { w[i][1](new DOMException('The source image cannot be decoded.', 'EncodingError')); }
+        }
+    };
+    // A fetch that failed. The `error` event is dispatched only for a detached (script-created) image;
+    // attached images keep their previous behaviour.
+    globalThis.__fireImgError = function(nid) {
+        var el = globalThis.__nodes && __nodes[nid];
+        if (!el || el.tagName !== 'IMG') { return; }
+        __imgFailed[nid] = el.getAttribute('src');
+        __settleDecode(nid, false);
+        if (!el.isConnected) { __dispatchEvent(nid, 'error'); }
+    };
     globalThis.__fireImgLoad = function(nid) {
         var el = globalThis.__nodes && __nodes[nid];
         if (!el || el.tagName !== 'IMG') { return; }
+        __settleDecode(nid, true);
         var mode = String((el.getAttribute && el.getAttribute('loading')) || '').trim().toLowerCase();
         // ⭐ **`loading="lazy"` DEFERS A FETCH, SO A URL WITH NOTHING TO FETCH IS NOT DEFERRED.**
         //    Chrome-measured: an `<img loading="lazy" src="data:image/gif;base64,…">` parked 10000vh

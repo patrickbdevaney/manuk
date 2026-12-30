@@ -1241,6 +1241,14 @@ where
     out
 }
 
+/// FL.H1.10.d: every element the image worklist considers: the flat tree, then the detached
+/// script-created `<img>`s.
+fn image_candidates(dom: &Dom) -> Vec<manuk_dom::NodeId> {
+    let mut nodes: Vec<_> = dom.flat_descendants(dom.root()).into_iter().collect();
+    nodes.extend(dom.detached_script_images());
+    nodes
+}
+
 async fn fetch_images_except(
     dom: &Dom,
     base: &str,
@@ -1309,8 +1317,7 @@ async fn fetch_images_owned(
     // Keyed by `(node, resolved url)` and not by node alone, so a script that legitimately swaps an
     // `img.src` still triggers a real fetch. Remembering the failure is not the same as refusing to
     // retry a *different* request.
-    let targets: Vec<(manuk_dom::NodeId, String)> = dom
-        .flat_descendants(dom.root())
+    let targets: Vec<(manuk_dom::NodeId, String)> = image_candidates(dom)
         .into_iter()
         .filter_map(|n| {
             // **`<video poster>` is a still image, and we can already decode still images.**
@@ -6829,6 +6836,11 @@ impl Page {
                 .await;
             self.pump_child_frames(fonts, viewport_width, SLICE_MS, &started, budget)
                 .await;
+            // FL.H1.10.d: a preload's `onload` is what continues the page (bing.com's background photo),
+            // so its fetch happens inside the rounds, not only after them.
+            if started.elapsed() < budget && self.has_pending_script_images() {
+                self.fetch_and_apply_images(fonts, viewport_width).await;
+            }
             if started.elapsed() >= budget {
                 break;
             }
@@ -6886,6 +6898,7 @@ impl Page {
             || manuk_css::animation::needs_sample()
             || manuk_css::animation::next_event_in_ms().is_some()
             || !self.pending_dynamic_scripts(false).is_empty()
+            || self.has_pending_script_images()
         {
             return false;
         }
@@ -7046,6 +7059,11 @@ impl Page {
             self.load_deadline,
         )
         .await;
+        for (n, url) in &tried {
+            if matches!(self.image_by_url.get(url), Some(None)) {
+                manuk_js::queue_image_error(n.0);
+            }
+        }
         self.image_attempts.extend(tried);
         let mut images = images;
         for (n, i) in kept {
@@ -8492,7 +8510,7 @@ impl Page {
     /// is what Chromium does: the article is on screen long before the last tracking pixel arrives.
     pub fn pending_image_urls(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for n in self.dom.flat_descendants(self.dom.root()) {
+        for n in image_candidates(&self.dom) {
             let Some(el) = self.dom.element(n) else {
                 continue;
             };
@@ -8722,7 +8740,7 @@ impl Page {
             manuk_dom::NodeId,
             std::rc::Rc<manuk_paint::DecodedImage>,
         > = std::collections::HashMap::new();
-        for n in self.dom.flat_descendants(self.dom.root()) {
+        for n in image_candidates(&self.dom) {
             let Some(el) = self.dom.element(n) else {
                 continue;
             };
@@ -8775,6 +8793,8 @@ impl Page {
         // and still must paint its vectors.
         let new_svgs = self.decode_inline_svgs();
         if images.is_empty() && new_svgs == 0 {
+            // FL.H1.10.d: a batch in which every fetch failed still owes its `error` events.
+            self.deliver_image_loads(fonts, viewport_width);
             return 0;
         }
         // Natural sizing — see `apply_natural_size`, shared with the inline-`data:` pass so an image
@@ -8803,6 +8823,22 @@ impl Page {
         self.relayout(fonts, viewport_width);
         self.deliver_image_loads(fonts, viewport_width);
         count + new_svgs
+    }
+
+    /// FL.H1.10.d: has a detached script image got a `src` nobody has fetched yet?
+    fn has_pending_script_images(&self) -> bool {
+        self.dom.detached_script_images().into_iter().any(|n| {
+            self.dom
+                .element(n)
+                .and_then(|el| el.attr("src"))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .is_some_and(|src| {
+                    !self
+                        .image_attempts
+                        .contains(&(n, resolve_url(&self.final_url, src)))
+                })
+        })
     }
 
     /// Tell the page the images `apply_images` just bound have arrived: make them readable

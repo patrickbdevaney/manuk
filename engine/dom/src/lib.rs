@@ -199,6 +199,9 @@ pub struct Dom {
     /// Process-unique identity of this document (a clone shares it). [`NodeId`]s are only unique
     /// within one document, so any per-node state kept outside the tree must be keyed on this too.
     serial: u64,
+    /// FL.H1.10.d: `<img>` elements a script made with `createElement`/`new Image()`. A browser fetches
+    /// those whether or not they are ever attached, so the image worklist needs them by name.
+    script_images: Vec<NodeId>,
     nodes: Vec<Node>,
     /// Per-slot generation, parallel to `nodes`. Bumped when a slot is freed, so a stale
     /// [`NodeId`] into a reused slot fails the generation check in [`Dom::is_alive`].
@@ -349,6 +352,7 @@ impl Dom {
         static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Dom {
             serial: SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            script_images: Vec::new(),
             nodes,
             generations: vec![0],
             alive: vec![true],
@@ -744,6 +748,30 @@ impl Dom {
         }
         self.detach(node);
         self.free_subtree(node);
+    }
+
+    /// FL.H1.10.d: record an `<img>` a script created.
+    pub fn note_script_image(&mut self, id: NodeId) {
+        self.script_images.push(id);
+    }
+
+    /// FL.H1.10.d: the live script-created `<img>` elements that are NOT in the document tree (the
+    /// preload idiom `new Image().src = url`). Attached ones are found by the tree walk.
+    pub fn detached_script_images(&self) -> Vec<NodeId> {
+        self.script_images
+            .iter()
+            .copied()
+            .filter(|&n| {
+                if !self.is_alive(n) {
+                    return false;
+                }
+                let mut top = n;
+                while let Some(p) = self.parent(top) {
+                    top = p;
+                }
+                top != self.root
+            })
+            .collect()
     }
 
     pub fn create_element(&mut self, name: impl Into<String>) -> NodeId {

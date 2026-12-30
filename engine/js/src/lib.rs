@@ -271,6 +271,16 @@ pub fn publish_image_source(node: u64, width: u32, height: u32, rgba: std::rc::R
     }
 }
 
+/// FL.H1.10.d: an `<img>` fetch failed; the next delivery rejects its `decode()` and fires `error`.
+pub fn queue_image_error(node: u64) {
+    #[cfg(feature = "_sm")]
+    {
+        canvas::queue_image_error(node);
+    }
+    #[cfg(not(feature = "_sm"))]
+    let _ = node;
+}
+
 /// W7.P2: forget every canvas and every published `drawImage` source of the document being navigated away
 /// from. `canvas::reset` existed for this and nothing called it, so each page's decoded images (an `Rc`
 /// per image in `RAW_SOURCES`) plus a premultiplied copy (`SOURCES`) stayed resident for the life of the

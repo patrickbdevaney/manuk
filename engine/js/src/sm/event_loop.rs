@@ -6541,6 +6541,13 @@ const PRELUDE: &str = r#"
             return Promise.reject(new TypeError('decode() is only defined on an <img>'));
           }
           if (__imgDecoded(self)) { return Promise.resolve(); }
+          var nid = self.__nodeId;
+          var src = self.getAttribute('src');
+          if (!__imgHasNoSource(self) && globalThis.__imgDecodeWaiters && __imgFailed[nid] !== src) {
+            return new Promise(function (resolve, reject) {
+              (__imgDecodeWaiters[nid] || (__imgDecodeWaiters[nid] = [])).push([resolve, reject]);
+            });
+          }
           return Promise.reject(new DOMException('The source image cannot be decoded.', 'EncodingError'));
         };
       }
