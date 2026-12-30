@@ -4508,11 +4508,43 @@ impl Stylesheet {
     /// Returns the raw URL text (relative or absolute) exactly as authored — resolution against the
     /// sheet's own base URL is the caller's job, because only the caller knows it.
     pub fn imports(&self) -> Vec<String> {
+        self.import_rules().into_iter().map(|i| i.url).collect()
+    }
+
+    /// The `@import` rules at the head of the sheet, with the conditions each one carries.
+    ///
+    /// Only the head: `@import` is valid before every other rule (`@charset` and `@layer a, b;`
+    /// statements aside), and Chrome ignores a later one (CSS Cascade §2).
+    pub fn import_rules(&self) -> Vec<ImportRule> {
         let mut out = Vec::new();
+        let mut layers = Vec::new();
         let b = self.source.as_bytes();
         let mut i = 0;
-        while let Some(pos) = self.source[i..].find("@import") {
-            let mut j = i + pos + "@import".len();
+        loop {
+            // Whitespace and the HTML comment tokens a `<style>` body may carry.
+            loop {
+                let rest = &self.source[i..];
+                let trimmed = rest.trim_start();
+                let trimmed = trimmed
+                    .strip_prefix("<!--")
+                    .or_else(|| trimmed.strip_prefix("-->"))
+                    .unwrap_or(trimmed);
+                if trimmed.len() == rest.len() {
+                    break;
+                }
+                i += rest.len() - trimmed.len();
+            }
+            let at = |name: &str| {
+                b.get(i..i + name.len())
+                    .is_some_and(|h| h.eq_ignore_ascii_case(name.as_bytes()))
+            };
+            let Some(name) = ["@import", "@layer", "@charset"]
+                .into_iter()
+                .find(|n| at(n))
+            else {
+                break;
+            };
+            let mut j = i + name.len();
             // `@import <url> [media];` — take everything up to the terminating `;` (or `{`, which means
             // this is not a well-formed import and the sheet's error recovery should skip it).
             // ⚠⚠⚠ **A `;` INSIDE `url()` OR A QUOTED STRING DOES NOT END AN AT-RULE, AND GOOGLE
@@ -4555,16 +4587,22 @@ impl Stylesheet {
                 }
                 j += 1;
             }
-            if j < b.len() && b[j] == b';' {
-                let spec = self.source[start..j].trim();
-                if let Some(u) = import_url(spec) {
-                    out.push(u);
-                }
-            }
-            i = (j + 1).min(b.len());
-            if i >= b.len() {
+            // A block (a `@layer x {}` block, or a malformed import) ends the head of the sheet.
+            if j >= b.len() || b[j] != b';' {
                 break;
             }
+            if name == "@layer" {
+                layers.push(self.source[i..=j].to_string());
+            } else if name == "@import" {
+                if let Some((url, rest)) = import_url(&self.source[start..j]) {
+                    out.push(ImportRule {
+                        url,
+                        conditions: import_conditions(rest),
+                        layers_before: std::mem::take(&mut layers),
+                    });
+                }
+            }
+            i = j + 1;
         }
         out
     }
@@ -4699,30 +4737,110 @@ fn parse_unicode_range(v: &str) -> Option<Vec<(u32, u32)>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// Pull the URL out of an `@import` prelude: `url("a.css")`, `url(a.css)`, `'a.css'`, `"a.css"`,
-/// optionally followed by a media query list (which we ignore here — a conditional import still needs
-/// fetching; the enclosing `@media` decides application, not delivery).
-fn import_url(spec: &str) -> Option<String> {
+/// One `@import` rule.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportRule {
+    /// As authored: resolve it against the importing sheet's URL.
+    pub url: String,
+    /// The at-rules the imported sheet's rules must be wrapped in, outermost first
+    /// (`@media print`, `@supports (display:grid)`, `@layer base`).
+    pub conditions: Vec<String>,
+    /// `@layer a, b;` statements written between the previous import and this one: they fix the
+    /// layer order, so they must be cascaded ahead of the imported sheet.
+    pub layers_before: Vec<String>,
+}
+
+/// Pull the URL out of an `@import` prelude: `url("a.css")`, `url(a.css)`, `'a.css'`, `"a.css"`.
+/// Returns it with the rest of the prelude (`layer`, `supports()`, media list).
+fn import_url(spec: &str) -> Option<(String, &str)> {
     let spec = spec.trim();
-    let inner = if let Some(rest) = spec
-        .strip_prefix("url(")
-        .or_else(|| spec.strip_prefix("URL("))
-    {
-        // `url(` … `)` — the media list, if any, follows the closing paren.
-        let end = rest.find(')')?;
-        &rest[..end]
+    let is_url_fn = spec
+        .get(..4)
+        .is_some_and(|p| p.eq_ignore_ascii_case("url("));
+    let body = if is_url_fn {
+        spec[4..].trim_start()
     } else {
-        // A bare string form: take the quoted run, ignoring any trailing media list.
-        let q = spec.chars().next()?;
-        if q != '"' && q != '\'' {
-            return None;
-        }
-        let rest = &spec[1..];
-        let end = rest.find(q)?;
-        &rest[..end]
+        spec
     };
-    let u = inner.trim().trim_matches(['"', '\'']).trim();
-    (!u.is_empty()).then(|| u.to_string())
+    let (inner, rest) = match body.chars().next()? {
+        q @ ('"' | '\'') => {
+            // The closing quote: the first one a backslash does not escape.
+            let mut escaped = false;
+            let (end, _) = body.char_indices().skip(1).find(|&(_, c)| {
+                let close = c == q && !escaped;
+                escaped = c == '\\' && !escaped;
+                close
+            })?;
+            let mut rest = &body[end + 1..];
+            if is_url_fn {
+                rest = rest.trim_start().strip_prefix(')')?;
+            }
+            (&body[1..end], rest)
+        }
+        _ if is_url_fn => {
+            let end = body.find(')')?;
+            (&body[..end], &body[end + 1..])
+        }
+        _ => return None,
+    };
+    let u = inner.trim();
+    (!u.is_empty()).then(|| (u.to_string(), rest.trim()))
+}
+
+/// `[layer | layer(name)]? [supports(…)]? <media-query-list>?` as wrapping at-rules, outermost first.
+fn import_conditions(rest: &str) -> Vec<String> {
+    // The text inside the parentheses that open `s`, and what follows them.
+    fn parens(s: &str) -> Option<(&str, &str)> {
+        let mut depth = 0usize;
+        for (i, c) in s.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth.checked_sub(1)?;
+                    if depth == 0 {
+                        return Some((&s[1..i], &s[i + 1..]));
+                    }
+                }
+                _ if depth == 0 => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+    let strip = |s: &str, word: &str| -> Option<usize> {
+        s.get(..word.len())
+            .filter(|h| h.eq_ignore_ascii_case(word))
+            .map(|_| word.len())
+    };
+    let mut rest = rest.trim();
+    let mut layer = None;
+    let mut supports = None;
+    if let Some(n) = strip(rest, "layer(") {
+        if let Some((name, tail)) = parens(&rest[n - 1..]) {
+            layer = Some(format!("@layer {}", name.trim()));
+            rest = tail.trim();
+        }
+    } else if let Some(n) = strip(rest, "layer") {
+        if rest[n..].chars().next().is_none_or(char::is_whitespace) {
+            layer = Some("@layer".to_string());
+            rest = rest[n..].trim();
+        }
+    }
+    if let Some(n) = strip(rest, "supports(") {
+        if let Some((cond, tail)) = parens(&rest[n - 1..]) {
+            let c = cond.trim();
+            let is_condition =
+                c.starts_with('(') || strip(c, "not ").is_some() || strip(c, "selector(").is_some();
+            supports = Some(if is_condition {
+                format!("@supports {c}")
+            } else {
+                format!("@supports ({c})")
+            });
+            rest = tail.trim();
+        }
+    }
+    let media = (!rest.is_empty()).then(|| format!("@media {rest}"));
+    [media, supports, layer].into_iter().flatten().collect()
 }
 
 impl Stylesheet {
@@ -13137,6 +13255,31 @@ main:has(span) span { color: black }
              got {:?}",
             bad.imports()
         );
+    }
+
+    /// FL.H1.2.b — the conditions travel with the import, and only the head of a sheet imports.
+    #[test]
+    fn import_rules_carry_their_conditions_and_stop_at_the_first_style_rule() {
+        let sheet = Stylesheet::parse(
+            "@charset \"utf-8\"; @layer base, theme;\n\
+             @import url(a.css) layer(base) supports(display: grid) screen and (min-width: 10px);\n\
+             @import 'b.css' layer;\n\
+             @import url(\"c(1).css\") supports(not (display: grid));\n\
+             p { color: red }\n@import url(late.css);",
+        );
+        let got = sheet.import_rules();
+        assert_eq!(sheet.imports(), ["a.css", "b.css", "c(1).css"]);
+        assert_eq!(got[0].layers_before, ["@layer base, theme;"]);
+        assert_eq!(
+            got[0].conditions,
+            [
+                "@media screen and (min-width: 10px)",
+                "@supports (display: grid)",
+                "@layer base"
+            ]
+        );
+        assert_eq!(got[1].conditions, ["@layer"]);
+        assert_eq!(got[2].conditions, ["@supports not (display: grid)"]);
     }
 
     /// **ONE HUNDRED `@font-face` RULES FOR ONE FAMILY, AND `unicode-range` TOLD THEM APART.**

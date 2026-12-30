@@ -5267,3 +5267,22 @@ Gate: `engine/page/tests/fl_h13a_data_url_scripts.rs`.
 - `MinimalCascade` has no custom properties, and Stylo's servo build does not hand us background
   images, so a `var()` background painted **nothing**. The raw value is kept (`background_var`) and
   substituted from the element's computed custom properties in the recovery step (`resolve_vars`).
+
+## `@import` cascades where it stands (FL.H1.2.b)
+
+An imported sheet is its own `Stylesheet`, placed **immediately before the sheet that imports it**
+(`expand_imports` in `engine/page/src/lib.rs`), wrapped in the rule's own `layer` / `supports()` /
+media conditions plus the importing `<link>`/`<style>`'s media. Every route to the sheet list goes
+through it (`cascade_sources` and `sheets_of`), so a re-cascade sees the same list as first paint.
+Three things the earlier "prepend every unnamed sheet in `external`" shape got wrong:
+
+- An earlier `<link>` beat a later `<style>`'s import, the reverse of the spec.
+- Import conditions were dropped, so `@import url(print.css) print` styled the screen.
+- A removed or disabled `<link>`'s sheet stayed applied, because it was "unnamed".
+
+Only imports at the head of a sheet count (`@charset` and `@layer a, b;` may precede them). Stylo
+is built with `AllowImportRules::No`: without a loader it can only drop the rule and log
+`Saw @import rule, but no way to trigger the load`. That log line was never evidence that the sheet
+was not fetched: the page layer fetched it, and Stylo's parser could not know.
+
+Not covered: `@import` inside a shadow root's `<style>`.

@@ -1404,7 +1404,9 @@ pub fn cascade_via_stylo_sized(
                 // `ParserContext::quirks_mode`, which is what `AllowQuirks::allowed` consults when
                 // deciding whether `width: 100` is 100px or a parse error.
                 qm,
-                AllowImportRules::Yes,
+                // FL.H1.2.b: no loader here, so Stylo could only drop the rule and log an error for
+                // each one. The page layer fetches imports and cascades each as its own sheet.
+                AllowImportRules::No,
             );
             let arc = ServoArc::new(parsed);
             stylist.append_stylesheet(DocumentStyleSheet(arc.clone()), &guard);
@@ -4095,7 +4097,7 @@ impl RuleIndex {
                     None,
                     None,
                     qm,
-                    AllowImportRules::Yes,
+                    AllowImportRules::No,
                 );
                 // `IndexedRule` owns its selector clone and refcounts its declaration block, so
                 // the temporary stylesheet itself does not need to be kept alive.

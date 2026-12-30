@@ -836,6 +836,104 @@ enum StyleSource {
     /// Every print sheet and every mobile sheet on the web is gated the same way.
     Inline(String, Option<String>),
     External(String, Option<String>),
+    /// An `@import`ed sheet: its URL and the at-rules wrapping it, outermost first.
+    Import(String, Vec<String>),
+}
+
+/// `css` inside each of `wrappers` (outermost first).
+fn wrap_import(css: &str, wrappers: &[String]) -> String {
+    wrappers
+        .iter()
+        .rev()
+        .fold(css.to_string(), |css, w| format!("{w} {{\n{css}\n}}"))
+}
+
+/// How deep an `@import` chain is followed. Chains are legitimate (tokens → components → page);
+/// an unbounded walk is a cycle waiting to hang a tab.
+const IMPORT_DEPTH: usize = 3;
+/// Most imported sheets one document cascades: a sheet that imports the same one many times would
+/// otherwise multiply per level.
+const IMPORT_MAX: usize = 256;
+
+/// `sources` with every `@import`ed sheet that has arrived placed **immediately before the sheet
+/// that imports it** — an import's rules cascade where the `@import` stands, which is after every
+/// earlier sheet and before the importer's own rules.
+fn expand_imports(
+    sources: Vec<StyleSource>,
+    final_url: &str,
+    external: &HashMap<String, String>,
+) -> Vec<StyleSource> {
+    fn walk(
+        css: &str,
+        base: &str,
+        external: &HashMap<String, String>,
+        conditions: &mut Vec<String>,
+        chain: &mut Vec<String>,
+        imported: &mut usize,
+        out: &mut Vec<StyleSource>,
+    ) {
+        // Cheap reject: parsing every sheet again just to learn it imports nothing is waste.
+        if chain.len() >= IMPORT_DEPTH
+            || !css
+                .as_bytes()
+                .windows(7)
+                .any(|w| w.eq_ignore_ascii_case(b"@import"))
+        {
+            return;
+        }
+        for rule in Stylesheet::parse(css).import_rules() {
+            for statement in rule.layers_before {
+                out.push(StyleSource::Inline(
+                    wrap_import(&statement, conditions),
+                    None,
+                ));
+            }
+            let url = resolve_url(base, &rule.url);
+            let Some(text) = external.get(&url) else {
+                continue;
+            };
+            if chain.contains(&url) || *imported >= IMPORT_MAX {
+                continue;
+            }
+            *imported += 1;
+            let outer = conditions.len();
+            conditions.extend(rule.conditions);
+            chain.push(url.clone());
+            walk(text, &url, external, conditions, chain, imported, out);
+            chain.pop();
+            out.push(StyleSource::Import(url, conditions.clone()));
+            conditions.truncate(outer);
+        }
+    }
+    let mut out = Vec::with_capacity(sources.len());
+    let mut imported = 0;
+    for source in sources {
+        let (css, base, media) = match &source {
+            StyleSource::Inline(css, m) => (Some(css), final_url, m),
+            StyleSource::External(url, m) => (external.get(url), url.as_str(), m),
+            StyleSource::Import(..) => (None, final_url, &None),
+        };
+        if let Some(css) = css {
+            let mut conditions: Vec<String> = media
+                .as_deref()
+                .map(str::trim)
+                .filter(|m| !m.is_empty() && !m.eq_ignore_ascii_case("all"))
+                .map(|m| format!("@media {m}"))
+                .into_iter()
+                .collect();
+            walk(
+                css,
+                base,
+                external,
+                &mut conditions,
+                &mut Vec::new(),
+                &mut imported,
+                &mut out,
+            );
+        }
+        out.push(source);
+    }
+    out
 }
 
 /// Wrap a conditional stylesheet in `@media <query> { … }` so the cascade's existing media
@@ -2015,6 +2113,7 @@ fn cascade_fingerprint(
             // The URL is not enough: the same href can resolve to different bytes across a load (a
             // 404 the first time, a hit the second). Hash the CONTENT we will actually cascade.
             StyleSource::External(url, m) => (1u8, url, m, external.get(url)).hash(&mut h),
+            StyleSource::Import(url, w) => (2u8, url, w, external.get(url)).hash(&mut h),
         }
     }
     dom.descendants(dom.root()).count().hash(&mut h);
@@ -3009,7 +3108,8 @@ fn sheets_of(
     final_url: &String,
     external_css: &HashMap<String, String>,
 ) -> Vec<Stylesheet> {
-    collect_style_sources(dom, final_url)
+    let sources = collect_style_sources(dom, final_url);
+    expand_imports(sources, final_url, external_css)
         .iter()
         .filter_map(|src| match src {
             StyleSource::Inline(css, m) => Some(Stylesheet::parse(&wrap_media(css, m))),
@@ -3019,6 +3119,9 @@ fn sheets_of(
             StyleSource::External(url, m) => external_css
                 .get(url)
                 .map(|css| Stylesheet::parse(&wrap_media(css, m))),
+            StyleSource::Import(url, w) => external_css
+                .get(url)
+                .map(|css| Stylesheet::parse(&wrap_import(css, w))),
         })
         .collect()
 }
@@ -14259,59 +14362,14 @@ impl Page {
     }
 
     /// The style sources the cascade runs over: the document's own `<style>`/`<link>` sources, with
-    /// every `@import`ed sheet in `external` that the document does not name itself placed first.
+    /// every `@import`ed sheet placed where it is imported (see [`expand_imports`]). A sheet in
+    /// `external` that nothing names or imports (a removed or disabled `<link>`) contributes nothing.
     fn cascade_sources(&self, external: &HashMap<String, String>) -> Vec<StyleSource> {
-        let mut sources = collect_style_sources(&self.dom, &self.final_url);
-        // ⚠⚠⚠ **AN `@import`ED SHEET WAS DELIVERING ITS `@font-face`s AND NOT ONE OF ITS RULES.**
-        //
-        // t564 fetches imports and its own comment says *"the imported sheets must reach the CASCADE
-        // too"* — but it pushed them into `fetch_and_apply_stylesheets`'s LOCAL `sources` vec, and
-        // this function re-derives its sources FROM THE DOM. An imported sheet has no `<link>` node,
-        // so the cascade never saw it. Only the `@font-face` scan, which reads that local vec, did —
-        // which is exactly why the defect survived: a page whose import carries fonts LOOKED fixed.
-        //
-        // Measured on a local fixture whose imported sheet carries both halves: the `@font-face`
-        // arrived (Ahem measured its exact 100px) while `#r { width: 137px }` from the same file
-        // came out at the layout's own 8px.
-        //
-        // **PREPENDED, not appended.** An `@import` must precede every rule in its own sheet, so its
-        // rules lose ties to the importing sheet — front-insertion keeps an imported base/reset from
-        // overriding the page's own CSS, which is the direction that cannot break a working page.
-        // The precise position (immediately before the IMPORTING sheet) needs provenance `external`
-        // does not carry, and is named here as residue rather than approximated silently.
-        // ⚠ SORTED: `external` is a `HashMap`, so its key order varies run to run. Two imported
-        // sheets that set the same property would then cascade in a DIFFERENT ORDER on different
-        // runs — a nondeterministic render, which is worse than a wrong one because no gate can
-        // catch it reliably.
-        let mut imported_urls: Vec<&String> = external.keys().collect();
-        imported_urls.sort();
-        // A switched-off `<link>`'s sheet may be in `external` (preloaded, or disabled after it
-        // arrived); it is named by the document, so it is not an import.
-        let off: std::collections::HashSet<String> = self
-            .dom
-            .flat_descendants(self.dom.root())
-            .into_iter()
-            .filter_map(|n| self.dom.element(n))
-            .filter(|el| is_sheet_link(el) && !link_sheet_applies(el))
-            .filter_map(|el| el.attr("href"))
-            .map(|h| resolve_url(&self.final_url, h.trim()))
-            .collect();
-        let imported: Vec<StyleSource> = imported_urls
-            .into_iter()
-            .filter(|url| !off.contains(*url))
-            .filter(|url| {
-                !sources
-                    .iter()
-                    .any(|s| matches!(s, StyleSource::External(u, _) if u == *url))
-            })
-            .map(|url| StyleSource::External(url.clone(), None))
-            .collect();
-        if !imported.is_empty() {
-            let mut all = imported;
-            all.append(&mut sources);
-            sources = all;
-        }
-        sources
+        expand_imports(
+            collect_style_sources(&self.dom, &self.final_url),
+            &self.final_url,
+            external,
+        )
     }
 
     /// Re-style + re-lay-out with external stylesheets applied (D4 render-blocking
@@ -14369,6 +14427,9 @@ impl Page {
                 StyleSource::External(url, m) => external
                     .get(url)
                     .map(|css| Stylesheet::parse(&wrap_media(css, m))),
+                StyleSource::Import(url, w) => external
+                    .get(url)
+                    .map(|css| Stylesheet::parse(&wrap_import(css, w))),
             })
             .collect();
         let mut new_styles = cascade_styles(&self.dom, &sheets, viewport_width);
@@ -14443,7 +14504,7 @@ impl Page {
         fonts: &FontContext,
         viewport_width: f32,
     ) -> usize {
-        let mut sources = collect_style_sources(&self.dom, &self.final_url);
+        let sources = collect_style_sources(&self.dom, &self.final_url);
         // Fetch all render-blocking external stylesheets concurrently (deduped, order-
         // independent) rather than serially — the biggest first-paint latency win here.
         let mut seen = std::collections::HashSet::new();
@@ -14634,7 +14695,6 @@ impl Page {
         // document), deduped through the same `external_css` map so a re-entry cannot re-fetch, and
         // bounded to a small depth: import chains are legitimate (tokens → components → page) but an
         // unbounded walk is a cycle waiting to hang a tab, and Bar 0 outranks the last sheet in a chain.
-        const IMPORT_DEPTH: usize = 3;
         for _ in 0..IMPORT_DEPTH {
             let mut want: Vec<(String, String)> = Vec::new(); // (import url, resolved)
                                                               // ⚠⚠⚠ **AN `@import` INSIDE AN INLINE `<style>` WAS NEVER FETCHED, AND IT IS THE
@@ -14711,20 +14771,8 @@ impl Page {
                 }
             }
         }
-        // The imported sheets must reach the CASCADE too, not only the @font-face scan below — an
-        // import that delivered `@font-face` almost always delivers rules as well.
-        for (url, css) in &external {
-            if !sources
-                .iter()
-                .any(|s| matches!(s, StyleSource::External(u, _) if u == url))
-            {
-                // No media condition: an imported sheet's own `@media` (and any media list on the
-                // `@import` itself, which the enclosing sheet already carries) is decided by the
-                // cascade, not here.
-                let _ = css;
-                sources.push(StyleSource::External(url.clone(), None));
-            }
-        }
+        // The imported sheets, for the @font-face scan below; the cascade expands them itself.
+        let sources = expand_imports(sources, &self.final_url, &external);
 
         // Web fonts: fetch @font-face sources (from inline + external CSS) and register
         // them BEFORE the relayout, so the cascade's font-family resolves to them.
@@ -14760,7 +14808,7 @@ impl Page {
             // announce itself, it just looks like a page in a different font.
             let (css, base) = match s {
                 StyleSource::Inline(c, _) => (c.clone(), self.final_url.clone()),
-                StyleSource::External(url, _) => {
+                StyleSource::External(url, _) | StyleSource::Import(url, _) => {
                     (external.get(url).cloned().unwrap_or_default(), url.clone())
                 }
             };

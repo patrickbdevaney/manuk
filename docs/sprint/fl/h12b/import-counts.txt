@@ -1,0 +1,9 @@
+FL.H1.2.b, release manuk at the FL.H1.2.b commit, chrome_ver=145.0.7632.116, 2026-12-30.
+`manuk render URL --gui-path`, RUST_LOG=info, load average 52-85 (timings are not a measurement of the engine).
+site  "no way to trigger the load" (census h1-census -> now)  "@import sheet applied"
+h73   77 -> 0   7
+h82   8  -> 0   1
+h88   60 -> 0   1   (finished in 131 s wall when given 240 s; the scorecard's 60 s limit still cuts it)
+Band: rows.json / summary.txt beside this file. h73 degraded D 28.8 (census 26.8/28.5/28.5), h82 degraded D 7.8-7.9
+(census 7.9), h88 broken engine:timeout (census the same). h10 noref: Chrome wrote no reference in this run, so it is
+not comparable. No class is worse. No same-day control binary was run, so the D differences are not attributed.

@@ -110219,3 +110219,11 @@ TICK SHAPE: capability
 HYPOTHESIS: the census S cluster paints wrong because usvg receives var()/currentColor it cannot parse.
 RESULT: confirmed in presentation attributes and style attributes; resolved from computed style in
 svg_style.rs. Gate g_svg_css_paint (red with the resolver off: 12 parse warnings). See the wiki topic.
+
+## Tick 1516 — FL.H1.2.b: an @import cascades where it is written
+
+TICK SHAPE: capability
+HYPOTHESIS: the census I cluster drops imported sheets because Stylo has no loader.
+RESULT: refuted for the fetch (the page layer already fetched them; the warning was Stylo's parser).
+The real defects were order, conditions, late imports and the re-cascade paths. Gate
+fl_h12b_import_order. No census site changed class.
