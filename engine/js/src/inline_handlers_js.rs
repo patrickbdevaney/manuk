@@ -29,12 +29,19 @@
 //!
 //! ## Compilation and scope
 //!
-//! The handler body is compiled once, with `event` as its parameter — `new Function('event', body)` —
-//! and the compiled function is cached on the element so re-wiring is idempotent. The full HTML scope
-//! chain (the element, its form, the document on the `with` stack) is a deliberate *non-goal* here: it
-//! is rarely used, it is a correctness hazard, and the common shape — a call to a global, a reference to
-//! `event`, `this` being the element — is handled exactly. A handler that throws is reported and
-//! swallowed, never allowed to abort the wiring of the handlers after it.
+//! The handler body is compiled with `event` as its parameter — `new Function('event', body)` — and
+//! **lazily** (FL.P1.14, HTML "get the current value of the event handler"): `HTMLElement.prototype`
+//! carries `on*` accessors that compile the attribute on the first read, which is either the page reading
+//! `el.onclick` or the dispatcher reaching the node. A page with 1,500 `onclick` buttons an agent never
+//! clicks compiles none of them and needs no reflector for any. The result is cached on the reflector
+//! keyed by the attribute source, so `setAttribute` recompiles and `removeAttribute` yields null.
+//! Still wired eagerly: `<body>`/`<frameset>`, non-HTML (SVG) elements, and names outside the accessor
+//! list. `MANUK_LAZY_HANDLERS=eager` compiles every handler up front (the measurement control).
+//!
+//! The full HTML scope chain (the element, its form, the document on the `with` stack) is a deliberate
+//! *non-goal* here: it is rarely used, it is a correctness hazard, and the common shape — a call to a
+//! global, a reference to `event`, `this` being the element — is handled exactly. A handler that throws
+//! is reported and swallowed.
 
 /// Installed once per global. Exposes `__wireInlineHandlers()`, which the lifecycle calls at
 /// DOMContentLoaded and again at load (idempotent).
@@ -66,6 +73,60 @@ pub const INLINE_HANDLERS_JS: &str = r#"
     }
   }
 
+  // The GlobalEventHandlers names that get a lazy accessor on `HTMLElement.prototype`.
+  var LAZY_NAMES = ('abort auxclick beforeinput beforetoggle blur cancel canplay canplaythrough change ' +
+    'click close contextmenu copy cuechange cut dblclick drag dragend dragenter dragleave dragover ' +
+    'dragstart drop durationchange emptied ended error focus formdata input invalid keydown keypress ' +
+    'keyup load loadeddata loadedmetadata loadstart mousedown mouseenter mouseleave mousemove mouseout ' +
+    'mouseover mouseup paste pause play playing progress ratechange reset resize scroll scrollend ' +
+    'securitypolicyviolation seeked seeking select selectstart slotchange stalled submit suspend ' +
+    'timeupdate toggle volumechange waiting wheel animationstart animationend animationiteration ' +
+    'transitionend pointerdown pointerup pointermove pointerenter pointerleave pointerover pointerout ' +
+    'pointercancel gotpointercapture lostpointercapture touchstart touchend touchmove touchcancel').split(' ');
+
+  function slot(el) {
+    var c = el.__ihc;
+    if (!c) { c = Object.create(null); Object.defineProperty(el, '__ihc', { value: c }); }
+    return c;
+  }
+
+  function defineLazy(proto, type) {
+    var attr = 'on' + type;
+    // `body.onload` and kin belong to the Window (wired eagerly below): never compile them here, or
+    // the handler would run at the body hop AND at the window.
+    var windowy = WINDOW_EVENTS[type] === 1;
+    Object.defineProperty(proto, attr, {
+      configurable: true,
+      enumerable: true,
+      get: function () {
+        if (this === proto || this == null) throw new TypeError('Illegal invocation');
+        var c = this.__ihc && this.__ihc[attr];
+        if (windowy && (this.tagName === 'BODY' || this.tagName === 'FRAMESET')) return c ? c.fn : null;
+        var src = this.getAttribute ? this.getAttribute(attr) : null;
+        if (c && c.src === src) return c.fn;
+        if (src === null) return null;
+        // A document with no browsing context (DOMParser, `createHTMLDocument`) has scripting
+        // disabled: its attribute is never compiled.
+        var owner = this.ownerDocument;
+        if (owner && owner !== g.document) return null;
+        var fn = compile(this, attr);
+        slot(this)[attr] = { src: src, fn: fn };
+        return fn;
+      },
+      set: function (v) {
+        if (this === proto || this == null) throw new TypeError('Illegal invocation');
+        if (typeof v !== 'function' && (v === null || typeof v !== 'object')) v = null;
+        // Keyed by the attribute as it is now: a later `setAttribute` wins over the property.
+        slot(this)[attr] = { src: this.getAttribute ? this.getAttribute(attr) : null, fn: v };
+      }
+    });
+  }
+
+  if (g.__protoHTMLElement) {
+    for (var li = 0; li < LAZY_NAMES.length; li++) defineLazy(g.__protoHTMLElement, LAZY_NAMES[li]);
+  }
+  var LAZY_ARG = g.__protoHTMLElement ? LAZY_NAMES.join(' ') : '';
+
   g.__wireInlineHandlers = function () {
     // **Only the elements that actually carry an `on*` attribute**, found by a single arena walk in Rust
     // (`__inlineHandlerNodes`). This deliberately avoids `document.querySelectorAll('*')`: iterating the
@@ -73,7 +134,7 @@ pub const INLINE_HANDLERS_JS: &str = r#"
     // reflection layer installed that mass access trips a pathological re-entrancy that overflows the
     // stack — a Bar 0 crash. The native returns the handful of real matches and nothing else.
     var els;
-    try { els = g.__inlineHandlerNodes ? g.__inlineHandlerNodes() : []; } catch (e) { return; }
+    try { els = g.__inlineHandlerNodes ? g.__inlineHandlerNodes(LAZY_ARG) : []; } catch (e) { return; }
     for (var i = 0; i < els.length; i++) {
       var el = els[i];
       var names;

@@ -7766,15 +7766,24 @@ unsafe fn el_content_document(cx: *mut RawJSContext, _argc: u32, vp: *mut Value)
     true
 }
 
-/// `__inlineHandlerNodes()` → a JS array holding a reflector for **every element that carries at least
-/// one `on*` content attribute**, and nothing else.
+/// `__inlineHandlerNodes(lazy)` → a JS array holding a reflector for **every element that needs its
+/// `on*` content attributes wired eagerly**, and nothing else. `lazy` is the space-separated list of
+/// event names that have an accessor on `HTMLElement.prototype` (FL.P1.14): an HTML element other than
+/// `<body>`/`<frameset>` whose `on*` attributes are all on it compiles on first read and is skipped.
+/// `MANUK_LAZY_HANDLERS=eager` returns every element with an `on*` attribute.
 ///
 /// This exists to keep inline-handler wiring OFF the `document.querySelectorAll('*')` path. Iterating
 /// every element from JS and reading a property on each forces a reflector for the whole tree and — with
 /// the reflection layer installed — trips a pathological re-entrancy that overflows the stack (a Bar 0
 /// crash). Almost no element has an inline handler, so the entire question is answered by a single arena
 /// walk in Rust that touches JS only for the handful of real matches.
-unsafe fn inline_handler_nodes(cx: *mut RawJSContext, _argc: u32, vp: *mut Value) -> bool {
+unsafe fn inline_handler_nodes(cx: *mut RawJSContext, argc: u32, vp: *mut Value) -> bool {
+    let lazy_names = if std::env::var_os("MANUK_LAZY_HANDLERS").is_some_and(|v| v == "eager") {
+        String::new()
+    } else {
+        arg_string(cx, vp, argc, 0).unwrap_or_default()
+    };
+    let lazy: std::collections::HashSet<&str> = lazy_names.split_ascii_whitespace().collect();
     let dom = CURRENT_DOM.with(|c| c.get());
     let arr_ptr = NewArrayObject1(&mut wrap_cx(cx), 0);
     rooted!(in(cx) let arr = arr_ptr);
@@ -7788,10 +7797,14 @@ unsafe fn inline_handler_nodes(cx: *mut RawJSContext, _argc: u32, vp: *mut Value
         let Some(el) = (*dom).element(node) else {
             continue;
         };
-        let has_on = el.attrs.iter().any(|a| {
-            a.name.len() >= 3 && a.name.as_bytes()[0] == b'o' && a.name.as_bytes()[1] == b'n'
+        let lazy_element =
+            el.namespace.is_none() && !matches!(el.name.as_str(), "body" | "frameset");
+        let wire = el.attrs.iter().any(|a| {
+            a.name.len() >= 3
+                && a.name.starts_with("on")
+                && !(lazy_element && lazy.contains(&a.name[2..]))
         });
-        if !has_on {
+        if !wire {
             continue;
         }
         let refl = new_reflector(cx, dom, node);
@@ -14776,7 +14789,7 @@ pub unsafe fn install_inner(
         global.handle(),
         c"__inlineHandlerNodes".as_ptr(),
         host_fn!(inline_handler_nodes),
-        0,
+        1,
         0,
     );
     JS_DefineFunction(
@@ -19555,11 +19568,10 @@ const LISTENER_PRELUDE: &str = r#"
             // the `on*` handler and the listener list can never drift apart"*, and the element path
             // was the one that had drifted.
             //
-            // ⚠ It cannot double-fire an inline `onclick=` handler: those are compiled onto a marked
-            // expando (`__ih_onclick`) and registered via `addEventListener`, leaving `el.onclick`
-            // itself `undefined` — verified directly (`typeof b.onclick === 'function'` is FALSE for
-            // `<button onclick=...>`, and the handler fires exactly once). Likewise `<body onload>`,
-            // which migrates to `globalThis.onload` and never sets `body.onload`.
+            // ⚠ It cannot double-fire an inline `onclick=` handler: that handler IS this property
+            // (lazily compiled by the `HTMLElement.prototype` accessor, `inline_handlers_js`), never
+            // an extra listener. `<body onload>` migrates to `globalThis.onload` and never reads as
+            // `body.onload`.
             if (phase === 'b') {
                 var oh = node['on' + type];
                 if (typeof oh === 'function') {

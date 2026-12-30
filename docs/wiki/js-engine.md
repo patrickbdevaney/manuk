@@ -3976,3 +3976,15 @@ on `<svg>`): d3.pointer tests `(node.ownerSVGElement || node).createSVGPoint`, s
 (svg origin + viewBox, xMidYMid meet). Bound: per-element `transform=` and non-default `preserveAspectRatio` are not applied.
 Before this, `pt.matrixTransform(el.getScreenCTM().inverse())` threw and d3 / react-stockcharts fell back to a wrong rect.
 Gate: `scripts/svg-geom-gate.py` diffs the fixture's lines against `manuk-mcp --backend chrome` (pin 145.0.7632.116).
+
+## Inline `on*` attributes compile lazily (FL.P1.14)
+
+`HTMLElement.prototype` carries `on*` accessors (`inline_handlers_js.rs`) that compile the attribute on the
+first read or dispatch and cache it on the reflector, keyed by the attribute source. The wiring walk
+(`__inlineHandlerNodes`) skips HTML elements whose `on*` names are all covered, so they get no reflector.
+
+- `<body>`/`<frameset>` window-mapped names must never compile in the getter: the dispatcher reads
+  `node['on' + type]` at the body hop, so the handler would fire there and again at the window.
+- A document with no browsing context (DOMParser) must not compile: WPT
+  `uncompiled_event_handler_with_scripting_disabled.html` went red until the getter checked `ownerDocument`.
+- `MANUK_LAZY_HANDLERS=eager` is the measurement control.
