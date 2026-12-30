@@ -23,6 +23,11 @@ fn page(path: &str) -> Option<String> {
 <script>document.getElementById('d').onclick=function(){document.getElementById('o').textContent=confirm('sure?')?'yes':'no';};</script>"#.into(),
         "/nav" => r#"<!doctype html><title>Nav</title><label>A <input type="text"></label><a href="/done?via=link">Go on</a><label>B <input type="text"></label>"#.into(),
         "/late" => r#"<!doctype html><title>Late</title><p id="o">loading</p><script>setTimeout(function(){document.getElementById('o').textContent='ready:42';},700);</script>"#.into(),
+        "/idle" => r#"<!doctype html><title>Idle</title><p>nothing more will happen</p>"#.into(),
+        // FL.A6.d mutants: each still has one thing queued that could change the page.
+        "/timer" => r#"<!doctype html><title>Timer</title><p>armed</p><script>setTimeout(function(){},3600000);</script>"#.into(),
+        "/poll" => r#"<!doctype html><title>Poll</title><p>polling</p><script>setInterval(function(){},500);</script>"#.into(),
+        "/slow" => r#"<!doctype html><title>Slow</title><p id="o">loading</p><script>setTimeout(function(){document.getElementById('o').textContent='ready:99';},9000);</script>"#.into(),
         "/one" => r#"<!doctype html><title>One</title><p>page one</p><a href="/two">Next page</a>"#.into(),
         "/two" => r#"<!doctype html><title>Two</title><p>page two</p>"#.into(),
         _ => return None,
@@ -228,10 +233,44 @@ fn wait_for_text(chrome: bool) {
     assert!(r.starts_with("found text"), "(chrome={chrome}) {r}");
     let t0 = std::time::Instant::now();
     let r = c.tool("wait_for", json!({"text": "never-appears", "timeout": 1}));
+    // FL.A6.d: the engine can read that nothing is queued and says so at once; Chrome waits it out.
+    let want = if chrome {
+        "TIMED OUT"
+    } else {
+        "not present, page idle"
+    };
     assert!(
-        r.starts_with("TIMED OUT") && t0.elapsed().as_secs() < 5,
+        r.starts_with(want) && t0.elapsed().as_secs() < 5,
         "(chrome={chrome}) {r}"
     );
+}
+
+/// FL.A6.d: an absent text on an idle page is answered at once; anything still queued keeps the wait.
+#[test]
+fn wait_for_returns_early_on_an_idle_page() {
+    let base = serve();
+    let mut c = Client::start(false, &[]);
+    c.tool("navigate", json!({"url": format!("{base}/idle")}));
+    let t0 = std::time::Instant::now();
+    let r = c.tool("wait_for", json!({"text": "never-appears", "timeout": 15}));
+    assert!(
+        r.starts_with("not present, page idle") && t0.elapsed().as_millis() < 500,
+        "{:?} {r}",
+        t0.elapsed()
+    );
+    for path in ["/timer", "/poll"] {
+        c.tool("navigate", json!({"url": format!("{base}{path}")}));
+        let t0 = std::time::Instant::now();
+        let r = c.tool("wait_for", json!({"text": "never-appears", "timeout": 2}));
+        assert!(
+            r.starts_with("TIMED OUT") && t0.elapsed().as_secs_f64() >= 2.0,
+            "{path}: {r}"
+        );
+    }
+    // A timer far past the settle horizon still delivers its text to the waiter.
+    c.tool("navigate", json!({"url": format!("{base}/slow")}));
+    let r = c.tool("wait_for", json!({"text": "ready:99", "timeout": 15}));
+    assert!(r.starts_with("found text"), "{r}");
 }
 
 fn back_works(chrome: bool) {

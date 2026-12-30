@@ -344,6 +344,10 @@
   - L96 · Residue, named
   - L108 · The gate
 
+## An idle page cannot grow the awaited text
+`docs/wiki/an-idle-page-cannot-grow-the-awaited-text.md`
+
+
 ## `<span><br><br></span>` reported a box three line boxes tall and as wide as the text before it
 `docs/wiki/an-inline-of-only-breaks.md`
 
@@ -4167,4 +4171,4 @@
 
 
 ---
-3234 sections across 232 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3234 sections across 233 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

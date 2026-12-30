@@ -948,6 +948,12 @@ impl AgentBrowser {
         Pending { fetches, timers }
     }
 
+    /// FL.A6.d: nothing on this session can change the page on its own: the page is idle
+    /// ([`Page::is_idle`]) and no WebSocket is open (a server may push at any time).
+    pub fn is_idle(&self) -> bool {
+        self.ws_send.is_empty() && self.page.as_ref().is_some_and(Page::is_idle)
+    }
+
     /// E-moat — compute the current accessibility tree, diff it against the previous
     /// [`Self::observe_diff`] snapshot, remember the new one, and return the semantic delta.
     /// An agent calls this after an action to learn *what changed* (a dialog opened, a

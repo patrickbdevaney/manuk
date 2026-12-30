@@ -16849,6 +16849,16 @@ impl PageContext {
         }
     }
 
+    /// FL.A6.d: has a script asked for a navigation nobody has taken yet? A peek; [`Self::take_pending_nav`] takes it.
+    pub fn nav_pending(&self, runtime: &mut Runtime) -> bool {
+        let raw_cx = unsafe { runtime.cx().raw_cx() };
+        rooted!(&in(runtime.cx()) let global = self.global.get());
+        let _ar = mozjs::jsapi::JSAutoRealm::new(raw_cx, global.get());
+        (unsafe { eval_in_current_global(raw_cx, "!!globalThis.__pendingNav") })
+            // An unreadable answer counts as pending: the caller then waits, which is always safe.
+            .is_none_or(|v| !v.is_boolean() || v.to_boolean())
+    }
+
     /// W3.12: the page's own pending work, read from its queues: `"<timer delays ms, comma>|<fetch urls, \x01>"`.
     /// Timer delays are relative to the virtual clock; fetches are the callbacks still owed a reply
     /// (queued ones carry their URL). Same string-eval idiom as [`Self::take_pending_nav`].

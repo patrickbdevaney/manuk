@@ -1288,6 +1288,17 @@ pub fn take_script_navigation(_ctx: &PageContext) -> Option<String> {
     None
 }
 
+/// FL.A6.d: a script-requested navigation is waiting for the host. An error counts as waiting.
+#[cfg(feature = "_sm")]
+pub fn nav_pending(ctx: &PageContext) -> bool {
+    with_runtime(|rt| Ok::<_, JsError>(ctx.nav_pending(rt))).unwrap_or(true)
+}
+
+#[cfg(not(feature = "_sm"))]
+pub fn nav_pending(_ctx: &PageContext) -> bool {
+    false
+}
+
 /// W3.12: what `ctx`'s page still has queued, as `(timer delays in virtual ms ascending, fetch urls)`.
 #[cfg(feature = "_sm")]
 pub fn pending_work(ctx: &PageContext) -> (Vec<u32>, Vec<String>) {

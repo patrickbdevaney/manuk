@@ -34,6 +34,11 @@ pub trait Backend {
     fn reveal(&mut self, _node: NodeId) {}
     /// Let the page's queued fetches/timers run (after a scroll, or while idle).
     async fn settle(&mut self) {}
+    /// FL.A6.d: true only when the backend can read its own queues and they are all empty, so the
+    /// page will not change until it is acted on. `false` (the default) means "cannot tell".
+    fn is_idle(&self) -> bool {
+        false
+    }
     /// W3.12: called before an action is dispatched.
     fn begin_act(&mut self) {}
     /// W3.12: let the action's own consequences finish, then say what is still pending, read from the
@@ -322,6 +327,9 @@ impl Backend for AgentBrowser {
     }
     async fn settle(&mut self) {
         AgentBrowser::settle(self).await
+    }
+    fn is_idle(&self) -> bool {
+        AgentBrowser::is_idle(self)
     }
     fn begin_act(&mut self) {
         AgentBrowser::begin_act(self)

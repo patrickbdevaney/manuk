@@ -1693,6 +1693,8 @@ impl<B: Backend> Session<B> {
 
     /// W4.A5: wait until `text` is on the page or `handle` is on it, polling the page's own queues;
     /// `timeout` seconds (default 10, at most 60). A timeout is a result, not an error.
+    /// FL.A6.d: when the wanted thing is absent and the page is idle on two polls running, waiting
+    /// cannot help, so it returns at once with `not present, page idle`.
     async fn wait_for(&mut self, a: &Map<String, Value>) -> Result<String> {
         let text = arg_str(a, "text");
         let handle = arg_str(a, "handle");
@@ -1706,6 +1708,7 @@ impl<B: Backend> Session<B> {
             .clamp(0.0, 60.0);
         let want = text.map(str::to_lowercase);
         let t0 = std::time::Instant::now();
+        let mut idle_polls = 0;
         loop {
             self.b.settle().await;
             let found = match (&want, handle) {
@@ -1729,6 +1732,17 @@ impl<B: Backend> Session<B> {
                     .map(|t| format!("text {t:?}"))
                     .unwrap_or_else(|| format!("{}", handle.unwrap_or("")));
                 return Ok(format!("TIMED OUT after {ms} ms: {what} did not appear (observe to see the page as it is)"));
+            }
+            // Two polls, so work one settle left for the next is picked up before giving up.
+            // Test-only mutant (`MANUK_MUTATE=wait-idle-off`): wait out the timeout, as before FL.A6.d.
+            let idle = self.b.is_idle()
+                && !std::env::var("MANUK_MUTATE").is_ok_and(|v| v == "wait-idle-off");
+            idle_polls = if idle { idle_polls + 1 } else { 0 };
+            if idle_polls >= 2 {
+                let what = text
+                    .map(|t| format!("text {t:?}"))
+                    .unwrap_or_else(|| format!("{}", handle.unwrap_or("")));
+                return Ok(format!("not present, page idle after {ms} ms: {what} is not on the page and no fetch, timer or navigation is pending (observe to see the page as it is)"));
             }
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }

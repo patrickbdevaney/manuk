@@ -1,0 +1,8 @@
+chrome_ver	arm	rep	wait_for_s	all_tools_s	reply
+145.0.7632.116	ctrl	1	15.114	16.466	TIMED OUT after 15020 ms: text "idle" did not appear (observ
+145.0.7632.116	change	1	0.105	1.215	not present, page idle after 103 ms: text "idle" is not on t
+145.0.7632.116	change	2	0.110	0.904	not present, page idle after 106 ms: text "idle" is not on t
+145.0.7632.116	ctrl	2	15.117	15.934	TIMED OUT after 15051 ms: text "idle" did not appear (observ
+145.0.7632.116	ctrl	3	15.099	15.985	TIMED OUT after 15070 ms: text "idle" did not appear (observ
+145.0.7632.116	change	3	0.117	0.921	not present, page idle after 115 ms: text "idle" is not on t
+PASS

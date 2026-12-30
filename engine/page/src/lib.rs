@@ -12885,6 +12885,27 @@ impl Page {
         }
     }
 
+    /// FL.A6.d: **can this page still change by itself?** `true` when nothing is queued that could run: no
+    /// timer at any delay, no fetch owed, no script-requested navigation or `<meta refresh>`, no injected
+    /// script or image load waiting, in this document or any frame. It errs towards `false`.
+    pub fn is_idle(&self) -> bool {
+        let (timers, fetches) = self.pending_work();
+        if !timers.is_empty() || !fetches.is_empty() || self.meta_refresh().is_some() {
+            return false;
+        }
+        if manuk_js::has_pending_image_loads() {
+            return false;
+        }
+        #[cfg(feature = "spidermonkey")]
+        if !self.pending_dynamic_scripts(false).is_empty() {
+            return false;
+        }
+        if self.js.as_ref().is_some_and(manuk_js::nav_pending) {
+            return false;
+        }
+        self.child_pages.values().all(|c| c.is_idle())
+    }
+
     /// Forms a script asked to submit: `(direct, requested)`. See `manuk_js::take_form_submits`.
     ///
     /// A form submitted by **clicking its submit button** joins the `requested` list, not `direct`:
