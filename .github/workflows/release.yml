@@ -141,8 +141,19 @@ jobs:
       # W7.S2.b.a: gate the binary BEFORE it is staged/uploaded: embedded .dep-v0 tree, a complete `cargo audit
       # bin` scan, and SBOM coverage of every embedded crate. The .dep-v0 reader handles ELF (objcopy), PE (section
       # table) and thin Mach-O (__DATA,.dep-v0) — all three targets run it (W7.S2.b.a.a).
+      # FL.S1.e: the check validates the SBOM with the `jsonschema` package, which the runner's own python is not
+      # guaranteed to have. A pinned interpreter plus pinned packages, handed to the script as $PYTHON.
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.12'
+      - name: release-path check python packages
+        shell: bash
+        run: '"${{ steps.py.outputs.python-path }}" -m pip install jsonschema==4.23.0 referencing==0.36.2'
       - name: release-path check (embedded tree, complete audit, SBOM coverage)
         shell: bash
+        env:
+          PYTHON: ${{ steps.py.outputs.python-path }}
         run: |
           BIN="target/${{ matrix.target }}/release/manuk"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"

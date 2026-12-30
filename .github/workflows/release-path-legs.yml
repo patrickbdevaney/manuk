@@ -5,13 +5,16 @@ name: release-path-legs (non-publishing)
 # release.yml runs `scripts/release-path-check.sh` on all three targets, but its windows and macos legs only run on
 # a capability tick, and a run of release.yml publishes a GitHub release. So this file is a COPY of release.yml's
 # build legs (same toolchain, same build line, same release-path step) with NO upload, NO publish, NO
-# contents:write, and NO push/path trigger: it runs only when dispatched by hand.
+# contents:write. It never runs on main: dispatch it by hand, or push a commit to a `ci/release-path` branch
+# (FL.S1.e: the loop host has no API token, so a branch push is how it starts a run).
 #
-#   inputs.mutant = false  → release.yml's build line (`cargo auditable build`). Expect the release-path step GREEN.
-#   inputs.mutant = true   → the same run with `cargo auditable` replaced by plain `cargo build`. Expect the
+#   inputs.mutant = false, branch ci/release-path         → release.yml's build line (`cargo auditable build`). Expect the release-path step GREEN.
+#   inputs.mutant = true,  branch ci/release-path-mutant  → the same run with `cargo auditable` replaced by plain `cargo build`. Expect the
 #                            release-path step RED on both legs (no embedded .dep-v0 tree).
 
 on:
+  push:
+    branches: [ci/release-path, ci/release-path-mutant]
   workflow_dispatch:
     inputs:
       mutant:
@@ -27,6 +30,7 @@ env:
   CARGO_BUILD_JOBS: 2
   CARGO_NET_RETRY: 10
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+  MUTANT: ${{ inputs.mutant == true || github.ref_name == 'ci/release-path-mutant' }}
 
 jobs:
   build:
@@ -55,13 +59,13 @@ jobs:
         with:
           tool: cargo-auditable,cargo-cyclonedx,cargo-audit
       - name: build (cargo auditable, as release.yml)
-        if: inputs.mutant != true
+        if: env.MUTANT != 'true'
         shell: bash
         run: |
           bash scripts/ci-run.sh "release ${{ matrix.target }}" \
             cargo auditable build --release --workspace --no-default-features --target ${{ matrix.target }}
       - name: "build (MUTANT - plain cargo build, no .dep-v0)"
-        if: inputs.mutant == true
+        if: env.MUTANT == 'true'
         shell: bash
         run: |
           bash scripts/ci-run.sh "release-mutant ${{ matrix.target }}" \
@@ -69,11 +73,22 @@ jobs:
       - name: SBOM (CycloneDX)
         shell: bash
         run: (cd shell && cargo cyclonedx --format json --override-filename "${{ matrix.name }}-sbom")
+      # FL.S1.e: the check validates the SBOM with the `jsonschema` package, which the runner's own python is not
+      # guaranteed to have. A pinned interpreter plus pinned packages, handed to the script as $PYTHON.
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.12'
+      - name: release-path check python packages
+        shell: bash
+        run: '"${{ steps.py.outputs.python-path }}" -m pip install jsonschema==4.23.0 referencing==0.36.2'
       - name: release-path check (embedded tree, complete audit, SBOM coverage)
         shell: bash
+        env:
+          PYTHON: ${{ steps.py.outputs.python-path }}
         run: |
           BIN="target/${{ matrix.target }}/release/manuk"
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
-          bash scripts/release-path-check.sh \
+          bash scripts/ci-run.sh "release-path ${{ matrix.target }}" bash scripts/release-path-check.sh \
             --bin "$BIN" \
             --sbom "shell/${{ matrix.name }}-sbom.json"

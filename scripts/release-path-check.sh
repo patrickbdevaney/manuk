@@ -30,14 +30,18 @@ while [ $# -gt 0 ]; do
     *) echo "release-path: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-# python3 on linux/macOS; windows runners may only have `python`
-PYBIN=python3; command -v python3 >/dev/null 2>&1 || PYBIN=python
-PY="$PYBIN -I $ROOT/scripts/release_path.py"
+# $PYTHON if the caller provides one (CI: an interpreter with jsonschema installed); else python3 on
+# linux/macOS; windows runners may only have `python`
+PYBIN="${PYTHON:-python3}"; command -v "$PYBIN" >/dev/null 2>&1 || PYBIN=python
+py() { "$PYBIN" -I "$ROOT/scripts/release_path.py" "$@"; }
 FAIL=0
 say() { echo "release-path: $*"; }
 
+# NOT named TMP: on windows that is the OS temp directory variable, and children inherit it (see ci-run.sh).
+RPTMP="$(mktemp -d)"; trap 'rm -rf "$RPTMP"' EXIT
+
 say "0/6 reader self-test (ELF/PE/Mach-O .dep-v0 readers)"
-$PYBIN -I "$ROOT/scripts/release_path_test.py" >/dev/null 2>&1 || { say "FAIL reader self-test (run scripts/release_path_test.py)"; exit 1; }
+"$PYBIN" -I "$ROOT/scripts/release_path_test.py" >"$RPTMP/selftest.txt" 2>&1 || { tail -20 "$RPTMP/selftest.txt"; say "FAIL reader self-test (run scripts/release_path_test.py)"; exit 1; }
 
 if [ $BUILD = 1 ]; then
   say "1/6 cargo auditable build --release --workspace --no-default-features (jobs ${CARGO_BUILD_JOBS:-default})"
@@ -47,20 +51,19 @@ else say "1/6 build skipped (no --build); checking $BIN"; fi
 [ -f "$BIN" ] || { say "FAIL no binary at $BIN"; exit 1; }
 
 say "2/6 embedded dependency tree (.dep-v0)"
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-if $PY deps "$BIN" > "$TMP/deps.txt"; then
-  N=$(wc -l < "$TMP/deps.txt")
+if py deps "$BIN" > "$RPTMP/deps.txt"; then
+  N=$(wc -l < "$RPTMP/deps.txt")
   if [ "$N" -lt "$MIN_EMBEDDED" ]; then say "FAIL only $N embedded packages (< $MIN_EMBEDDED)"; FAIL=1
   else say "ok $N packages embedded"; fi
 else say "FAIL no embedded tree"; FAIL=1; fi
 
 say "3/6 cargo audit bin (complete scan)"
-cargo audit bin --max-binary-size 209715200 "$BIN" > "$TMP/audit.txt" 2>&1; ARC=$?
-if grep -q "not built with 'cargo auditable'" "$TMP/audit.txt"; then
-  say "FAIL cargo audit bin degraded to panic-string recovery: $(grep -o "the report will be incomplete.*" "$TMP/audit.txt")"; FAIL=1
+cargo audit bin --max-binary-size 209715200 "$BIN" > "$RPTMP/audit.txt" 2>&1; ARC=$?
+if grep -q "not built with 'cargo auditable'" "$RPTMP/audit.txt"; then
+  say "FAIL cargo audit bin degraded to panic-string recovery: $(grep -o "the report will be incomplete.*" "$RPTMP/audit.txt")"; FAIL=1
 elif [ $ARC -ne 0 ]; then
-  say "FAIL cargo audit bin rc=$ARC"; tail -20 "$TMP/audit.txt" | sed 's/^/  | /'; FAIL=1
-else say "ok complete scan, rc=0, $(grep -c '^Crate:' "$TMP/audit.txt") informational advisory warning(s) (unmaintained/unsound, not vulnerabilities)"; fi
+  say "FAIL cargo audit bin rc=$ARC"; tail -20 "$RPTMP/audit.txt" | sed 's/^/  | /'; FAIL=1
+else say "ok complete scan, rc=0, $(grep -c '^Crate:' "$RPTMP/audit.txt") informational advisory warning(s) (unmaintained/unsound, not vulnerabilities)"; fi
 
 if [ $SBOMGEN = 1 ]; then
   say "4/6 cargo cyclonedx (shell/)"
@@ -68,10 +71,10 @@ if [ $SBOMGEN = 1 ]; then
 else say "4/6 SBOM generation skipped (no --sbom-gen); checking $SBOM"; fi
 
 say "5/6 SBOM schema + size"
-$PY sbom "$SBOM" --min "$SBOM_MIN" || FAIL=1
+py sbom "$SBOM" --min "$SBOM_MIN" || FAIL=1
 
 say "6/6 embedded crates covered by the SBOM"
-$PY cover "$BIN" "$SBOM" || FAIL=1
+py cover "$BIN" "$SBOM" || FAIL=1
 
 if [ $FAIL = 0 ]; then say "PASS"; else say "FAIL"; fi
 exit $FAIL

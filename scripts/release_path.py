@@ -120,14 +120,14 @@ def sbom_components(doc):
 def load_sbom(path, min_components):
     import jsonschema  # local import: `deps` must work without it
     from referencing import Registry, Resource
-    schema = json.load(open(os.path.join(SCHEMA_DIR, "bom-1.3.schema.json")))
-    spdx = json.load(open(os.path.join(SCHEMA_DIR, "spdx.schema.json")))
+    schema = json.load(open(os.path.join(SCHEMA_DIR, "bom-1.3.schema.json"), encoding="utf-8"))
+    spdx = json.load(open(os.path.join(SCHEMA_DIR, "spdx.schema.json"), encoding="utf-8"))
     reg = Registry().with_resources([
         ("spdx.schema.json", Resource.from_contents(spdx)),
         ("http://cyclonedx.org/schema/spdx.schema.json", Resource.from_contents(spdx)),
     ])
     try:
-        doc = json.load(open(path))
+        doc = json.load(open(path, encoding="utf-8"))
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"release-path: {path}: not JSON: {e}")
     v = jsonschema.Draft7Validator(schema, registry=reg)
