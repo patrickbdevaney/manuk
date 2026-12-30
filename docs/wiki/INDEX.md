@@ -198,6 +198,10 @@
   - L35 · ⚠ And the system-font path is deliberately left coarse
   - L53 · What the gates cover, and one that had to move
 
+## A grouping rule has its own `cssRules`, and a rule keeps its identity
+`docs/wiki/a-grouping-rule-has-its-own-css-rules.md`
+
+
 ## A GUI tab in its own renderer paints from shipped frames
 `docs/wiki/a-gui-tab-in-its-own-renderer-paints-from-shipped-frames.md`
 
@@ -4198,4 +4202,4 @@
 
 
 ---
-3241 sections across 238 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 239 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
