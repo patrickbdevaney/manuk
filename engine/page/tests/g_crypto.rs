@@ -63,6 +63,23 @@ const HTML: &str = r#"<!doctype html><html><body><div id="out">-</div><script>
     try { crypto.getRandomValues(new Float64Array(4)); } catch (e) { threw2 = true; }
     r.push('typeThrow:' + threw2);
 
+    // 8. A SUBCLASS of an integer view is an integer view (Buffer polyfills; walmart, tiktok).
+    var sub = false;
+    try {
+      class Buf extends Uint8Array {}
+      var b = new Buf(32);
+      sub = crypto.getRandomValues(b) === b && b.some(function(v) { return v !== 0; });
+    } catch (e) {}
+    r.push('subclass:' + sub);
+
+    // 9. A look-alike that only CLAIMS the constructor name must still throw.
+    var threw3 = false;
+    try {
+      crypto.getRandomValues({ constructor: { name: 'Uint8Array' }, byteLength: 4,
+        byteOffset: 0, buffer: new ArrayBuffer(4) });
+    } catch (e) { threw3 = e.name === 'TypeMismatchError'; }
+    r.push('fakeThrow:' + threw3);
+
     document.getElementById('out').textContent = r.join(' ');
   </script></body></html>"#;
 
@@ -83,6 +100,8 @@ fn crypto_random_is_a_real_csprng_and_correctly_shaped() {
         "entropy:true", // independent draws differ (source is not stuck/zero)
         "quota:true",  // > 65536 bytes throws QuotaExceededError
         "typeThrow:true", // a Float64Array throws TypeMismatchError
+        "subclass:true", // a Uint8Array subclass is filled, not rejected
+        "fakeThrow:true", // the type is the internal slot, not `constructor.name`
     ] {
         assert!(
             got.contains(claim),

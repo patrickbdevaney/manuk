@@ -593,6 +593,10 @@
   - L30 · The rule
   - L56 · What it did NOT fix, with the numbers
 
+## A typed array is known by its internal slot, not `constructor.name`
+`docs/wiki/a-typed-array-is-known-by-its-internal-slot.md`
+
+
 ## A work order that cannot say which term is *capable* of closing the gap will rank the wrong one
 `docs/wiki/a-work-order-must-be-ranked-by-headroom.md`
 
@@ -4202,4 +4206,4 @@
 
 
 ---
-3241 sections across 239 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 240 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

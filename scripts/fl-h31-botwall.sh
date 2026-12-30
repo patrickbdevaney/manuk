@@ -6,11 +6,11 @@ OUT=${1:?outdir}; mkdir -p "$OUT"
 PIN=${MANUK_CHROME_PIN:-145.0.7632.116}
 CH=$HOME/.local/chrome-cft/$PIN/chrome-linux64/chrome
 BIN=target/release/manuk
-SITES="h10:https://apnews.com/ h20:https://www.amazon.com/ h22:https://www.etsy.com/ h36:https://stackoverflow.com/ h43:https://www.paypal.com/signin h14:https://www.twitch.tv/"
+SITES=${SITES:-"h10:https://apnews.com/ h20:https://www.amazon.com/ h22:https://www.etsy.com/ h36:https://stackoverflow.com/ h43:https://www.paypal.com/signin h14:https://www.twitch.tv/"}
 for s in $SITES; do
   id=${s%%:*}; url=${s#*:}
   touch .git/sprint-working 2>/dev/null
-  timeout 150 $BIN render "$url" -o "$OUT/$id.png" --width 1280 --height 720 > "$OUT/$id.manuk.txt" 2>"$OUT/$id.manuk.err"
+  timeout 150 $BIN render "$url" -o "$OUT/$id.png" --width 1280 --height 720 ${RENDER_FLAGS:-} > "$OUT/$id.manuk.txt" 2>"$OUT/$id.manuk.err"
   mt=$(sed -n 's/^Rendered: //p' "$OUT/$id.manuk.txt" | head -1)
   mh=$(sed -n 's/.*content height \([0-9]*\)px.*/\1/p' "$OUT/$id.manuk.txt" | head -1)
   timeout 90 $CH --headless=new --no-sandbox --disable-gpu --incognito --dump-dom "$url" > "$OUT/$id.chrome.html" 2>"$OUT/$id.chrome.err"

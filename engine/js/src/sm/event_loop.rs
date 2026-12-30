@@ -6235,6 +6235,11 @@ const PRELUDE: &str = r#"
           Int16Array: 1, Uint16Array: 1, Int32Array: 1, Uint32Array: 1,
           BigInt64Array: 1, BigUint64Array: 1
         };
+        // The view's type is its internal slot, read through %TypedArray%'s own `@@toStringTag` getter
+        // (undefined for anything else). `constructor.name` is page-controlled: a `Buffer` polyfill or
+        // any `class X extends Uint8Array` was rejected, which blanked walmart.com and tiktok.com.
+        var __viewTag = Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
         // Hash `bytes` with the host's pure-Rust digest, returning a Uint8Array. The building block for
         // HMAC below (which is just SHA over key-padded blocks — a standard composition of the existing
         // correct hash, NOT a hand-rolled primitive).
@@ -6273,8 +6278,7 @@ const PRELUDE: &str = r#"
         };
         globalThis.crypto = {
           getRandomValues: function(a) {
-            var ctor = (a && a.constructor && a.constructor.name) || '';
-            if (!a || typeof a.byteLength !== 'number' || typeof a.buffer === 'undefined' || !__INT_VIEWS[ctor]) {
+            if (!__INT_VIEWS[__viewTag.call(a)]) {
               throw __mkCryptoErr('TypeMismatchError',
                 "Failed to execute 'getRandomValues' on 'Crypto': the provided ArrayBufferView is not an integer-typed array");
             }

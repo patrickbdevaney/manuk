@@ -5,7 +5,7 @@ Reads docs/sprint/fl/botwall/<id>.chrome.html.gz (the Chrome --dump-dom of one p
 expected verdict for each site. A Chrome capture counts as walled iff it is a challenge shell:
 challenge-vendor markers present AND under 60 visible words. verdict 'noref' requires walled; 'engine-fix'
 requires NOT walled. Exit 1 on any mismatch.
-usage: python3 -I scripts/fl-h31-botwall-check.py [--force-verdict ID=VERDICT ...]   (red-proof: forced mismatch)
+usage: python3 -I scripts/fl-h31-botwall-check.py [--set h15] [--force-verdict ID=VERDICT ...]   (red-proof: forced mismatch)
 """
 import gzip, html, re, sys, os
 
@@ -20,6 +20,14 @@ SITES = [
     ("h43", "https://www.paypal.com/signin", "noref"),
     ("h14", "https://www.twitch.tv/", "engine-fix"),
 ]
+# FL.H1.5 engine-blank sites (`--set h15`); verdicts pre-registered from RESTRUCTURE-2026-12-28.md before
+# capture. Two came out wrong (h23 served, h78 challenged): recorded findings, so this set exits 1.
+# Their captures are sanitized to vendor markers + one "w" per visible word (no page text, no tokens).
+SITES_H15 = [
+    ("h23", "https://www.walmart.com/", "noref"),
+    ("h54", "https://www.tiktok.com/", "engine-fix"),
+    ("h78", "https://www.mapquest.com/", "engine-fix"),
+]
 VENDOR_RE = re.compile(r"cf-chl|challenge-platform|Just a moment|captcha-delivery|datadome|awsWafCookieDomainList|gokuProps|x-kpsdk", re.I)
 
 def visible(s):
@@ -28,9 +36,10 @@ def visible(s):
 
 def main():
     force = dict(a.split("=", 1) for a in sys.argv[1:] if "=" in a)
+    sites = SITES_H15 if "--set" in sys.argv and "h15" in sys.argv else SITES
     bad = 0
     print("id\turl\tvendor_markers\tvisible_words\tchrome_walled\tverdict\tchrome_ver")
-    for sid, url, expect in SITES:
+    for sid, url, expect in sites:
         s = gzip.open(os.path.join(BASE, sid + ".chrome.html.gz"), "rt", encoding="utf-8", errors="replace").read()
         markers = sorted(set(m.lower() for m in VENDOR_RE.findall(s)))
         words = len(visible(s))

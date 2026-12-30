@@ -1,0 +1,16 @@
+id	url	vendor_markers	visible_words	chrome_walled	verdict	chrome_ver
+h23	https://www.walmart.com/	-	539	no	noref	145.0.7632.116	MISMATCH
+h54	https://www.tiktok.com/	-	268	no	engine-fix	145.0.7632.116
+h78	https://www.mapquest.com/	awswafcookiedomainlist,gokuprops	0	yes	engine-fix	145.0.7632.116	MISMATCH
+mismatches=2
+
+site	run	visible_words	chrome_ver
+h23	1	482	145.0.7632.116
+h23	2	482	145.0.7632.116
+h23	3	482	145.0.7632.116
+h54	1	107	145.0.7632.116
+h54	2	93	145.0.7632.116
+h54	3	97	145.0.7632.116
+h78	1	316	145.0.7632.116
+h78	2	316	145.0.7632.116
+h78	3	270	145.0.7632.116
