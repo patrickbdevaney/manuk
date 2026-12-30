@@ -1,0 +1,7 @@
+h60 r1 video          usable   D=1.1 ink_ratio=1.01 cold=25.6s rss=1124.1 p95=3.05
+h60 r2 video          usable   D=1.1 ink_ratio=1.01 cold=24.2s rss=1122.0 p95=3.12
+h60 r3 video          usable   D=1.1 ink_ratio=1.01 cold=30.4s rss=1193.4 p95=5.18
+frozen h60 ref-retry: failed (no reference after first capture)
+frozen h60 r1 video          noref    no usable Chrome reference cold=29.9s rss=1178.1 p95=3.13
+frozen h60 r2 video          noref    no usable Chrome reference cold=29.9s rss=1191.5 p95=2.75
+frozen h60 r3 video          noref    no usable Chrome reference cold=24.2s rss=1121.5 p95=2.67

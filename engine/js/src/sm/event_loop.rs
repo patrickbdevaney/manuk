@@ -5026,7 +5026,7 @@ const PRELUDE: &str = r#"
       // The two live-list interfaces behind `document.styleSheets` and `sheet.cssRules`.
       iface('StyleSheetList', function (o) {
         return !!o && typeof o === 'object' && typeof o.length === 'number'
-               && typeof o.item === 'function' && (o.length === 0 || !!(o[0] && o[0].cssRules));
+               && typeof o.item === 'function' && (o.length === 0 || !!(o[0] && ('ownerNode' in o[0] || 'replaceSync' in o[0])));
       });
       iface('CSSRuleList', function (o) {
         return !!o && typeof o === 'object' && typeof o.length === 'number'
@@ -6899,7 +6899,7 @@ const PRELUDE: &str = r#"
         //   it at all. Two implementations of "what a CSS rule is" is exactly the drift this file
         //   keeps paying for elsewhere.
         globalThis.__splitRules = __splitRules;
-        var __ruleOf = function (text, sheet, readText, writeBlock, writeSel) {
+        var __ruleOf = function (text, sheet, readText, writeBlock, writeSel, writeText) {
           var i = text.indexOf('{');
           var isAt = text.charAt(0) === '@';
           // ⚠ **THE AT-RULE TYPE IS THE KEYWORD, NOT A CONSTANT.** Every at-rule answered `4`
@@ -6925,7 +6925,7 @@ const PRELUDE: &str = r#"
           var rule = {
             get cssText() { return readText ? readText() : text; },
             type: isAt ? atType : 1,
-            parentStyleSheet: sheet,
+            parentStyleSheet: typeof sheet === 'function' ? sheet() : sheet,
             parentRule: null
           };
           // ⚠ **ONLY A STYLE RULE GETS A `selectorText`** — the same rule the `style` member below
@@ -6982,98 +6982,173 @@ const PRELUDE: &str = r#"
               }
             });
           }
+          // ── **A GROUPING RULE HAS ITS OWN `cssRules` (FL.H1.6.a).** Stitches (disneyplus.com) does
+          // `sheet.insertRule('@media{}')`, keeps `sheet.cssRules[i]` and reads
+          // `group.cssRules.length` at start-up. With no list here that threw, Next.js replaced the
+          // page with its error screen, and the site painted blank. The inner list is the SAME
+          // `__ruleList` the sheet uses, over this rule's block, so a rule inserted into a group
+          // reaches the cascade through the element's text like any other write.
+          if (isAt && i >= 0 && writeText && /^@(media|supports|layer|container|scope|starting-style)(?![-\w])/i.test(text)) {
+            var inner = null;
+            var innerList = function () {
+              if (inner === null) {
+                inner = __ruleList(function () {
+                  var cur = readText(), a = cur.indexOf('{'), b = cur.lastIndexOf('}');
+                  return a < 0 ? '' : cur.slice(a + 1, b > a ? b : cur.length);
+                }, function (next) {
+                  var cur = readText(), a = cur.indexOf('{');
+                  if (a >= 0) { writeText(cur.slice(0, a + 1) + next + '}'); }
+                }, sheet, rule);
+              }
+              return inner;
+            };
+            Object.defineProperty(rule, 'cssRules', {
+              configurable: true, enumerable: true, get: function () { return innerList().sync(); }
+            });
+            rule.insertRule = function (t, index) { return innerList().insert(t, index); };
+            rule.deleteRule = function (index) { innerList().remove(index); };
+          }
           return rule;
         };
         globalThis.__ruleOf = __ruleOf;
 
-        var __makeSheet = function (el) {
-          // **ONE `CSSRuleList` per sheet — the SAME rule as `el.sheet === el.sheet` one level up,
-          // which was reasoned about there and NOT applied here.** `cssRules` re-derived the list
-          // from `el.textContent` on every read, which makes it correctly LIVE but mints a NEW array
-          // each time, so `sheet.cssRules !== sheet.cssRules` and any code that binds the list once
-          // reads a snapshot frozen at bind time:
-          //
-          //     const {cssRules} = sheet;      // ← captured here
-          //     sheet.insertRule(sel + "{}");
-          //     cssRules.length                // ← still 0, forever
-          //
-          // That destructuring is not exotic — it is what WPT's own `parsing-testcommon.js` does, so
-          // **201 of the 392 subtests in `css/selectors/parsing` failed on `Sheet should have 1
-          // rule`** while the selector engine was innocent and `insertRule` worked perfectly.
-          //
-          // Kept in the closure rather than as a property on the array so the list stays a clean
+        // ── **ONE LIVE `CSSRuleList` OVER A BLOCK OF RULE TEXT** — a sheet's, or a grouping rule's.
+        // `read()` is the block's text now, `write(text)` stores it.
+        //
+        // **One list object per owner — the SAME rule as `el.sheet === el.sheet` one level up.**
+        // Re-deriving a new array on every read is correctly LIVE, but any code that binds the list
+        // once then reads a snapshot frozen at bind time:
+        //
+        //     const {cssRules} = sheet;      // ← captured here
+        //     sheet.insertRule(sel + "{}");
+        //     cssRules.length                // ← still 0, forever
+        //
+        // That destructuring is not exotic — it is what WPT's own `parsing-testcommon.js` does, so
+        // **201 of the 392 subtests in `css/selectors/parsing` failed on `Sheet should have 1
+        // rule`** while the selector engine was innocent and `insertRule` worked perfectly.
+        //
+        // **A rule keeps its identity when the list moves under it (FL.H1.6.a).** Each rule object
+        // reads and writes through a `slot` holding its current index, and `insert`/`remove` shift
+        // the slots with the rules. Bound to a fixed index, a held `@media` group addressed its
+        // neighbour after the next `insertRule` in front of it.
+        var __ruleList = function (read, write, sheet, parentRule) {
+          // Held in the closure rather than as properties on the array so the list stays a clean
           // indexed collection — a `__src` expando would show up in `Object.keys`/`for…in`.
-          var __rules = null, __rulesSrc = null, __rulesParts = [];
+          var rules = [], src = null, parts = [], slots = [];
+          rules.item = function (n) { return this[n] === undefined ? null : this[n]; };
           // The split of the LAST text seen, keyed by that text. `insertRule` used to split the
-          // whole sheet, join it, and then `__syncRules` split it AGAIN and rebuilt every rule
-          // object: O(sheet) per rule, O(n^2) for a CSS-in-JS runtime that appends rules one at a
-          // time (twitch: ~2.2 s of event-loop time). Callers must treat the returned array as
-          // read-only; the mutating ones take a `.slice()`.
-          var __pc = null, __pcSrc = null;
-          var __partsOf = function (src) {
-            if (__pc === null || __pcSrc !== src) { __pc = __splitRules(src); __pcSrc = src; }
-            return __pc;
+          // whole sheet, join it, and then split it AGAIN and rebuild every rule object: O(sheet)
+          // per rule, O(n^2) for a CSS-in-JS runtime that appends rules one at a time (twitch:
+          // ~2.2 s of event-loop time). Callers must treat the returned array as read-only; the
+          // mutating ones take a `.slice()`.
+          var pc = null, pcSrc = null;
+          var partsOf = function (text) {
+            if (pc === null || pcSrc !== text) { pc = __splitRules(text); pcSrc = text; }
+            return pc;
           };
-          var __srcNow = function () { return el.textContent == null ? '' : String(el.textContent); };
-          // Write a new rule list back and, when the element reads back exactly what was written,
-          // seed the split cache so the next read does not re-split.
-          var __commit = function (list) {
+          // Write a new rule list back and, when it reads back exactly what was written, seed the
+          // split cache so the next read does not re-split.
+          var commit = function (list) {
             var next = list.join('\n');
-            el.textContent = next;
-            if (__srcNow() === next) { __pc = list; __pcSrc = next; }
+            write(next);
+            if (read() === next) { pc = list; pcSrc = next; }
           };
-          var __mkRule = function (sheetObj, text, i) {
-            // ⚠ The read/write pair is bound to the rule's INDEX, not to its text, so a rule a
-            // caller is still holding keeps reading and writing the LIVE sheet after this list
-            // has been rebuilt underneath it. Binding the text instead would hand out a rule
-            // whose `.style` silently addresses a sheet that no longer exists.
-            return __ruleOf(text, sheetObj, function () {
-              var cur = __partsOf(__srcNow());
-              return cur[i] === undefined ? '' : cur[i];
-            }, function (block) {
-              var cur = __partsOf(__srcNow()).slice();
-              if (cur[i] === undefined) { return; }
-              var t = cur[i], b = t.indexOf('{');
-              if (b < 0) { return; }
-              cur[i] = t.slice(0, b + 1) + ' ' + block + ' }';
-              __commit(cur);
-              __syncRules(sheetObj);   // a BOUND `cssRules` must see this without a re-read
+          // One rule's text changed: store it, and leave every rule object where it is — they read
+          // the text live, so there is nothing to rebuild.
+          var replace = function (at, text) {
+            sync();
+            var cur = partsOf(read()).slice();
+            if (cur[at] === undefined) { return; }
+            cur[at] = text;
+            commit(cur);
+            parts = cur;
+            src = pc === cur ? read() : null;   // not seeded: the next read re-splits
+          };
+          var mk = function (text, slot) {
+            var readText = function () {
+              var cur = partsOf(read())[slot.i];
+              return cur === undefined ? '' : cur;
+            };
+            var writeText = function (t) { replace(slot.i, t); };
+            var r = __ruleOf(text, sheet, readText, function (block) {
+              var t = readText(), b = t.indexOf('{');
+              if (b >= 0) { writeText(t.slice(0, b + 1) + ' ' + block + ' }'); }
             }, function (sel) {
               // The SELECTOR half of the same write, and it did not exist: `selectorText` was a
               // plain data property, so assigning to it updated the rule OBJECT and left the
               // sheet — and therefore the cascade — untouched.
-              var cur = __partsOf(__srcNow()).slice();
-              if (cur[i] === undefined) { return; }
-              var t = cur[i], b = t.indexOf('{');
-              if (b < 0) { return; }
-              cur[i] = sel + ' ' + t.slice(b);
-              __commit(cur);
-              __syncRules(sheetObj);
-            });
+              var t = readText(), b = t.indexOf('{');
+              if (b >= 0) { writeText(sel + ' ' + t.slice(b)); }
+            }, writeText);
+            r.parentRule = parentRule;
+            return r;
           };
-          // Refresh the ONE list in place from the element's text. Called from the `cssRules`
-          // getter AND from `insertRule`/`deleteRule` — the getter alone is not enough, because the
-          // whole point is a reference someone is holding: `cssRules.length` on a bound list runs
-          // no accessor of ours, so a mutation must PUSH the update rather than wait to be asked.
-          // INCREMENTAL: rules in the common prefix (same index, same text) are kept; only the
-          // tail from the first difference is rebuilt, so an append builds exactly one rule.
-          var __syncRules = function (sheetObj) {
-            var src = __srcNow();
-            if (__rules === null) {
-              __rules = [];
-              __rules.item = function (n) { return this[n] === undefined ? null : this[n]; };
+          // Refresh the ONE list in place from the text. Called from the `cssRules` getter AND from
+          // `insert`/`remove` — the getter alone is not enough, because the whole point is a
+          // reference someone is holding: `cssRules.length` on a bound list runs no accessor of
+          // ours. INCREMENTAL: rules in the common prefix (same index, same text) are kept; only
+          // the tail from the first difference is rebuilt.
+          var sync = function () {
+            var now = read();
+            if (src !== now) {
+              var next = partsOf(now);
+              var k = 0, m = Math.min(next.length, parts.length);
+              while (k < m && next[k] === parts[k]) { k++; }
+              for (var i = k; i < next.length; i++) {
+                slots[i] = { i: i };
+                rules[i] = mk(next[i], slots[i]);
+              }
+              rules.length = slots.length = next.length;   // truncates when rules were deleted
+              parts = next;
+              src = now;
             }
-            if (__rulesSrc !== src) {
-              var parts = __partsOf(src);
-              var k = 0, m = Math.min(parts.length, __rulesParts.length);
-              while (k < m && parts[k] === __rulesParts[k]) { k++; }
-              for (var i = k; i < parts.length; i++) { __rules[i] = __mkRule(sheetObj, parts[i], i); }
-              __rules.length = parts.length;   // truncates when rules were deleted
-              __rulesParts = parts;
-              __rulesSrc = src;
-            }
-            return __rules;
+            return rules;
           };
+          // Move the objects with the text after `insert`/`remove` wrote `list`.
+          var moved = function (list, at) {
+            for (var j = at; j < slots.length; j++) { slots[j].i = j; }
+            parts = list;
+            src = pc === list ? read() : null;
+          };
+          return {
+            sync: sync,
+            insert: function (text, index) {
+              sync();
+              var list = partsOf(read()).slice();
+              var at = (index === undefined || index === null) ? 0 : Number(index);
+              // The spec throws IndexSizeError past the end. A CSS-in-JS runtime relies on that to
+              // discover its own bookkeeping is wrong; silently clamping would hide the bug in the
+              // library inside a bug in the browser.
+              if (!(at >= 0 && at <= list.length)) { throw new Error('IndexSizeError'); }
+              var t = String(text).trim();
+              list.splice(at, 0, t);
+              commit(list);
+              var slot = { i: at };
+              slots.splice(at, 0, slot);
+              rules.splice(at, 0, mk(t, slot));
+              moved(list, at);
+              return at;
+            },
+            remove: function (index) {
+              sync();
+              var list = partsOf(read()).slice();
+              var at = Number(index);
+              if (!(at >= 0 && at < list.length)) { throw new Error('IndexSizeError'); }
+              list.splice(at, 1);
+              commit(list);
+              slots[at].i = -1;
+              slots.splice(at, 1);
+              rules.splice(at, 1);
+              moved(list, at);
+            }
+          };
+        };
+        globalThis.__ruleList = __ruleList;
+
+        var __makeSheet = function (el) {
+          var list = __ruleList(function () {
+            return el.textContent == null ? '' : String(el.textContent);
+          }, function (next) { el.textContent = next; }, function () { return sheet; }, null);
           var sheet = {
             ownerNode: el,
             ownerRule: null,
@@ -7109,27 +7184,9 @@ const PRELUDE: &str = r#"
             },
             // Still LIVE — the element's text remains the single source of truth — but refreshed
             // IN PLACE, so the identity every consumer holds survives the update.
-            get cssRules() { return __syncRules(this); },
-            insertRule: function (text, index) {
-              var list = __partsOf(__srcNow()).slice();
-              var at = (index === undefined || index === null) ? 0 : Number(index);
-              // The spec throws IndexSizeError past the end. A CSS-in-JS runtime relies on that to
-              // discover its own bookkeeping is wrong; silently clamping would hide the bug in the
-              // library inside a bug in the browser.
-              if (!(at >= 0 && at <= list.length)) { throw new Error('IndexSizeError'); }
-              list.splice(at, 0, String(text).trim());
-              __commit(list);
-              __syncRules(this);   // a BOUND `cssRules` must see this without being re-read
-              return at;
-            },
-            deleteRule: function (index) {
-              var list = __partsOf(__srcNow()).slice();
-              var at = Number(index);
-              if (!(at >= 0 && at < list.length)) { throw new Error('IndexSizeError'); }
-              list.splice(at, 1);
-              __commit(list);
-              __syncRules(this);   // same reason as `insertRule`
-            },
+            get cssRules() { return list.sync(); },
+            insertRule: function (text, index) { return list.insert(text, index); },
+            deleteRule: function (index) { list.remove(index); },
             // Legacy IE aliases. styled-components and emotion both still probe for them on old
             // paths, and a runtime that finds neither `insertRule` nor `addRule` gives up entirely.
             addRule: function (sel, decl, index) {
@@ -8008,52 +8065,20 @@ const PRELUDE: &str = r#"
           }
           return keep.join('\n');
         };
-        var __rebuild = function (sheet) {
-          var out = [];
-          if (typeof globalThis.__splitRules === 'function' && typeof globalThis.__ruleOf === 'function') {
-            var parts = globalThis.__splitRules(sheet._text || '');
-            for (var i = 0; i < parts.length; i++) {
-              out.push(globalThis.__ruleOf(parts[i], sheet, (function (idx) {
-                return function () {
-                  var cur = globalThis.__splitRules(sheet._text || '');
-                  return cur[idx] === undefined ? '' : cur[idx];
-                };
-              })(i), (function (idx) {
-                return function (block) {
-                  var cur = globalThis.__splitRules(sheet._text || '');
-                  if (cur[idx] === undefined) { return; }
-                  var t = cur[idx], b = t.indexOf('{');
-                  if (b < 0) { return; }
-                  cur[idx] = t.slice(0, b + 1) + ' ' + block + ' }';
-                  sheet._text = cur.join('\n');
-                  __rebuild(sheet);
-                };
-              })(i), (function (idx) {
-                return function (sel) {
-                  var cur = globalThis.__splitRules(sheet._text || '');
-                  if (cur[idx] === undefined) { return; }
-                  var t = cur[idx], b = t.indexOf('{');
-                  if (b < 0) { return; }
-                  cur[idx] = sel + ' ' + t.slice(b);
-                  sheet._text = cur.join('\n');
-                  __rebuild(sheet);
-                };
-              })(i)));
-            }
-          }
-          sheet.cssRules.length = 0;
-          for (var k = 0; k < out.length; k++) { sheet.cssRules.push(out[k]); }
-        };
         globalThis.CSSStyleSheet = function CSSStyleSheet() {
-          this.cssRules = [];
+          var self = this;
+          this._text = '';
+          var list = globalThis.__ruleList(function () { return self._text; },
+                                function (next) { self._text = next; }, self, null);
+          Object.defineProperty(this, '__list', { value: list });
+          this.cssRules = list.sync();
           // ⚠ `rules` is the LEGACY ALIAS and must be the SAME array, not a copy — a caller that
           //   holds `sheet.rules` across a mutation is holding the live list.
           this.rules = this.cssRules;
-          this._text = '';
         };
         globalThis.CSSStyleSheet.prototype.replaceSync = function(text) {
           this._text = __dropImports(text);
-          __rebuild(this);
+          this.__list.sync();
         };
         globalThis.CSSStyleSheet.prototype.replace = function(text) {
           this.replaceSync(text);
@@ -8068,18 +8093,10 @@ const PRELUDE: &str = r#"
             err.name = 'SyntaxError';
             throw err;
           }
-          var parts = (typeof globalThis.__splitRules === 'function') ? globalThis.__splitRules(this._text || '') : [];
-          var at = index === undefined ? parts.length : index;
-          parts.splice(at, 0, t);
-          this._text = parts.join('\n');
-          __rebuild(this);
-          return at;
+          return this.__list.insert(t, index === undefined ? this.cssRules.length : index);
         };
         globalThis.CSSStyleSheet.prototype.deleteRule = function(i) {
-          var parts = (typeof globalThis.__splitRules === 'function') ? globalThis.__splitRules(this._text || '') : [];
-          parts.splice(i, 1);
-          this._text = parts.join('\n');
-          __rebuild(this);
+          this.__list.remove(i);
         };
       }
       if (typeof document !== 'undefined' && !('adoptedStyleSheets' in document)) {
