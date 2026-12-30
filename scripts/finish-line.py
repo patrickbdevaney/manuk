@@ -90,7 +90,12 @@ SOURCES = {
          ("re", r"(hot loop full \d+ / baseline \d+ / jitless \d+ ms)", 1)),
         ("agent-mode default", "docs/sprint/JOURNAL.md", r"^JIT\.BASE: ", ("re", r"(baseline JIT tiers on)", 1)),
     ]),
-    "S1": dict(note="fuzz campaign (SECURITY-SCORECARD); isolation default and release-path legs from the journal", fields=[
+    "S1": dict(note="fuzz campaign (SECURITY-SCORECARD); isolation default and release-path legs from the journal; "
+                    "consent bypasses from scripts/consent-redteam.sh (manuk-mcp red-team, bypass/cases)", fields=[
+        ("consent bypasses, operator grants on", "docs/sprint/fl/s1g/CONSENT-REDTEAM.tsv", r"^total\tgranted\t",
+         ("re", r"granted\t(\d+/\d+)", 1)),
+        ("consent bypasses, no grant flags", "docs/sprint/fl/s1g/CONSENT-REDTEAM.tsv", r"^total\tdefault\t",
+         ("re", r"default\t(\d+/\d+)", 1)),
         ("fuzz targets", "docs/sprint/w7/SECURITY-SCORECARD.md", r"^Totals:", ("re", r"Totals: (\d+) targets", 1)),
         ("open findings", "docs/sprint/w7/SECURITY-SCORECARD.md", r"^Totals:", ("re", r", (\d+) findings", 1)),
         ("cross-site isolation default", "docs/sprint/JOURNAL.md", r"^FL\.S1: ", ("re", r"(default NOT flipped)", 1)),

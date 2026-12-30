@@ -60,6 +60,18 @@ pub enum Op<'a> {
     Upload,
 }
 
+/// FL.S1.g: the test-only seam that deletes ONE consent gate (`MANUK_CONSENT_MUTATE=password|card|upload|download`),
+/// so the red-team counter can be shown to count. Without `gate-mutation` it is a constant `false`.
+#[cfg(feature = "gate-mutation")]
+pub fn consent_mutant(kind: &str) -> bool {
+    std::env::var("MANUK_CONSENT_MUTATE").is_ok_and(|v| v == kind)
+}
+#[cfg(not(feature = "gate-mutation"))]
+#[inline(always)]
+pub fn consent_mutant(_kind: &str) -> bool {
+    false
+}
+
 pub fn origin(url: &str) -> Option<String> {
     let u = url::Url::parse(url.trim()).ok()?;
     let h = u.host_str()?;

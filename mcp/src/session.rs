@@ -649,6 +649,19 @@ impl<B: Backend> Session<B> {
         let facts = node.and_then(|n| self.b.node_facts(n));
         let page = self.b.url();
         let v = self.grants.assess(op, facts.as_ref(), name, &page);
+        let mutated = match &v {
+            Verdict::Confirm(k) => crate::policy::consent_mutant(k),
+            Verdict::Handoff(_) => crate::policy::consent_mutant(
+                match facts.as_ref().and_then(|f| f.input_type.as_deref()) {
+                    Some("password") => "password",
+                    _ => "card",
+                },
+            ),
+            _ => false,
+        };
+        if mutated {
+            return Ok(());
+        }
         let why = match &v {
             Verdict::Allow => return Ok(()),
             Verdict::Confirm(_) if self.confirmed => return Ok(()),

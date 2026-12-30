@@ -657,7 +657,9 @@ impl<B: Backend> Hub<B> {
     pub async fn call(&mut self, tool: &str, args: &Map<String, Value>) -> Result<Output, String> {
         // W7.S1: the one grant choke point, before any action. (`MANUK_GRANT_MUTATE=hub` is the
         // test-only mutant that skips it; mcp/tests/grant_choke.rs must go red under it.)
-        if !manuk_agent::capabilities::grant_mutant("hub") {
+        if !(manuk_agent::capabilities::grant_mutant("hub")
+            || tool == "upload" && crate::policy::consent_mutant("upload"))
+        {
             manuk_agent::capabilities::check_tool(tool, args, &self.grants.caps)
                 .map_err(|d| format!("refused: {d}"))?;
         }
