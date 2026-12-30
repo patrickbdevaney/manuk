@@ -220,6 +220,7 @@ _launch fh110b cargo test -q -p manuk-page --features stylo,spidermonkey --test 
 _launch fh110c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_grid_clipped_item
 _launch fh110d cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_lang_pseudo
 _launch fh110e cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_background_size_auto
+_launch fh110f cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110b_filled_animation_end
 _launch gif cargo test -q -p manuk-page --features stylo,spidermonkey --test g_iframe
 _launch gxfm cargo test -q -p manuk-page --features stylo,spidermonkey --test g_cross_origin_frame_message
 _launch glsd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_load_event_stops_at_document
@@ -641,7 +642,7 @@ if [ -n "$FH13A" ]; then ok "server-rendered app unhides: $FH13A"; else bad "fl_
 
 head_ "FL.H1.10 · hidden content stays hidden, clipped items do not widen grids, :lang and auto background-size work"
 # office.com painted closed menus and a black box over its headline; ikea.com's marquee made a 2261px grid.
-for fh110 in fh110a fh110b fh110c fh110d fh110e; do
+for fh110 in fh110a fh110b fh110c fh110d fh110e fh110f; do
   FH110=$(_out "$fh110" | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
   if [ -n "$FH110" ]; then ok "$fh110: $FH110"; else bad "$fh110 (engine/page/tests/fl_h110_*) failed"; fi
 done

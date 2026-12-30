@@ -13423,6 +13423,22 @@ impl Page {
         self.flush_transition_events(fonts, viewport_width);
     }
 
+    /// **Re-style for a one-shot paint: short entrance animations are shown finished.** For a host
+    /// with no frame loop, called after load and settle, right before it paints; a window instead
+    /// ticks (above) and plays them. A no-op on a page where nothing is animating.
+    pub fn show_finished_animations(&mut self, fonts: &FontContext, viewport_width: f32) {
+        if !self.styles.values().any(|s| s.has_animation) {
+            return;
+        }
+        manuk_css::animation::set_finished_view(true);
+        self.recascade_all_sources(viewport_width);
+        manuk_css::animation::set_finished_view(false);
+        let root = layout_document(&self.dom, &self.styles, fonts, viewport_width);
+        self.set_root_box(root);
+        self.reapply_scroll_offsets();
+        self.content_height = self.root_box.content_bottom();
+    }
+
     /// Dispatch every queued transition event to its element.
     #[cfg(feature = "spidermonkey")]
     pub fn flush_transition_events(&mut self, fonts: &FontContext, viewport_width: f32) {

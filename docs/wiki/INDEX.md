@@ -392,6 +392,10 @@
   - L74 · ⚠ Two more defects the fixtures caught, both in the instrument's own voice
   - L87 · Where it is
 
+## A one-shot paint shows entrance animations finished; load shows their first frame
+`docs/wiki/a-one-shot-paint-shows-entrance-animations-finished.md`
+
+
 ## A page could not report its own boot failure
 `docs/wiki/a-page-could-not-report-its-own-boot-failure.md`
 
@@ -4186,4 +4190,4 @@
 
 
 ---
-3241 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3241 sections across 236 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -482,6 +482,9 @@ fn cmd_render(args: &[String]) -> Result<()> {
         imgs
     };
     ph("background_images");
+    // FL.H1.10.b: one frame, so entrance animations are painted where they end.
+    page.show_finished_animations(&fonts, width as f32);
+    ph("finished_animations");
     // USABLE.1.b.a.a.a.d.b.a.a.a: with MANUK_PAINT_COVER=1 print what hides the page at paint time, read from
     // the cascade (`Page::styles_of`) and the DOM — no JS, so no forced reflow that a slow run would preempt.
     if std::env::var_os("MANUK_PAINT_COVER").is_some() {

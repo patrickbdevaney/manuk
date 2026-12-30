@@ -11381,6 +11381,7 @@ pub mod animation {
         false
     }
     pub fn set_live(_on: bool) {}
+    pub fn set_finished_view(_on: bool) {}
     pub fn set_time_ms(_ms: f64) {}
     pub fn any_running_live() -> bool {
         false

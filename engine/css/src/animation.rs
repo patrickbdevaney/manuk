@@ -487,7 +487,18 @@ where
         if !live {
             SAW_ANIMATION.with(|s| s.set(true));
         }
-        let now = if live {
+        // A one-shot view about to be painted: see [`set_finished_view`].
+        let now = if FINISHED_VIEW.with(|v| v.get())
+            && settles_shortly(
+                ui.animation_duration_mod(i).seconds(),
+                ui.animation_delay_mod(i).seconds(),
+                ui.animation_iteration_count_mod(i).0,
+                matches!(fill, AnimationFillMode::Forwards | AnimationFillMode::Both),
+                matches!(ui.animation_play_state_mod(i), AnimationPlayState::Paused),
+            ) {
+            // Sampled past the end: `iteration_progress` returns the filled last frame.
+            f64::INFINITY
+        } else if live {
             live_now(
                 node,
                 i,
@@ -520,6 +531,39 @@ where
         }
     }
     out
+}
+
+thread_local! {
+    static FINISHED_VIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// **Make the next cascade show where short, forwards-filled entrance animations END.**
+///
+/// A one-shot render paints one frame of a page a person (or a Chrome screenshot) sees after its
+/// entrance animations have run. office.com's headline has a base `transform: translateY(40px)` and
+/// `animation: ... 400ms 200ms both` rising to 0; painted at clock 0 it back-filled the first frame
+/// and sat 40px low over its subtitle.
+///
+/// The host sets this only around the cascade it is about to paint. Load-time cascades keep the
+/// first frame, which is what a page's own scripts observe in Chrome.
+pub fn set_finished_view(on: bool) {
+    FINISHED_VIEW.with(|v| v.set(on));
+}
+
+/// An animation that is over by this many milliseconds after it starts has finished by the time
+/// anyone looks at the page.
+const SETTLES_WITHIN_MS: f64 = 10_000.0;
+
+/// Only an animation that ends, keeps its last frame and ends soon has an end state to show: a
+/// negative delay is an author placing it mid-flight, and a paused, infinite, long or
+/// non-forward-filling one stays where the clock puts it.
+fn settles_shortly(dur_s: f32, delay_s: f32, count: f32, forwards: bool, paused: bool) -> bool {
+    forwards
+        && !paused
+        && dur_s > 0.0
+        && delay_s >= 0.0
+        && count.is_finite()
+        && (delay_s as f64 + dur_s as f64 * count as f64) * 1000.0 <= SETTLES_WITHIN_MS
 }
 
 fn name_str(a: &stylo::Atom) -> String {
