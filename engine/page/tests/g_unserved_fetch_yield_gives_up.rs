@@ -47,9 +47,11 @@ fn a_second_unserved_fetch_yield_is_a_give_up_and_a_served_one_is_not() {
         "a yield the host served must not count as a give-up (USABLE.0.a's poller would starve)"
     );
 
-    // Unserved: two JS entries in a row, the fetch still queued -> the second yield is a give-up.
+    // Unserved: a pumping host, then two JS entries in a row with the fetch still queued -> the second yield is a give-up.
+    // FL.H1.3.c: only a host that HAS taken fetches can leave one unserved — so this one does first.
     manuk_js::event_loop::clear_convergence_state();
-    p.eval_for_test("0");
+    p.take_fetches();
+    p.eval_for_test("fetch('/unserved').then(function(){});");
     p.eval_for_test("0");
     assert!(
         manuk_js::event_loop::page_stopped_converging(),

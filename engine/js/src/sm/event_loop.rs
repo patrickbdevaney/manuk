@@ -103,6 +103,10 @@ thread_local! {
     /// USABLE.1.d.a: fetch-yields (see `YIELD_FOR_FETCH_EVERY`) since the host last took the queued
     /// fetches with [`drain_pending`]. Reset there and by [`clear_convergence_state`].
     static YIELDS_UNSERVED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// FL.H1.3.c: has the host called [`drain_pending`] at all this navigation? Until it has, the load is
+    /// still in its script phases (parser, deferred, lifecycle, dynamic scripts) and COULD NOT have
+    /// taken a fetch, so a yield it did not serve says nothing about the page.
+    static HOST_TAKES_FETCHES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Set the give-up flag from a gate, so `G_DRAIN_CEILING_SHORTENS` can assert the flag's whole
@@ -137,6 +141,7 @@ pub fn clear_convergence_state() {
     DRAIN_STOPPED_SHORT.with(|c| c.set(false));
     DRAIN_CEILING_HITS.with(|c| c.set(0));
     YIELDS_UNSERVED.with(|c| c.set(0));
+    HOST_TAKES_FETCHES.with(|c| c.set(false));
 }
 
 /// **The drain's other bound, and the one that matches the harm.**
@@ -9162,6 +9167,8 @@ pub fn run(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Result<u32, S
 /// Returns the number of macrotasks run.
 /// Tasks between looks at `__pendingFetches` (see the yield in [`run_deferred`]).
 const YIELD_FOR_FETCH_EVERY: u32 = 1000;
+/// FL.H1.3.c: the interval for later yields of a load whose host has not reached its fetch pump.
+const YIELD_FOR_FETCH_AGAIN_EVERY: u32 = 250;
 
 fn has_pending_fetch(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> bool {
     eval_string(
@@ -9248,7 +9255,16 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
             // flag stops the next round, so the page is painted blank. When a fetch is queued and we
             // have run a sizeable batch of tasks, return to the host WITHOUT recording a give-up;
             // the host performs the fetch and drains again. Bounded: the host's round/load budget.
-            if count % YIELD_FOR_FETCH_EVERY == 0
+            // FL.H1.3.c: after the first yield, a host that has not reached its fetch pump yet gets the
+            // later script phases' drains back sooner (bounded cost), but is never given up on.
+            let unpumped = !HOST_TAKES_FETCHES.with(|c| c.get())
+                && std::env::var_os("MANUK_UNPUMPED_YIELD_COUNTS").is_none();
+            let yield_every = if unpumped && YIELDS_UNSERVED.with(|c| c.get()) > 0 {
+                YIELD_FOR_FETCH_AGAIN_EVERY
+            } else {
+                YIELD_FOR_FETCH_EVERY
+            };
+            if count % yield_every == 0
                 && std::env::var_os("MANUK_POLL_YIELD_OFF").is_none()
                 && count < ceiling
                 && has_pending_fetch(rt, global)
@@ -9259,7 +9275,10 @@ pub fn run_deferred(rt: &mut Runtime, global: mozjs::rust::HandleObject) -> Resu
                 // ends ran each entry to exactly 1000 tasks (~2.8 s): settle took 41 s of an 8 s
                 // budget. The second yield in a row the host did not serve is a give-up like any other.
                 let unserved = YIELDS_UNSERVED.with(|c| c.replace(c.get() + 1));
-                if unserved >= 1 && std::env::var_os("MANUK_YIELD_UNSERVED_OFF").is_none() {
+                if unserved >= 1
+                    && !unpumped
+                    && std::env::var_os("MANUK_YIELD_UNSERVED_OFF").is_none()
+                {
                     tracing::warn!(
                         count,
                         unserved,
@@ -9391,6 +9410,7 @@ pub fn drain_pending(
         let body = parts.get(5).map(|s| s.to_string()).unwrap_or_default();
         out.push((id, url, method, headers, body));
     }
+    HOST_TAKES_FETCHES.with(|c| c.set(true));
     if !out.is_empty() {
         YIELDS_UNSERVED.with(|c| c.set(0));
     }

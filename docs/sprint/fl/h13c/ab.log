@@ -1,0 +1,78 @@
+h15 r1 base video          broken   engine-blank cold=10.2s rss=118.8 p95=4.68
+h52 r1 base shopping       noref    no usable Chrome reference cold=36.7s rss=413.0 p95=5.17
+h53 r1 base social         usable   D=13.0 ink_ratio=1.09 cold=20.8s rss=378.4 p95=3.46
+h01 r1 base search         usable   D=4.4 ink_ratio=0.73 cold=16.8s rss=176.0 p95=175.98
+h06 r1 base news           usable   D=2.6 ink_ratio=1.10 cold=4.9s rss=63.6 p95=18.13
+h11 r1 base news           usable   D=3.2 ink_ratio=0.84 cold=3.5s rss=61.9 p95=3.74
+h21 r1 base shopping       usable   D=0.3 ink_ratio=1.02 cold=5.0s rss=42.4 p95=9.28
+h30 r1 base social         usable   D=7.7 ink_ratio=0.59 cold=3.2s rss=53.1 p95=0.82
+h44 r1 base gov            usable   D=19.2 ink_ratio=1.21 cold=8.7s rss=153.6 p95=2.95
+h47 r1 base gov            usable   D=14.6 ink_ratio=1.07 cold=7.7s rss=121.2 p95=12.42
+h58 r1 base video          usable   D=15.0 ink_ratio=1.08 cold=23.5s rss=237.7 p95=139.66
+h66 r1 base mail-login     usable   D=23.0 ink_ratio=1.42 cold=10.2s rss=298.8 p95=5.64
+h79 r1 base maps           usable   D=18.2 ink_ratio=0.82 cold=17.1s rss=288.1 p95=12.33
+h15 r1 new video          degraded D=20.0 ink_ratio=0.12 cold=12.3s rss=195.4 p95=1.12
+h52 r1 new shopping       noref    no usable Chrome reference cold=33.5s rss=473.1 p95=2.78
+h53 r1 new social         usable   D=12.9 ink_ratio=1.06 cold=17.7s rss=348.0 p95=4.3
+h01 r1 new search         usable   D=4.4 ink_ratio=0.73 cold=10.8s rss=183.4 p95=87.27
+h06 r1 new news           usable   D=2.5 ink_ratio=1.10 cold=4.4s rss=63.4 p95=3.87
+h11 r1 new news           usable   D=3.2 ink_ratio=0.84 cold=3.5s rss=60.9 p95=3.27
+h21 r1 new shopping       usable   D=0.3 ink_ratio=1.02 cold=3.8s rss=42.7 p95=1.33
+h30 r1 new social         usable   D=7.7 ink_ratio=0.59 cold=3.2s rss=53.1 p95=0.57
+h44 r1 new gov            usable   D=19.2 ink_ratio=1.21 cold=7.0s rss=152.0 p95=1.84
+h47 r1 new gov            usable   D=14.6 ink_ratio=1.07 cold=4.5s rss=121.4 p95=2.03
+h58 r1 new video          usable   D=15.0 ink_ratio=1.08 cold=14.7s rss=296.7 p95=25.65
+h66 r1 new mail-login     usable   D=23.0 ink_ratio=1.42 cold=10.4s rss=291.7 p95=0.68
+h79 r1 new maps           usable   D=18.1 ink_ratio=0.82 cold=9.9s rss=282.6 p95=0.82
+h15 r2 base video          broken   engine-blank cold=9.3s rss=120.6 p95=0.69
+h52 r2 base shopping       noref    no usable Chrome reference cold=29.0s rss=501.6 p95=3.12
+h53 r2 base social         usable   D=12.4 ink_ratio=1.09 cold=14.1s rss=369.8 p95=1.23
+h01 r2 base search         usable   D=4.4 ink_ratio=0.73 cold=8.7s rss=184.1 p95=18.67
+h06 r2 base news           usable   D=3.2 ink_ratio=1.10 cold=4.3s rss=64.6 p95=2.75
+h11 r2 base news           usable   D=3.2 ink_ratio=0.84 cold=3.5s rss=61.3 p95=6.48
+h21 r2 base shopping       usable   D=0.3 ink_ratio=1.02 cold=6.2s rss=43.2 p95=1.63
+h30 r2 base social         usable   D=7.7 ink_ratio=0.59 cold=3.5s rss=52.6 p95=1.01
+h44 r2 base gov            usable   D=19.2 ink_ratio=1.21 cold=7.5s rss=151.3 p95=2.17
+h47 r2 base gov            usable   D=14.6 ink_ratio=1.07 cold=4.6s rss=121.4 p95=2.12
+h58 r2 base video          usable   D=15.0 ink_ratio=1.08 cold=15.3s rss=301.4 p95=39.51
+h66 r2 base mail-login     usable   D=23.0 ink_ratio=1.42 cold=10.7s rss=294.9 p95=0.79
+h79 r2 base maps           usable   D=18.1 ink_ratio=0.82 cold=11.2s rss=278.6 p95=4.5
+h15 r2 new video          broken   engine-blank cold=17.0s rss=130.8 p95=9.58
+h52 r2 new shopping       noref    no usable Chrome reference cold=31.6s rss=475.3 p95=2.84
+h53 r2 new social         usable   D=13.0 ink_ratio=1.09 cold=16.3s rss=370.2 p95=1.21
+h01 r2 new search         usable   D=4.4 ink_ratio=0.73 cold=5.8s rss=182.2 p95=19.43
+h06 r2 new news           usable   D=3.2 ink_ratio=1.10 cold=4.3s rss=64.5 p95=6.63
+h11 r2 new news           usable   D=3.2 ink_ratio=0.84 cold=4.2s rss=61.3 p95=15.39
+h21 r2 new shopping       usable   D=0.3 ink_ratio=1.02 cold=4.0s rss=43.0 p95=19.36
+h30 r2 new social         usable   D=7.7 ink_ratio=0.59 cold=3.3s rss=52.2 p95=4.91
+h44 r2 new gov            usable   D=19.2 ink_ratio=1.21 cold=7.2s rss=151.5 p95=3.53
+h47 r2 new gov            usable   D=14.6 ink_ratio=1.07 cold=5.4s rss=121.4 p95=3.97
+h58 r2 new video          usable   D=15.0 ink_ratio=1.08 cold=16.2s rss=295.0 p95=34.89
+h66 r2 new mail-login     usable   D=23.0 ink_ratio=1.42 cold=8.9s rss=293.8 p95=0.64
+h79 r2 new maps           usable   D=18.2 ink_ratio=0.82 cold=11.1s rss=287.9 p95=12.2
+h15 r3 base video          broken   engine-blank cold=7.1s rss=120.9 p95=0.63
+h52 r3 base shopping       noref    no usable Chrome reference cold=23.6s rss=416.5 p95=3.12
+h53 r3 base social         usable   D=12.9 ink_ratio=1.06 cold=17.6s rss=365.0 p95=4.89
+h01 r3 base search         usable   D=4.4 ink_ratio=0.73 cold=8.4s rss=184.5 p95=22.9
+h06 r3 base news           usable   D=3.2 ink_ratio=1.11 cold=4.3s rss=64.7 p95=3.89
+h11 r3 base news           usable   D=3.2 ink_ratio=0.84 cold=3.9s rss=62.0 p95=9.77
+h21 r3 base shopping       usable   D=0.3 ink_ratio=1.02 cold=4.1s rss=43.1 p95=8.35
+h30 r3 base social         usable   D=7.7 ink_ratio=0.59 cold=3.7s rss=53.1 p95=15.78
+h44 r3 base gov            usable   D=19.2 ink_ratio=1.21 cold=9.7s rss=152.9 p95=17.67
+h47 r3 base gov            usable   D=14.6 ink_ratio=1.07 cold=5.1s rss=121.8 p95=3.53
+h58 r3 base video          usable   D=15.0 ink_ratio=1.08 cold=20.3s rss=266.5 p95=299.7
+h66 r3 base mail-login     usable   D=23.0 ink_ratio=1.42 cold=17.6s rss=283.1 p95=3.56
+h79 r3 base maps           usable   D=18.2 ink_ratio=0.82 cold=11.9s rss=287.8 p95=8.63
+h15 r3 new video          degraded D=20.0 ink_ratio=0.12 cold=16.9s rss=190.1 p95=13.61
+h52 r3 new shopping       noref    no usable Chrome reference cold=32.6s rss=456.9 p95=3.22
+h53 r3 new social         usable   D=13.0 ink_ratio=1.09 cold=17.2s rss=394.6 p95=1.57
+h01 r3 new search         usable   D=4.4 ink_ratio=0.73 cold=6.3s rss=185.2 p95=20.5
+h06 r3 new news           usable   D=3.3 ink_ratio=1.10 cold=4.3s rss=63.5 p95=7.21
+h11 r3 new news           usable   D=3.2 ink_ratio=0.84 cold=3.6s rss=62.0 p95=4.05
+h21 r3 new shopping       usable   D=0.3 ink_ratio=1.02 cold=5.9s rss=42.8 p95=15.03
+h30 r3 new social         usable   D=7.7 ink_ratio=0.59 cold=4.3s rss=53.0 p95=1.19
+h44 r3 new gov            usable   D=19.2 ink_ratio=1.21 cold=7.6s rss=154.1 p95=2.74
+h47 r3 new gov            usable   D=14.6 ink_ratio=1.07 cold=5.1s rss=120.4 p95=5.02
+h58 r3 new video          usable   D=15.0 ink_ratio=1.08 cold=16.1s rss=292.4 p95=31.91
+h66 r3 new mail-login     usable   D=23.0 ink_ratio=1.42 cold=9.9s rss=288.4 p95=2.11
+h79 r3 new maps           usable   D=18.1 ink_ratio=0.82 cold=10.0s rss=283.1 p95=0.84

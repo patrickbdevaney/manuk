@@ -3312,6 +3312,7 @@
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
 
+  - L20 · A host that has not reached its fetch pump cannot have "not served" a fetch (FL.H1.3.c)
 
 ## Paint order is a tree of stacking contexts, and a pseudo-element is a box
 `docs/wiki/paint-order-is-a-tree-of-stacking-contexts.md`
@@ -4184,4 +4185,4 @@
 
 
 ---
-3239 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3240 sections across 235 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

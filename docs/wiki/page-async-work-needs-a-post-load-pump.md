@@ -16,3 +16,13 @@ read-only MCP tool (`observe`/`extract`/`find`/`screenshot`). `AgentBrowser::scr
 Time is virtual, so nothing sleeps and a `--deterministic` run replays. The gate is
 `scripts/r213-gate.py` (banner POST, feed item 45, probe fetch seen by the server); it is red when
 `settle` is made a no-op.
+
+## A host that has not reached its fetch pump cannot have "not served" a fetch (FL.H1.3.c)
+
+The drain yields to the host when a fetch is queued, and counts a second unserved yield as a give-up
+(USABLE.1.d.a). The load runs the parser's scripts, the deferred ones and the injected ones **before** the
+first fetch pump, so two script phases were enough to declare a healthy page non-converging: the injected
+scripts it was polling for were then never run (dailymotion: content height 0). Now a yield counts only once
+the host has called `drain_pending` in this navigation; before that, later yields come after 250 tasks
+instead of 1000 and are never a give-up. Red control: `MANUK_UNPUMPED_YIELD_COUNTS=1`
+(`g_unpumped_fetch_yield_keeps_loading`).
