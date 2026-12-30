@@ -6,7 +6,7 @@
 //! substituted from each element's computed style; a `var()` with neither a value nor a fallback
 //! drops the declaration (CSS "invalid at computed-value time": the inherited value applies).
 
-use manuk_css::stylo_engine::resolve_vars;
+use manuk_css::css_vars::resolve_vars;
 use manuk_css::{ComputedStyle, Rgba, StyleMap};
 use manuk_dom::{Dom, NodeData, NodeId};
 

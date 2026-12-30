@@ -20,6 +20,7 @@ use manuk_dom::{Dom, ElementData, NodeData, NodeId};
 
 #[cfg(feature = "stylo")]
 mod cq_units;
+pub mod css_vars;
 pub mod incr;
 mod nesting;
 pub mod values;
@@ -11394,6 +11395,9 @@ pub mod animation {
     }
     pub fn next_event_in_ms() -> Option<f64> {
         None
+    }
+    pub fn event_due_at(_now_ms: f64) -> bool {
+        false
     }
 }
 
