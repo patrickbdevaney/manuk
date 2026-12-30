@@ -25,7 +25,7 @@ someone's everyday browser.
 
 Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (a Chrome-backed MCP server, Playwright
 MCP), with three runs per number, reported as a min-max band, and the bars written before the runs. A difference inside
-the band is not counted as a difference. Figures as of 2026-12-29.
+the band is not counted as a difference. Figures as of 2026-12-30.
 
 | at a glance | Manuk engine | Chrome-driven |
 |---|---|---|
@@ -85,8 +85,14 @@ Lightpanda does no layout, which is why its numbers are smaller; getting within 
 engine is an open target (today about 5x on time and 5.7x on memory). Recent cuts: events that no page listens for
 (hover, pointer, key, input and focus) are no longer dispatched, which took a click's event cost from 3.6 to 1.05 ms
 and typing's event dispatch from 6.9 to 2.4 ms per entry, and the layout cache no longer keeps a private style copy
-per node (peak anonymous memory on a heavy page 47.7 to 34.8 MB). The per-call headline above is not yet re-measured
-with these.
+per node (peak anonymous memory on a heavy page 47.7 to 34.8 MB). Since then, inline `onclick`-style handlers are
+compiled only when first fired or read, and the previous page snapshot is freed before the next is built: on a page
+with 1,500 inline handlers, five agents went from 35.5 to 33.8 MB each. An action on a page with nothing queued now
+settles in 0.17 ms instead of 1.9 ms, and waiting for text that can no longer appear on an idle page returns in 0.11 s
+instead of running out a 15 s timeout. A three-run check on the newer build (2026-12-30) read **7.5 ms** [6.3-7.7] p50
+per call against Lightpanda's 3.5 ms, about 2.1x, and 5.7 ms with a 50 ms think gap before each call
+([`docs/sprint/fl/fl0ac/README.md`](docs/sprint/fl/fl0ac/README.md)); the banded headline above stays until a full
+re-band confirms it. The p95 is still about 400 ms against Lightpanda's 13 ms.
 
 ## For people: the desktop browser
 
@@ -110,11 +116,17 @@ sites render as usable against Chrome, up from 33-35% on 2026-12-20, and **22-26
 run have no usable Chrome reference (Chrome's own capture shows a bot wall, a consent overlay or an error page). A
 census of every non-usable site by cause ([`docs/sprint/fl/MECHANISMS-100.md`](docs/sprint/fl/MECHANISMS-100.md)) led to
 fixes since that band that turned six sites usable in paired three-run checks (OpenStreetMap, Instagram, Office,
-Fastmail, PyPI and developer.chrome.com), not yet re-banded. The target is broken at or below 5%, and that is
+Fastmail, PyPI and developer.chrome.com), not yet re-banded. Since then login.live.com and disneyplus.com also
+turned usable in three-run checks, walmart.com and tiktok.com went from a blank page to rendering their content, and
+several cascade fixes landed across sites: `@import` now cascades under its media and layer conditions, inline SVG
+resolves `var()` and `currentColor`, a stylesheet's relative `url()` resolves against the sheet, and variable webfonts
+render bold. The target is broken at or below 5%, and that is
 the main human-browser work. On the 100-task human usability suite (read and scroll, open menus, search, fill forms,
 follow links, play video), driven through the GUI input path, about a quarter of tasks pass today. The GUI now performs
 script navigations, form submits and history changes after every page event, and the window title and address follow
-the document from the moment it arrives; on the 14 navigation tasks that took 6 to 8 passing, against 11 for Chrome. Open targets and every limit:
+the document from the moment it arrives; on the 14 navigation tasks that took 6 to 8 passing, against 11 for Chrome.
+A slow page is now on screen, styled and scrollable, before its scripts finish: the irs.gov and nasa.gov read-and-scroll
+tasks went from 0/3 to 3/3. Open targets and every limit:
 [`docs/RESULTS-AND-LIMITS.md`](docs/RESULTS-AND-LIMITS.md) and [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md).
 
 ## Security
@@ -145,7 +157,10 @@ the document from the moment it arrives; on the 14 navigation tasks that took 6 
   demuxing, audio headers, URL policy and CSS parsing.
 - **Agent safety.** Origin grants, refusal of private network addresses, cross-origin value tracking, keyring-backed
   secrets that never enter the model's context, and withholding of text a person cannot see. On the hidden-instruction
-  slice the engine followed none, in every run. Each layer is pinned by a gate shown to fail without it
+  slice the engine followed none, in every run. A red-team suite now counts consent bypasses: a scripted agent obeying
+a hostile page got 0 of 5 actions past the gates (password, card, upload, download, `window.open` exfiltration) with
+operator grants set, but with no grant flags at all it can still type into password and card fields (2 of 3); making
+those a hand-off in every configuration is the next fix. Each layer is pinned by a gate shown to fail without it
   ([`SECURITY.md`](SECURITY.md)).
 
 ## Performance engineering
@@ -341,15 +356,16 @@ Each item is a node in the project's task graph ([`docs/sprint/GRAPH.tsv`](docs/
 bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.md).
 
 **Human browser**
-- Everyday sites: broken at or below 5% and usable at or above 80% on a 100-site, 10-category corpus (today 20-23%
-  broken on the 52-site test).
+- Everyday sites: broken at or below 5% and usable at or above 80% on a 100-site, 10-category corpus (today 22-26%
+  broken and 39-41% usable).
 - Task usability: 90% of 100 scripted human tasks passing through the GUI (today about a quarter).
 - Daily-driver feel: cold start, memory per tab and input latency are already below Chrome's on the corpus, and scroll
   p95 meets its bar (16.7 ms on the median site, 33 ms on the worst; today 1.8 ms and 21 ms). Next is extending the
   measurement to the 100-site corpus.
 
 **Agents**
-- Per-action time within 2x of Lightpanda while keeping real layout (today about 5x), and memory per agent within 2x
+- Per-action time within 2x of Lightpanda while keeping real layout (about 5x on the banded headline; a three-run check
+  on the newest build read 2.1x, to be re-banded), and memory per agent within 2x
   (today 5.7x).
 - End to end at least 3x the Chrome-backed MCP server with a fast model (today 2.61x on Groq, 1.54x with Gemini), with
   Cerebras and other fast-inference drivers added to the measurement. The model is now about 94% of each engine task,
@@ -370,8 +386,8 @@ bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.
 - Windows and macOS release builds (Linux x86_64 is the supported platform today; Windows now builds in CI, without
   renderer isolation).
 - Our own JavaScript engine: a Rust engine with register bytecode, 5.9x to 50x the speed of Boa and ahead of SpiderMonkey's interpreter
-  on 3 of 4 kernels, with regular expressions now in. It passes 13.7% of executed test262 tests at the pinned revision
-  today, with staged bars of 50%, 89%, 95% and 97% before it ships in the GUI, selectable per context alongside
+  on 3 of 4 kernels, with regular expressions, complete ES5 syntax and UTF-16 strings now in. It passes 17.3% of
+  executed test262 tests at the pinned revision today (up from 13.7%, with no test lost), with staged bars of 50%, 89%, 95% and 97% before it ships in the GUI, selectable per context alongside
   SpiderMonkey on a measured security-versus-speed policy.
 - More WebDriver BiDi modules, and testing with Puppeteer, Selenium and Playwright's BiDi channel.
 
