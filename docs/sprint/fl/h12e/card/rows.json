@@ -1,0 +1,38 @@
+[
+ {
+  "id": "h94",
+  "cat": "search",
+  "url": "https://search.yahoo.com/",
+  "run": 1,
+  "cls": "degraded",
+  "why": "D=11.1 ink_ratio=5.61",
+  "cold_s": 20.87,
+  "rss_mb": 382.7,
+  "p95_ms": 2.4,
+  "chrome_ver": "145.0.7632.116"
+ },
+ {
+  "id": "h94",
+  "cat": "search",
+  "url": "https://search.yahoo.com/",
+  "run": 2,
+  "cls": "degraded",
+  "why": "D=11.1 ink_ratio=5.65",
+  "cold_s": 18.75,
+  "rss_mb": 392.3,
+  "p95_ms": 2.66,
+  "chrome_ver": "145.0.7632.116"
+ },
+ {
+  "id": "h94",
+  "cat": "search",
+  "url": "https://search.yahoo.com/",
+  "run": 3,
+  "cls": "degraded",
+  "why": "D=11.2 ink_ratio=5.76",
+  "cold_s": 18.86,
+  "rss_mb": 395.5,
+  "p95_ms": 2.34,
+  "chrome_ver": "145.0.7632.116"
+ }
+]

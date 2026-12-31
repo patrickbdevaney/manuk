@@ -2171,3 +2171,10 @@ search.yahoo.com closes about one connection in ten after reading the request. h
 `SendRequest` with `is_connect() == false`, so the handshake retry never saw it and the whole navigation
 failed. `send_raw_timed` now replays GET/HEAD twice (`DROPPED_RETRIES`) when the cause chain holds
 `IncompleteMessage` or an EOF/reset `io::Error`. POST is never replayed. Gate: `g_dropped_response_retry`.
+
+## A refused plain-http connect is retried too (FL.H1.2.e)
+
+Only https connect errors were redialled, so one refused `http://` dial failed the navigation.
+`send_raw_timed` now replays GET/HEAD on `ConnectionRefused`, on the same budget as a hang-up
+(`DROPPED_RETRIES` = 2, 900 ms of backoff in all): a dead port stays dead, so it does not get the 8
+https attempts. POST is never replayed. Gate: `g_refused_connect_retry`.

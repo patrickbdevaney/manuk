@@ -3269,6 +3269,7 @@
   - L2122 · A settled fetch body needs BOTH channels — the wire bytes and the decoded text
   - L2159 · TLS key exchange is hybrid post-quantum (PQC.1)
   - L2168 · A hang-up before the response head is not a connect error (FL.H1.4)
+  - L2175 · A refused plain-http connect is retried too (FL.H1.2.e)
 
 ## Nineteen of five hundred and sixty-seven
 `docs/wiki/nineteen-of-five-hundred-and-sixty-seven.md`
@@ -4220,4 +4221,4 @@
 
 
 ---
-3251 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3252 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

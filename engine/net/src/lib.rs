@@ -3555,8 +3555,26 @@ async fn send_raw_with_cookies(
 /// **unconsumed** (so callers can either buffer it or stream it).
 /// Extra attempts after a failed connect/TLS handshake on a GET/HEAD.
 const CONNECT_RETRIES: usize = 8;
-/// Extra attempts when a GET/HEAD connection dies after the request went out but before any response.
+/// Extra attempts when a GET/HEAD connection is refused, or dies after the request went out but before
+/// any response.
 const DROPPED_RETRIES: usize = 2;
+
+/// The connect itself was refused: a server restarting or a full accept queue refuses one dial and
+/// takes the next. Same small budget as a hang-up, because a dead port stays dead. https connect
+/// errors are already retried under [`CONNECT_RETRIES`].
+fn refused(e: &hyper_util::client::legacy::Error) -> bool {
+    let mut source = std::error::Error::source(e);
+    while let Some(cause) = source {
+        if cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused)
+        {
+            return e.is_connect();
+        }
+        source = cause.source();
+    }
+    false
+}
 
 /// The peer hung up (EOF, reset, `IncompleteMessage`) before a response head, on a connection that did
 /// open: search.yahoo.com does this to roughly one navigation in ten. Timeouts and protocol errors
@@ -3688,7 +3706,9 @@ async fn send_raw_timed(
     while idempotent && tries < CONNECT_RETRIES {
         match &resp {
             Err(e) if e.is_connect() && url.scheme() == "https" => {}
-            Err(e) if dropped < DROPPED_RETRIES && dropped_before_response(e) => dropped += 1,
+            Err(e) if dropped < DROPPED_RETRIES && (dropped_before_response(e) || refused(e)) => {
+                dropped += 1
+            }
             _ => break,
         }
         tries += 1;
