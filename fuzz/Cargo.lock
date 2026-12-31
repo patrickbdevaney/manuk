@@ -2265,6 +2265,7 @@ name = "manuk-isolation"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "libc",
  "manuk-a11y",
  "manuk-agent",
@@ -2294,6 +2295,7 @@ dependencies = [
  "manuk-layout",
  "manuk-media",
  "manuk-net",
+ "manuk-ownjs",
  "manuk-text",
  "mozjs",
  "serde_json",
@@ -2396,6 +2398,10 @@ dependencies = [
  "url",
  "webpki-roots",
 ]
+
+[[package]]
+name = "manuk-ownjs"
+version = "1.0.0"
 
 [[package]]
 name = "manuk-page"

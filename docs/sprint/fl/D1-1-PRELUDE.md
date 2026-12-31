@@ -6,6 +6,14 @@ mutation, iframe, document_url, mse, xpath, inline_handlers`) plus `WINDOW_PRELU
 beside it (`LISTENER_PRELUDE`, `CSSOM_PRELUDE`) from the Rust sources (19 files, 18,454 lines), runs each whole through
 `target/release/ownjs` (real parse + compile + run) and counts constructs lexically. Output: `docs/sprint/fl/d1-1/census.tsv`, `constructs.tsv`.
 
+## Update 2026-12-31 (FL.D1.1.c): preludes are judged on the engine
+Each prelude now runs after `bench/prelude-census/host_stubs.js` (the host's shapes, `doc_proto.js`, the reflect table,
+and a no-op per `__native`). 14 of 19 run; 5 do not, all for engine reasons: `clock_skew`, `event_loop_prelude`,
+`window_prelude` fail to parse (`new.target`), `collections` and `attrs` return at their `typeof Proxy` guard. The script
+exits 1 on a host or unclassified failure; `--drop-stub document` flips 7 rows. "Runs" means the top level completes: the
+stubs do not behave like a DOM, bodies of the installed functions are not exercised, and an error a prelude catches
+itself is not seen. The table below is the 2026-12-18 state.
+
 ## Result at HEAD (after FL.J1.a closures): the gate FAILS, and the realm build cannot be timed
 **0 of 19 preludes run on ownjs; 19 of 19 are rejected at parse.** First blocker per prelude: `new` (clock_skew, range, traversal,
 iframe), `expected ';' found {` (doc_proto, animatable, mutation, document_url, inline_handlers, listener: try/catch or block

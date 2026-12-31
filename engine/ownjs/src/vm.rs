@@ -38,6 +38,20 @@ const F_ACC: u8 = 8;
 const MAX_DEPTH: usize = 6000;
 type R<T> = Result<T, String>;
 pub type Native = fn(&mut Vm, Value, usize, usize) -> R<Value>;
+/// A function the embedder provides to script: (vm, this, args). `Err("TypeError: ...")` is thrown as that error.
+pub type HostFn = Rc<dyn Fn(&mut Vm, Value, &[Value]) -> Result<Value, String>>;
+
+/// Trampoline for every host function: a native finds its callee two registers below the arguments.
+fn host_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Value> {
+    let callee = vm.regs[b - 2];
+    let f = vm
+        .host_fns
+        .get(&callee.handle())
+        .cloned()
+        .ok_or("TypeError: not a function")?;
+    let args = vm.regs[b..b + c].to_vec();
+    f(vm, this, &args)
+}
 
 struct Frame {
     /// caller's function id; `pc` is absolute in `Vm::code`
@@ -105,6 +119,8 @@ pub struct Vm {
     joining: Vec<u32>,
     a_name: u32,
     natives: Vec<Native>,
+    /// embedder functions, keyed by the function object's heap handle (rooted, so never reused)
+    host_fns: HashMap<u32, HostFn>,
     /// ids of the natives that are methods: `new` on them is a TypeError
     methods: std::collections::HashSet<u32>,
     roots: Vec<Value>,
@@ -124,6 +140,7 @@ impl Vm {
         let mut vm = Vm {
             heap: Heap::new(),
             spread_n: 0,
+            host_fns: HashMap::new(),
             handlers: vec![],
             thrown: None,
             error_protos: vec![],
@@ -228,6 +245,20 @@ impl Vm {
         let id = (self.natives.len() - 1) as u32;
         let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Native(id));
         Value::obj(h)
+    }
+    /// Define a global function backed by Rust: the embedding seam (writable, configurable, non-enumerable).
+    pub fn define_host_fn(
+        &mut self,
+        name: &str,
+        f: impl Fn(&mut Vm, Value, &[Value]) -> Result<Value, String> + 'static,
+    ) {
+        let v = self.native(host_call);
+        self.roots.push(v);
+        self.host_fns.insert(v.handle(), Rc::new(f));
+        let text = self.new_string(name.to_string());
+        self.hide(v, "name", text);
+        let g = self.global;
+        self.hide(g, name, v);
     }
     pub fn intern(&mut self, s: &str) -> u32 {
         self.intern_js(&JsString::from(s))
