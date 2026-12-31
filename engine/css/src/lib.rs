@@ -2736,7 +2736,15 @@ enum Pseudo {
     /// counter and divider the web draws this way.
     Before,
     After,
-    /// `:hover`/`:focus`/`:active`/`:visited`/`:target`/… — never matches statically.
+    /// The interaction states, read from the `Dom` the same way `stylo_dom.rs` reads them. They matter
+    /// here because the Stylo path takes `visibility` and `mask-image` from THIS cascade (FL.H2.h: a
+    /// `li:hover > ul { visibility: visible }` menu changed opacity and stayed hidden).
+    Hover,
+    Focus,
+    FocusWithin,
+    FocusVisible,
+    Active,
+    /// `:visited`/`:target`/`:autofill`/… — never matches statically.
     NeverStatic,
 }
 
@@ -3309,6 +3317,11 @@ fn pseudo_matches(p: &Pseudo, dom: &Dom, node: NodeId) -> bool {
         // A pseudo-ELEMENT never *filters* the element — the rule matches the originating element
         // and styles its generated box. The cascade routes those declarations to `before`/`after`.
         Pseudo::Before | Pseudo::After => true,
+        Pseudo::Hover => dom.is_hovered(node),
+        Pseudo::Focus => dom.is_focused(node),
+        Pseudo::FocusWithin => dom.is_focus_within(node),
+        Pseudo::FocusVisible => dom.is_focus_visible(node),
+        Pseudo::Active => dom.is_active(node),
         Pseudo::NeverStatic => false,
     }
 }
@@ -4006,6 +4019,11 @@ impl<'a> RelativeIndex<'a> {
                         | Pseudo::PopoverOpen
                         | Pseudo::Open
                         | Pseudo::Muted
+                        | Pseudo::Hover
+                        | Pseudo::Focus
+                        | Pseudo::FocusWithin
+                        | Pseudo::FocusVisible
+                        | Pseudo::Active
                         | Pseudo::NeverStatic => *bad = true,
                         Pseudo::Not(v) | Pseudo::Is(v) => {
                             v.iter().for_each(|x| walk(x, classes, all_class, bad))
@@ -6099,8 +6117,12 @@ fn parse_pseudo(name: &str, arg: Option<&str>) -> Option<Pseudo> {
         "after" => Pseudo::After,
         // Dynamic / state pseudos we can't evaluate in a static render → never match, so a
         // rule gated on them just doesn't apply (rather than dropping the whole rule).
-        "hover" | "focus" | "active" | "visited" | "target" | "focus-within" | "focus-visible"
-        | "placeholder-shown" | "autofill" => Pseudo::NeverStatic,
+        "hover" => Pseudo::Hover,
+        "focus" => Pseudo::Focus,
+        "focus-within" => Pseudo::FocusWithin,
+        "focus-visible" => Pseudo::FocusVisible,
+        "active" => Pseudo::Active,
+        "visited" | "target" | "placeholder-shown" | "autofill" => Pseudo::NeverStatic,
         "first-of-type" => Pseudo::FirstOfType,
         "last-of-type" => Pseudo::LastOfType,
         "only-of-type" => Pseudo::OnlyOfType,

@@ -127,6 +127,12 @@ pub enum TabReq {
         x: f32,
         y: f32,
     },
+    /// The pointer moved to viewport (x, y): update `:hover` and fire the pointer/mouse events. The reply is
+    /// [`TabReply::Clicked`] when the hover target changed, else [`TabReply::Unchanged`].
+    Hover {
+        x: f32,
+        y: f32,
+    },
     ScrollBy {
         dy: f32,
     },
@@ -193,6 +199,8 @@ pub enum TabReply {
         /// `document.title` after the input (empty = none).
         title: String,
     },
+    /// A [`TabReq::Hover`] that stayed on the same element: nothing to repaint.
+    Unchanged,
     Runs {
         runs: Vec<TextRun>,
         content_height: f32,

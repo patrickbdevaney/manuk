@@ -1685,6 +1685,27 @@ impl IsoTab {
         self.input(proto::TabReq::Click { x, y })
     }
 
+    /// The pointer moved to viewport (x, y). `None` = it is still over the same element.
+    pub fn hover(&mut self, x: f32, y: f32) -> Result<Option<InputOutcome>, RendererError> {
+        match self.ask(proto::TabReq::Hover { x, y })? {
+            proto::TabReply::Unchanged => Ok(None),
+            proto::TabReply::Clicked {
+                navigate,
+                post,
+                history,
+                title,
+            } => {
+                self.title = title;
+                Ok(Some(InputOutcome {
+                    navigate,
+                    post,
+                    history,
+                }))
+            }
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
     /// A key press or release, for the focused field or the page's default action.
     pub fn key(
         &mut self,

@@ -105,6 +105,8 @@ pub struct IsoPane {
     last: Option<Frame>,
     pending: usize,
     frame_inflight: bool,
+    hover_inflight: bool,
+    hover_next: Option<(f32, f32)>,
     dirty: bool,
     sync: bool,
     /// Gate-only mutation (`MANUK_ISO_DROP_KEYS=1`): typed input goes nowhere.
@@ -145,6 +147,10 @@ enum Cmd {
         x: f32,
         y: f32,
     },
+    Hover {
+        x: f32,
+        y: f32,
+    },
     Key {
         key: String,
         down: bool,
@@ -177,6 +183,8 @@ enum Ev {
     Interim(Frame),
     Frame(Option<Frame>, Snap),
     Input(InputOutcome, Snap),
+    /// A pointer move answered; `None` = same element, nothing to repaint.
+    Hover(Option<InputOutcome>, Snap),
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
     Scrolled(Snap),
     /// The page's own event loop moved (timers, fetch/XHR) with no input; not an answer to a command.
@@ -307,6 +315,9 @@ impl IsoPane {
                         Cmd::Click { x, y } => {
                             Ev::Input(t.click_nav(x, y).unwrap_or_default(), snap(&t))
                         }
+                        Cmd::Hover { x, y } => {
+                            Ev::Hover(t.hover(x, y).unwrap_or_default(), snap(&t))
+                        }
                         Cmd::Key {
                             key,
                             down,
@@ -344,6 +355,8 @@ impl IsoPane {
             last: None,
             pending: 0,
             frame_inflight: false,
+            hover_inflight: false,
+            hover_next: None,
             dirty: true,
             sync: std::env::var("MANUK_ISO_SYNC").is_ok_and(|v| v == "1"),
             drop_keys: std::env::var("MANUK_ISO_DROP_KEYS").is_ok_and(|v| v == "1"),
@@ -399,6 +412,22 @@ impl IsoPane {
         if !matches!(ev, Ev::Pumped(..)) {
             self.pending = self.pending.saturating_sub(1);
         }
+        // Pointer moves: one in flight, the newest position waits; only a changed hover target repaints.
+        let ev = match ev {
+            Ev::Hover(out, s) => {
+                self.hover_inflight = false;
+                if let Some((x, y)) = self.hover_next.take() {
+                    self.hover_inflight = true;
+                    self.pending += 1;
+                    let _ = self.tx.send(Cmd::Hover { x, y });
+                }
+                match out {
+                    Some(out) => Ev::Input(out, s),
+                    None => return,
+                }
+            }
+            ev => ev,
+        };
         u.changed = true;
         let s = match ev {
             // What the OUTGOING page asked for must not override the load that is already queued.
@@ -472,7 +501,7 @@ impl IsoPane {
                 self.dirty = true;
                 s
             }
-            Ev::Committed(..) | Ev::Interim(_) => unreachable!("handled above"),
+            Ev::Committed(..) | Ev::Interim(_) | Ev::Hover(..) => unreachable!("handled above"),
             Ev::Dead(changed, s) => {
                 if changed {
                     self.dirty = true;
@@ -556,7 +585,25 @@ impl IsoPane {
         }
         self.send(Cmd::Text(text.into()))
     }
+    /// The pointer moved to page-region (x, y). Coalesced: a slow page sees the newest position, not a backlog.
+    pub fn hover(&mut self, x: f32, y: f32) -> PaneUpdate {
+        // During a load it queues behind it, like a press: the page learns where the pointer rests.
+        if matches!(self.state, TabState::Crashed { .. }) {
+            return PaneUpdate::default();
+        }
+        if self.hover_inflight {
+            self.hover_next = Some((x, y));
+            return PaneUpdate::default();
+        }
+        self.hover_inflight = true;
+        self.send(Cmd::Hover { x, y })
+    }
     pub fn click_nav(&mut self, x: f32, y: f32) -> PaneUpdate {
+        // A waiting pointer position goes first: the press lands where the pointer last was.
+        if let Some((hx, hy)) = self.hover_next.take() {
+            self.pending += 1;
+            let _ = self.tx.send(Cmd::Hover { x: hx, y: hy });
+        }
         self.send(Cmd::Click { x, y })
     }
     /// FL.H2.g: scroll the early paint while the load goes on. The same input is queued for the renderer, so the

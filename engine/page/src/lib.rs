@@ -13464,6 +13464,25 @@ impl Page {
         self.flush_transition_events(fonts, viewport_width);
     }
 
+    /// **One frame of the running CSS transitions, for a window.** A started transition holds its
+    /// before-value until something re-cascades at a later time, and input is not periodic: without
+    /// this a menu that fades in on click stayed invisible for good (FL.H2.h). Unlike
+    /// [`tick_transitions`](Self::tick_transitions) it leaves `@keyframes` as they are (a spinner
+    /// must not buy a full re-cascade per frame). `true` = repaint.
+    pub fn step_transitions(&mut self, fonts: &FontContext, viewport_width: f32) -> bool {
+        manuk_css::transition::enter_document(self.dom.serial());
+        // `MANUK_NO_GUI_TRANSITIONS=1` is the gate's red control (in-process path).
+        let running = manuk_css::transition::any_running_realtime()
+            && std::env::var_os("MANUK_NO_GUI_TRANSITIONS").is_none();
+        if running {
+            manuk_css::transition::tick_realtime();
+            self.recascade_all_sources(viewport_width);
+            self.relayout(fonts, viewport_width);
+        }
+        self.flush_transition_events(fonts, viewport_width);
+        running
+    }
+
     /// **Re-style for a one-shot paint: short entrance animations are shown finished.** For a host
     /// with no frame loop, called after load and settle, right before it paints; a window instead
     /// ticks (above) and plays them. A no-op on a page where nothing is animating.
@@ -13986,7 +14005,14 @@ impl Page {
         self.recascade_all_sources(viewport_width);
         self.relayout(fonts, viewport_width);
 
+        let seq = self.dom.mutation_seq();
         self.fire_hover_events(previous, hit, fonts, viewport_width);
+        // A handler that opened a menu (`mouseenter` adding a class) changed the page: show it now,
+        // not on the next pointer move.
+        if self.dom.mutation_seq() != seq {
+            self.recascade_all_sources(viewport_width);
+            self.relayout(fonts, viewport_width);
+        }
         true
     }
 

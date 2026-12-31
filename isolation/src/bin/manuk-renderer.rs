@@ -949,6 +949,23 @@ fn serve_tab(
                 )
             }
         },
+        TabReq::Hover { x, y } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                p.publish_view_state(0.0, tab.scroll, tab.focused);
+                if !p.dispatch_hover_at(x, y + tab.scroll, fonts, tab.vw) {
+                    return TabReply::Unchanged;
+                }
+                let r = tab.drain_nav(p, fonts, true);
+                tab.restore_zoom(p, fonts);
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                )
+            }
+        },
         TabReq::Key {
             key,
             down,
@@ -1011,9 +1028,10 @@ fn serve_tab(
                     tab.vw,
                     std::time::Duration::from_millis(250),
                 ));
+                let stepped = p.step_transitions(fonts, tab.vw);
                 let (navigate, post) = tab.drain_nav(p, fonts, true);
                 let history = GuiTab::history_ops(p);
-                let moved = p.dom().mutation_seq() != seq;
+                let moved = stepped || p.dom().mutation_seq() != seq;
                 if moved {
                     tab.restore_zoom(p, fonts);
                 }

@@ -489,6 +489,10 @@ struct App {
     /// A scroll happened and the page has not been told yet. Coalesced to one notification per
     /// frame — a trackpad delivers dozens of wheel events per frame.
     scroll_dirty: bool,
+    /// A pointer move over the page not yet told to it (flushed once per loop turn, and before a press).
+    hover_pending: bool,
+    /// In-process tabs restyle on the UI thread: no new hover before this, so motion cannot starve input.
+    hover_not_before: std::time::Instant,
     /// The previous frame's canvas bytes (size + RGBA), for a row-level damage diff so
     /// `paint_and_upload` uploads only the rows that actually changed (#2). Correctness is
     /// exact — the uploaded rows are precisely those that differ — so it can't corrupt the
@@ -560,7 +564,17 @@ impl App {
                 w.request_redraw();
             }
         }
-        video || timers
+        // Running CSS transitions (a menu fading in) move with time, with or without timers.
+        let w = self.viewport.width;
+        let fonts = &self.fonts;
+        let fading = self
+            .page
+            .as_mut()
+            .is_some_and(|p| p.step_transitions(fonts, w));
+        if fading {
+            self.rerender();
+        }
+        video || timers || fading
     }
 
     fn new(
@@ -670,6 +684,8 @@ impl App {
             scroll_y: 0.0,
             needs_paint: true,
             scroll_dirty: false,
+            hover_pending: false,
+            hover_not_before: std::time::Instant::now(),
             browser,
             tab_id,
             frame: manuk_compositor::FrameTimer::new(240),
@@ -823,6 +839,43 @@ impl App {
             self.sel_end = None;
             self.perform_page_click(doc_x, doc_y);
         }
+    }
+
+    /// Tell the page where the pointer is, if it moved since the last time. `now` ignores the throttle (a press).
+    fn flush_hover(&mut self, now: bool) {
+        if !self.hover_pending || (!now && std::time::Instant::now() < self.hover_not_before) {
+            return;
+        }
+        self.hover_pending = false;
+        let (x, y) = (self.cursor.0, self.cursor.1 - self.chrome_top());
+        // `MANUK_NO_GUI_HOVER=1` is the gate's red control.
+        if y < 0.0 || std::env::var_os("MANUK_NO_GUI_HOVER").is_some() {
+            return;
+        }
+        if let Some(tab) = self.iso.get_mut(&self.tab_id) {
+            let u = tab.hover(x, y);
+            self.apply_iso_update(u);
+            return;
+        }
+        let width = self.viewport.width;
+        let (sy, focus) = (self.scroll_y, self.focused_input);
+        let started = std::time::Instant::now();
+        let Some(page) = self.page.as_mut() else {
+            return;
+        };
+        page.publish_view_state(0.0, sy, focus);
+        if !page.dispatch_hover_at(x, y + sy, &self.fonts, width) {
+            return;
+        }
+        self.apply_view_requests();
+        self.handle_window_opens();
+        self.pump_fetches();
+        self.pump_websockets();
+        self.handle_history_ops();
+        if !self.drain_page_requests(true) {
+            self.rerender();
+        }
+        self.hover_not_before = std::time::Instant::now() + started.elapsed() * 3;
     }
 
     /// The page-click action: fire JS listeners on the hit node (bubbling handles delegation),
@@ -5987,6 +6040,7 @@ impl ApplicationHandler<NavEvent> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.flush_hover(false);
         if self
             .agent
             .as_ref()
@@ -6338,6 +6392,8 @@ impl App {
                     self.rerender();
                     return;
                 }
+                // Tell the page: `:hover`, `mouseenter`/`mouseover` (FL.H2.h: hover menus never opened).
+                self.hover_pending = true;
                 // Show a hand cursor over links / clickable controls, an arrow otherwise.
                 let (cx, cy) = self.cursor;
                 let action = if cy >= self.chrome_top() {
@@ -6379,6 +6435,7 @@ impl App {
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if state == ElementState::Pressed {
+                    self.flush_hover(true);
                     manuk_net::downloads::note_user_gesture();
                     manuk_js::take_clipboard_writes(); // nothing queued before the gesture counts
                     self.consent = HandoffConsent::from_pointer(&event);
