@@ -9,6 +9,7 @@ pub mod lexer;
 pub mod number;
 pub mod parser;
 pub mod regex;
+pub mod scope;
 pub mod value;
 pub mod vm;
 pub use vm::Vm;

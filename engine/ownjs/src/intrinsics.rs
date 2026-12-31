@@ -68,13 +68,13 @@ impl Vm {
             _ => return,
         };
         self.heap.obj_mut(h).meta = true;
-        let (n, name) = {
+        let (n, name, arrow) = {
             let f = &self.funcs[id as usize];
-            (f.nparams as usize, f.name.clone())
+            (f.length as usize, f.name.clone(), f.arrow)
         };
         let had_proto = self.lookup(h, self.a_prototype).is_some();
         self.set_meta(h, &name, n);
-        if !had_proto {
+        if !had_proto && !arrow {
             let p = self.new_object();
             let c = self.intern("constructor");
             self.define_own(p.handle(), c, Value::obj(h), F_NOENUM);
@@ -947,6 +947,31 @@ pub(super) fn n_function_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv 
     vm.call_value(main, UNDEF, &[])
 }
 
+impl Vm {
+    /// the frozen strings array of a tagged template (built once per site, at compile time)
+    pub(crate) fn template_object(
+        &mut self,
+        cooked: &[Option<JsString>],
+        raw: &[JsString],
+    ) -> R<Value> {
+        let mut c = Vec::with_capacity(cooked.len());
+        for s in cooked {
+            c.push(match s {
+                Some(s) => self.new_string(s.clone()),
+                None => UNDEF,
+            });
+        }
+        let r = raw.iter().map(|s| self.new_string(s.clone())).collect();
+        let (c, r) = (self.new_array(c), self.new_array(r));
+        let key = self.intern("raw");
+        self.define_own(c.handle(), key, r, F_NOENUM);
+        for o in [r, c] {
+            self.freeze(o);
+        }
+        Ok(c)
+    }
+}
+
 // ----- Object -----
 pub(super) fn n_object(vm: &mut Vm, _this: Value, b: usize, c: usize) -> Nv {
     let v = arg(vm, b, c, 0);
@@ -1284,12 +1309,20 @@ fn n_is(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     let (x, y) = (arg(vm, b, c, 0), arg(vm, b, c, 1));
     Ok(Value::bool(vm.same_value(x, y)))
 }
-/// SetIntegrityLevel; `level` 0 = preventExtensions, 1 = seal, 2 = freeze
+impl Vm {
+    fn freeze(&mut self, o: Value) {
+        integrity(self, o, 2);
+    }
+}
 fn set_integrity(vm: &mut Vm, b: usize, c: usize, level: u8) -> Nv {
     let o = arg(vm, b, c, 0);
-    if !o.is_obj() {
-        return Ok(o);
+    if o.is_obj() {
+        integrity(vm, o, level);
     }
+    Ok(o)
+}
+/// SetIntegrityLevel; `level` 0 = preventExtensions, 1 = seal, 2 = freeze
+fn integrity(vm: &mut Vm, o: Value, level: u8) {
     let h = o.handle();
     vm.fn_meta(h);
     vm.heap.obj_mut(h).non_ext = true;
@@ -1297,7 +1330,7 @@ fn set_integrity(vm: &mut Vm, b: usize, c: usize, level: u8) -> Nv {
         // a fresh shape so no cached "add property" transition applies to this object any more
         vm.special = true;
         vm.to_dict(h);
-        return Ok(o);
+        return;
     }
     let al = vm.a_length;
     let is_array = matches!(vm.heap.obj(h).kind, Kind::Array(_));
@@ -1329,7 +1362,6 @@ fn set_integrity(vm: &mut Vm, b: usize, c: usize, level: u8) -> Nv {
             d.flags.insert(al, F_RO);
         }
     }
-    Ok(o)
 }
 fn n_freeze(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     set_integrity(vm, b, c, 2)

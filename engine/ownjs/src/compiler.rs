@@ -319,6 +319,38 @@ pub enum Op {
     LoadEnvIn {
         d: u16,
     },
+    /// d = environment of a block [r[p], uninitialized x n]; `p` may be `d`
+    BlockEnv {
+        d: u16,
+        p: u16,
+        n: u16,
+    },
+    /// replace the environment in r[e] by a copy (`for (let ...)` gives each iteration its own bindings)
+    CopyEnv {
+        e: u16,
+    },
+    /// ReferenceError if r[s] is still uninitialized (temporal dead zone); constant k is the name
+    CheckTdz {
+        s: u16,
+        k: u16,
+    },
+    ThrowConst,
+    ToStr {
+        d: u16,
+        a: u16,
+    },
+    /// ToPropertyKey of a computed key, before its value is evaluated
+    ToKey {
+        d: u16,
+        a: u16,
+    },
+    /// define own property r[k] = r[v] of the object literal r[o]; kind as in `ast::Prop`
+    DefElem {
+        o: u16,
+        k: u16,
+        v: u16,
+        kind: u8,
+    },
     ParentEnv {
         d: u16,
         e: u16,
@@ -371,6 +403,9 @@ pub struct Func {
     pub nparams: u16,
     pub name: String,
     pub strict: bool,
+    pub arrow: bool,
+    /// the `length` property
+    pub length: u16,
 }
 
 type R<T> = Result<T, String>;
@@ -409,6 +444,25 @@ struct Fs {
     /// labels of the loop/switch statement about to be compiled
     pending_labels: Vec<String>,
     tries: Vec<TryCtx>,
+    /// block-scoped bindings (names are unique after `scope::resolve`)
+    lex: HashMap<String, Lex>,
+    /// number of block environments between `env_reg` and the function's own one
+    depth: u16,
+}
+#[derive(Clone, Copy)]
+struct Lex {
+    konst: bool,
+    /// every later read in code order is after the initialization, so no check is needed
+    init: bool,
+    /// (register, 0) or (environment depth, slot)
+    at: (u16, u16),
+    in_env: bool,
+}
+/// what leaving a block restores
+struct Scope {
+    base: u16,
+    env_reg: Option<u16>,
+    depth: u16,
 }
 enum Place {
     Local(u16),
@@ -426,7 +480,12 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             refs.insert(n.clone());
         }
         Expr::Arr(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
-        Expr::Obj(v) => v.iter().for_each(|(_, x, _)| walk_expr(x, refs, kids)),
+        Expr::Obj(v) => v.iter().for_each(|p| {
+            if let Key::Computed(k) = &p.key {
+                walk_expr(k, refs, kids);
+            }
+            walk_expr(&p.val, refs, kids)
+        }),
         Expr::Func(f) => kids.push(f.clone()),
         Expr::Member(a, _) | Expr::Unary(_, a) => walk_expr(a, refs, kids),
         Expr::Index(a, b) | Expr::Bin(_, a, b) | Expr::Logic(_, a, b) | Expr::Assign(_, a, b) => {
@@ -445,12 +504,18 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(c, refs, kids);
         }
         Expr::Update { target, .. } => walk_expr(target, refs, kids),
-        Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::This | Expr::Hole => {}
+        Expr::Num(_)
+        | Expr::Str(_)
+        | Expr::Bool(_)
+        | Expr::Null
+        | Expr::This
+        | Expr::Hole
+        | Expr::TemplateObj(..) => {}
     }
 }
 fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
     match s {
-        Stmt::Var(v) => {
+        Stmt::Var(v) | Stmt::Lexical(_, v) => {
             for (n, e) in v {
                 refs.insert(n.clone());
                 if let Some(e) = e {
@@ -528,15 +593,18 @@ fn analyze(
     body: &[Stmt],
     scopes: &mut Vec<HashSet<String>>,
     out: &mut HashMap<usize, Info>,
+    blocks: &mut HashSet<String>,
 ) -> HashSet<String> {
     let mut decl: Vec<String> = vec![];
+    let (mut vars, mut funcs, mut lex) = (vec![], vec![], vec![]);
+    hoist(body, &mut vars, &mut funcs, &mut lex);
     if key.is_some() {
         decl.extend(params.iter().cloned());
-        let (mut vars, mut funcs) = (vec![], vec![]);
-        hoist(body, &mut vars, &mut funcs);
         decl.extend(vars);
         decl.extend(funcs.iter().filter_map(|f| f.name.clone()));
     }
+    // the block-scoped names of this function (of the script too: a closure may capture them)
+    decl.extend(lex);
     let (mut refs, mut kids) = (HashSet::new(), vec![]);
     body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
     if key.is_some() && refs.contains("arguments") {
@@ -547,14 +615,19 @@ fn analyze(
     scopes.push(declared.clone());
     for k in &kids {
         let params: Vec<String> = k.params.iter().chain(&k.rest).cloned().collect();
-        let f = analyze(Some(Rc::as_ptr(k)), &params, &k.body, scopes, out);
+        let f = analyze(Some(Rc::as_ptr(k)), &params, &k.body, scopes, out, blocks);
         kid_free.extend(f);
     }
     scopes.pop();
     let mut captured = vec![];
     for n in &decl {
         if kid_free.contains(n) && !captured.contains(n) {
-            captured.push(n.clone());
+            // block-scoped names live in their block's environment, not the function's
+            if crate::scope::is_block_name(n) {
+                blocks.insert(n.clone());
+            } else {
+                captured.push(n.clone());
+            }
         }
     }
     let free: HashSet<String> = refs
@@ -592,25 +665,71 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         params: vec![],
         rest: None,
         body: vec![],
+        arrow: false,
+        length: 0,
+        defaults: 0,
     };
     let mut info = HashMap::new();
-    analyze(None, &[], body, &mut vec![], &mut info);
+    let mut blocks = HashSet::new();
+    analyze(None, &[], body, &mut vec![], &mut info, &mut blocks);
+    // the script's own `let`/`const` become properties of the global object, so later scripts see them
+    let mut globals = HashMap::new();
+    for s in body {
+        if let Stmt::Lexical(konst, v) = s {
+            for (n, _) in v {
+                globals.insert(n.clone(), (*konst, false));
+            }
+        }
+    }
     let mut c = Cx {
         vm,
         fns: vec![],
         info,
+        blocks,
+        globals,
     };
-    c.func(&def, body, true)
+    let id = c.func(&def, body, true)?;
+    for (n, (konst, _)) in c.globals {
+        c.vm.lex_globals.insert(n, konst);
+    }
+    Ok(id)
 }
 struct Cx<'a> {
     vm: &'a mut Vm,
     fns: Vec<Fs>,
     info: HashMap<usize, Info>,
+    /// block-scoped names some closure captures
+    blocks: HashSet<String>,
+    /// this script's top-level `let`/`const`: name -> (is const, initialized)
+    globals: HashMap<String, (bool, bool)>,
 }
 
-fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
+/// The `var` names, hoisted function declarations and block-scoped names of a function body. A function
+/// declared inside a block or a `switch` is only a `var` here: it is instantiated when that is entered.
+fn hoist(
+    body: &[Stmt],
+    vars: &mut Vec<String>,
+    funcs: &mut Vec<Rc<FuncDef>>,
+    lex: &mut Vec<String>,
+) {
+    let nested = |b: &[Stmt],
+                  vars: &mut Vec<String>,
+                  funcs: &mut Vec<Rc<FuncDef>>,
+                  lex: &mut Vec<String>| {
+        for s in b {
+            match s {
+                Stmt::FuncDecl(f) => vars.extend(f.name.clone().filter(|n| !vars.contains(n))),
+                s => hoist(std::slice::from_ref(s), vars, funcs, lex),
+            }
+        }
+    };
     for s in body {
         match s {
+            Stmt::Lexical(_, v) => lex.extend(
+                v.iter()
+                    .map(|d| d.0.clone())
+                    .filter(|n| crate::scope::is_block_name(n)),
+            ),
             Stmt::Var(v) => {
                 for (n, _) in v {
                     if !vars.contains(n) {
@@ -620,35 +739,37 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
             }
             Stmt::FuncDecl(f) => funcs.push(f.clone()),
             Stmt::If(_, a, b) => {
-                hoist(std::slice::from_ref(a), vars, funcs);
+                hoist(std::slice::from_ref(a), vars, funcs, lex);
                 if let Some(b) = b {
-                    hoist(std::slice::from_ref(b), vars, funcs);
+                    hoist(std::slice::from_ref(b), vars, funcs, lex);
                 }
             }
             Stmt::For(i, _, _, b) => {
                 if let Some(i) = i {
-                    hoist(std::slice::from_ref(i), vars, funcs);
+                    hoist(std::slice::from_ref(i), vars, funcs, lex);
                 }
-                hoist(std::slice::from_ref(b), vars, funcs);
+                hoist(std::slice::from_ref(b), vars, funcs, lex);
             }
-            Stmt::While(_, b) | Stmt::DoWhile(b, _) => hoist(std::slice::from_ref(b), vars, funcs),
-            Stmt::Block(b) => hoist(b, vars, funcs),
-            Stmt::Label(_, s) => hoist(std::slice::from_ref(s), vars, funcs),
+            Stmt::While(_, b) | Stmt::DoWhile(b, _) => {
+                hoist(std::slice::from_ref(b), vars, funcs, lex)
+            }
+            Stmt::Block(b) => nested(b, vars, funcs, lex),
+            Stmt::Label(_, s) => hoist(std::slice::from_ref(s), vars, funcs, lex),
             Stmt::ForIn(v, _, _, b) | Stmt::ForOf(v, _, _, b) => {
                 if let Some(n) = v {
                     if !vars.contains(n) {
                         vars.push(n.clone());
                     }
                 }
-                hoist(std::slice::from_ref(b), vars, funcs);
+                hoist(std::slice::from_ref(b), vars, funcs, lex);
             }
             Stmt::Switch(_, cases) => {
                 for (_, b) in cases {
-                    hoist(b, vars, funcs);
+                    nested(b, vars, funcs, lex);
                 }
             }
             Stmt::Try(b, c, f) => {
-                hoist(b, vars, funcs);
+                hoist(b, vars, funcs, lex);
                 if let Some((p, cb)) = c {
                     // the catch parameter is function-scoped here (a deviation from block scoping)
                     if let Some(p) = p {
@@ -656,10 +777,10 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
                             vars.push(p.clone());
                         }
                     }
-                    hoist(cb, vars, funcs);
+                    hoist(cb, vars, funcs, lex);
                 }
                 if let Some(f) = f {
-                    hoist(f, vars, funcs);
+                    hoist(f, vars, funcs, lex);
                 }
             }
             _ => {}
@@ -675,9 +796,10 @@ fn simple(e: &Expr) -> bool {
         | Expr::Null
         | Expr::This
         | Expr::Ident(_)
-        | Expr::Hole => true,
+        | Expr::Hole
+        | Expr::TemplateObj(..) => true,
         Expr::Bin(_, a, b) => simple(a) && simple(b),
-        Expr::Unary(_, a) => simple(a),
+        Expr::Unary(op, a) => *op != "tostring" && simple(a),
         Expr::Member(a, _) => simple(a),
         Expr::Index(a, b) => simple(a) && simple(b),
         _ => false,
@@ -776,6 +898,8 @@ impl<'a> Cx<'a> {
             loops: vec![],
             pending_labels: vec![],
             tries: vec![],
+            lex: HashMap::new(),
+            depth: 0,
         };
         let mut copies = vec![];
         let cap_idx = |fs: &mut Fs, n: &str| -> Option<u16> {
@@ -809,7 +933,7 @@ impl<'a> Cx<'a> {
         }
         let mut vars = vec![];
         let mut funcs = vec![];
-        hoist(body, &mut vars, &mut funcs);
+        hoist(body, &mut vars, &mut funcs, &mut vec![]);
         let mut inits = vec![];
         // the `arguments` object, unless the name is taken by a parameter or a function declaration
         let mut args_reg = None;
@@ -898,26 +1022,22 @@ impl<'a> Cx<'a> {
                 self.emit(Op::SetGlobal { s: t, ic });
                 self.f().next = self.f().base;
             }
+            let mut names: Vec<String> = self.globals.keys().cloned().collect();
+            names.sort();
+            for n in names {
+                let t = self.temp()?;
+                let k = self.konst(UNINIT)?;
+                self.emit(Op::LoadK { d: t, k });
+                let ic = self.vm.new_ic(&n);
+                self.emit(Op::SetGlobal { s: t, ic });
+                self.f().next = self.f().base;
+            }
+        } else {
+            // the function body is itself a block (entered before the hoisted functions capture it)
+            self.enter_scope(body.iter())?;
         }
         for fd in &funcs {
-            let id = self.nested(fd)?;
-            let name = fd.name.clone().unwrap();
-            let t = self.temp()?;
-            self.load_func(fd, id, t)?;
-            match self.place(&name)? {
-                Place::Local(r) => {
-                    self.emit(Op::Move { d: r, s: t });
-                }
-                Place::Global(n) => {
-                    let ic = self.vm.new_ic(&n);
-                    self.emit(Op::SetGlobal { s: t, ic });
-                }
-                Place::Env { hops, idx } => {
-                    let e = self.env_at(hops)?;
-                    self.emit(Op::SetEnv { e, i: idx, s: t });
-                }
-            }
-            self.f().next = self.f().base;
+            self.instantiate(fd)?;
         }
         for s in body {
             self.stmt(s)?;
@@ -936,9 +1056,118 @@ impl<'a> Cx<'a> {
                 nparams: def.params.len() as u16,
                 name: def.name.clone().unwrap_or_default(),
                 strict: fs.strict,
+                arrow: def.arrow,
+                length: def.length as u16,
             },
             fs.code,
         ))
+    }
+    /// compile a function declaration and bind its name
+    fn instantiate(&mut self, fd: &Rc<FuncDef>) -> R<()> {
+        let id = self.nested(fd)?;
+        let name = fd.name.clone().unwrap();
+        let t = self.temp()?;
+        self.load_func(fd, id, t)?;
+        self.store(&name, t)?;
+        self.reset_temps();
+        Ok(())
+    }
+    /// write register `s` to the binding `n`, with no TDZ or `const` check
+    fn store(&mut self, n: &str, s: u16) -> R<()> {
+        match self.place(n)? {
+            Place::Local(r) => {
+                self.emit(Op::Move { d: r, s });
+            }
+            Place::Global(g) => {
+                let ic = self.vm.new_ic(&g);
+                self.emit(Op::SetGlobal { s, ic });
+            }
+            Place::Env { hops, idx } => {
+                let e = self.env_at(hops)?;
+                self.emit(Op::SetEnv { e, i: idx, s });
+            }
+        }
+        Ok(())
+    }
+    /// Create the block-scoped bindings declared directly in `stmts`, uninitialized.
+    fn enter_scope<'s>(&mut self, stmts: impl Iterator<Item = &'s Stmt>) -> R<Scope> {
+        let saved = {
+            let f = self.f();
+            Scope {
+                base: f.base,
+                env_reg: f.env_reg,
+                depth: f.depth,
+            }
+        };
+        let mut decls: Vec<(&String, bool)> = vec![];
+        for s in stmts {
+            if let Stmt::Lexical(konst, v) = s {
+                let names = v.iter().filter(|d| crate::scope::is_block_name(&d.0));
+                decls.extend(names.map(|d| (&d.0, *konst)));
+            }
+        }
+        if decls.is_empty() {
+            return Ok(saved);
+        }
+        self.reset_temps();
+        let in_env: Vec<bool> = decls.iter().map(|d| self.blocks.contains(d.0)).collect();
+        let n = in_env.iter().filter(|x| **x).count() as u16;
+        if n > 0 {
+            let d = self.temp()?;
+            let p = match self.f().env_reg {
+                Some(p) => p,
+                None => {
+                    self.emit(Op::LoadUndef { d });
+                    d
+                }
+            };
+            self.emit(Op::BlockEnv { d, p, n });
+            self.f().env_reg = Some(d);
+            self.f().depth += 1;
+        }
+        let mut slot = 0;
+        for ((name, konst), in_env) in decls.into_iter().zip(in_env) {
+            let at = if in_env {
+                slot += 1;
+                (self.f().depth, slot - 1)
+            } else {
+                let r = self.temp()?;
+                let k = self.konst(UNINIT)?;
+                self.emit(Op::LoadK { d: r, k });
+                (r, 0)
+            };
+            let lex = Lex {
+                konst,
+                init: false,
+                at,
+                in_env,
+            };
+            self.f().lex.insert(name.clone(), lex);
+        }
+        self.f().base = self.f().next;
+        Ok(saved)
+    }
+    fn leave_scope(&mut self, s: Scope) {
+        let f = self.f();
+        f.base = s.base;
+        f.next = s.base;
+        f.env_reg = s.env_reg;
+        f.depth = s.depth;
+    }
+    /// a block: its bindings, the functions it declares, its statements
+    fn block_body(&mut self, b: &[Stmt]) -> R<()> {
+        let scope = self.enter_scope(b.iter())?;
+        for s in b {
+            if let Stmt::FuncDecl(f) = s {
+                self.instantiate(f)?;
+            }
+        }
+        for s in b {
+            self.stmt(s)?;
+            self.reset_temps();
+        }
+        self.leave_scope(scope);
+        Ok(())
     }
     fn nested(&mut self, def: &FuncDef) -> R<u32> {
         self.func(def, &def.body, false)
@@ -975,19 +1204,68 @@ impl<'a> Cx<'a> {
         if let Some(r) = f.locals.get(n) {
             return Ok(Place::Local(*r));
         }
-        if let Some(i) = f.captured.get(n) {
-            return Ok(Place::Env { hops: 0, idx: *i });
+        if let Some(l) = f.lex.get(n) {
+            return Ok(match l.in_env {
+                true => Place::Env {
+                    hops: f.depth - l.at.0,
+                    idx: l.at.1,
+                },
+                false => Place::Local(l.at.0),
+            });
         }
-        let mut hops = if f.own_env { 1 } else { 0 };
+        if let Some(i) = f.captured.get(n) {
+            return Ok(Place::Env {
+                hops: f.depth,
+                idx: *i,
+            });
+        }
+        let mut hops = f.depth + f.own_env as u16;
         for anc in self.fns[..self.fns.len() - 1].iter().rev() {
+            if let Some(l) = anc.lex.get(n).filter(|l| l.in_env) {
+                return Ok(Place::Env {
+                    hops: hops + anc.depth - l.at.0,
+                    idx: l.at.1,
+                });
+            }
             if let Some(i) = anc.captured.get(n) {
-                return Ok(Place::Env { hops, idx: *i });
+                return Ok(Place::Env {
+                    hops: hops + anc.depth,
+                    idx: *i,
+                });
             }
-            if anc.own_env {
-                hops += 1;
-            }
+            hops += anc.depth + anc.own_env as u16;
         }
         Ok(Place::Global(n.to_string()))
+    }
+    /// for a `let`/`const` binding: (is const, a read here needs the TDZ check)
+    fn lexical(&self, n: &str) -> Option<(bool, bool)> {
+        if crate::scope::is_block_name(n) {
+            let l = self.fns.iter().rev().find_map(|f| f.lex.get(n))?;
+            return Some((l.konst, !l.init));
+        }
+        let here = self.globals.get(n);
+        let earlier = self.vm.lex_globals.get(n);
+        if here.is_none() && earlier.is_none() {
+            return None;
+        }
+        // a local or parameter of the same name shadows the script's binding
+        let shadowed = self
+            .fns
+            .iter()
+            .any(|f| f.locals.contains_key(n) || f.captured.contains_key(n));
+        if shadowed {
+            return None;
+        }
+        Some(match here {
+            Some((konst, init)) => (*konst, !init),
+            None => (*earlier?, true),
+        })
+    }
+    fn check_tdz(&mut self, s: u16, n: &str) -> R<()> {
+        let v = self.vm.new_string(crate::scope::source_name(n));
+        let k = self.konst(v)?;
+        self.emit(Op::CheckTdz { s, k });
+        Ok(())
     }
     fn stmt(&mut self, s: &Stmt) -> R<()> {
         match s {
@@ -1017,9 +1295,26 @@ impl<'a> Cx<'a> {
                     }
                 }
             }
-            Stmt::Block(b) => {
-                for s in b {
-                    self.stmt(s)?;
+            Stmt::Block(b) => self.block_body(b)?,
+            Stmt::Lexical(_, v) => {
+                for (n, init) in v {
+                    let r = match init {
+                        Some(e) => self.expr(e, None)?,
+                        None => {
+                            let t = self.temp()?;
+                            self.emit(Op::LoadUndef { d: t });
+                            t
+                        }
+                    };
+                    self.store(n, r)?;
+                    // (a `switch` clears the flag again: its cases can jump over a declaration)
+                    if let Some(l) = self.f().lex.get_mut(n) {
+                        l.init = true;
+                    } else if let Some(g) = self.globals.get_mut(n) {
+                        if self.fns.len() == 1 {
+                            g.1 = true;
+                        }
+                    }
                     self.reset_temps();
                 }
             }
@@ -1096,9 +1391,15 @@ impl<'a> Cx<'a> {
                 self.patch_here(l.breaks)?;
             }
             Stmt::For(init, cond, upd, body) => {
+                let scope = self.enter_scope(init.iter().map(|i| &**i))?;
                 if let Some(i) = init {
                     self.stmt(i)?;
                     self.reset_temps();
+                }
+                // captured `let` bindings are copied for every iteration
+                let copy = self.f().env_reg.filter(|_| self.f().depth > scope.depth);
+                if let Some(e) = copy {
+                    self.emit(Op::CopyEnv { e });
                 }
                 let j0 = if cond.is_some() {
                     Some(self.emit(Op::Jmp { t: 0 }))
@@ -1110,6 +1411,9 @@ impl<'a> Cx<'a> {
                 self.stmt(body)?;
                 self.reset_temps();
                 let cont = self.here();
+                if let Some(e) = copy {
+                    self.emit(Op::CopyEnv { e });
+                }
                 if let Some(u) = upd {
                     self.expr_stmt(u)?;
                     self.reset_temps();
@@ -1130,6 +1434,7 @@ impl<'a> Cx<'a> {
                     self.patch(j, cont)?;
                 }
                 self.patch_here(l.breaks)?;
+                self.leave_scope(scope);
             }
             Stmt::ForIn(_, target, obj, body) => {
                 let saved_base = self.f().base;
@@ -1237,6 +1542,20 @@ impl<'a> Cx<'a> {
                 let cmp = self.temp()?;
                 self.f().next = cmp + 1;
                 self.f().base = cmp + 1;
+                let all = || cases.iter().flat_map(|c| c.1.iter());
+                let scope = self.enter_scope(all())?;
+                for s in all() {
+                    if let Stmt::FuncDecl(f) = s {
+                        self.instantiate(f)?;
+                    }
+                }
+                let lexical: Vec<String> = all()
+                    .filter_map(|s| match s {
+                        Stmt::Lexical(_, v) => Some(v.iter().map(|d| d.0.clone())),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
                 let mut to_body: Vec<Option<usize>> = vec![];
                 for (test, _) in cases {
                     match test {
@@ -1261,8 +1580,14 @@ impl<'a> Cx<'a> {
                     for s in body {
                         self.stmt(s)?;
                         self.reset_temps();
+                        for n in &lexical {
+                            if let Some(l) = self.f().lex.get_mut(n) {
+                                l.init = false;
+                            }
+                        }
                     }
                 }
+                self.leave_scope(scope);
                 let l = self.f().loops.pop().unwrap();
                 let end = self.here();
                 self.patch(jdefault, default_at.unwrap_or(end))?;
@@ -1375,10 +1700,7 @@ impl<'a> Cx<'a> {
     fn inline_block(&mut self, b: &[Stmt]) -> R<()> {
         let (sb, sn) = (self.f().base, self.f().next);
         self.f().base = sn;
-        for s in b {
-            self.stmt(s)?;
-            self.reset_temps();
-        }
+        self.block_body(b)?;
         self.f().base = sb;
         self.f().next = sn;
         Ok(())
@@ -1403,10 +1725,7 @@ impl<'a> Cx<'a> {
             close: None,
             loops,
         });
-        for s in block {
-            self.stmt(s)?;
-            self.reset_temps();
-        }
+        self.block_body(block)?;
         self.f().tries.pop();
         self.emit(Op::TryLeave);
         if let Some(f) = finp.clone() {
@@ -1441,10 +1760,7 @@ impl<'a> Cx<'a> {
                 }
                 self.reset_temps();
             }
-            for s in cbody {
-                self.stmt(s)?;
-                self.reset_temps();
-            }
+            self.block_body(cbody)?;
             if let Some(f) = finp.clone() {
                 self.f().tries.pop();
                 self.emit(Op::TryLeave);
@@ -1585,6 +1901,40 @@ impl<'a> Cx<'a> {
             _ => return None,
         })
     }
+    /// load the binding `n` (no TDZ check), into `dst` if given
+    fn read(&mut self, n: &str, dst: Option<u16>) -> R<u16> {
+        match self.place(n)? {
+            Place::Local(r) => match dst {
+                Some(d) => {
+                    if d != r {
+                        self.emit(Op::Move { d, s: r });
+                    }
+                    Ok(d)
+                }
+                None => Ok(r),
+            },
+            Place::Global(g) => {
+                let d = match dst {
+                    Some(d) => d,
+                    None => self.temp()?,
+                };
+                let ic = self.vm.new_ic(&g);
+                self.emit(Op::GetGlobal { d, ic });
+                Ok(d)
+            }
+            Place::Env { hops, idx } => {
+                let d = match dst {
+                    Some(d) => d,
+                    None => self.temp()?,
+                };
+                let save = self.f().next;
+                let e = self.env_at(hops)?;
+                self.emit(Op::GetEnv { d, e, i: idx });
+                self.f().next = save;
+                Ok(d)
+            }
+        }
+    }
     /// Compile `e`; result lands in `dst` if given, else in some register (a local's own register for a bare identifier).
     fn expr(&mut self, e: &Expr, dst: Option<u16>) -> R<u16> {
         macro_rules! d {
@@ -1635,31 +1985,21 @@ impl<'a> Cx<'a> {
                 }
                 Ok(dst.unwrap_or(0))
             }
-            Expr::Ident(n) => match self.place(n)? {
-                Place::Local(r) => match dst {
-                    Some(d) => {
-                        if d != r {
-                            self.emit(Op::Move { d, s: r });
-                        }
-                        Ok(d)
-                    }
-                    None => Ok(r),
-                },
-                Place::Global(g) => {
-                    let d = d!();
-                    let ic = self.vm.new_ic(&g);
-                    self.emit(Op::GetGlobal { d, ic });
-                    Ok(d)
+            Expr::Ident(n) => {
+                let check = self.lexical(n).map_or(false, |l| l.1);
+                let r = self.read(n, dst)?;
+                if check {
+                    self.check_tdz(r, n)?;
                 }
-                Place::Env { hops, idx } => {
-                    let d = d!();
-                    let save = self.f().next;
-                    let e = self.env_at(hops)?;
-                    self.emit(Op::GetEnv { d, e, i: idx });
-                    self.f().next = save;
-                    Ok(d)
-                }
-            },
+                Ok(r)
+            }
+            Expr::TemplateObj(cooked, raw) => {
+                let d = d!();
+                let v = self.vm.template_object(cooked, raw)?;
+                let k = self.konst(v)?;
+                self.emit(Op::LoadK { d, k });
+                Ok(d)
+            }
             Expr::Func(def) => {
                 let id = self.nested(def)?;
                 let d = d!();
@@ -1681,9 +2021,26 @@ impl<'a> Cx<'a> {
             Expr::Obj(props) => {
                 let d = self.fresh_for_literal(dst)?;
                 self.emit(Op::NewObj { d });
-                for (k, v, kind) in props {
+                for Prop { key, val, kind } in props {
                     let save = self.f().next;
-                    let r = self.expr(v, None)?;
+                    let k = match key {
+                        Key::Name(k) => k,
+                        Key::Computed(k) => {
+                            let a = self.expr(k, None)?;
+                            let kr = self.temp()?;
+                            self.emit(Op::ToKey { d: kr, a });
+                            let v = self.expr(val, None)?;
+                            self.emit(Op::DefElem {
+                                o: d,
+                                k: kr,
+                                v,
+                                kind: *kind,
+                            });
+                            self.f().next = save;
+                            continue;
+                        }
+                    };
+                    let r = self.expr(val, None)?;
                     if *kind == 3 {
                         self.emit(Op::CopyProps { o: d, s: r });
                         self.f().next = save;
@@ -1848,12 +2205,28 @@ impl<'a> Cx<'a> {
             Expr::Unary(op, x) => {
                 let d = d!();
                 let save = self.f().next;
-                let a = self.expr(x, None)?;
+                let a = match &**x {
+                    // `typeof undeclared` is "undefined", not a ReferenceError: read it as a property
+                    Expr::Ident(n)
+                        if *op == "typeof"
+                            && self.lexical(n).is_none()
+                            && matches!(self.place(n)?, Place::Global(_)) =>
+                    {
+                        let k = self.konst(self.vm.global)?;
+                        let o = self.temp()?;
+                        self.emit(Op::LoadK { d: o, k });
+                        let ic = self.vm.new_ic(n);
+                        self.emit(Op::GetProp { d: o, o, ic });
+                        o
+                    }
+                    x => self.expr(x, None)?,
+                };
                 self.emit(match *op {
                     "void" => Op::LoadUndef { d },
                     "-" => Op::Neg { d, a },
                     "!" => Op::Not { d, a },
                     "~" => Op::BitNot { d, a },
+                    "tostring" => Op::ToStr { d, a },
                     "+" => Op::ToNum { d, a },
                     _ => Op::TypeOf { d, a },
                 });
@@ -2002,6 +2375,40 @@ impl<'a> Cx<'a> {
     }
     fn assign(&mut self, op: &'static str, target: &Expr, val: &Expr, dst: Option<u16>) -> R<u16> {
         let bop = &op[..op.len() - 1];
+        if let Expr::Ident(n) = target {
+            match self.lexical(n) {
+                // `const`, or a binding that may still be in its dead zone
+                Some((konst, check)) if konst || check => {
+                    let save = self.f().next;
+                    if check && op != "=" {
+                        self.expr(target, None)?;
+                    }
+                    let v = self.temp()?;
+                    if op == "=" {
+                        self.expr_into(val, v)?;
+                    } else {
+                        let cur = self.temp()?;
+                        self.read(n, Some(cur))?;
+                        let b = self.expr(val, None)?;
+                        let o = Self::bin_op(bop, v, cur, b).ok_or("bad compound op")?;
+                        self.emit(o);
+                    }
+                    if check {
+                        let cur = self.temp()?;
+                        self.read(n, Some(cur))?;
+                        self.check_tdz(cur, n)?;
+                    }
+                    if konst {
+                        self.emit(Op::ThrowConst);
+                    } else {
+                        self.store(n, v)?;
+                    }
+                    self.f().next = save.max(v + 1);
+                    return self.finish_value(dst, v);
+                }
+                _ => {}
+            }
+        }
         match target {
             Expr::Ident(n) => match self.place(n)? {
                 Place::Local(r) => {
@@ -2118,6 +2525,19 @@ impl<'a> Cx<'a> {
     /// store register `v` into an assignment target (for-in variable)
     fn assign_from(&mut self, target: &Expr, v: u16) -> R<()> {
         match target {
+            Expr::Ident(n) if self.lexical(n).map_or(false, |l| l.0 || l.1) => {
+                let (konst, check) = self.lexical(n).unwrap_or_default();
+                if check {
+                    let cur = self.temp()?;
+                    self.read(n, Some(cur))?;
+                    self.check_tdz(cur, n)?;
+                }
+                if konst {
+                    self.emit(Op::ThrowConst);
+                } else {
+                    self.store(n, v)?;
+                }
+            }
             Expr::Ident(n) => match self.place(n)? {
                 Place::Local(r) => {
                     self.emit(Op::Move { d: r, s: v });

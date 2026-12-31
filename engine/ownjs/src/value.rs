@@ -14,6 +14,8 @@ pub const FALSE: Value = Value((T_SPEC << SH) | 2);
 pub const TRUE: Value = Value((T_SPEC << SH) | 3);
 /// an absent array element (elision); never visible to script: every element read maps it away
 pub const HOLE: Value = Value((T_SPEC << SH) | 4);
+/// a `let`/`const` binding before its declaration ran; `Op::CheckTdz` turns a read into a ReferenceError
+pub const UNINIT: Value = Value((T_SPEC << SH) | 5);
 impl Value {
     #[inline(always)]
     pub fn int(i: i32) -> Value {

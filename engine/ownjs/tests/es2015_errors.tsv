@@ -1,0 +1,32 @@
+let a; let a
+let a; var a
+var a; let a
+{ let a; var a }
+{ let a; { var a } }
+{ const a = 1; function a() {} }
+function f(a) { let a }
+(a) => { let a }
+const a
+const a = 1, b
+if (x) let a = 1
+if (x) {} else const a = 1
+while (x) let a
+for (;;) const a = 1
+label: let a
+switch (x) { case 1: let a; case 2: let a }
+for (let i = 0, i = 1;;) {}
+`unterminated
+`${1`
+`${}`
+`${a b}`
+`\\01`
+`\\unicode`
+x => { ] }
+a || () => 1
+(a, 1) => 1
+x\n=> 1
+() => { break }
+({if})
+({1})
+({'a'})
+({[a]})

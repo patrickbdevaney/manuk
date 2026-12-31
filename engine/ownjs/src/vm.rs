@@ -88,7 +88,7 @@ pub struct Vm {
     func_objs: HashMap<u32, Value>,
     regs: Vec<Value>,
     frames: Vec<Frame>,
-    global: Value,
+    pub(crate) global: Value,
     array_proto: Value,
     string_proto: Value,
     object_proto: Value,
@@ -96,6 +96,8 @@ pub struct Vm {
     number_proto: Value,
     boolean_proto: Value,
     rng: u64,
+    /// top-level `let`/`const` of earlier scripts: name -> is const
+    pub(crate) lex_globals: HashMap<String, bool>,
     a_prototype: u32,
     a_dunder: u32,
     a_length: u32,
@@ -168,6 +170,7 @@ impl Vm {
             gc_runs: 0,
             special: false,
             argc: 0,
+            lex_globals: HashMap::new(),
             cur_top: 0,
             re_cache: HashMap::new(),
             re_text: None,
@@ -1895,6 +1898,12 @@ impl Vm {
                             self.display(callee)
                         ));
                     }
+                    if let Kind::Func(f) | Kind::Closure(f, _) = self.heap.obj(callee.handle()).kind
+                    {
+                        if self.funcs[f as usize].arrow {
+                            return Err("TypeError: arrow function is not a constructor".into());
+                        }
+                    }
                     let pa = self.a_prototype;
                     let pv = self.get_prop_slow(callee, pa, None)?;
                     let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain);
@@ -2079,6 +2088,60 @@ impl Vm {
                     }
                     r!(d) = self.mk_env(base, n);
                 }
+                Op::BlockEnv { d, p, n } => {
+                    if self.heap.should_collect() {
+                        let top = base + nregs;
+                        self.collect(top);
+                    }
+                    let mut v = vec![UNINIT; n as usize + 1];
+                    v[0] = r!(p);
+                    r!(d) = self.new_array(v);
+                }
+                Op::CopyEnv { e } => {
+                    if self.heap.should_collect() {
+                        let top = base + nregs;
+                        self.collect(top);
+                    }
+                    let env = r!(e);
+                    r!(e) = self.copy_env(env);
+                }
+                Op::CheckTdz { s, k } => {
+                    if r!(s) == UNINIT {
+                        let name = self.funcs[fid as usize].consts[k as usize];
+                        return Err(format!(
+                            "ReferenceError: Cannot access '{}' before initialization",
+                            self.to_string(name)
+                        ));
+                    }
+                }
+                Op::ThrowConst => {
+                    return Err("TypeError: Assignment to constant variable.".into());
+                }
+                Op::ToStr { d, a } => {
+                    maybe_gc!();
+                    let v = r!(a);
+                    r!(d) = if v.is_str() {
+                        v
+                    } else {
+                        let s = self.to_str_r(v)?;
+                        self.new_string(s)
+                    };
+                }
+                Op::ToKey { d, a } => {
+                    maybe_gc!();
+                    let v = r!(a);
+                    r!(d) = self.to_primitive(v, true)?;
+                }
+                Op::DefElem { o, k, v, kind } => {
+                    maybe_gc!();
+                    let (h, key, val) = (r!(o).handle(), r!(k), r!(v));
+                    let atom = self.key_atom(key);
+                    match kind {
+                        1 => self.set_accessor(h, atom, Some(val), None, 0),
+                        2 => self.set_accessor(h, atom, None, Some(val), 0),
+                        _ => self.define_own(h, atom, val, 0),
+                    }
+                }
                 Op::LoadEnvIn { d } => {
                     r!(d) = self.env_in(base);
                 }
@@ -2210,6 +2273,14 @@ impl Vm {
     fn mk_env(&mut self, base: usize, n: u16) -> Value {
         let mut v = vec![UNDEF; n as usize + 1];
         v[0] = self.env_in(base);
+        self.new_array(v)
+    }
+    #[inline(never)]
+    fn copy_env(&mut self, env: Value) -> Value {
+        let v = match &self.heap.obj(env.handle()).kind {
+            Kind::Array(a) => a.clone(),
+            _ => return env,
+        };
         self.new_array(v)
     }
     #[inline(never)]

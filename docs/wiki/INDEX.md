@@ -3333,6 +3333,7 @@
   - L70 · Strings are UTF-16 code units (FL.J1.d.b)
   - L78 · Spec-shaped intrinsics (FL.J1.d.c)
   - L86 · Symbols and iteration (FL.J1.d.d)
+  - L91 · Block scope and arrows (FL.J1.d.e)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4216,4 +4217,4 @@
 
 
 ---
-3247 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3248 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

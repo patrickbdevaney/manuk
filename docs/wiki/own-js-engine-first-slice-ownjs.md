@@ -87,3 +87,9 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - A symbol is an atom that is not in `atom_map` (`Value::sym`), so every property path works unchanged and the GC ignores symbols. The price: atoms are never freed. String-key listings (`own_keys`) skip symbol atoms; anything that must see them uses `own_sym_atoms` / `own_atoms`.
 - `for-of` is a try-like context in the compiler: `IterNext` clears the saved `next` register when the iterator finishes or throws, and `IterClose` does nothing once it is cleared. That one rule covers break, return, outer continue and throw.
 - Spread calls emit `SpreadArgs` before an ordinary `Call`/`New` with `argc = SPREAD`. Do not fold this into the `Call` arm: restructuring that arm made every kernel 10-20% slower.
+
+## Block scope and arrows (FL.J1.d.e)
+- `scope.rs` runs inside `parser::parse`: every block-scoped name becomes `name\u{1}N`, so the compiler treats a function's bindings as one flat set. The script's own top-level `let`/`const` keep their names and are global properties (`Vm::lex_globals` remembers them for later scripts).
+- Captured block names live in a per-block environment (`BlockEnv`), so `place()` counts `Fs::depth` block environments when it computes hops. `for (let ...)` copies that environment (`CopyEnv`) before the first test and before each update; `for-in`/`for-of` with `let` are desugared to a body block, which gives a fresh binding per iteration.
+- TDZ checks (`CheckTdz`) are emitted only where the declaration has not yet been compiled in code order, and always after a `switch` case (a case can jump over a declaration). A closure compiled before the declaration checks on every read.
+- Arrow `this` / `arguments` are hidden `var`s in the enclosing function; the VM has no notion of lexical `this`.

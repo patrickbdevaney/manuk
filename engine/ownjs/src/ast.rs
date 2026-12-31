@@ -13,8 +13,9 @@ pub enum Expr {
     Hole,
     /// `...x` in an array literal or an argument list
     Spread(Box<Expr>),
-    /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter, 3 = `...value` (no key)
-    Obj(Vec<(JsString, Expr, u8)>),
+    Obj(Vec<Prop>),
+    /// the frozen strings array a tagged template passes to its tag, one per site
+    TemplateObj(Vec<Option<JsString>>, Vec<JsString>),
     Func(Rc<FuncDef>),
     Member(Box<Expr>, String),
     Index(Box<Expr>, Box<Expr>),
@@ -34,9 +35,23 @@ pub enum Expr {
         target: Box<Expr>,
     },
 }
+/// an object-literal member: kind 0 = init, 1 = getter, 2 = setter, 3 = `...value` (no key)
+#[derive(Debug, Clone)]
+pub struct Prop {
+    pub key: Key,
+    pub val: Expr,
+    pub kind: u8,
+}
+#[derive(Debug, Clone)]
+pub enum Key {
+    Name(JsString),
+    Computed(Box<Expr>),
+}
 #[derive(Debug, Clone)]
 pub enum Stmt {
     Var(Vec<(String, Option<Expr>)>),
+    /// `let` (false) / `const` (true); `scope::resolve` renames block-scoped names to be unique
+    Lexical(bool, Vec<(String, Option<Expr>)>),
     Expr(Expr),
     If(Expr, Box<Stmt>, Option<Box<Stmt>>),
     For(Option<Box<Stmt>>, Option<Expr>, Option<Expr>, Box<Stmt>),
@@ -62,11 +77,16 @@ pub enum Stmt {
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
     Empty,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct FuncDef {
     pub name: Option<String>,
     pub params: Vec<String>,
     /// `...name` after the parameters
     pub rest: Option<String>,
     pub body: Vec<Stmt>,
+    pub arrow: bool,
+    /// the `length` property: parameters before the first default
+    pub length: usize,
+    /// leading statements of `body` (after its directives) that evaluate parameter defaults
+    pub defaults: usize,
 }

@@ -175,3 +175,22 @@ Gate: `cargo test -p manuk-ownjs` (`tests/iteration.tsv`, expected column printe
 
 Cost against the FL.J1.d.c build, best of 15 interleaved runs, loaded machine (load average 40-80, so read as rough): fib(27) 25.0 vs 23.9 ms, prop(1000000) 60.5 vs 60.7, strb(20000) 10.1 vs 10.5, asum(200000) 29.5 vs 31.0, clos(1000000) 91.7 vs 100.9. Realm build over 200 realms +3% time and about 16 kB more per realm (slower and larger). A first version that merged spread calls into the `Call` opcode arm was 10-20% slower and was replaced by a separate `SpreadArgs` op.
 Limits: symbol atoms are never freed (`Symbol()` in a loop grows memory); `Symbol.species`, `match`/`replace`/`search`/`split` and `unscopables` exist but are not consulted; no computed keys in literals yet (FL.J1.d.e); `matchAll` iterates precomputed rows.
+
+## FL.J1.d.e: ES2015 syntax tier 1 (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+Added: `let`/`const` with the temporal dead zone, per-iteration bindings in `for`, `for-in` and `for-of`, arrow functions (lexical `this` and `arguments`, not constructible), template literals and tagged templates, parameter defaults, shorthand and computed keys, and name inference for anonymous functions. `src/scope.rs` renames block-scoped names and lowers arrow `this`/`arguments`. Also fixed: `typeof undeclared` was a ReferenceError.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, raw `docs/sprint/fl/j1/t262-ownjs-d-e.txt`: 13190 pass, 29075 fail, 0 panic, 830 skip. FL.J1.d.d had 12536 pass. 654 files gained, 0 lost. Runs 1 and 2 were byte-identical (sha256 prefix `fe62d6378b5c`); run 3 differed in one line, `built-ins/RegExp/character-class-escape-non-whitespace.js` hitting the 10 s timeout on a loaded machine (1.4 s alone on both this and the FL.J1.d.d build). Ship bar (>= 97%) NOT met.
+
+| test/language | statements/let | statements/const | statements/for-of | expressions/arrow-function | expressions/template-literal | expressions/tagged-template | expressions/object |
+|---|---|---|---|---|---|---|---|
+| files | 145 | 136 | 751 | 343 | 57 | 27 | 1170 |
+| FL.J1.d.d | 4 | 2 | 54 | 0 | 0 | 0 | 177 |
+| FL.J1.d.e | 39 | 37 | 63 | 51 | 56 | 19 | 245 |
+
+Much of what still fails in these directories uses destructuring (FL.J1.d.f), classes or generators.
+
+Gate: `cargo test -p manuk-ownjs` (`tests/es2015.tsv`, 131 cases, expected column printed by node; `es2015_errors.tsv`, 32 sources node rejects). With the per-iteration environment copy removed 13 cases fail; with the TDZ check disabled 15 fail.
+
+Cost against the FL.J1.d.d build, best of 15 interleaved runs, load average 100-145 (read as rough): fib(27) 25.5 vs 25.8 ms, prop(1000000) 69.0 vs 67.1, strb(20000) 10.5 vs 10.0, asum(200000) 35.1 vs 32.8, clos(1000000) 123.6 vs 118.8 (0.99x to 1.07x). Ratchet slice: 0 lost, 3/4 kernels >= 5x Boa.
+
+Limits (FL.J1.d.e.a): a named function expression cannot call itself; the `catch` parameter is function-scoped; parameter defaults have no dead zone over later parameters; a script's top-level `let`/`const` are also properties of the global object.

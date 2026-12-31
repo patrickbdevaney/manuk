@@ -9,11 +9,20 @@ pub enum Tok {
     EscKw(&'static str),
     /// (pattern, flags)
     Regex(String, String),
+    Template(Box<Template>),
     Kw(&'static str),
     P(&'static str),
     Eof,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Template {
+    /// `None`: the part has an escape that is only allowed (as `undefined`) in a tagged template
+    pub cooked: Vec<Option<JsString>>,
+    pub raw: Vec<JsString>,
+    /// the tokens of each `${...}`, ending in `Eof`
+    pub subs: Vec<Vec<Token>>,
+}
+#[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub t: Tok,
     pub nl: bool,
@@ -53,13 +62,18 @@ const KW: &[&str] = &[
 ];
 // longest first
 const PUNCT: &[&str] = &[
-    ">>>=", "...", "===", "!==", ">>>", "<<=", ">>=", "&&", "||", "==", "!=", "<=", ">=", "++",
-    "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "{", "}", "(", ")", "[", "]",
-    ";", ",", ".", "?", ":", "=", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!", "~",
+    ">>>=", "...", "===", "!==", ">>>", "<<=", ">>=", "=>", "&&", "||", "==", "!=", "<=", ">=",
+    "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "{", "}", "(", ")",
+    "[", "]", ";", ",", ".", "?", ":", "=", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!",
+    "~",
 ];
 pub fn lex(src: &str) -> Result<Vec<Token>, String> {
+    Ok(lex_from(src, 0, false)?.0)
+}
+/// Tokens from `src[start]`. With `sub`, stop at the `}` that closes a template substitution and return its offset.
+fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), String> {
     let b = src.as_bytes();
-    let (mut i, mut nl) = (0, false);
+    let (mut i, mut nl, mut depth) = (start, false, 0usize);
     let mut out = vec![];
     while i < b.len() {
         let c = b[i];
@@ -101,8 +115,19 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
             i += 2;
             continue;
         }
+        if sub && c == b'}' && depth == 0 {
+            out.push(Token {
+                t: Tok::Eof,
+                nl: true,
+            });
+            return Ok((out, i));
+        }
         let t;
-        if c == b'/' && regex_allowed(&out) {
+        if c == b'`' {
+            let (tpl, end) = lex_template(src, i)?;
+            i = end;
+            t = Tok::Template(Box::new(tpl));
+        } else if c == b'/' && regex_allowed(&out) {
             let (pat, flags, end) = lex_regex(src, i)?;
             i = end;
             t = Tok::Regex(pat, flags);
@@ -130,16 +155,85 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
                 .find(|p| src[i..].starts_with(**p))
                 .ok_or_else(|| format!("unexpected character {:?}", c as char))?;
             i += p.len();
+            match *p {
+                "{" => depth += 1,
+                "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
             t = Tok::P(p);
         }
         out.push(Token { t, nl });
         nl = false;
     }
+    if sub {
+        return Err("SyntaxError: unterminated template literal".into());
+    }
     out.push(Token {
         t: Tok::Eof,
         nl: true,
     });
-    Ok(out)
+    Ok((out, i))
+}
+/// Template literal at the opening backquote `src[start]`. Returns it and the end offset.
+fn lex_template(src: &str, start: usize) -> Result<(Template, usize), String> {
+    let mut t = Template {
+        cooked: vec![],
+        raw: vec![],
+        subs: vec![],
+    };
+    let mut at = start + 1;
+    loop {
+        let mut it = src[at..].char_indices().peekable();
+        let (mut cooked, mut bad) = (JsString::new(), false);
+        let (end, more) = loop {
+            let (i, c) = it
+                .next()
+                .ok_or("SyntaxError: unterminated template literal")?;
+            match c {
+                '`' => break (i, false),
+                '$' if it.next_if(|x| x.1 == '{').is_some() => break (i, true),
+                '\r' => {
+                    it.next_if(|x| x.1 == '\n');
+                    push_char(&mut cooked, '\n');
+                }
+                '\\' => {
+                    let (_, e) = it
+                        .next()
+                        .ok_or("SyntaxError: unterminated template literal")?;
+                    let after = it.clone();
+                    // legacy octal escapes are not allowed in templates
+                    let octal = e.is_digit(10)
+                        && (e != '0' || it.peek().map_or(false, |x| x.1.is_ascii_digit()));
+                    if octal || escape(&mut it, e, &mut cooked).is_err() {
+                        bad = true;
+                        it = after;
+                    }
+                }
+                c => push_char(&mut cooked, c),
+            }
+        };
+        let mut raw = JsString::new();
+        for c in src[at..at + end]
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .chars()
+        {
+            push_char(&mut raw, c);
+        }
+        t.raw.push(raw);
+        t.cooked.push((!bad).then_some(cooked));
+        if !more {
+            return Ok((t, at + end + 1));
+        }
+        let (toks, close) = lex_from(src, at + end + 2, true)?;
+        t.subs.push(toks);
+        at = close + 1;
+    }
+}
+fn push_char(s: &mut JsString, c: char) {
+    for &u in c.encode_utf16(&mut [0; 2]).iter() {
+        s.push_unit(u);
+    }
 }
 /// ID_Start / ID_Continue, approximated with the Unicode properties std exposes (plus Other_ID_Start and
 /// the combining-mark and connector blocks).
@@ -332,11 +426,6 @@ fn lex_string(src: &str, start: usize) -> Result<(JsString, usize), String> {
     let quote = src.as_bytes()[start] as char;
     let mut it = src[start + 1..].char_indices().peekable();
     let mut s = JsString::new();
-    let push = |s: &mut JsString, c: char| {
-        for &u in c.encode_utf16(&mut [0; 2]).iter() {
-            s.push_unit(u);
-        }
-    };
     loop {
         let (at, c) = it.next().ok_or("SyntaxError: unterminated string")?;
         if c == quote {
@@ -346,46 +435,51 @@ fn lex_string(src: &str, start: usize) -> Result<(JsString, usize), String> {
             return Err("SyntaxError: unterminated string".into());
         }
         if c != '\\' {
-            push(&mut s, c);
+            push_char(&mut s, c);
             continue;
         }
         let (_, e) = it.next().ok_or("SyntaxError: unterminated string")?;
-        match e {
-            'n' => s.push_unit(10),
-            't' => s.push_unit(9),
-            'r' => s.push_unit(13),
-            'b' => s.push_unit(8),
-            'f' => s.push_unit(12),
-            'v' => s.push_unit(11),
-            // line continuation contributes nothing
-            '\n' | '\u{2028}' | '\u{2029}' => {}
-            '\r' => {
-                it.next_if(|(_, c)| *c == '\n');
-            }
-            // `\0` and the legacy (sloppy-mode) octal escapes `\1`..`\377`
-            '0'..='7' => {
-                let mut v = e as u32 - '0' as u32;
-                let more = if v <= 3 { 2 } else { 1 };
-                for _ in 0..more {
-                    match it.next_if(|(_, c)| c.is_digit(8)) {
-                        Some((_, d)) => v = v * 8 + d as u32 - '0' as u32,
-                        None => break,
-                    }
-                }
-                s.push_unit(v as u16);
-            }
-            'x' => s.push_unit(hex(&mut it, 2)? as u16),
-            'u' => {
-                let v = unicode_escape(&mut it)?;
-                // a `\uXXXX` escape may be a lone surrogate: it is kept as that code unit
-                match char::from_u32(v) {
-                    Some(c) => push(&mut s, c),
-                    None => s.push_unit(v as u16),
-                }
-            }
-            o => push(&mut s, o),
-        }
+        escape(&mut it, e, &mut s)?;
     }
+}
+/// the escape sequence whose first character after the backslash is `e`
+fn escape(it: &mut Chars, e: char, s: &mut JsString) -> Result<(), String> {
+    match e {
+        'n' => s.push_unit(10),
+        't' => s.push_unit(9),
+        'r' => s.push_unit(13),
+        'b' => s.push_unit(8),
+        'f' => s.push_unit(12),
+        'v' => s.push_unit(11),
+        // line continuation contributes nothing
+        '\n' | '\u{2028}' | '\u{2029}' => {}
+        '\r' => {
+            it.next_if(|(_, c)| *c == '\n');
+        }
+        // `\0` and the legacy (sloppy-mode) octal escapes `\1`..`\377`
+        '0'..='7' => {
+            let mut v = e as u32 - '0' as u32;
+            let more = if v <= 3 { 2 } else { 1 };
+            for _ in 0..more {
+                match it.next_if(|(_, c)| c.is_digit(8)) {
+                    Some((_, d)) => v = v * 8 + d as u32 - '0' as u32,
+                    None => break,
+                }
+            }
+            s.push_unit(v as u16);
+        }
+        'x' => s.push_unit(hex(it, 2)? as u16),
+        'u' => {
+            let v = unicode_escape(it)?;
+            // a `\uXXXX` escape may be a lone surrogate: it is kept as that code unit
+            match char::from_u32(v) {
+                Some(c) => push_char(s, c),
+                None => s.push_unit(v as u16),
+            }
+        }
+        o => push_char(s, o),
+    }
+    Ok(())
 }
 /// `/` starts a regex literal unless the previous token can end an expression.
 fn regex_allowed(out: &[Token]) -> bool {
