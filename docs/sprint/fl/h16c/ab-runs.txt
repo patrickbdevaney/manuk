@@ -1,0 +1,33 @@
+# chrome_ver=145.0.7632.116, 2026-12-31, frozen ref mode; new = this node, base = 3b943f34a
+new h69 r1 mail-login     degraded D=29.2 ink_ratio=0.51 cold=3.1s rss=222.2 p95=1.78
+new h69 r2 mail-login     degraded D=29.2 ink_ratio=0.51 cold=2.8s rss=221.5 p95=1.68
+new h69 r3 mail-login     degraded D=29.2 ink_ratio=0.51 cold=2.6s rss=220.3 p95=1.95
+new h97 r1 dev            usable   D=23.4 ink_ratio=0.81 cold=1.6s rss=193.7 p95=1.12
+new h97 r2 dev            usable   D=23.4 ink_ratio=0.81 cold=1.5s rss=192.3 p95=1.16
+new h97 r3 dev            usable   D=23.4 ink_ratio=0.81 cold=1.4s rss=191.9 p95=1.21
+control base h99 r1 dev            broken   engine:rc=1 cold=30.0s rss=None p95=None
+control base h01 r1 search         usable   D=4.4 ink_ratio=0.73 cold=4.1s rss=182.8 p95=19.55
+control base h04 r1 search         degraded D=8.2 ink_ratio=0.30 cold=2.9s rss=171.3 p95=16.96
+control base h06 r1 news           usable   D=2.0 ink_ratio=1.06 cold=1.2s rss=64.1 p95=4.06
+control base h11 r1 news           usable   D=3.3 ink_ratio=0.87 cold=0.5s rss=62.2 p95=3.84
+control base h21 r1 shopping       usable   D=0.3 ink_ratio=1.02 cold=2.8s rss=42.4 p95=1.41
+control base h35 r1 dev            broken   engine:timeout cold=60.1s rss=None p95=None
+control base h44 r1 gov            usable   D=19.2 ink_ratio=1.21 cold=6.8s rss=176.9 p95=2.17
+control base h47 r1 gov            usable   D=14.6 ink_ratio=1.07 cold=2.3s rss=132.0 p95=1.87
+control base h75 r1 maps           usable   D=13.4 ink_ratio=0.86 cold=5.1s rss=155.8 p95=4.71
+control base h76 r1 maps           degraded D=1.9 ink_ratio=0.32 cold=7.1s rss=187.3 p95=2.93
+control base h99 r1 dev            usable   D=8.9 ink_ratio=1.85 cold=32.3s rss=327.3 p95=5.75
+control base h35 r1 dev            broken   engine:timeout cold=60.0s rss=None p95=None
+control new h99 r1 dev            usable   D=8.7 ink_ratio=1.82 cold=33.6s rss=333.3 p95=1.68
+control new h01 r1 search         usable   D=4.4 ink_ratio=0.73 cold=5.9s rss=180.7 p95=19.66
+control new h04 r1 search         degraded D=8.2 ink_ratio=0.30 cold=9.1s rss=170.4 p95=15.28
+control new h06 r1 news           usable   D=2.0 ink_ratio=1.06 cold=1.2s rss=64.7 p95=4.05
+control new h11 r1 news           usable   D=3.3 ink_ratio=0.87 cold=0.4s rss=63.0 p95=3.4
+control new h21 r1 shopping       usable   D=0.3 ink_ratio=1.02 cold=3.0s rss=43.0 p95=1.33
+control new h35 r1 dev            broken   engine:timeout cold=60.2s rss=None p95=None
+control new h44 r1 gov            usable   D=19.2 ink_ratio=1.21 cold=6.0s rss=173.7 p95=5.61
+control new h47 r1 gov            usable   D=14.6 ink_ratio=1.07 cold=2.4s rss=131.7 p95=3.32
+control new h75 r1 maps           usable   D=13.4 ink_ratio=0.86 cold=3.9s rss=151.4 p95=1.29
+control new h76 r1 maps           degraded D=1.9 ink_ratio=0.37 cold=8.6s rss=185.2 p95=9.63
+control new h99 r1 dev            usable   D=8.9 ink_ratio=1.85 cold=33.8s rss=330.9 p95=2.58
+control new h35 r1 dev            broken   engine:timeout cold=60.2s rss=None p95=None

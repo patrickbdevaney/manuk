@@ -1800,6 +1800,10 @@ pub struct ComputedStyle {
     /// The same for `background`/`background-image`: the winning declaration's raw value when it
     /// contains `var(...)` (design-token gradients), resolved by the same recovery step.
     pub background_var: Option<String>,
+    /// FL.H1.6.c: the SVG `fill` a style rule or `style=""` declares on THIS element, raw (possibly
+    /// `var()`). Gecko-only in stylo 0.19, so the inline-`<svg>` raster reads it from here; not
+    /// inherited, because usvg inherits for itself.
+    pub svg_fill: Option<String>,
     /// **Effective** `opacity` — this element's own `opacity` already multiplied by its ancestors'
     /// (CSS opacity applies to the whole subtree). `0.0` = fully transparent, `1.0` = opaque.
     pub opacity: f32,
@@ -2247,6 +2251,7 @@ impl ComputedStyle {
             mask_image: None,
             mask_image_var: None,
             background_var: None,
+            svg_fill: None,
             background_images: Vec::new(),
             background_size: BackgroundSize::Auto,
             background_position: BackgroundPosition::default(),
@@ -4638,10 +4643,10 @@ fn parse_font_face_block(block: &str) -> Option<FontFace> {
     for d in parse_declarations(block) {
         match d.name.as_str() {
             "font-family" => {
+                // FL.H1.6.c: CSS escapes resolve here as they do in the `font-family` property
+                // (pypi.org declares `font-family:Source Sans\ 3`).
                 family = Some(
-                    d.value
-                        .trim()
-                        .trim_matches(['"', '\''])
+                    selector_syntax::css_unescape(d.value.trim().trim_matches(['"', '\'']))
                         .to_ascii_lowercase(),
                 )
             }
@@ -9655,6 +9660,7 @@ fn apply_declaration(s: &mut ComputedStyle, d: &Declaration, parent_fs: f32) {
         // behaviour for the other keywords would be modelling widgets this engine does not draw.
         // The `-webkit-` alias is not decoration — it is what the majority of shipped CSS writes,
         // usually in the same declaration block as the unprefixed one.
+        "fill" => s.svg_fill = Some(v.to_string()),
         "appearance" | "-webkit-appearance" => {
             // ⚠ An INVALID keyword leaves the property alone — CSS drops a declaration it cannot
             // parse, and `appearance-cssom-001` asserts exactly that (`bogus-button` must read back

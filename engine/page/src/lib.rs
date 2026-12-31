@@ -8918,9 +8918,18 @@ impl Page {
     }
 
     fn decode_inline_svgs(&mut self) -> usize {
-        let svgs: Vec<manuk_dom::NodeId> = self
-            .dom
-            .descendants(self.dom.root())
+        // FL.H1.6.c: shadow trees too — the PSF banner's art and chevron live in one.
+        let mut all: Vec<manuk_dom::NodeId> = self.dom.descendants(self.dom.root()).collect();
+        let mut i = 0;
+        while i < all.len() {
+            if let Some(shadow) = self.dom.shadow_root(all[i]) {
+                let inside: Vec<_> = self.dom.descendants(shadow).collect();
+                all.extend(inside);
+            }
+            i += 1;
+        }
+        let svgs: Vec<manuk_dom::NodeId> = all
+            .into_iter()
             .filter(|&n| self.dom.tag_name(n) == Some("svg"))
             .filter(|n| {
                 !self.inline_svg_cache.contains_key(n) || self.inline_svg_styled.contains_key(n)
@@ -8952,7 +8961,8 @@ impl Page {
             // svg is remembered by the hash of its resolved markup, so a later style change (a
             // stylesheet that arrives after the first decode) decodes it again.
             let styled = svg_style::needs_style(&markup)
-                || defs.as_deref().is_some_and(svg_style::needs_style);
+                || defs.as_deref().is_some_and(svg_style::needs_style)
+                || svg_style::has_css_fill(&self.dom, &self.styles, node);
             if styled {
                 markup = svg_style::serialize(&self.dom, &self.styles, node);
                 defs = defs.map(|d| svg_style::resolve_text(&self.dom, &self.styles, node, d));
@@ -13068,7 +13078,10 @@ impl Page {
         self.drain_canvases();
         let drew = CANVAS_DREW.with(|c| c.replace(false));
         let root = self.dom.root();
-        let dirty = self.dom.is_dirty(root) || self.dom.has_dirty_descendants(root);
+        // A shadow tree's dirty bits do not reach the document root, so a page with one always cascades.
+        let dirty = self.dom.shadow_attaches() != 0
+            || self.dom.is_dirty(root)
+            || self.dom.has_dirty_descendants(root);
         if dirty {
             self.relayout(fonts, viewport_width);
         }
@@ -13506,8 +13519,29 @@ impl Page {
     /// **Re-style for a one-shot paint: short entrance animations are shown finished.** For a host
     /// with no frame loop, called after load and settle, right before it paints; a window instead
     /// ticks (above) and plays them. A no-op on a page where nothing is animating.
+    ///
+    /// Running transitions are stepped to their end too (FL.H1.6.c): pypi.org's banner starts its
+    /// slide-in from `requestAnimationFrame`, and with no frame loop it was painted at frame 0,
+    /// off screen. Chrome's `--screenshot` runs the same transition out under virtual time.
     pub fn show_finished_animations(&mut self, fonts: &FontContext, viewport_width: f32) {
-        if !self.styles.values().any(|s| s.has_animation) {
+        manuk_css::transition::enter_document(self.dom.serial());
+        // A callback in the last frame of the load may have changed a class with no cascade after it:
+        // cascade first, so what it started is running (and the paint is not stale).
+        let root = self.dom.root();
+        // A shadow tree's dirty bits do not reach the document root, so a page with one always cascades.
+        let dirty = self.dom.shadow_attaches() != 0
+            || self.dom.is_dirty(root)
+            || self.dom.has_dirty_descendants(root);
+        if dirty {
+            self.recascade_all_sources(viewport_width);
+        }
+        let running = manuk_css::transition::any_running_realtime();
+        if running {
+            // Under `any_running_realtime`'s 10 s stale cut, past any entrance transition.
+            manuk_css::transition::skew_realtime_ms(8_000.0);
+            manuk_css::transition::tick_realtime();
+        }
+        if !dirty && !running && !self.styles.values().any(|s| s.has_animation) {
             return;
         }
         manuk_css::animation::set_finished_view(true);

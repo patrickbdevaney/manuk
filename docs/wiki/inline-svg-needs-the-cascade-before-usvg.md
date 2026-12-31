@@ -17,3 +17,10 @@ cascade by specification.
 
 **Test gotcha.** usvg warns through `log`, not `tracing`; a `tracing` subscriber captures nothing.
 Gate: `engine/page/tests/g_svg_css_paint.rs` (needs `--features spidermonkey,stylo`).
+
+## A style rule's `fill`, and shadow trees (FL.H1.6.c)
+
+`fill` is `engine = "gecko"` in stylo 0.19, so no computed value exists for it. The minimal cascade
+records the declared value per element (`ComputedStyle::svg_fill`, not inherited) and `svg_style`
+writes it first in that element's `style`, so it beats a presentation attribute and loses to an
+authored `style`. An `<svg>` inside a shadow root is decoded like any other.

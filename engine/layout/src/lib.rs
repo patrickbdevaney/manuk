@@ -4184,6 +4184,9 @@ fn is_atomic_inline_replaced(dom: &Dom, styles: &StyleMap, node: NodeId) -> bool
         && matches!(
             dom.tag_name(node),
             Some("img" | "canvas" | "video" | "svg" | "object" | "embed" | "iframe" | "audio")
+                // FL.H1.6.c: form controls are atomic widgets at `display: inline` too (Chrome
+                // sizes them by CSS; pypi.org's search field is one).
+                | Some("input" | "select" | "textarea" | "button" | "progress" | "meter")
         )
 }
 
@@ -5497,6 +5500,39 @@ impl Ctx<'_> {
         }
     }
 
+    /// The in-flow order of an inline formatting context as static positions see it: `kids`, with
+    /// every inline that holds an out-of-flow box opened up into its own children. Each entry says
+    /// whether the node's whole subtree precedes what follows it; an opened inline follows its
+    /// children (its margin is passed only once it closes) and stands for itself alone.
+    fn inline_order(&self, kids: &[NodeId]) -> Vec<(NodeId, bool)> {
+        let mut out = Vec::new();
+        for &k in kids {
+            self.push_inline_order(k, &mut out);
+        }
+        out
+    }
+
+    fn push_inline_order(&self, k: NodeId, out: &mut Vec<(NodeId, bool)>) {
+        let opens = self.dom.is_element(k)
+            && !self.kid_is_out_of_flow(k)
+            && is_rendered(self.dom, self.styles, k)
+            && self.inline_is_float_transparent(k)
+            && self
+                .dom
+                .descendants(k)
+                .any(|d| d != k && self.kid_is_out_of_flow(d));
+        if !opens {
+            out.push((k, true));
+            return;
+        }
+        for c in self.dom.flat_children(k) {
+            if is_rendered(self.dom, self.styles, c) {
+                self.push_inline_order(c, out);
+            }
+        }
+        out.push((k, false));
+    }
+
     fn refine_inline_static_positions(
         &self,
         kids: &[NodeId],
@@ -5505,10 +5541,12 @@ impl Ctx<'_> {
         cw: f32,
         rtl: bool,
     ) {
-        if !kids.iter().any(|&k| self.kid_is_out_of_flow(k)) {
+        // FL.H1.6.c: out-of-flow boxes nested in inlines are refined too — see `inline_order`.
+        let order = self.inline_order(kids);
+        if !order.iter().any(|&(k, _)| self.kid_is_out_of_flow(k)) {
             return;
         }
-        for (i, &k) in kids.iter().enumerate() {
+        for (i, &(k, _)) in order.iter().enumerate() {
             if !self.kid_is_out_of_flow(k) {
                 continue;
             }
@@ -5544,12 +5582,14 @@ impl Ctx<'_> {
             // Every node under an in-flow sibling that PRECEDES this one in source order. Anything
             // after it must not push it along, which is why this is a prefix and not the whole set.
             let mut before: HashSet<NodeId> = HashSet::new();
-            for &prev in &kids[..i] {
+            for &(prev, deep) in &order[..i] {
                 if self.kid_is_out_of_flow(prev) {
                     continue;
                 }
                 before.insert(prev);
-                before.extend(self.dom.descendants(prev));
+                if deep {
+                    before.extend(self.dom.descendants(prev));
+                }
             }
             // ⚠⚠⚠ **AN OUT-OF-FLOW BOX WITH NOTHING BEFORE IT USED TO BE ABANDONED HERE, AND THAT
             // IS ONLY HARMLESS WHILE THE LINE STARTS AT THE CONTENT EDGE.** `continue` leaves the
@@ -5799,13 +5839,14 @@ impl Ctx<'_> {
                 }
             }
             if let Some((top, end)) = best {
-                let last_inflow = kids[..i]
+                let last_inflow = order[..i]
                     .iter()
                     .rev()
-                    .find(|&&p| !self.kid_is_out_of_flow(p));
+                    .map(|&(p, _)| p)
+                    .find(|&p| !self.kid_is_out_of_flow(p));
                 // The collapsed space between the previous in-flow box and this one advances ALONG
                 // the inline axis, so it subtracts in RTL.
-                let space = collapsed_space_before(k, last_inflow.copied());
+                let space = collapsed_space_before(k, last_inflow);
                 let end = if rtl { end - space } else { end + space };
                 self.journal(solve_memo::SideKey::StaticPos(k));
                 self.static_pos.borrow_mut().insert(k, (end, top));
@@ -7923,7 +7964,7 @@ impl Ctx<'_> {
             // real inline advance once the line has been laid out; this is the seed, and the fallback
             // for anything that refinement cannot attribute.
             let (sx, s_rl) = self.static_inline_start(node, cx, cw);
-            for &k in &kids {
+            for (k, _) in self.inline_order(&kids) {
                 if self.kid_is_out_of_flow(k) {
                     self.journal(solve_memo::SideKey::StaticPos(k));
                     self.static_pos.borrow_mut().insert(k, (sx, cy));
@@ -13468,8 +13509,10 @@ impl Ctx<'_> {
         // ```
         let (h_is_inline, h_start_is_left, v_start_is_top) = self.cb_axes(node);
         if let (Some(l), Some(r)) = (left, right) {
-            if s.width != Dim::Auto {
-                let free = cw - l - r - border_box_w;
+            let free = cw - l - r - border_box_w;
+            // FL.H1.6.c: `width: auto` cut short by `max-width` is a definite size too (CSS 2.1
+            // §10.4 re-runs the rules with the max), so auto margins take what is left.
+            if s.width != Dim::Auto || (s.max_width != Dim::Auto && free > 0.5) {
                 match (s.margin.left.is_auto(), s.margin.right.is_auto()) {
                     // `!h_is_inline` is §10.6.4's block axis: equal values, no negative exception.
                     (true, true) if free >= 0.0 || !h_is_inline => {
@@ -13496,8 +13539,10 @@ impl Ctx<'_> {
             }
         }
         if let (Some(t), Some(b)) = (top, bottom) {
-            if s.height != Dim::Auto {
-                let free = cb.height - t - b - border_box_h;
+            let free = cb.height - t - b - border_box_h;
+            // FL.H1.6.c: `height: auto` cut short by `max-height` is a definite size too (CSS 2.1
+            // §10.4 re-runs the rules with the max), so auto margins take what is left.
+            if s.height != Dim::Auto || (s.max_height != Dim::Auto && free > 0.5) {
                 match (s.margin.top.is_auto(), s.margin.bottom.is_auto()) {
                     // ⚠⚠⚠ **NO `if free >= 0.0` GUARD, AND THAT IS THE DIFFERENCE FROM THE INLINE
                     // AXIS.** §10.3.7 says the two margins get equal values *"unless this would make
@@ -15777,6 +15822,12 @@ impl Ctx<'_> {
             NodeData::Element(_) => {
                 let disp = self.styles.get(&node).map(|s| s.display);
                 if disp == Some(Display::None) {
+                    return;
+                }
+                // FL.H1.6.c: an out-of-flow box nested in an inline is not inline content. It is
+                // laid out by its containing block; collecting it here painted it a second time,
+                // in the flow (`.visually-hidden` text inside a `<span>` or a link showed).
+                if self.kid_is_out_of_flow(node) {
                     return;
                 }
                 // `<br>` — a forced line break, and nothing else.

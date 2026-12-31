@@ -1414,6 +1414,15 @@ impl FontContext {
         if ch.is_whitespace() || ch.is_control() || self.face_covers(primary, ch) {
             return primary;
         }
+        // FL.H1.6.c: the other `unicode-range` subsets of the primary's own `@font-face` family
+        // come before any installed font.
+        for id in self.webfont_siblings(primary) {
+            if let Some(sib) = self.intern(id) {
+                if self.face_covers(sib, ch) {
+                    return sib;
+                }
+            }
+        }
         // Interned one at a time, in order, so a face later in the list than the first that covers
         // `ch` is never read from disk.
         for id in self.fallback_ids() {
@@ -1424,6 +1433,36 @@ impl FontContext {
             }
         }
         primary
+    }
+
+    /// The other registered faces that make one **composite face** with `primary` (css-fonts-4
+    /// `unicode-range`): same `@font-face` family, same declared weight, same style — the shape
+    /// every subsetted web font ships (latin, latin-ext, cyrillic, ... as separate files). Empty
+    /// when `primary` is not a web font.
+    fn webfont_siblings(&self, primary: FaceId) -> Vec<fontdb::ID> {
+        let face_by_dbid = self.face_by_dbid.borrow();
+        let db = self.db.borrow();
+        let shape = |id: fontdb::ID, declared: Option<(u16, u16)>| {
+            db.face(id).map(|f| {
+                let file_weight = declared.is_none().then_some(f.weight.0);
+                (declared, file_weight, f.style != fontdb::Style::Normal)
+            })
+        };
+        for faces in self.webfonts.borrow().values() {
+            let Some(&(chosen, declared)) = faces
+                .iter()
+                .find(|(id, _)| face_by_dbid.get(id) == Some(&primary))
+            else {
+                continue;
+            };
+            let want = shape(chosen, declared);
+            return faces
+                .iter()
+                .filter(|&&(id, d)| id != chosen && shape(id, d) == want)
+                .map(|&(id, _)| id)
+                .collect();
+        }
+        Vec::new()
     }
 
     /// The face a Private-Use-Area codepoint may be drawn with, per [`FontKey::pua_family`].
@@ -2614,6 +2653,32 @@ mod tests {
             sysui,
             "`-apple-system` names no family on Linux; it must fall through, not become system-ui"
         );
+    }
+
+    /// FL.H1.6.c: a `unicode-range` subset family (pypi.org's Source Sans 3 ships latin, cyrillic,
+    /// greek, ... as separate files) is one composite face: a character the primary subset lacks
+    /// comes from a sibling subset, not from an installed font.
+    #[test]
+    fn a_subset_web_font_falls_back_to_its_own_siblings_first() {
+        let f = FontContext::new();
+        let Some(ahem) = decode_woff2(include_bytes!("../tests/fixtures/Ahem.woff2")) else {
+            panic!("the Ahem fixture must decode");
+        };
+        let liberation = include_bytes!("../../../demo/fonts/LiberationSans-Regular.ttf").to_vec();
+        f.register_named_font("Subsets", ahem, Some((400, 400)));
+        f.register_named_font("Subsets", liberation, Some((400, 400)));
+        let key = FontKey {
+            family: f.resolve_family(&["subsets".to_string()]),
+            weight: 400,
+            italic: false,
+            pua_family: None,
+        };
+        let primary = f.primary_face(key).expect("primary");
+        let sibling = f.webfonts.borrow()["subsets"][1].0;
+        // Ahem has no Cyrillic; Liberation Sans does.
+        assert!(!f.face_covers(primary, '\u{416}'));
+        let got = f.resolve_face('\u{416}', primary, None);
+        assert_eq!(Some(got), f.intern(sibling));
     }
 
     /// ⚠⚠⚠ **A PRIVATE-USE-AREA CODEPOINT MAY NOT BE DRAWN FROM A GENERIC FAMILY, and every icon

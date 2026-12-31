@@ -19,6 +19,14 @@ pub(crate) fn needs_style(markup: &str) -> bool {
             .any(|w| w.eq_ignore_ascii_case(b"currentcolor"))
 }
 
+/// Whether a style rule sets `fill` on the `<svg>` at `root` or anything inside it: usvg never sees
+/// the page's sheets, so such markup needs [`serialize`] too.
+pub(crate) fn has_css_fill(dom: &Dom, styles: &StyleMap, root: NodeId) -> bool {
+    std::iter::once(root)
+        .chain(dom.descendants(root))
+        .any(|n| styles.get(&n).is_some_and(|s| s.svg_fill.is_some()))
+}
+
 /// Serialise the `<svg>` at `root` with its cascade-dependent values resolved.
 pub(crate) fn serialize(dom: &Dom, styles: &StyleMap, root: NodeId) -> String {
     let inherited = std::iter::successors(Some(root), |&n| dom.parent(n))
@@ -50,6 +58,8 @@ fn element(
         return;
     };
     let is_root = parent_color.is_none();
+    // The element's OWN declaration (never the inherited fallback `style`).
+    let css_fill = styles.get(&node).and_then(|s| s.svg_fill.as_deref());
     let color = style.map_or(Rgba::BLACK, |s| s.color);
     let has_color_attr = el
         .attrs
@@ -81,15 +91,25 @@ fn element(
     if is_root && !el.attrs.iter().any(|a| &*a.name == "xmlns") {
         out.push_str(" xmlns=\"http://www.w3.org/2000/svg\"");
     }
+    // A style rule beats a presentation attribute and loses to `style=""`: it goes first in `style`.
+    let fill_decl = css_fill.and_then(resolve).map(|v| format!("fill:{v};"));
+    let mut styled_attr = false;
     for attr in &el.attrs {
         let name: &str = &attr.name;
         let value = match name {
             "color" if inject || needs_style(&attr.value) => continue,
-            "style" => Some(declarations(&attr.value, &resolve)),
+            "style" => {
+                styled_attr = true;
+                let own = declarations(&attr.value, &resolve);
+                Some(format!("{}{own}", fill_decl.as_deref().unwrap_or("")))
+            }
             _ => resolve(&attr.value),
         };
         let Some(value) = value else { continue };
         push_attr(name, &value, out);
+    }
+    if let Some(decl) = fill_decl.as_deref().filter(|_| !styled_attr) {
+        push_attr("style", decl, out);
     }
     if inject {
         let Rgba { r, g, b, a } = color;

@@ -2451,6 +2451,7 @@
 ## Inline `<svg>` is rasterised without the cascade, so resolve CSS into the markup first
 `docs/wiki/inline-svg-needs-the-cascade-before-usvg.md`
 
+  - L21 · A style rule's fill, and shadow trees (FL.H1.6.c)
 
 ## What `input.value` MEANS, as opposed to what is stored
 `docs/wiki/input-value-sanitization.md`
@@ -4223,4 +4224,4 @@
 
 
 ---
-3254 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3255 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

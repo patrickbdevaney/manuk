@@ -2464,6 +2464,7 @@ fn finish_passes(
                 // three of the most common things on a web page, and all three rendered as nothing.
                 cs.background_images = recovered_backgrounds(&m, &cs.custom_properties);
                 cs.background_size = m.background_size;
+                cs.svg_fill = m.svg_fill.clone();
                 // `background-position` recovered from MinimalCascade so the shipping path places a sprite/
                 // logo where the design put it (Stylo's servo build models it as a generic `Position`).
                 cs.background_position = m.background_position;

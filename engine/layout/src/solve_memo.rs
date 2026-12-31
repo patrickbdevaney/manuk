@@ -1071,6 +1071,7 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         mask_image: a_mask_image,
         mask_image_var: a_mask_image_var,
         background_var: a_background_var,
+        svg_fill: a_svg_fill,
         opacity: a_opacity,
         has_animation: a_has_animation,
         box_shadows: a_box_shadows,
@@ -1229,6 +1230,7 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         mask_image: b_mask_image,
         mask_image_var: b_mask_image_var,
         background_var: b_background_var,
+        svg_fill: b_svg_fill,
         opacity: b_opacity,
         has_animation: b_has_animation,
         box_shadows: b_box_shadows,
@@ -1398,6 +1400,7 @@ pub(crate) fn same_but_custom(a: &ComputedStyle, b: &ComputedStyle) -> bool {
         && a_mask_image == b_mask_image
         && a_mask_image_var == b_mask_image_var
         && a_background_var == b_background_var
+        && a_svg_fill == b_svg_fill
         && a_opacity == b_opacity
         && a_has_animation == b_has_animation
         && a_box_shadows == b_box_shadows
