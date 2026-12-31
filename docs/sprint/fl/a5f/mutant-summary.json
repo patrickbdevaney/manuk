@@ -1,0 +1,13 @@
+{
+  "chrome_ver": "145.0.7632.116",
+  "flows_linted": 54,
+  "runs": 108,
+  "flows_file": "flows.py (beside lint_idempotent.py)",
+  "mutate": "B01",
+  "flagged": [
+    "B01",
+    "E03"
+  ],
+  "flagged_count": 2,
+  "gate_clean": false
+}

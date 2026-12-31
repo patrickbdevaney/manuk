@@ -1,0 +1,18 @@
+manuk-mcp: agent profile=lean
+NON-IDEMPOTENT B01: run A pass=1 run B pass=0
+manuk-mcp: agent profile=lean
+NON-IDEMPOTENT E03: run A pass=0 run B pass=1
+manuk-mcp: profile=lean wire_bytes=20540 blocked=0
+{
+  "chrome_ver": "145.0.7632.116",
+  "flows_linted": 54,
+  "runs": 108,
+  "flows_file": "flows.py (beside lint_idempotent.py)",
+  "mutate": "B01",
+  "flagged": [
+    "B01",
+    "E03"
+  ],
+  "flagged_count": 2,
+  "gate_clean": false
+}

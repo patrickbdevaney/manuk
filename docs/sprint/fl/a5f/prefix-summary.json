@@ -1,0 +1,13 @@
+{
+  "chrome_ver": "145.0.7632.116",
+  "flows_linted": 54,
+  "runs": 108,
+  "flows_file": "/tmp/a5f-prefix.powMxr/flows.py",
+  "mutate": null,
+  "flagged": [
+    "B04",
+    "E03"
+  ],
+  "flagged_count": 2,
+  "gate_clean": false
+}
