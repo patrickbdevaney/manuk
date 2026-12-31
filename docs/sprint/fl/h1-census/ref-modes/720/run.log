@@ -1,0 +1,36 @@
+h07 r1 news           broken   D=100.9 ink_ratio=0.70 cold=18.4s rss=394.6 p95=5.45
+h07 r2 news           broken   D=100.9 ink_ratio=0.70 cold=18.4s rss=403.8 p95=5.19
+h07 r3 news           broken   D=100.9 ink_ratio=0.70 cold=18.5s rss=383.0 p95=5.77
+h24 ref-retry: recovered (no reference after first capture)
+h24 r1 shopping       degraded D=52.5 ink_ratio=3.10 cold=30.2s rss=2641.9 p95=1.94
+h24 r2 shopping       degraded D=52.5 ink_ratio=3.10 cold=29.8s rss=2640.8 p95=1.91
+h24 r3 shopping       degraded D=52.5 ink_ratio=3.10 cold=32.2s rss=2672.7 p95=2.0
+h25 r1 docs-wiki      broken   D=78.5 ink_ratio=0.25 cold=8.8s rss=208.4 p95=9.78
+h25 r2 docs-wiki      broken   D=78.5 ink_ratio=0.25 cold=9.0s rss=209.2 p95=10.65
+h25 r3 docs-wiki      broken   D=78.5 ink_ratio=0.25 cold=9.3s rss=208.7 p95=10.18
+h49 r1 docs-wiki      broken   D=76.9 ink_ratio=0.47 cold=7.2s rss=199.0 p95=7.23
+h49 r2 docs-wiki      broken   engine:timeout cold=65.4s rss=None p95=None
+h49 r3 docs-wiki      broken   D=76.9 ink_ratio=0.47 cold=5.8s rss=196.0 p95=6.29
+h97 r1 dev            degraded D=32.8 ink_ratio=0.60 cold=4.9s rss=202.2 p95=2.11
+h97 r2 dev            degraded D=32.8 ink_ratio=0.60 cold=5.0s rss=202.2 p95=2.19
+h97 r3 dev            degraded D=32.8 ink_ratio=0.60 cold=5.2s rss=201.9 p95=1.97
+
+chrome_ver=145.0.7632.116 runs=3 sites=5
+
+overall usable%: 0.0-0.0
+overall degraded%: 40.0-40.0
+overall broken%: 60.0-60.0
+scored sites per run: [5, 5, 5]; no-reference sites: [0, 0, 0]
+
+category usable% (min-max over runs) | n
+dev            0-0 | 1
+docs-wiki      0-0 | 2
+news           0-0 | 1
+shopping       0-0 | 1
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): 3.6900000000000004-5.77
+cold start s, process->PNG (median site): 8.83-18.37
+MB per tab (median site): 208.4-306.5
+scroll frame p95 ms (worst site, all runs): 10.65
+reference retries: 1 attempted, 1 recovered; h24=recovered

@@ -1,0 +1,32 @@
+FL.H1.2.d reference-mode measurement (measurement only; the frozen rubric is unchanged)
+chrome_ver=145.0.7632.116  (MANUK_CHROME_PIN)  runs=3  engine=target/release/manuk (built 2026-12-30 20:33, same binary for all modes)
+commands: python3 scripts/human-scorecard.py --runs 3 --ref-retry --ref-mode {frozen,720,noads} --corpus docs/sprint/fl/h1-census/ref-modes/corpus-5.tsv --out target/h1d/<mode>
+red control: same, --ref-mode noads --manuk /bin/true (target/h1d/control)
+
+cell = class D (per run r1 r2 r3); D = pixel distance to the Chrome reference, lower is closer
+site  mode                           r1                       r2                       r3
+h07   frozen   broken(D=67.0 ink_ratio=1.07) broken(D=67.0 ink_ratio=1.07) broken(D=67.0 ink_ratio=1.07)
+h07   720      broken(D=100.9 ink_ratio=0.70) broken(D=100.9 ink_ratio=0.70) broken(D=100.9 ink_ratio=0.70)
+h07   noads    degraded(D=42.8 ink_ratio=2.10) degraded(D=42.8 ink_ratio=2.10) degraded(D=42.8 ink_ratio=2.10)
+h24   frozen   degraded(D=54.3 ink_ratio=1.91) degraded(D=54.3 ink_ratio=1.91) degraded(D=54.3 ink_ratio=1.91)
+h24   720      degraded(D=52.5 ink_ratio=3.10) degraded(D=52.5 ink_ratio=3.10) degraded(D=52.5 ink_ratio=3.10)
+h24   noads    degraded(D=52.5 ink_ratio=3.10) degraded(D=52.5 ink_ratio=3.10) degraded(D=52.5 ink_ratio=3.10)
+h25   frozen   broken(D=78.6 ink_ratio=0.26) broken(D=78.6 ink_ratio=0.26) broken(D=78.6 ink_ratio=0.26)
+h25   720      broken(D=78.5 ink_ratio=0.25) broken(D=78.5 ink_ratio=0.25) broken(D=78.5 ink_ratio=0.25)
+h25   noads    broken(D=78.5 ink_ratio=0.25) broken(D=78.5 ink_ratio=0.25) broken(D=78.5 ink_ratio=0.25)
+h49   frozen   usable(D=5.5 ink_ratio=1.07) usable(D=5.5 ink_ratio=1.07) usable(D=5.5 ink_ratio=1.07)
+h49   720      broken(D=76.9 ink_ratio=0.47)   broken(engine:timeout) broken(D=76.9 ink_ratio=0.47)
+h49   noads    usable(D=4.6 ink_ratio=0.95) usable(D=4.6 ink_ratio=0.95) usable(D=4.6 ink_ratio=0.95)
+h97   frozen   degraded(D=43.9 ink_ratio=0.49) degraded(D=43.9 ink_ratio=0.49) degraded(D=43.9 ink_ratio=0.49)
+h97   720      degraded(D=32.8 ink_ratio=0.60) degraded(D=32.8 ink_ratio=0.60) degraded(D=32.8 ink_ratio=0.60)
+h97   noads    degraded(D=32.8 ink_ratio=0.60) degraded(D=32.8 ink_ratio=0.60) degraded(D=32.8 ink_ratio=0.60)
+
+per-mode summary (overall over the 5 sites, min-max over runs)
+frozen   usable 20.0-20.0  degraded 40.0-40.0  broken 40.0-40.0
+720      usable 0.0-0.0  degraded 40.0-40.0  broken 60.0-60.0
+noads    usable 20.0-20.0  degraded 60.0-60.0  broken 20.0-20.0
+control  usable 0.0-0.0  degraded 0.0-0.0  broken 100.0-100.0
+
+notes: 720 mode h49 r2 hit engine:timeout (cold 65.4 s) and is scored broken on that run; the other 14 renders of this mode are clean.
+h97: frozen D=43.9 vs 720/noads D=32.8 with the same engine render, so the difference comes from the reference capture (cause not checked by viewing the PNGs).
+red control: 15/15 broken (100.0% in all 3 runs) with --manuk /bin/true; the scorecard reports no usable site without a real engine render.

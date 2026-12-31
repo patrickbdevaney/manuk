@@ -1,0 +1,33 @@
+h07 r1 news           broken   engine:rc=0 cold=0.0s rss=None p95=None
+h07 r2 news           broken   engine:rc=0 cold=0.0s rss=None p95=None
+h07 r3 news           broken   engine:rc=0 cold=0.0s rss=None p95=None
+h24 r1 shopping       broken   engine:rc=0 cold=0.0s rss=None p95=None
+h24 r2 shopping       broken   engine:rc=0 cold=0.0s rss=None p95=None
+h24 r3 shopping       broken   engine:rc=0 cold=0.0s rss=None p95=None
+h25 r1 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h25 r2 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h25 r3 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h49 r1 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h49 r2 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h49 r3 docs-wiki      broken   engine:rc=0 cold=0.0s rss=None p95=None
+h97 r1 dev            broken   engine:rc=0 cold=0.0s rss=None p95=None
+h97 r2 dev            broken   engine:rc=0 cold=0.0s rss=None p95=None
+h97 r3 dev            broken   engine:rc=0 cold=0.0s rss=None p95=None
+
+chrome_ver=145.0.7632.116 runs=3 sites=5
+
+overall usable%: 0.0-0.0
+overall degraded%: 0.0-0.0
+overall broken%: 100.0-100.0
+scored sites per run: [5, 5, 5]; no-reference sites: [0, 0, 0]
+
+category usable% (min-max over runs) | n
+dev            0-0 | 1
+docs-wiki      0-0 | 2
+news           0-0 | 1
+shopping       0-0 | 1
+
+metric bands (min-max over runs of the per-run statistic)
+scroll frame p95 ms (median site): None-None
+cold start s, process->PNG (median site): 0.0-0.0
+MB per tab (median site): None-None
