@@ -143,3 +143,18 @@ test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identic
 `strb` kernel (`strb(20000)`) against the FL.J1.d.a build, 200 interleaved runs each on a loaded machine (load average 57): 6.91 vs 6.36 ms minimum (1.087), 9.91 vs 9.27 ms median (1.068). Within the 10% the node allows; it is a small slowdown, not a speedup.
 
 Gate: `cargo test -p manuk-ownjs` (`tests/utf16.tsv`, expected column printed by node). With the lexer mutated to push UTF-8 bytes for literal characters, 66 of 99 cases fail.
+
+## FL.J1.d.c: spec-shaped intrinsics (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+`src/intrinsics.rs` replaces the `prelude.js` shims for Array, Object and friends with natives: generic (array-like, hole aware) Array methods; property descriptors, `length` and `name` on builtins and user functions; ToPrimitive (`valueOf`/`toString`) in operators and builtins (folds FL.J1.c.a.a); array elisions and index accessors; `freeze`/`seal`/`preventExtensions`; primitive wrapper objects; `Function(...)`; JSON replacer and reviver; missing Math, Number and String methods; sloppy-mode `this` becomes the global object. `prelude.js` keeps RegExp, Symbol, Map/Set/WeakMap/WeakSet and Reflect.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `3880fefada69`), raw `docs/sprint/fl/j1/t262-ownjs-d-c.txt`: 11977 pass, 30288 fail, 0 panic, 830 skip (28.34% of 42265 executed; FL.J1.d.b had 7320). 4668 files gained, 11 lost against FL.J1.d.b; the 11 passed only because a missing feature happened to satisfy them (FL.J1.d.c.a; two are string-backed Symbol, FL.J1.d.d). Ship bar (>= 97%) NOT met.
+
+| built-ins area | Object | Function | Array | String | Number | Math | JSON | Error | NativeErrors |
+|---|---|---|---|---|---|---|---|---|---|
+| FL.J1.b.c | 1381 | 69 | 971 | 372 | 129 | 97 | 33 | 17 | 30 |
+| FL.J1.d.c | 2844 | 372 | 2411 | 951 | 305 | 270 | 111 | 33 | 79 |
+
+Gate: `python3 -I docs/sprint/fl/j1/area-gate.py <FL.J1.b.c results> t262-ownjs-d-c.txt` (on the FL.J1.d.b results it exits 1: Error and NativeErrors flat). `tests/intrinsics.tsv` (85 cases, expected column printed by node); with the walkers no longer skipping holes, 2 fail. Prelude census: 7 preludes run on ownjs before and after.
+
+Cost, against the FL.J1.d.b binary, 5 interleaved runs on a loaded machine (load average 60-130, so read minima as rough): fib(27) 13.6 vs 15.1 ms, asum(200000) 17.9 vs 16.6, prop(1000000) 34.0 vs 37.2 (within noise); realm build 1.71 vs 1.50 ms per realm and about 0.12 MB more per realm (slower and larger).
+Limits: array-likes longer than 2^24 that must be walked in full, and `new Array(n > 2^24)`, throw RangeError; `localeCompare` is code-unit order; no Symbol.species, iterators, Date or Proxy.

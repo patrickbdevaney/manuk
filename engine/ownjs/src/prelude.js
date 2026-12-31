@@ -1,4 +1,5 @@
 (function () {
+  "use strict";
   var G = globalThis;
   function codePoints(s) {
     var r = [];
@@ -7,32 +8,6 @@
   }
   function def(o, name, f) { Object.defineProperty(o, name, { value: f, writable: true, enumerable: false, configurable: true }); }
   function defs(o, table) { for (var k in table) { def(o, k, table[k]); } }
-
-  // ---- Array iteration helpers (reduce/reduceRight are native: they must tell "no initial value" apart) ----
-  defs(Array.prototype, {
-    forEach: function (fn, t) { for (var i = 0; i < this.length; i++) { fn.call(t, this[i], i, this); } },
-    map: function (fn, t) { var r = []; for (var i = 0; i < this.length; i++) { r.push(fn.call(t, this[i], i, this)); } return r; },
-    filter: function (fn, t) { var r = []; for (var i = 0; i < this.length; i++) { var x = this[i]; if (fn.call(t, x, i, this)) { r.push(x); } } return r; },
-    some: function (fn, t) { for (var i = 0; i < this.length; i++) { if (fn.call(t, this[i], i, this)) { return true; } } return false; },
-    every: function (fn, t) { for (var i = 0; i < this.length; i++) { if (!fn.call(t, this[i], i, this)) { return false; } } return true; },
-    find: function (fn, t) { for (var i = 0; i < this.length; i++) { if (fn.call(t, this[i], i, this)) { return this[i]; } } return undefined; },
-    findIndex: function (fn, t) { for (var i = 0; i < this.length; i++) { if (fn.call(t, this[i], i, this)) { return i; } } return -1; },
-    fill: function (v) { for (var i = 0; i < this.length; i++) { this[i] = v; } return this; }
-  });
-  def(Array, 'from', function (x, fn, t) {
-    var src;
-    if (x === undefined || x === null) { throw new TypeError(x + ' is not iterable'); }
-    if (typeof x === 'string') { src = codePoints(x); }
-    else if (Array.isArray(x)) { src = x.slice(); }
-    else if (typeof x._list === 'function') { src = x._list(); }
-    else { src = []; var n = x.length | 0; for (var i = 0; i < n; i++) { src.push(x[i]); } }
-    return fn ? src.map(fn, t) : src;
-  });
-  def(Object, 'fromEntries', function (list) {
-    var o = {}; var src = Array.isArray(list) ? list : list._list();
-    for (var i = 0; i < src.length; i++) { o[src[i][0]] = src[i][1]; }
-    return o;
-  });
 
   // ---- RegExp (matching is native: regex.rs; %source / %flags are the object's internal slots) ----
   var reCheck = G['%reCheck'], reExec = G['%reExec'], reAll = G['%reAll'], reSplit = G['%reSplit'], reExpand = G['%reExpand'];

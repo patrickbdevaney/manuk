@@ -1,0 +1,85 @@
+var o={valueOf:function(){return 3}}; [o<4, o>2, o<=3, o>=4, 4>o, o+1, o*2, -o, o==3, o!=3, +o].join()	true,true,true,false,true,4,6,-3,true,false,3
+var o={toString:function(){return 'x'}}; [o+'', o=='x', o+1, [o,o].join(), ({x:5})[o]].join()	x,true,x1,x,x,5
+var o={valueOf:function(){return 1},toString:function(){return 'two'}}; [o+'', String(o), o+o, o-0].join()	1,two,2,1
+var o={valueOf:function(){return {}},toString:function(){return '7'}}; o*3	21
+var o={valueOf:function(){return {}},toString:function(){return {}}}; var r; try{o+1}catch(e){r=e.name} r	TypeError
+[1,2]+[3]	1,23
+var i=0; var o={valueOf:function(){return ++i}}; for(;o<5;){} i	5
+function f(a,b){} [f.length, f.name].join()	2,f
+function f(){} var d=Object.getOwnPropertyDescriptor(f,'length'); [d.value,d.writable,d.enumerable,d.configurable].join()	0,false,false,true
+function f(){} Object.getOwnPropertyNames(f).indexOf('prototype')>=0 && f.prototype.constructor===f	true
+function f(){} f.length=9; f.name='z'; [f.length,f.name].join()	0,f
+var d=Object.getOwnPropertyDescriptor(Array.prototype,'map'); [d.writable,d.enumerable,d.configurable,d.value.length,d.value.name].join()	true,false,true,1,map
+[Math.max.length, Math.max.name, Object.defineProperty.length, JSON.stringify.length, parseInt.name, Array.prototype.push.length, String.prototype.slice.length].join()	2,max,3,3,parseInt,1,2
+Object.keys(Math).length+Object.keys(Object).length+Object.keys(Array.prototype).length	0
+var d=Object.getOwnPropertyDescriptor(Math,'PI'); [d.writable,d.enumerable,d.configurable].join()	false,false,false
+var d=Object.getOwnPropertyDescriptor(Array,'prototype'); [d.writable,d.enumerable,d.configurable].join()	false,false,false
+[1,,3].length	3
+[1,,3].join('-')	1--3
+var n=0; [1,,3].forEach(function(){n++}); n	2
+var r=[1,,3].map(function(x){return x*2}); [r.length, 1 in r, r.join()].join()	3,false,2,,6
+var a=[1,,3]; [a.hasOwnProperty(1), 1 in a, a[1]===undefined, Object.keys(a).join('|')].join()	false,false,true,0|2
+var a=[1,2,3]; delete a[1]; [a.length, 1 in a, a.indexOf(undefined)].join()	3,false,-1
+var a=new Array(3); [a.length, 0 in a, a.join()].join()	3,false,,,
+var a=[1]; a[3]=4; [a.length, 2 in a, Object.keys(a).join('|')].join()	4,false,0|3
+var a=[1,2,3,4]; a.length=2; [a.join(), a[3]].join()	1,2,
+var a=[,1]; Array.prototype[0]='p'; var r=a[0]+a.indexOf('p'); delete Array.prototype[0]; r	p0
+var o={length:3,0:'a',2:'c'}; [Array.prototype.join.call(o,'+'), Array.prototype.indexOf.call(o,'c')].join()	a++c,2
+var o={length:2,0:1,1:2}; Array.prototype.map.call(o,function(x){return x+1}).join()	2,3
+var o={}; Array.prototype.push.call(o,'a','b'); [o.length,o[0],o[1]].join()	2,a,b
+var o={length:2,0:'x',1:'y'}; [Array.prototype.pop.call(o), o.length, 1 in o].join()	y,1,false
+var r; try{Array.prototype.forEach.call(null,function(){})}catch(e){r=e.name} r	TypeError
+var r; try{[1].map(1)}catch(e){r=e.name} r	TypeError
+[1,2,3,4].reduce(function(s,x){return s+x})	10
+[,,5,,7].reduceRight(function(s,x){return s+'-'+x})	7-5
+[3,1,,2,undefined].sort().join()	1,2,3,,
+[10,9,1].sort().join()	1,10,9
+[3,1,2].sort(function(a,b){return a-b}).join()	1,2,3
+[1,2,3,4,5].splice(1,2).join()+[1,2,3].slice(-2).join()	2,32,3
+var a=[1,2,3,4,5]; a.splice(1,2,'a','b','c'); a.join()	1,a,b,c,4,5
+[[1,[2,[3]]],4].flat(2).join()	1,2,3,4
+[1,2].flatMap(function(x){return [x,x*10]}).join()	1,10,2,20
+[1,2,3].at(-1)	3
+Array.from({length:2,0:'a',1:'b'}).join()+Array.of(1,2).join()	a,b1,2
+Array.from('ab😀').length	3
+var a=[]; a.push(a); a.join()+'.'	.
+var a=[1,2]; Object.defineProperty(a,0,{get:function(){return 'g'},configurable:true}); [a[0],a.length,a.join()].join()	g,2,g,2
+var a=[1,2]; Object.defineProperty(a,1,{value:9,writable:false}); a[1]=5; a[1]	9
+var a=Object.freeze([1,2]); a[0]=9; try{a.push(3)}catch(e){} [a.join(), Object.isFrozen(a), a.length].join()	1,2,true,2
+var o=Object.freeze({x:1}); o.x=2; o.y=3; delete o.x; [o.x,o.y,Object.isFrozen(o),Object.isExtensible(o)].join()	1,,true,false
+var o={x:1}; Object.seal(o); o.x=2; o.y=1; [o.x,o.y,delete o.x,Object.isSealed(o),Object.isFrozen(o)].join()	2,,false,true,false
+var o={x:1}; Object.preventExtensions(o); o.y=1; [o.y,Object.isExtensible(o),Object.isExtensible({})].join()	,false,true
+var o={}; Object.defineProperty(o,'a',{value:1}); [o.propertyIsEnumerable('a'), o.hasOwnProperty('a'), Object.keys(o).length].join()	false,true,0
+Object.values({a:1,b:2}).join()+Object.entries({c:3}).join()+JSON.stringify(Object.fromEntries([['k',1]]))	1,2c,3{"k":1}
+JSON.stringify(Object.getOwnPropertyDescriptors({a:1}))	{"a":{"value":1,"writable":true,"enumerable":true,"configurable":true}}
+[Object.hasOwn({a:1},'a'), Object.is(NaN,NaN), Object.is(0,-0)].join()	true,true,false
+[typeof Object(1), Object('ab').length, new Number(5)+1, new String('q')+'!', typeof new Boolean(false), Number(new Number(3))].join()	object,2,6,q!,object,3
+[Number.prototype.toString.call(new Number(255),16), (255).toString(2), Number.parseInt===parseInt, Number.isSafeInteger(Math.pow(2,53))].join()	ff,11111111,true,false
+var r; try{Number.prototype.toFixed.call('1')}catch(e){r=e.name} r	TypeError
+[(123.456).toPrecision(4), (0.000123).toPrecision(2), (123456).toPrecision(2), (12.34).toExponential(2), (0).toExponential()].join()	123.5,0.00012,1.2e+5,1.23e+1,0e+0
+[Math.log2(8), Math.cbrt(27), Math.clz32(1), Math.imul(3,4), Math.hypot(3,4), Math.fround(1.5), Math.trunc(-4.7), Math.log1p(0)].join()	3,3,31,12,5,1.5,-4,0
+['abc'.at(-1), '  x '.trimStart()+'|', '  x '.trimEnd()+'|', 'a'.localeCompare('b')].join()	c,x |,  x|,-1
+var r; try{String.prototype.trim.call(null)}catch(e){r=e.name} r	TypeError
+String.prototype.indexOf.call({toString:function(){return 'abc'}},'b')	1
+[TypeError.name, Object.getPrototypeOf(TypeError)===Error, Error.prototype.toString.call({name:'N',message:'m'}), String(new RangeError('r'))].join()	TypeError,true,N: m,RangeError: r
+var e=new Error('m',{cause:7}); [e.cause, Object.keys(e).length].join()	7,0
+JSON.stringify({a:1,b:[2,{c:3}]},['a','b'])	{"a":1,"b":[2,{}]}
+JSON.stringify({a:1,b:2},function(k,v){return typeof v==='number'?v*10:v})	{"a":10,"b":20}
+JSON.stringify([1,,function(){}, undefined])	[1,null,null,null]
+JSON.stringify({toJSON:function(k){return 'T'}})	"T"
+var o={}; o.self=o; var r; try{JSON.stringify(o)}catch(e){r=e.name} r	TypeError
+JSON.stringify(JSON.parse('{"a":[1,2]}',function(k,v){return k==='0'?undefined:v}))	{"a":[null,2]}
+var f=new Function('a','b','return a+b'); [f(2,3), f.length].join()	5,2
+function g(){return this} var b=g.bind({v:1}); [b().v, b.name, (function(a,b){}).bind(null,1).length].join()	1,bound g,1
+var s=0; (function(){return [].slice.call(arguments)}).apply(null,{length:2,0:1,1:2}).join()	1,2
+this===globalThis	true
+var g=this; function f(){return this===g} function h(){"use strict"; return this===undefined} [f(), h()].join()	true,true
+var g=this; [1].every(function(){return this===g})	true
+function f(){return typeof this} f.call(5)+f.call('a')+f.call()	objectobjectobject
+"use strict"; function f(){return typeof this} [f.call(5), f()].join()	number,undefined
+function f(){return f.caller===undefined||f.caller===null} f()	true
+var r; try{(function(){"use strict"}).caller}catch(e){r=e.name} r	TypeError
+var o={length:Infinity,0:1}; Array.prototype.every.call(o,function(){return false})	false
+var o={length:4294967296,1:'x'}; Array.prototype.indexOf.call(o,'x')	1
+var o={length:2}; Object.defineProperty(o,'0',{get:function(){Object.defineProperty(Object.prototype,'1',{get:function(){return 6},configurable:true}); return 0},configurable:true}); var r=Array.prototype.map.call(o,function(v,i){return i===1&&v===6?'n':'y'}); delete Object.prototype[1]; r.join()	y,n
+var a=[0]; a[999999]=1; a.every(function(){return true})	true

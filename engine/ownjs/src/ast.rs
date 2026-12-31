@@ -9,6 +9,8 @@ pub enum Expr {
     This,
     Ident(String),
     Arr(Vec<Expr>),
+    /// an elision in an array literal (`[1,,3]`)
+    Hole,
     /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter
     Obj(Vec<(JsString, Expr, u8)>),
     Func(Rc<FuncDef>),

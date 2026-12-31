@@ -11,6 +11,8 @@ pub const UNDEF: Value = Value(T_SPEC << SH);
 pub const NULL: Value = Value((T_SPEC << SH) | 1);
 pub const FALSE: Value = Value((T_SPEC << SH) | 2);
 pub const TRUE: Value = Value((T_SPEC << SH) | 3);
+/// an absent array element (elision); never visible to script: every element read maps it away
+pub const HOLE: Value = Value((T_SPEC << SH) | 4);
 impl Value {
     #[inline(always)]
     pub fn int(i: i32) -> Value {

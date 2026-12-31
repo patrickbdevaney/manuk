@@ -2905,6 +2905,7 @@
 `docs/wiki/layoutbox-keeps-its-rare-paint-fields-behind-one-option-box.md`
 
   - L18 · FL.P1.5.a — the second cut (chrome_ver=145.0.7632.116)
+  - L27 · FL.P1.16 — do not split BoxExt for /heavy (chrome_ver=145.0.7632.116)
 
 ## A finished box tree keeps its `Vec` growth slack for as long as the page lives
 `docs/wiki/layout-output-vecs-keep-their-growth-slack.md`
@@ -3330,6 +3331,7 @@
   - L55 · Dispatch and call path (FL.J1.c.a)
   - L62 · ES5 syntax completeness (FL.J1.d.a)
   - L70 · Strings are UTF-16 code units (FL.J1.d.b)
+  - L78 · Spec-shaped intrinsics (FL.J1.d.c)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4213,4 +4215,4 @@
 
 
 ---
-3244 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3246 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

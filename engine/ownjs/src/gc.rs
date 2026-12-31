@@ -25,6 +25,10 @@ pub struct Obj {
     pub dict: Option<Box<Dict>>, // used only when shape == DICT_SHAPE
     /// prototype object handle, NIL = none
     pub proto: u32,
+    /// function objects: `length`/`name`/`prototype` have been materialised (lazy, on first observation)
+    pub meta: bool,
+    /// preventExtensions/seal/freeze: no new properties
+    pub non_ext: bool,
 }
 #[derive(Default)]
 pub struct Dict {
@@ -89,6 +93,8 @@ impl Heap {
             kind,
             dict: None,
             proto: NIL,
+            meta: false,
+            non_ext: false,
         })))
     }
     pub fn should_collect(&self) -> bool {

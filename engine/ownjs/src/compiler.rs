@@ -318,6 +318,10 @@ pub enum Op {
         t: u32,
     },
     TryLeave,
+    /// `this` in sloppy code: undefined/null become the global object, primitives are wrapped
+    This {
+        d: u16,
+    },
 }
 // the dispatch loop copies one Op per step: keep it one machine word
 const _: () = assert!(std::mem::size_of::<Op>() == 8);
@@ -328,6 +332,7 @@ pub struct Func {
     pub nregs: u16,
     pub nparams: u16,
     pub name: String,
+    pub strict: bool,
 }
 
 type R<T> = Result<T, String>;
@@ -356,6 +361,8 @@ struct Fs {
     max: u16,
     base: u16,
     is_main: bool,
+    /// "use strict" code: `this` is passed through as the caller gave it
+    strict: bool,
     loops: Vec<Loop>,
     /// labels of the loop/switch statement about to be compiled
     pending_labels: Vec<String>,
@@ -396,7 +403,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(c, refs, kids);
         }
         Expr::Update { target, .. } => walk_expr(target, refs, kids),
-        Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::This => {}
+        Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::This | Expr::Hole => {}
     }
 }
 fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
@@ -525,6 +532,17 @@ fn analyze(
     free
 }
 
+/// does the directive prologue say "use strict"
+fn use_strict(body: &[Stmt]) -> bool {
+    for s in body {
+        match s {
+            Stmt::Expr(Expr::Str(t)) if t.to_lossy() == "use strict" => return true,
+            Stmt::Expr(Expr::Str(_)) => {}
+            _ => return false,
+        }
+    }
+    false
+}
 pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     let def = FuncDef {
         name: Some("<main>".into()),
@@ -607,9 +625,13 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
 fn simple(e: &Expr) -> bool {
     // no side effects, safe to read a local early
     match e {
-        Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null | Expr::This | Expr::Ident(_) => {
-            true
-        }
+        Expr::Num(_)
+        | Expr::Str(_)
+        | Expr::Bool(_)
+        | Expr::Null
+        | Expr::This
+        | Expr::Ident(_)
+        | Expr::Hole => true,
         Expr::Bin(_, a, b) => simple(a) && simple(b),
         Expr::Unary(_, a) => simple(a),
         Expr::Member(a, _) => simple(a),
@@ -705,6 +727,7 @@ impl<'a> Cx<'a> {
             max: 1,
             base: 0,
             is_main,
+            strict: self.fns.last().map_or(false, |f| f.strict) || use_strict(body),
             loops: vec![],
             pending_labels: vec![],
             tries: vec![],
@@ -847,6 +870,7 @@ impl<'a> Cx<'a> {
                 nregs: fs.max + 1,
                 nparams: def.params.len() as u16,
                 name: def.name.clone().unwrap_or_default(),
+                strict: fs.strict,
             },
             fs.code,
         ))
@@ -1479,13 +1503,18 @@ impl<'a> Cx<'a> {
                 self.emit(Op::LoadNull { d });
                 Ok(d)
             }
-            Expr::This => match dst {
-                Some(d) => {
-                    self.emit(Op::Move { d, s: 0 });
-                    Ok(d)
+            Expr::This => {
+                // strict code reads the slot as it is; sloppy code coerces it in place first
+                if !self.f().strict {
+                    let d = d!();
+                    self.emit(Op::This { d });
+                    return Ok(d);
                 }
-                None => Ok(0),
-            },
+                if let Some(d) = dst {
+                    self.emit(Op::Move { d, s: 0 });
+                }
+                Ok(dst.unwrap_or(0))
+            }
             Expr::Ident(n) => match self.place(n)? {
                 Place::Local(r) => match dst {
                     Some(d) => {
@@ -1515,6 +1544,12 @@ impl<'a> Cx<'a> {
                 let id = self.nested(def)?;
                 let d = d!();
                 self.load_func(def, id, d)?;
+                Ok(d)
+            }
+            Expr::Hole => {
+                let d = d!();
+                let k = self.konst(crate::value::HOLE)?;
+                self.emit(Op::LoadK { d, k });
                 Ok(d)
             }
             Expr::Arr(items) => {

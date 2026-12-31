@@ -1,6 +1,6 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
 use crate::compiler::{compile_script, Func, Op};
-use crate::gc::{Cell, Dict, Heap, Kind, NIL};
+use crate::gc::{Dict, Heap, Kind, NIL};
 use crate::jsstr::JsString;
 use crate::number;
 use crate::value::*;
@@ -8,6 +8,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 #[path = "builtins.rs"]
 mod builtins;
+#[path = "intrinsics.rs"]
+mod intrinsics;
 
 pub struct Ic {
     pub atom: u32,
@@ -84,6 +86,10 @@ pub struct Vm {
     rng: u64,
     a_prototype: u32,
     a_dunder: u32,
+    a_length: u32,
+    /// arrays currently being joined: a cycle stringifies as empty instead of recursing
+    joining: Vec<u32>,
+    a_name: u32,
     natives: Vec<Native>,
     /// ids of the natives that are methods: `new` on them is a TypeError
     methods: std::collections::HashSet<u32>,
@@ -134,6 +140,9 @@ impl Vm {
             rng: 0x2545F4914F6CDD1D,
             a_prototype: 0,
             a_dunder: 0,
+            a_length: 0,
+            joining: vec![],
+            a_name: 0,
             natives: vec![],
             methods: Default::default(),
             roots: vec![],
@@ -146,6 +155,8 @@ impl Vm {
         };
         vm.a_prototype = vm.intern("prototype");
         vm.a_dunder = vm.intern("__proto__");
+        vm.a_length = vm.intern("length");
+        vm.a_name = vm.intern("name");
         vm.object_proto = vm.new_object();
         vm.global = vm.new_object();
         vm.array_proto = vm.new_object();
@@ -153,7 +164,7 @@ impl Vm {
         let (g, ap, sp, op) = (vm.global, vm.array_proto, vm.string_proto, vm.object_proto);
         vm.heap.obj_mut(ap.handle()).proto = op.handle();
         vm.roots.extend([g, ap, sp, op]);
-        let objf = vm.native(n_object);
+        let objf = vm.native(intrinsics::n_object);
         let pa = vm.a_prototype;
         vm.set_prop(objf, pa, op);
         vm.set_global("Object", objf);
@@ -161,27 +172,10 @@ impl Vm {
         vm.set_global("NaN", Value::dbl(f64::NAN));
         vm.set_global("Infinity", Value::dbl(f64::INFINITY));
         vm.init_errors();
-        for (n, f) in [
-            ("defineProperty", n_define_property as Native),
-            ("defineProperties", n_define_properties),
-            ("getOwnPropertyDescriptor", n_get_own_property_descriptor),
-            ("create", n_create),
-            ("keys", n_keys),
-            ("getOwnPropertyNames", n_get_own_property_names),
-            ("getPrototypeOf", n_get_prototype_of),
-            ("setPrototypeOf", n_set_prototype_of),
-        ] {
-            let nf = vm.native(f);
-            let a = vm.intern(n);
-            vm.set_prop(objf, a, nf);
-        }
         let math = vm.new_object();
         vm.set_global("Math", math);
         for (o, n, f) in [
-            (ap, "push", n_push as Native),
-            (ap, "pop", n_pop),
-            (ap, "join", n_join),
-            (sp, "charCodeAt", n_char_code_at),
+            (sp, "charCodeAt", n_char_code_at as Native),
             (sp, "charAt", n_char_at),
             (sp, "indexOf", n_index_of),
             (sp, "split", n_split),
@@ -275,8 +269,13 @@ impl Vm {
     fn own_keys(&self, h: u32, all: bool) -> Vec<JsString> {
         let o = self.heap.obj(h);
         let mut out: Vec<JsString> = vec![];
+        let mut elems: Vec<(u32, JsString)> = vec![];
         if let Kind::Array(a) = &o.kind {
-            out.extend((0..a.len()).map(|i| JsString::from(i.to_string())));
+            elems.extend(
+                (0..a.len())
+                    .filter(|&i| a[i] != HOLE)
+                    .map(|i| (i as u32, JsString::from(i.to_string()))),
+            );
         }
         let atoms: &[u32] = if o.shape == DICT {
             &o.dict.as_ref().unwrap().keys
@@ -294,8 +293,12 @@ impl Vm {
                 None => rest.push(s.clone()),
             }
         }
+        ints.extend(elems);
         ints.sort_by_key(|x| x.0);
         out.extend(ints.into_iter().map(|x| x.1));
+        if all && matches!(o.kind, Kind::Array(_)) {
+            out.push("length".into());
+        }
         out.extend(rest);
         out
     }
@@ -332,7 +335,8 @@ impl Vm {
             if let Kind::Array(a) = &self.heap.obj(cur).kind {
                 let s = &self.atoms[atom as usize];
                 if *s == JsString::from("length")
-                    || canon_index(s).map_or(false, |i| (i as usize) < a.len())
+                    || canon_index(s)
+                        .map_or(false, |i| a.get(i as usize).map_or(false, |x| *x != HOLE))
                 {
                     return true;
                 }
@@ -452,6 +456,7 @@ impl Vm {
                     self.regs[top + 2 + i] = *a;
                 }
                 let nf = self.natives[n as usize];
+                self.cur_top = top + args.len() + 3;
                 nf(self, this, top + 2, args.len())
             }
             Ok(fid) => {
@@ -481,16 +486,17 @@ impl Vm {
         self.cur_top = top;
         res
     }
-    fn delete_prop(&mut self, h: u32, atom: u32) {
+    fn delete_prop(&mut self, h: u32, atom: u32) -> bool {
+        self.fn_meta(h);
         if self.flag(h, atom) & F_NOCFG != 0 {
-            return;
+            return false;
         }
         if self.heap.obj(h).shape != DICT
             && !self.shapes[self.heap.obj(h).shape as usize]
                 .keys
                 .contains(&atom)
         {
-            return;
+            return true;
         }
         self.to_dict(h);
         let d = self.heap.obj_mut(h).dict.as_mut().unwrap();
@@ -503,6 +509,7 @@ impl Vm {
                 d.idx.insert(*k, j);
             }
         }
+        true
     }
     /// Unmapped `arguments`: an ordinary object (writes do not alias the parameters), indices plus a
     /// non-enumerable `length` and `callee`.
@@ -622,6 +629,21 @@ impl Vm {
                 let p = self.proto_of(h);
                 return Ok(if p == NIL { NULL } else { Value::obj(p) });
             }
+            if atom == self.a_length || atom == self.a_name || atom == self.a_prototype {
+                self.fn_meta(h);
+            }
+            if let Kind::Array(a) = &self.heap.obj(h).kind {
+                if atom == self.a_length {
+                    return Ok(Value::num(a.len() as f64));
+                }
+                if let Some(x) =
+                    canon_index(&self.atoms[atom as usize]).and_then(|i| a.get(i as usize).copied())
+                {
+                    if x != HOLE {
+                        return Ok(x);
+                    }
+                }
+            }
             let o = self.heap.obj(h);
             let shape = o.shape;
             if shape != DICT {
@@ -657,17 +679,6 @@ impl Vm {
                     }
                     return Ok(self.heap.obj(ap).slots[s]);
                 }
-            }
-            if atom == self.a_prototype
-                && matches!(
-                    self.heap.obj(h).kind,
-                    Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
-                )
-            {
-                // a function's `prototype` object exists from the start; here it is made on first read
-                let p = self.new_object();
-                self.set_prop(v, atom, p);
-                return Ok(p);
             }
             let mut cur = self.proto_of(h);
             let mut depth = 0;
@@ -746,6 +757,36 @@ impl Vm {
             }
             return Ok(());
         }
+        if atom == self.a_length || atom == self.a_name || atom == self.a_prototype {
+            self.fn_meta(h);
+        }
+        if let Kind::Array(a) = &self.heap.obj(h).kind {
+            let len = a.len();
+            if atom == self.a_length {
+                return self.set_array_length(h, val);
+            }
+            if let Some(i) = canon_index(&self.atoms[atom as usize]) {
+                let i = i as usize;
+                let present = a.get(i).map_or(false, |x| *x != HOLE);
+                if present || (self.lookup(h, atom).is_none() && !self.heap.obj(h).non_ext) {
+                    if !present && self.special && self.inherited_setter(h, atom, v, val)? {
+                        return Ok(());
+                    }
+                    if i < len + (1 << 24) {
+                        if let Kind::Array(a) = &mut self.heap.obj_mut(h).kind {
+                            if i >= a.len() {
+                                a.resize(i + 1, HOLE);
+                            }
+                            a[i] = val;
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        if self.heap.obj(h).non_ext && self.lookup(h, atom).is_none() {
+            return Ok(());
+        }
         if self.special {
             // own attribute bits, else the nearest prototype's: a setter runs, a read-only property swallows the write
             let mut cur = h;
@@ -817,6 +858,54 @@ impl Vm {
         }
         f64::NAN
     }
+    /// ToPrimitive: `valueOf`/`toString` in hint order; anything else is a TypeError
+    pub(crate) fn to_primitive(&mut self, v: Value, string_hint: bool) -> R<Value> {
+        if !v.is_obj() {
+            return Ok(v);
+        }
+        let names = if string_hint {
+            ["toString", "valueOf"]
+        } else {
+            ["valueOf", "toString"]
+        };
+        for n in names {
+            let a = self.intern(n);
+            let f = self.get_prop_slow(v, a, None)?;
+            if self.callable(f) {
+                let r = self.call_value(f, v, &[])?;
+                if !r.is_obj() {
+                    return Ok(r);
+                }
+            }
+        }
+        Err("TypeError: Cannot convert object to primitive value".into())
+    }
+    fn callable(&self, v: Value) -> bool {
+        v.is_obj()
+            && matches!(
+                self.heap.obj(v.handle()).kind,
+                Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
+            )
+    }
+    fn to_num_r(&mut self, v: Value) -> R<f64> {
+        let p = self.to_primitive(v, false)?;
+        Ok(self.to_num(p))
+    }
+    fn to_i32_r(&mut self, v: Value) -> R<i32> {
+        if v.is_int() {
+            return Ok(v.as_int());
+        }
+        let p = self.to_primitive(v, false)?;
+        Ok(self.to_i32(p))
+    }
+    fn to_str_r(&mut self, v: Value) -> R<JsString> {
+        let p = self.to_primitive(v, true)?;
+        Ok(self.to_jsstr(p))
+    }
+    fn key_atom_r(&mut self, k: Value) -> R<u32> {
+        let p = self.to_primitive(k, true)?;
+        Ok(self.key_atom(p))
+    }
     fn to_i32(&mut self, v: Value) -> i32 {
         if v.is_int() {
             return v.as_int();
@@ -885,14 +974,6 @@ impl Vm {
             return re;
         }
         "[object Object]".into()
-    }
-    fn str_handle(&mut self, v: Value) -> u32 {
-        if v.is_str() {
-            v.handle()
-        } else {
-            let s = self.to_jsstr(v);
-            self.heap.alloc_str(s)
-        }
     }
     fn truthy(&self, v: Value) -> bool {
         if v.is_int() {
@@ -983,27 +1064,38 @@ impl Vm {
         }
         a == b
     }
-    fn loose_eq(&mut self, a: Value, b: Value) -> bool {
+    fn loose_eq(&mut self, a: Value, b: Value) -> R<bool> {
         if (a == UNDEF || a == NULL) && (b == UNDEF || b == NULL) {
-            return true;
+            return Ok(true);
         }
         if a == UNDEF || a == NULL || b == UNDEF || b == NULL {
-            return false;
+            return Ok(false);
         }
         if (a.is_str() && b.is_str()) || (a.is_obj() && b.is_obj()) || (a.is_num() && b.is_num()) {
-            return self.strict_eq(a, b);
+            return Ok(self.strict_eq(a, b));
         }
-        if a.is_obj() || b.is_obj() {
-            return false;
+        if a.is_obj() {
+            let p = self.to_primitive(a, false)?;
+            return self.loose_eq(p, b);
+        }
+        if b.is_obj() {
+            let p = self.to_primitive(b, false)?;
+            return self.loose_eq(a, p);
         }
         let (x, y) = (self.to_num(a), self.to_num(b));
-        x == y
+        Ok(x == y)
     }
-    fn less(&mut self, a: Value, b: Value, or_eq: bool) -> bool {
+    fn less(&mut self, a: Value, b: Value, or_eq: bool) -> R<bool> {
         if a.is_num() && b.is_num() {
             let (x, y) = (a.as_f64(), b.as_f64());
-            return if or_eq { x <= y } else { x < y };
+            return Ok(if or_eq { x <= y } else { x < y });
         }
+        let mark = self.roots.len();
+        let a = self.to_primitive(a, false)?;
+        self.roots.push(a);
+        let b = self.to_primitive(b, false);
+        self.roots.truncate(mark);
+        let b = b?;
         if a.is_str() && b.is_str() {
             self.heap.flatten(a.handle());
             self.heap.flatten(b.handle());
@@ -1011,14 +1103,10 @@ impl Vm {
                 .heap
                 .flat(a.handle())
                 .cmp_units(self.heap.flat(b.handle()));
-            return if or_eq { o.is_le() } else { o.is_lt() };
+            return Ok(if or_eq { o.is_le() } else { o.is_lt() });
         }
         let (x, y) = (self.to_num(a), self.to_num(b));
-        if or_eq {
-            x <= y
-        } else {
-            x < y
-        }
+        Ok(if or_eq { x <= y } else { x < y })
     }
     fn type_of(&self, v: Value) -> &'static str {
         if v.is_num() {
@@ -1077,10 +1165,20 @@ impl Vm {
         self.frames.clear();
         self.handlers.clear();
         self.thrown = None;
+        self.joining.clear();
         self.regs[0] = f;
-        self.regs[1] = UNDEF;
-        let r = self.run(fid, 1);
+        self.regs[1] = self.global;
+        let mut r = self.run(fid, 1);
         self.frames.clear();
+        if matches!(&r, Err(e) if e.starts_with("Uncaught ")) {
+            if let Some(t) = self.thrown.filter(|t| t.is_obj()) {
+                self.handlers.clear();
+                if let Ok(s) = self.to_str_r(t) {
+                    r = Err(format!("Uncaught {}", s.to_lossy()));
+                }
+                self.frames.clear();
+            }
+        }
         r
     }
     pub fn display(&mut self, v: Value) -> String {
@@ -1309,7 +1407,7 @@ impl Vm {
                             None => Value::dbl(x.as_int() as f64 - i as f64),
                         };
                     } else {
-                        let n = self.to_num(x);
+                        let n = self.to_num_r(x)?;
                         r!(d) = Value::num(n - i as f64);
                     }
                 }
@@ -1321,7 +1419,7 @@ impl Vm {
                             None => Value::dbl(x.as_int() as f64 - y.as_int() as f64),
                         };
                     } else {
-                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        let (p, q) = (self.to_num_r(x)?, self.to_num_r(y)?);
                         r!(d) = Value::num(p - q);
                     }
                 }
@@ -1334,12 +1432,12 @@ impl Vm {
                             _ => Value::dbl(p as f64 * q as f64),
                         };
                     } else {
-                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        let (p, q) = (self.to_num_r(x)?, self.to_num_r(y)?);
                         r!(d) = Value::num(p * q);
                     }
                 }
                 Op::Div { d, a, b } => {
-                    let (p, q) = (self.to_num(r!(a)), self.to_num(r!(b)));
+                    let (p, q) = (self.to_num_r(r!(a))?, self.to_num_r(r!(b))?);
                     r!(d) = Value::num(p / q);
                 }
                 Op::Mod { d, a, b } => {
@@ -1347,32 +1445,32 @@ impl Vm {
                     if x.is_int() && y.is_int() && x.as_int() >= 0 && y.as_int() > 0 {
                         r!(d) = Value::int(x.as_int() % y.as_int());
                     } else {
-                        let (p, q) = (self.to_num(x), self.to_num(y));
+                        let (p, q) = (self.to_num_r(x)?, self.to_num_r(y)?);
                         r!(d) = Value::num(p % q);
                     }
                 }
                 Op::BitAnd { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))?, self.to_i32_r(r!(b))?);
                     r!(d) = Value::int(p & q);
                 }
                 Op::BitOr { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))?, self.to_i32_r(r!(b))?);
                     r!(d) = Value::int(p | q);
                 }
                 Op::BitXor { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))?, self.to_i32_r(r!(b))?);
                     r!(d) = Value::int(p ^ q);
                 }
                 Op::Shl { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))?, self.to_i32_r(r!(b))?);
                     r!(d) = Value::int(p.wrapping_shl(q as u32 & 31));
                 }
                 Op::Shr { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)), self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))?, self.to_i32_r(r!(b))?);
                     r!(d) = Value::int(p >> (q as u32 & 31));
                 }
                 Op::UShr { d, a, b } => {
-                    let (p, q) = (self.to_i32(r!(a)) as u32, self.to_i32(r!(b)));
+                    let (p, q) = (self.to_i32_r(r!(a))? as u32, self.to_i32_r(r!(b))?);
                     r!(d) = Value::num((p >> (q as u32 & 31)) as f64);
                 }
                 Op::Lt { d, a, b } => {
@@ -1380,7 +1478,7 @@ impl Vm {
                     r!(d) = Value::bool(if x.is_int() && y.is_int() {
                         x.as_int() < y.as_int()
                     } else {
-                        self.less(x, y, false)
+                        self.less(x, y, false)?
                     });
                 }
                 Op::Le { d, a, b } => {
@@ -1388,12 +1486,12 @@ impl Vm {
                     r!(d) = Value::bool(if x.is_int() && y.is_int() {
                         x.as_int() <= y.as_int()
                     } else {
-                        self.less(x, y, true)
+                        self.less(x, y, true)?
                     });
                 }
                 Op::Eq { d, a, b } => {
                     let (x, y) = (r!(a), r!(b));
-                    r!(d) = Value::bool(self.loose_eq(x, y));
+                    r!(d) = Value::bool(self.loose_eq(x, y)?);
                 }
                 Op::SEq { d, a, b } => {
                     let (x, y) = (r!(a), r!(b));
@@ -1408,7 +1506,7 @@ impl Vm {
                     r!(d) = if x.is_int() && x.as_int() != 0 && x.as_int() != i32::MIN {
                         Value::int(-x.as_int())
                     } else {
-                        let n = self.to_num(x);
+                        let n = self.to_num_r(x)?;
                         Value::num(-n)
                     };
                 }
@@ -1417,7 +1515,7 @@ impl Vm {
                     r!(d) = Value::bool(!t);
                 }
                 Op::BitNot { d, a } => {
-                    let n = self.to_i32(r!(a));
+                    let n = self.to_i32_r(r!(a))?;
                     r!(d) = Value::int(!n);
                 }
                 Op::ToNum { d, a } => {
@@ -1425,7 +1523,7 @@ impl Vm {
                     r!(d) = if x.is_num() {
                         x
                     } else {
-                        let n = self.to_num(x);
+                        let n = self.to_num_r(x)?;
                         Value::num(n)
                     };
                 }
@@ -1452,7 +1550,7 @@ impl Vm {
                     if if x.is_int() && y.is_int() {
                         x.as_int() < y.as_int()
                     } else {
-                        self.less(x, y, false)
+                        self.less(x, y, false)?
                     } {
                         pc = cb + t as usize;
                     }
@@ -1462,7 +1560,7 @@ impl Vm {
                     if if x.is_int() && y.is_int() {
                         x.as_int() <= y.as_int()
                     } else {
-                        self.less(x, y, true)
+                        self.less(x, y, true)?
                     } {
                         pc = cb + t as usize;
                     }
@@ -1472,7 +1570,7 @@ impl Vm {
                     if !(if x.is_int() && y.is_int() {
                         x.as_int() < y.as_int()
                     } else {
-                        self.less(x, y, false)
+                        self.less(x, y, false)?
                     }) {
                         pc = cb + t as usize;
                     }
@@ -1482,7 +1580,7 @@ impl Vm {
                     if if x.is_int() {
                         x.as_int() < i as i32
                     } else {
-                        self.less(x, Value::int(i as i32), false)
+                        self.less(x, Value::int(i as i32), false)?
                     } {
                         pc = cb + t as usize;
                     }
@@ -1492,7 +1590,7 @@ impl Vm {
                     if if x.is_int() {
                         x.as_int() <= i as i32
                     } else {
-                        self.less(x, Value::int(i as i32), true)
+                        self.less(x, Value::int(i as i32), true)?
                     } {
                         pc = cb + t as usize;
                     }
@@ -1502,7 +1600,7 @@ impl Vm {
                     if !(if x.is_int() {
                         x.as_int() < i as i32
                     } else {
-                        self.less(x, Value::int(i as i32), false)
+                        self.less(x, Value::int(i as i32), false)?
                     }) {
                         pc = cb + t as usize;
                     }
@@ -1512,7 +1610,7 @@ impl Vm {
                     if !(if x.is_int() {
                         x.as_int() <= i as i32
                     } else {
-                        self.less(x, Value::int(i as i32), true)
+                        self.less(x, Value::int(i as i32), true)?
                     }) {
                         pc = cb + t as usize;
                     }
@@ -1522,7 +1620,7 @@ impl Vm {
                     if !(if x.is_int() && y.is_int() {
                         x.as_int() <= y.as_int()
                     } else {
-                        self.less(x, y, true)
+                        self.less(x, y, true)?
                     }) {
                         pc = cb + t as usize;
                     }
@@ -1649,12 +1747,15 @@ impl Vm {
                     if v.is_obj() && key.is_int() {
                         if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
                             let i = key.as_int();
-                            r!(d) = if i >= 0 && (i as usize) < a.len() {
+                            let x = if i >= 0 && (i as usize) < a.len() {
                                 a[i as usize]
                             } else {
                                 UNDEF
                             };
-                            continue;
+                            if x != HOLE {
+                                r!(d) = x;
+                                continue;
+                            }
                         }
                     }
                     maybe_gc!();
@@ -1663,14 +1764,21 @@ impl Vm {
                 Op::SetElem { o, k, s } => {
                     let (v, key, val) = (r!(o), r!(k), r!(s));
                     if v.is_obj() && key.is_int() {
-                        if let Kind::Array(a) = &mut self.heap.obj_mut(v.handle()).kind {
+                        let o = self.heap.obj_mut(v.handle());
+                        let (ne, sp) = (o.non_ext, self.special);
+                        if let Kind::Array(a) = &mut o.kind {
                             let i = key.as_int();
-                            if i >= 0 && (i as usize) < a.len() {
+                            if i >= 0 && (i as usize) < a.len() && a[i as usize] != HOLE {
                                 a[i as usize] = val;
                                 continue;
                             }
-                            if i >= 0 && (i as usize) < a.len() + (1 << 24) {
-                                a.resize(i as usize, UNDEF);
+                            if i >= 0
+                                && !ne
+                                && !sp
+                                && (i as usize) >= a.len()
+                                && (i as usize) < a.len() + (1 << 24)
+                            {
+                                a.resize(i as usize, HOLE);
                                 a.push(val);
                                 continue;
                             }
@@ -1682,7 +1790,7 @@ impl Vm {
                         }
                         continue;
                     }
-                    let atom = self.key_atom(key);
+                    let atom = self.key_atom_r(key)?;
                     self.set_prop_slow(v, atom, val, None)?;
                 }
                 Op::NewObj { d } => {
@@ -1796,7 +1904,8 @@ impl Vm {
                     if !o.is_obj() {
                         return Err("TypeError: Cannot use 'in' operator to search for a key in a non-object".into());
                     }
-                    let atom = self.key_atom(k);
+                    let atom = self.key_atom_r(k)?;
+                    self.fn_meta(o.handle());
                     r!(d) = Value::bool(self.has_property(o.handle(), atom));
                 }
                 Op::Delete { d, o, k } => {
@@ -1804,22 +1913,12 @@ impl Vm {
                     if ov.is_undef() || ov.is_null() {
                         return Err("TypeError: Cannot convert undefined or null to object".into());
                     }
+                    let mut ok = true;
                     if ov.is_obj() {
-                        let h = ov.handle();
-                        let ks = self.to_jsstr(key);
-                        match (&mut self.heap.obj_mut(h).kind, canon_index(&ks)) {
-                            (Kind::Array(a), Some(i)) => {
-                                if (i as usize) < a.len() {
-                                    a[i as usize] = UNDEF;
-                                }
-                            }
-                            _ => {
-                                let atom = self.intern_js(&ks);
-                                self.delete_prop(h, atom);
-                            }
-                        }
+                        let atom = self.key_atom_r(key)?;
+                        ok = self.delete_own(ov.handle(), atom);
                     }
-                    r!(d) = TRUE;
+                    r!(d) = Value::bool(ok);
                 }
                 Op::ForInKeys { d, o } => {
                     maybe_gc!();
@@ -1983,6 +2082,19 @@ impl Vm {
                         pc: t as usize,
                     });
                 }
+                Op::This { d } => {
+                    let t = self.regs[base];
+                    if !t.is_obj() {
+                        maybe_gc!();
+                        let o = if t.is_undef() || t.is_null() {
+                            self.global
+                        } else {
+                            self.wrap(t)
+                        };
+                        self.regs[base] = o;
+                    }
+                    r!(d) = self.regs[base];
+                }
                 Op::TryLeave => {
                     self.handlers.pop();
                 }
@@ -2041,7 +2153,15 @@ impl Vm {
         self.regs.resize(l, UNDEF);
     }
     fn add_slow(&mut self, x: Value, y: Value) -> R<Value> {
-        if x.is_str() || y.is_str() || x.is_obj() || y.is_obj() {
+        if x.is_obj() || y.is_obj() {
+            let mark = self.roots.len();
+            let x = self.to_primitive(x, false)?;
+            self.roots.push(x);
+            let y = self.to_primitive(y, false);
+            self.roots.truncate(mark);
+            return self.add_slow(x, y?);
+        }
+        if x.is_str() || y.is_str() {
             return self.concat(x, y);
         }
         let (p, q) = (self.to_num(x), self.to_num(y));
@@ -2068,7 +2188,7 @@ impl Vm {
                 }
             }
         }
-        let atom = self.key_atom(key);
+        let atom = self.key_atom_r(key)?;
         self.get_prop_slow(v, atom, None)
     }
 }
@@ -2087,6 +2207,22 @@ fn canon_index(s: &JsString) -> Option<u32> {
     }
     Some(b.iter().fold(0, |v, c| v * 10 + u32::from(c - b'0')))
 }
+/// own `message` and `cause`, both non-enumerable
+fn err_fill(vm: &mut Vm, o: Value, m: Value, options: Value) -> R<()> {
+    if !m.is_undef() {
+        let s = vm.to_str_r(m)?;
+        let (a, sv) = (vm.intern("message"), vm.heap.alloc_str(s));
+        vm.define_own(o.handle(), a, Value::str(sv), F_NOENUM);
+    }
+    if options.is_obj() {
+        let a = vm.intern("cause");
+        if vm.has_property(options.handle(), a) {
+            let v = vm.get_prop_slow(options, a, None)?;
+            vm.define_own(o.handle(), a, v, F_NOENUM);
+        }
+    }
+    Ok(())
+}
 fn err_ctor(vm: &mut Vm, this: Value, b: usize, c: usize, which: usize) -> R<Value> {
     // called as a function (`Error('x')`) there is no fresh `this`: make the object here
     let o = if this.is_obj() && vm.is_error(this) {
@@ -2098,12 +2234,11 @@ fn err_ctor(vm: &mut Vm, this: Value, b: usize, c: usize, which: usize) -> R<Val
         o
     };
     let m = arg(vm, b, c, 0);
-    if !m.is_undef() {
-        let s = vm.to_jsstr(m);
-        let (a, sv) = (vm.intern("message"), vm.heap.alloc_str(s));
-        vm.set_prop(o, a, Value::str(sv));
-    }
-    Ok(o)
+    let options = arg(vm, b, c, 1);
+    vm.roots.push(o);
+    let r = err_fill(vm, o, m, options);
+    vm.roots.pop();
+    r.map(|_| o)
 }
 fn n_err_error(vm: &mut Vm, t: Value, b: usize, c: usize) -> R<Value> {
     err_ctor(vm, t, b, c, 0)
@@ -2133,346 +2268,12 @@ fn n_err_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
     let s = vm.error_text(this);
     Ok(Value::str(vm.heap.alloc_str(s)))
 }
-// ---------- Object.* reflection ----------
-impl Vm {
-    fn own_flags_exist(&self, h: u32, atom: u32) -> bool {
-        self.lookup(h, atom).is_some()
-    }
-    fn desc_field(&mut self, d: Value, name: &str) -> R<Option<Value>> {
-        let a = self.intern(name);
-        if self.has_property(d.handle(), a) {
-            Ok(Some(self.get_prop_slow(d, a, None)?))
-        } else {
-            Ok(None)
-        }
-    }
-    /// ToPropertyDescriptor + ValidateAndApplyPropertyDescriptor for ordinary objects (sloppy-mode subset)
-    fn define_from_desc(&mut self, o: Value, key: Value, desc: Value) -> R<()> {
-        if !desc.is_obj() {
-            return Err("TypeError: Property description must be an object".into());
-        }
-        let h = o.handle();
-        let ks = self.to_jsstr(key);
-        let atom = self.intern_js(&ks);
-        let (value, writable) = (
-            self.desc_field(desc, "value")?,
-            self.desc_field(desc, "writable")?,
-        );
-        let (get, set) = (self.desc_field(desc, "get")?, self.desc_field(desc, "set")?);
-        let (en, cfg) = (
-            self.desc_field(desc, "enumerable")?,
-            self.desc_field(desc, "configurable")?,
-        );
-        let is_acc = get.is_some() || set.is_some();
-        if is_acc && (value.is_some() || writable.is_some()) {
-            return Err("TypeError: Invalid property descriptor. Cannot both specify accessors and a value or writable attribute".into());
-        }
-        for f in [get, set].into_iter().flatten() {
-            let callable = f.is_obj()
-                && matches!(
-                    self.heap.obj(f.handle()).kind,
-                    Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
-                );
-            if !f.is_undef() && !callable {
-                return Err(format!(
-                    "TypeError: Getter must be a function: {}",
-                    self.display(f)
-                ));
-            }
-        }
-        let truthy = |vm: &Vm, x: Option<Value>| x.map(|x| vm.truthy(x));
-        let (writable, en, cfg) = (truthy(self, writable), truthy(self, en), truthy(self, cfg));
-        // array elements are plain data cells
-        if let (Kind::Array(_), Some(i)) = (&self.heap.obj(h).kind, canon_index(&ks)) {
-            if is_acc {
-                return Err(
-                    "TypeError: accessor properties on array indices are not supported".into(),
-                );
-            }
-            if let Kind::Array(a) = &mut self.heap.obj_mut(h).kind {
-                let i = i as usize;
-                if i >= a.len() {
-                    a.resize(i + 1, UNDEF);
-                }
-                if let Some(x) = value {
-                    a[i] = x;
-                }
-            }
-            return Ok(());
-        }
-        let exists = self.own_flags_exist(h, atom);
-        let old = if exists {
-            self.flag(h, atom)
-        } else {
-            F_RO | F_NOENUM | F_NOCFG
-        };
-        let old_acc = old & F_ACC != 0;
-        if exists && old & F_NOCFG != 0 {
-            let cur_val = self.lookup(h, atom).unwrap();
-            let bad = cfg == Some(true)
-                || en.map_or(false, |e| e != (old & F_NOENUM == 0))
-                || (old_acc != is_acc && (is_acc || value.is_some() || writable.is_some()))
-                || (!old_acc
-                    && old & F_RO != 0
-                    && (writable == Some(true)
-                        || value.map_or(false, |x| !self.strict_eq(x, cur_val))))
-                || (old_acc && {
-                    let (g0, s0) = self.accessor_pair(cur_val);
-                    get.map_or(false, |g| g != g0) || set.map_or(false, |s| s != s0)
-                });
-            if bad {
-                return Err(format!("TypeError: Cannot redefine property: {}", ks));
-            }
-        }
-        let mut fl = old & (F_NOENUM | F_NOCFG);
-        if let Some(e) = en {
-            fl = (fl & !F_NOENUM) | if e { 0 } else { F_NOENUM };
-        }
-        if let Some(c) = cfg {
-            fl = (fl & !F_NOCFG) | if c { 0 } else { F_NOCFG };
-        }
-        if is_acc {
-            let keep = old_acc;
-            let (mut g0, mut s0) = (UNDEF, UNDEF);
-            if keep {
-                (g0, s0) = self.accessor_pair(self.lookup(h, atom).unwrap());
-            }
-            let cell = self.new_array(vec![get.unwrap_or(g0), set.unwrap_or(s0)]);
-            self.define_own(h, atom, cell, fl | F_ACC);
-        } else {
-            let mut ro = if exists && !old_acc { old & F_RO } else { F_RO };
-            if let Some(w) = writable {
-                ro = if w { 0 } else { F_RO };
-            }
-            let val = match value {
-                Some(x) => x,
-                None if exists && !old_acc => self.lookup(h, atom).unwrap(),
-                None => UNDEF,
-            };
-            self.define_own(h, atom, val, fl | ro);
-        }
-        Ok(())
-    }
-    fn key_names(&mut self, o: Value, all: bool) -> Vec<JsString> {
-        if o.is_str() {
-            let n = self.heap.str_len(o.handle());
-            let mut v: Vec<JsString> = (0..n).map(|i| i.to_string().into()).collect();
-            if all {
-                v.push("length".into());
-            }
-            return v;
-        }
-        let mut v = self.own_keys(o.handle(), all);
-        if all && matches!(self.heap.obj(o.handle()).kind, Kind::Array(_)) {
-            v.push("length".into());
-        }
-        v
-    }
-}
-fn n_define_property(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let (o, k, d) = (
-        arg(vm, b, argc, 0),
-        arg(vm, b, argc, 1),
-        arg(vm, b, argc, 2),
-    );
-    if !o.is_obj() {
-        return Err("TypeError: Object.defineProperty called on non-object".into());
-    }
-    vm.define_from_desc(o, k, d)?;
-    Ok(o)
-}
-fn n_define_properties(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let (o, ps) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
-    if !o.is_obj() || !ps.is_obj() {
-        return Err("TypeError: Object.defineProperties called on non-object".into());
-    }
-    for k in vm.own_keys(ps.handle(), false) {
-        let kv = vm.new_string(k.clone());
-        let a = vm.intern_js(&k);
-        let d = vm.get_prop_slow(ps, a, None)?;
-        vm.define_from_desc(o, kv, d)?;
-    }
-    Ok(o)
-}
-fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let (o, k) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
-    if !o.is_obj() {
-        return Ok(UNDEF);
-    }
-    let h = o.handle();
-    let ks = vm.to_jsstr(k);
-    let atom = vm.intern_js(&ks);
-    let mut fields: Vec<(&str, Value)> = vec![];
-    if let (Kind::Array(a), Some(i)) = (&vm.heap.obj(h).kind, canon_index(&ks)) {
-        match a.get(i as usize) {
-            Some(x) => {
-                fields = vec![
-                    ("value", *x),
-                    ("writable", TRUE),
-                    ("enumerable", TRUE),
-                    ("configurable", TRUE),
-                ]
-            }
-            None => return Ok(UNDEF),
-        }
-    } else if let (Kind::Array(a), true) = (&vm.heap.obj(h).kind, ks == JsString::from("length")) {
-        fields = vec![
-            ("value", Value::int(a.len() as i32)),
-            ("writable", TRUE),
-            ("enumerable", FALSE),
-            ("configurable", FALSE),
-        ];
-    } else if let Some(x) = vm.lookup(h, atom) {
-        let f = vm.flag(h, atom);
-        if f & F_ACC != 0 {
-            let (g, s) = vm.accessor_pair(x);
-            fields.push(("get", g));
-            fields.push(("set", s));
-        } else {
-            fields.push(("value", x));
-            fields.push(("writable", Value::bool(f & F_RO == 0)));
-        }
-        fields.push(("enumerable", Value::bool(f & F_NOENUM == 0)));
-        fields.push(("configurable", Value::bool(f & F_NOCFG == 0)));
-    } else {
-        return Ok(UNDEF);
-    }
-    let r = vm.new_object();
-    for (n, x) in fields {
-        let a = vm.intern(n);
-        vm.set_prop(r, a, x);
-    }
-    Ok(r)
-}
-fn n_create(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let (p, ps) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
-    if !(p.is_obj() || p.is_null()) {
-        return Err(format!(
-            "TypeError: Object prototype may only be an Object or null: {}",
-            vm.display(p)
-        ));
-    }
-    let o = vm.new_object();
-    vm.heap.obj_mut(o.handle()).proto = if p.is_null() { NIL } else { p.handle() };
-    if ps.is_obj() {
-        for k in vm.own_keys(ps.handle(), false) {
-            let kv = vm.new_string(k.clone());
-            let a = vm.intern_js(&k);
-            let d = vm.get_prop_slow(ps, a, None)?;
-            vm.define_from_desc(o, kv, d)?;
-        }
-    }
-    Ok(o)
-}
-fn n_keys(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let o = arg(vm, b, argc, 0);
-    if o.is_undef() || o.is_null() {
-        return Err("TypeError: Cannot convert undefined or null to object".into());
-    }
-    if !o.is_obj() && !o.is_str() {
-        return Ok(vm.new_array(vec![]));
-    }
-    let names = vm.key_names(o, false);
-    let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
-    Ok(vm.new_array(vals))
-}
-fn n_get_own_property_names(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let o = arg(vm, b, argc, 0);
-    if o.is_undef() || o.is_null() {
-        return Err("TypeError: Cannot convert undefined or null to object".into());
-    }
-    if !o.is_obj() && !o.is_str() {
-        return Ok(vm.new_array(vec![]));
-    }
-    let names = vm.key_names(o, true);
-    let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
-    Ok(vm.new_array(vals))
-}
-fn n_get_prototype_of(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let o = arg(vm, b, argc, 0);
-    if o.is_str() {
-        return Ok(vm.string_proto);
-    }
-    if !o.is_obj() {
-        return Err("TypeError: Cannot convert undefined or null to object".into());
-    }
-    let p = vm.proto_of(o.handle());
-    Ok(if p == NIL { NULL } else { Value::obj(p) })
-}
-fn n_set_prototype_of(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> R<Value> {
-    let (o, p) = (arg(vm, b, argc, 0), arg(vm, b, argc, 1));
-    if o.is_obj() && (p.is_obj() || p.is_null()) {
-        let np = if p.is_null() { NIL } else { p.handle() };
-        let mut c = np;
-        while c != NIL {
-            if c == o.handle() {
-                return Err("TypeError: Cyclic __proto__ value".into());
-            }
-            c = vm.proto_of(c);
-        }
-        vm.heap.obj_mut(o.handle()).proto = np;
-    }
-    Ok(o)
-}
-fn n_object(vm: &mut Vm, _this: Value, _b: usize, _c: usize) -> R<Value> {
-    Ok(vm.new_object())
-}
 fn arg(vm: &Vm, base: usize, argc: usize, i: usize) -> Value {
     if i < argc {
         vm.regs[base + i]
     } else {
         UNDEF
     }
-}
-fn n_push(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
-    if !this.is_obj() {
-        return Err("TypeError: push on non-array".into());
-    }
-    let vals: Vec<Value> = (0..argc).map(|i| vm.regs[b + i]).collect();
-    match &mut vm.heap.obj_mut(this.handle()).kind {
-        Kind::Array(a) => {
-            a.extend(vals);
-            Ok(Value::int(a.len() as i32))
-        }
-        _ => Err("TypeError: push on non-array".into()),
-    }
-}
-fn n_pop(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    if !this.is_obj() {
-        return Err("TypeError: pop on non-array".into());
-    }
-    match &mut vm.heap.obj_mut(this.handle()).kind {
-        Kind::Array(a) => Ok(a.pop().unwrap_or(UNDEF)),
-        _ => Err("TypeError: pop on non-array".into()),
-    }
-}
-fn n_join(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
-    let sepv = arg(vm, b, argc, 0);
-    let sep: JsString = if sepv.is_undef() {
-        ",".into()
-    } else {
-        vm.to_jsstr(sepv)
-    };
-    if !this.is_obj() {
-        return Err("TypeError: join on non-array".into());
-    }
-    let items = match &vm.heap.obj(this.handle()).kind {
-        Kind::Array(a) => a.clone(),
-        _ => return Err("TypeError: join on non-array".into()),
-    };
-    let mut out = JsString::new();
-    for (i, x) in items.iter().enumerate() {
-        if i > 0 {
-            out.push_str(&sep);
-        }
-        if !(x.is_undef() || x.is_null()) {
-            out.push_str(&vm.to_jsstr(*x));
-        }
-        if out.len() > 1 << 28 {
-            return Err("RangeError: Invalid string length".into());
-        }
-    }
-    Ok(vm.new_string(out))
 }
 /// ToString(this) as a heap string handle, flattened
 fn this_handle(vm: &mut Vm, this: Value, name: &str) -> R<u32> {
@@ -2482,19 +2283,22 @@ fn this_handle(vm: &mut Vm, this: Value, name: &str) -> R<u32> {
             name
         ));
     }
-    let h = vm.str_handle(this);
+    let h = if this.is_str() {
+        this.handle()
+    } else {
+        let s = vm.to_str_r(this)?;
+        vm.heap.alloc_str(s)
+    };
+    vm.roots.push(Value::str(h));
+    vm.roots.pop();
     vm.heap.flatten(h);
     Ok(h)
 }
 /// ToIntegerOrInfinity of the position argument of `charAt` and friends
-fn pos_arg(vm: &mut Vm, b: usize, argc: usize) -> f64 {
+fn pos_arg(vm: &mut Vm, b: usize, argc: usize) -> R<f64> {
     let i = arg(vm, b, argc, 0);
-    let n = vm.to_num(i);
-    if n.is_nan() {
-        0.0
-    } else {
-        n.trunc()
-    }
+    let n = vm.to_num_r(i)?;
+    Ok(if n.is_nan() { 0.0 } else { n.trunc() })
 }
 /// the code unit at the position argument, if it is in range
 fn unit_at(vm: &mut Vm, this: Value, b: usize, argc: usize, name: &str) -> R<Option<u16>> {
@@ -2503,7 +2307,7 @@ fn unit_at(vm: &mut Vm, this: Value, b: usize, argc: usize, name: &str) -> R<Opt
     let i = if i.is_int() {
         i.as_int() as f64
     } else {
-        pos_arg(vm, b, argc)
+        pos_arg(vm, b, argc)?
     };
     Ok(if i >= 0.0 {
         vm.heap.flat(h).get(i as usize)
@@ -2525,9 +2329,9 @@ fn n_char_at(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
 fn n_index_of(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
     let h = this_handle(vm, this, "indexOf")?;
     let nv = arg(vm, b, argc, 0);
-    let n = vm.to_jsstr(nv);
+    let n = vm.to_str_r(nv)?;
     let fv = arg(vm, b, argc, 1);
-    let from = vm.to_num(fv);
+    let from = vm.to_num_r(fv)?;
     let from = if from.is_nan() {
         0.0
     } else {
@@ -2559,7 +2363,7 @@ fn n_split(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
     } else if sv.is_undef() {
         parts.push(s);
     } else {
-        let sep = vm.to_jsstr(sv);
+        let sep = vm.to_str_r(sv)?;
         if sep.is_empty() {
             parts.extend((0..s.len().min(limit)).map(|i| s.slice(i, i + 1)));
         } else {
@@ -2581,24 +2385,24 @@ fn n_split(vm: &mut Vm, this: Value, b: usize, argc: usize) -> R<Value> {
 }
 fn n_floor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
-    let n = vm.to_num(v);
+    let n = vm.to_num_r(v)?;
     Ok(Value::num(n.floor()))
 }
 fn n_sqrt(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
-    let n = vm.to_num(v);
+    let n = vm.to_num_r(v)?;
     Ok(Value::num(n.sqrt()))
 }
 fn n_abs(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let v = arg(vm, b, c, 0);
-    let n = vm.to_num(v);
+    let n = vm.to_num_r(v)?;
     Ok(Value::num(n.abs()))
 }
 fn n_max(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let mut m = f64::NEG_INFINITY;
     for i in 0..c {
         let v = vm.regs[b + i];
-        let n = vm.to_num(v);
+        let n = vm.to_num_r(v)?;
         if n.is_nan() {
             return Ok(Value::dbl(n));
         }
@@ -2612,7 +2416,7 @@ fn n_min(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     let mut m = f64::INFINITY;
     for i in 0..c {
         let v = vm.regs[b + i];
-        let n = vm.to_num(v);
+        let n = vm.to_num_r(v)?;
         if n.is_nan() {
             return Ok(Value::dbl(n));
         }
@@ -2622,5 +2426,3 @@ fn n_min(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     }
     Ok(Value::num(m))
 }
-#[allow(dead_code)]
-fn _unused(_: &Cell) {}

@@ -572,6 +572,10 @@ impl Parser {
             Tok::P("[") => {
                 let mut v = vec![];
                 while !self.is_p("]") {
+                    if self.eat_p(",") {
+                        v.push(Expr::Hole);
+                        continue;
+                    }
                     v.push(self.assign()?);
                     if !self.eat_p(",") {
                         break;

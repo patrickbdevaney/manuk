@@ -737,7 +737,7 @@ fn flat_code_calls_and_fused_imm_compares() {
         ("function f(a){return a>1?'big':a<0?'neg':'small'} f(5)+f(-1)+f(0)", "bignegsmall"),
         ("function g(){try{return 1?2:3}finally{}} g()", "2"),
         ("function h(a){try{return a?a+1:0}catch(e){return 'e'}} h(0)+':'+h(4)", "0:5"),
-        ("function t2(){return this===undefined} t2()", "true"),
+        ("function t2(){\"use strict\";return this===undefined} t2()", "true"),
         ("var o={m:function(){return this===o}};o.m()", "true"),
         ("function thr(){throw 1} function c(){try{thr()}catch(e){return 'c'+e}} c()", "c1"),
         ("function d3(n){if(n<1)throw 'z';return d3(n-1)} function c2(){var r=[];for(var i=0;i<3;i++){try{d3(i)}catch(e){r.push(e+i)}}return r.join()} c2()", "z0,z1,z2"),

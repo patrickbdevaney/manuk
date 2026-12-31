@@ -74,3 +74,11 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - Iterating a string in `prelude.js` must go by code point (`codePoints`), not `split('')`.
 - ID_Start / ID_Continue are approximated from std's Unicode properties.
 - A builtin method's native id is in `Vm::methods`; `new` on it is a TypeError. Register constructors with `native`, methods with `method`.
+
+## Spec-shaped intrinsics (FL.J1.d.c)
+- `intrinsics.rs` holds the generic Array methods, Object statics and descriptors, JSON, Function, the primitive wrappers and the final attribute pass (`finalize_intrinsics`: builtin functions non-enumerable with `length`/`name`, constants and constructor `prototype`s fixed). `prelude.js` keeps only RegExp, Symbol, Map/Set/WeakMap/WeakSet and Reflect. A prelude function assigned over a native silently wins: delete the shim when a native replaces it.
+- A user function gets `length`, `name` and `prototype` lazily (`Vm::fn_meta`, `Obj::meta`): every path that observes or writes a property of a function object must call it first.
+- Array holes are `value::HOLE`, which script never sees: every element read maps it away (`GetElem` falls to the slow path, which finds the property table or the prototype). An element with non-default attributes (accessor, read-only, frozen) is HOLE in the vector and lives in the object's dictionary, so the vector fast paths need no flag checks.
+- `to_primitive` runs user `valueOf`/`toString`, so any `*_r` conversion can re-enter the interpreter: natives holding a fresh value across it push it on `vm.roots`. `call_value` advances `cur_top` for native callees so nested natives do not overwrite each other's arguments.
+- A walk over a large sparse array must not intern an atom per index (`index_atom`).
+- Known gaps: no strict `arguments` thrower; `o[k]++` converts the key twice; object-literal methods still get a `prototype`; array-likes longer than 2^24 and `new Array(n > 2^24)` throw RangeError instead of being sparse; Symbol is still a string.
