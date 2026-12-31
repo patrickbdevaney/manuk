@@ -755,6 +755,15 @@ impl Parser {
     fn primary(&mut self) -> R<Expr> {
         if self.is_kw("new") {
             self.p += 1;
+            if self.eat_p(".") {
+                return match self.next() {
+                    Tok::Ident(s) if s == "target" => Ok(Expr::NewTarget),
+                    t => Err(format!(
+                        "SyntaxError: unexpected token {:?} after 'new.'",
+                        t
+                    )),
+                };
+            }
             return self.new_expr();
         }
         match self.next() {

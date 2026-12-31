@@ -273,7 +273,8 @@
   tag(WeakSet.prototype, 'WeakSet');
   def(G, 'WeakSet', WeakSet);
 
-  // ---- Reflect (Proxy is not implemented: see FL.D1.1.a.e.a) ----
+  // ---- Reflect ----
+  var construct = G['%construct'];
   var Reflect = {};
   defs(Reflect, {
     ownKeys: function (o) { return Object.getOwnPropertyNames(o).concat(Object.getOwnPropertySymbols(o)); },
@@ -286,10 +287,7 @@
     getOwnPropertyDescriptor: function (o, k) { return Object.getOwnPropertyDescriptor(o, k); },
     deleteProperty: function (o, k) { return delete o[k]; },
     apply: function (f, t, a) { return f.apply(t, a); },
-    construct: function (F, a) {
-      var o = Object.create(F.prototype); var r = F.apply(o, a);
-      return (r !== null && (typeof r === 'object' || typeof r === 'function')) ? r : o;
-    }
+    construct: function (F, a, nt) { return construct(F, a, arguments.length > 2 ? nt : F); }
   });
   tag(Reflect, 'Reflect');
   def(G, 'Reflect', Reflect);

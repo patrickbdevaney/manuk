@@ -105,6 +105,7 @@ impl Vm {
         self.roots.extend([sp, ip, aip, sip]);
 
         let ctor = self.native(n_symbol);
+        self.symbol_ctor = ctor;
         self.methods.insert(self.natives.len() as u32 - 1); // `new Symbol` is a TypeError
         let pa = self.a_prototype;
         self.set_prop(ctor, pa, sp);

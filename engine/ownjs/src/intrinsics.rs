@@ -18,6 +18,8 @@ fn range_len() -> String {
 /// `length` of a builtin, by property name (every name not listed takes one argument)
 fn arity(name: &str) -> usize {
     match name {
+        "Date" | "UTC" => 7,
+        "now" => 0,
         "valueOf" | "pop" | "shift" | "reverse" | "trim" | "trimStart" | "trimEnd"
         | "toUpperCase" | "toLowerCase" | "toLocaleUpperCase" | "toLocaleLowerCase"
         | "toLocaleString" | "random" | "of" | "Map" | "Set" | "WeakMap" | "WeakSet" | "clear"
@@ -106,6 +108,11 @@ impl Vm {
                 if let Some(x) = a.get(i as usize).copied().filter(|x| *x != HOLE) {
                     return Some((x, 0));
                 }
+            }
+        }
+        if matches!(self.heap.obj(h).kind, Kind::Typed { .. }) {
+            if let Some(i) = canon_index(&self.atoms[atom as usize]) {
+                return self.typed_get(h, i as usize).flatten().map(|x| (x, 0));
             }
         }
         let x = self.lookup(h, atom)?;
@@ -208,6 +215,14 @@ impl Vm {
         }
         let h = o.handle();
         let atom = self.key_atom_r(key)?;
+        let mut o = o;
+        while let Some((t, ph)) = self.proxy_parts(o) {
+            if self.proxy_define((t, ph), key, desc)? {
+                return Ok(());
+            }
+            o = t;
+        }
+        let h = if o.handle() == h { h } else { o.handle() };
         let en = self.desc_field(desc, "enumerable")?;
         let cfg = self.desc_field(desc, "configurable")?;
         let value = self.desc_field(desc, "value")?;
@@ -377,9 +392,34 @@ impl Vm {
         self.own_keys(o.handle(), all)
     }
 
+    /// the string keys of `o` with a proxy's `ownKeys` / `getOwnPropertyDescriptor` traps applied
+    pub(super) fn key_names_r(&mut self, o: Value, all: bool) -> R<Vec<JsString>> {
+        let Some(mut p) = self.proxy_parts(o) else {
+            return Ok(self.key_names(o, all));
+        };
+        loop {
+            if let Some(atoms) = self.proxy_own_keys(p)? {
+                let mut out = vec![];
+                for a in atoms {
+                    if self.syms.contains_key(&a) {
+                        continue;
+                    }
+                    if all || has_own_key_r(self, o, a)?.map_or(false, |f| f & F_NOENUM == 0) {
+                        out.push(self.atoms[a as usize].clone());
+                    }
+                }
+                return Ok(out);
+            }
+            match self.proxy_parts(p.0) {
+                Some(inner) => p = inner,
+                None => return Ok(self.key_names(p.0, all)),
+            }
+        }
+    }
+
     // ----- generic array-like access -----
     /// `len_raw`, for the methods that walk or build the whole range
-    fn len_of(&mut self, o: Value) -> R<usize> {
+    pub(super) fn len_of(&mut self, o: Value) -> R<usize> {
         let n = self.len_raw(o)?;
         let array = o.is_obj() && matches!(self.heap.obj(o.handle()).kind, Kind::Array(_));
         if n > MAX_LEN && !array && !o.is_str() {
@@ -409,6 +449,7 @@ impl Vm {
     fn elem(&self, o: Value, i: usize) -> Option<Value> {
         match &self.heap.obj(o.handle()).kind {
             Kind::Array(a) => a.get(i).copied().filter(|x| *x != HOLE),
+            Kind::Typed { .. } => self.typed_get(o.handle(), i).flatten(),
             _ => None,
         }
     }
@@ -422,6 +463,11 @@ impl Vm {
         if self.elem(o, i).is_some() {
             return true;
         }
+        if self.proxy_parts(o).is_some() {
+            // an erroring `has` trap reads as absent here; the following [[Get]] still runs
+            let a = self.intern(&i.to_string());
+            return self.has_property_r(o.handle(), a).unwrap_or(false);
+        }
         match self.index_atom(o.handle(), i) {
             Some(a) => self.has_property(o.handle(), a),
             None => false,
@@ -432,6 +478,9 @@ impl Vm {
     /// over a large array must not fill the atom table)
     fn index_atom(&mut self, h: u32, i: usize) -> Option<u32> {
         let key = JsString::from(i.to_string());
+        if matches!(self.heap.obj(h).kind, Kind::Proxy(..)) {
+            return Some(self.intern_js(&key));
+        }
         if let Some(a) = self.atom_map.get(&key) {
             return Some(*a);
         }
@@ -1003,19 +1052,35 @@ fn has_own_key(vm: &mut Vm, o: Value, atom: u32) -> Option<u8> {
     }
     vm.own_property(o.handle(), atom).map(|p| p.1)
 }
+/// `has_own_key` with a proxy's `getOwnPropertyDescriptor` trap
+fn has_own_key_r(vm: &mut Vm, o: Value, atom: u32) -> R<Option<u8>> {
+    let mut o = o;
+    while let Some(p) = vm.proxy_parts(o) {
+        match vm.proxy_descriptor(p, atom)? {
+            Some(None) => return Ok(None),
+            Some(Some(d)) => {
+                let en = vm.desc_field(d, "enumerable")?;
+                let en = en.map_or(false, |v| vm.truthy(v));
+                return Ok(Some(if en { 0 } else { F_NOENUM }));
+            }
+            None => o = p.0,
+        }
+    }
+    Ok(has_own_key(vm, o, atom))
+}
 fn n_has_own(vm: &mut Vm, this: Value, b: usize, c: usize) -> Nv {
     let k = arg(vm, b, c, 0);
     let atom = vm.key_atom_r(k)?;
     if this.is_undef() || this.is_null() {
         return Err("TypeError: Cannot convert undefined or null to object".into());
     }
-    Ok(Value::bool(has_own_key(vm, this, atom).is_some()))
+    Ok(Value::bool(has_own_key_r(vm, this, atom)?.is_some()))
 }
 fn n_object_has_own(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     let o = object_arg(vm, b, c)?;
     let k = arg(vm, b, c, 1);
     let atom = vm.key_atom_r(k)?;
-    Ok(Value::bool(has_own_key(vm, o, atom).is_some()))
+    Ok(Value::bool(has_own_key_r(vm, o, atom)?.is_some()))
 }
 fn n_prop_is_enum(vm: &mut Vm, this: Value, b: usize, c: usize) -> Nv {
     let k = arg(vm, b, c, 0);
@@ -1024,7 +1089,7 @@ fn n_prop_is_enum(vm: &mut Vm, this: Value, b: usize, c: usize) -> Nv {
         return Err("TypeError: Cannot convert undefined or null to object".into());
     }
     Ok(Value::bool(
-        has_own_key(vm, this, atom).map_or(false, |f| f & F_NOENUM == 0),
+        has_own_key_r(vm, this, atom)?.map_or(false, |f| f & F_NOENUM == 0),
     ))
 }
 fn n_obj_to_locale(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> Nv {
@@ -1136,6 +1201,16 @@ fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) 
     let o = object_arg(vm, b, argc)?;
     let k = arg(vm, b, argc, 1);
     let atom = vm.key_atom_r(k)?;
+    descriptor_r(vm, o, atom)
+}
+fn descriptor_r(vm: &mut Vm, o: Value, atom: u32) -> Nv {
+    let mut o = o;
+    while let Some(p) = vm.proxy_parts(o) {
+        match vm.proxy_descriptor(p, atom)? {
+            Some(d) => return Ok(d.unwrap_or(UNDEF)),
+            None => o = p.0,
+        }
+    }
     Ok(descriptor_of(vm, o, atom))
 }
 fn n_get_own_property_descriptors(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
@@ -1168,10 +1243,10 @@ fn n_own_symbols(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
 fn enumerable_entries(vm: &mut Vm, o: Value, pairs: bool) -> Nv {
     let mark = vm.roots.len();
     let mut out = vec![];
-    for k in vm.key_names(o, false) {
+    for k in vm.key_names_r(o, false)? {
         let a = vm.intern_js(&k);
         // a getter earlier in the walk may have deleted or hidden this key
-        if o.is_obj() && has_own_key(vm, o, a).map_or(true, |f| f & F_NOENUM != 0) {
+        if o.is_obj() && has_own_key_r(vm, o, a)?.map_or(true, |f| f & F_NOENUM != 0) {
             continue;
         }
         let v = match vm.get_prop_slow(o, a, None) {
@@ -1195,7 +1270,7 @@ fn enumerable_entries(vm: &mut Vm, o: Value, pairs: bool) -> Nv {
 }
 fn n_keys(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
     let o = object_arg(vm, b, argc)?;
-    let names = vm.key_names(o, false);
+    let names = vm.key_names_r(o, false)?;
     let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
     Ok(vm.new_array(vals))
 }
@@ -1229,7 +1304,7 @@ fn n_from_entries(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
 }
 fn n_get_own_property_names(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
     let o = object_arg(vm, b, argc)?;
-    let names = vm.key_names(o, true);
+    let names = vm.key_names_r(o, true)?;
     let vals: Vec<Value> = names.into_iter().map(|s| vm.new_string(s)).collect();
     Ok(vm.new_array(vals))
 }
@@ -1286,7 +1361,7 @@ fn n_assign(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
             let src = vm.regs[b + i];
             if src.is_obj() || src.is_str() {
                 let mut atoms: Vec<u32> = vm
-                    .key_names(src, false)
+                    .key_names_r(src, false)?
                     .iter()
                     .map(|k| vm.intern_js(k))
                     .collect();
@@ -1412,7 +1487,12 @@ fn step_cap(k: usize) -> R<()> {
     Ok(())
 }
 fn is_array(vm: &Vm, v: Value) -> bool {
-    v.is_obj() && matches!(vm.heap.obj(v.handle()).kind, Kind::Array(_))
+    v.is_obj()
+        && match vm.heap.obj(v.handle()).kind {
+            Kind::Array(_) => true,
+            Kind::Proxy(t, _) => is_array(vm, t),
+            _ => false,
+        }
 }
 fn n_is_array(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     let v = arg(vm, b, c, 0);
@@ -2625,7 +2705,7 @@ fn ser_inner(
         } else if let Some(k) = &s.keys {
             k.clone()
         } else {
-            vm.key_names(v, false)
+            vm.key_names_r(v, false)?
         };
         for k in keys {
             let a = vm.intern_js(&k);
@@ -2734,7 +2814,7 @@ fn internalize(vm: &mut Vm, holder: Value, key: Value, reviver: Value, depth: us
         let keys: Vec<JsString> = if is_array(vm, v) {
             (0..vm.len_of(v)?).map(|i| i.to_string().into()).collect()
         } else {
-            vm.key_names(v, false)
+            vm.key_names_r(v, false)?
         };
         for k in keys {
             let kv = vm.new_string(k.clone());

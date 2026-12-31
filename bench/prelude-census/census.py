@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FL.D1.1: which prelude constructs does ownjs reject?
-python3 -I bench/prelude-census/census.py [--out DIR] [--drop NAME] [--drop-stub BLOCK]
+python3 -I bench/prelude-census/census.py [--out DIR] [--drop NAME] [--drop-stub BLOCK] [--emit-realm FILE]
 FL.D1.1.c: every prelude runs after host_stubs.js, so a failure is the engine's. A prelude that returns at its first
 guard is `ownjs_bails`, not ok. Exits 1 if any failure is the host's (a missing stub) or cannot be classified, or extraction is broken.
 Limit: an engine error a prelude catches itself (try/catch) is not seen.
@@ -92,6 +92,11 @@ def main():
     exe=ROOT/"target/release/ownjs"; tmp=out/"src"; tmp.mkdir(exist_ok=True)
     rows=[];tot=collections.Counter();bad=0
     (tmp/"_stubs.js").write_text(stubs(drop_stub))
+    if "--emit-realm" in a:
+        # one script for bench realm_bench: stubs (they already hold doc_proto and the reflect table) + every
+        # prelude in install order; the last statement proves the whole script ran
+        parts=[stubs(drop_stub)]+[extract(p,c) for n,p,c in PRE if n not in ("doc_proto.js","reflect_table.js")]
+        pathlib.Path(a[a.index("--emit-realm")+1]).write_text("\n;\n".join(parts)+"\n;\n424242;\n")
     for name,path,const in PRE:
         src=extract(path,const)
         if not src or len(src)<20: print("FAIL extract",name); bad+=1; continue

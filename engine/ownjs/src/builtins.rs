@@ -185,13 +185,45 @@ impl Vm {
         }
         self.init_intrinsics();
         self.init_symbols();
+        let p = self.native(proxy::n_proxy);
+        self.set_meta(p.handle(), "Proxy", 2);
+        self.hide(g, "Proxy", p);
+        let nf = self.native(proxy::n_construct);
+        self.hide(g, "%construct", nf);
         // prelude.js: Map/Set/WeakMap/WeakSet, Reflect, RegExp
         let src = include_str!("prelude.js");
         if let Err(e) = self.eval(src) {
             panic!("ownjs prelude failed: {}", e);
         }
+        let clock = self.native(n_clock);
+        self.hide(g, "%clock", clock);
+        for (name, f) in [
+            ("%abInit", typed::n_ab_init as Native),
+            ("%abLength", typed::n_ab_length),
+            ("%taInit", typed::n_ta_init),
+            ("%taInfo", typed::n_ta_info),
+        ] {
+            let nf = self.native(f);
+            self.hide(g, name, nf);
+        }
+        for (name, src) in [
+            ("date.js", include_str!("date.js")),
+            ("promise.js", include_str!("promise.js")),
+            ("typed.js", include_str!("typed.js")),
+        ] {
+            if let Err(e) = self.eval(src) {
+                panic!("ownjs {} failed: {}", name, e);
+            }
+        }
         self.seal_intrinsics();
     }
+}
+
+fn n_clock(_vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64);
+    Ok(Value::num(ms))
 }
 
 // ----- Function.prototype -----
@@ -228,7 +260,11 @@ pub(super) fn n_obj_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) ->
         return ret_str(vm, "[object Null]");
     }
     let builtin = if this.is_obj() {
-        match vm.heap.obj(this.handle()).kind {
+        let mut t = this;
+        while let Some((inner, _)) = vm.proxy_parts(t) {
+            t = inner;
+        }
+        match vm.heap.obj(t.handle()).kind {
             Kind::Array(_) => "Array",
             Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) => "Function",
             _ if vm.is_error(this) => "Error",

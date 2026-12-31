@@ -1,0 +1,40 @@
+function F(){ return new.target === F } r = [F(), new F() instanceof F, String(F.call({}))].join()	false,true,false
+function F(){ r = typeof new.target } F(); r	undefined
+function G(){ var a = () => new.target; r = a() === G } new G(); r	true
+function F(){ this.n = new.target.name } var x = Reflect.construct(F, [], function Other(){}); r = x.n	Other
+function F(a){ this.a = a } var P = {tag:1}; function N(){} N.prototype = P; var o = Reflect.construct(F, [5], N); r = [o.a, o.tag, o instanceof N, o instanceof F].join()	5,1,true,false
+var p = new Proxy({a:1}, { get: function(t,k,rv){ return k === 'b' ? 2 : t[k] } }); r = [p.a, p.b, p.c, p['b']].join()	1,2,,2
+var log=[]; var t={}; var p = new Proxy(t, { set: function(t,k,v,rv){ log.push(k+':'+v+':'+(rv===p)); t[k]=v*2; return true } }); p.x = 1; p['y'] = 2; p[3] = 4; r = log.join()+'|'+t.x+t.y+t[3]	x:1:true,y:2:true,3:4:true|248
+var p = new Proxy({}, { has: function(t,k){ return k === 'z' } }); r = ['z' in p, 'a' in p].join()	true,false
+var t={a:1}; var p = new Proxy(t, { deleteProperty: function(t,k){ delete t[k]; return true } }); r = [delete p.a, 'a' in t].join()	true,false
+var p = new Proxy({a:1,b:2}, {}); p.c = 3; r = Object.keys(p).join() + p.a + ('b' in p)	a,b,c1true
+var p = new Proxy({}, { ownKeys: function(){ return ['x','y'] }, getOwnPropertyDescriptor: function(t,k){ return {value:k, enumerable:true, configurable:true} } }); var s=''; for (var k in p) s+=k; r = [Object.keys(p).join(), JSON.stringify(Object.getOwnPropertyNames(p)), Object.prototype.hasOwnProperty.call(p,'x')].join()	x,y,["x","y"],true
+var p = new Proxy([1,2,3], { get: function(t,k){ return k === 'length' ? 2 : t[k] } }); r = [Array.isArray(p), p.length, Array.prototype.join.call(p)].join()	true,2,1,2
+var p = new Proxy(function(a,b){ return a+b }, { apply: function(t,th,args){ return t.apply(th,args)*10 } }); r = [typeof p, p(1,2), p.call(null,2,3)].join()	function,30,50
+var P = new Proxy(function(a){ this.a=a }, { construct: function(t,args,nt){ return {made: args[0], same: nt === P} } }); var o = new P(7); r = [o.made, o.same].join()	7,true
+var P = new Proxy(function A(a){ this.a=a }, {}); var o = new P(8); r = [o.a, o instanceof P].join()	8,true
+var proto = new Proxy({}, { get: function(t,k,rv){ return k + '!' } }); var o = Object.create(proto); r = o.hello	hello!
+var t = { get me(){ return this === p } }; var p = new Proxy(t, {}); r = p.me	true
+var n=0; var p = new Proxy({}, { get: function(t,k){ n++; return n } }); var a = p.q, b = p.q; r = [a,b].join()	1,2
+r = [new Date(0).toISOString(), Date.UTC(2020,0,2,3,4,5,6), new Date(2020, 1, 29, 12).getTime()].join()	1970-01-01T00:00:00.000Z,1577934245006,1582977600000
+r = [Date.parse('2021-03-04T05:06:07.890Z'), Date.parse('2021-03-04'), new Date('2021-03-04T05:06:07+02:30').toISOString()].join()	1614834367890,1614816000000,2021-03-04T02:36:07.000Z
+var d = new Date(86400000*365); r = [d.getFullYear(), d.getMonth(), d.getDate(), d.getDay(), d.getHours()].join()	1971,0,1,5,0
+var d = new Date(0); d.setFullYear(2001, 5, 15); d.setHours(25); r = d.toISOString()	2001-06-16T01:00:00.000Z
+r = [new Date(1e12).toString(), new Date(1e12).toUTCString(), new Date(1e12).toDateString()].join('|')	Sun Sep 09 2001 01:46:40 GMT+0000 (Coordinated Universal Time)|Sun, 09 Sep 2001 01:46:40 GMT|Sun Sep 09 2001
+r = Date.parse(new Date(1234567890000).toString()) + ',' + Date.parse(new Date(1234567890000).toUTCString())	1234567890000,1234567890000
+r = [String(new Date(NaN)), new Date(NaN).getTime(), JSON.stringify({d:new Date(5)}), +new Date(9), Object.prototype.toString.call(Date.now())].join()	Invalid Date,NaN,{"d":"1970-01-01T00:00:00.005Z"},9,[object Number]
+r = [typeof Date(), Date.length, Date.UTC(99, 0), new Date(-62198755200000).toISOString()].join()	string,7,915148800000,-000001-01-01T00:00:00.000Z
+r = []; Promise.resolve(1).then(v => r.push('a'+v)); queueMicrotask(() => r.push('q')); r.push('sync')	sync,a1,q
+r = []; new Promise(res => { r.push('exec'); res(2) }).then(v => { r.push(v); throw 'boom' }).catch(e => r.push(e)).finally(() => r.push('fin'))	exec,2,boom,fin
+r = []; var th = { then: function (res) { r.push('then called'); res('v') } }; Promise.resolve(th).then(v => r.push(v)); Promise.resolve().then(() => r.push('x1')).then(() => r.push('x2'))	then called,x1,v,x2
+r = []; Promise.all([1, Promise.resolve(2), 3]).then(v => r.push(v.join('+'))); Promise.race([new Promise(()=>{}), 5]).then(v => r.push(v))	1+2+3,5
+r = []; Promise.allSettled([Promise.reject(1), 2]).then(v => r.push(v.map(x => x.status).join())); Promise.any([Promise.reject(1)]).catch(e => r.push(e.name))	rejected,fulfilled,AggregateError
+var u = new Uint8Array([1,2,300,-1]); r = [u.join(), u.length, u.byteLength, u[9], Object.prototype.toString.call(u)].join('|')	1,2,44,255|4|4||[object Uint8Array]
+var b = new ArrayBuffer(8), a = new Uint32Array(b), c = new Uint8Array(b, 4); a[1] = 0x01020304; r = [c.join(), c.byteOffset, b.byteLength, a.buffer === b].join('|')	4,3,2,1|4|8|true
+var f = new Float64Array(2); f[0] = 1.5; var i = new Int16Array(2); i[0] = 40000; var k = new Uint8ClampedArray([300,-5,1.5,2.5]); r = [f.join(), i[0], k.join()].join('|')	1.5,0|-25536|255,0,2,2
+var u = new Uint8Array(4); u.set([9,8], 1); var s = u.subarray(1,3); s[0] = 7; r = [u.join(), s.join(), u.slice(-2).join(), u.map(x => x*100).join(), Object.keys(u).join()].join('|')	0,7,8,0|7,8|8,0|0,188,32,0|0,1,2,3
+r = [ArrayBuffer.isView(new Int8Array(1)), ArrayBuffer.isView([]), new Uint8Array(new ArrayBuffer(3)).length, new Int32Array([3,1,2]).sort().join()].join()	true,false,3,1,2,3
+var T = Object.getPrototypeOf(Uint8Array.prototype); r = Object.getOwnPropertyDescriptor(T, Symbol.toStringTag).get.call(new Uint8Array(1))	Uint8Array
+var src = new Proxy({length: 0, 1: 9}, { ownKeys: function(){ return ['length','1'] } }); var t = [1,2,3]; Object.assign(t, src); r = [t.length, t[1], JSON.stringify(t)].join()	2,9,[null,9]
+var p = new Proxy({a:1,b:2}, { ownKeys: function(){ return ['b'] } }); r = [JSON.stringify(p), JSON.stringify(Object.assign({}, p))].join()	{"b":2},{"b":2}
+var ok = true; try { Reflect.construct(function(){}, [], Symbol) } catch (e) { ok = false } var t = false; try { new Symbol() } catch (e) { t = e instanceof TypeError } r = [ok, t].join()	true,true

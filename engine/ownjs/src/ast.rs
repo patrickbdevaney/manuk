@@ -7,6 +7,8 @@ pub enum Expr {
     Bool(bool),
     Null,
     This,
+    /// `new.target`
+    NewTarget,
     Ident(String),
     Arr(Vec<Expr>),
     /// an elision in an array literal (`[1,,3]`)

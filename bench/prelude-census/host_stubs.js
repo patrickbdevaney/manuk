@@ -2,7 +2,7 @@
 // prelude's body executes and what still fails is the engine. Shapes only: nothing here behaves like a DOM.
 // Each `//@name` line starts a block that `census.py --drop-stub name` removes.
 //@window
-var window = globalThis, self = globalThis;
+globalThis.window = globalThis; globalThis.self = globalThis;
 //@interfaces
 (function () {
   function iface(name, parent) {
@@ -21,7 +21,7 @@ var window = globalThis, self = globalThis;
   iface('HTMLMediaElement', H); iface('HTMLVideoElement', globalThis.HTMLMediaElement); iface('Window', ET);
 })();
 //@document
-var document = (function () {
+globalThis.document = (function () {
   function node(proto, type, name) {
     var n = Object.create(proto);
     n.nodeType = type; n.nodeName = name; n.tagName = name; n.childNodes = []; n.children = []; n.parentNode = null;
@@ -47,8 +47,11 @@ var document = (function () {
   return d;
 })();
 //@location
-var location = { href: 'about:blank', protocol: 'about:', host: '', hostname: '', port: '', pathname: 'blank', search: '', hash: '', origin: 'null' };
+globalThis.location = { href: 'about:blank', protocol: 'about:', host: '', hostname: '', port: '', pathname: 'blank', search: '', hash: '', origin: 'null' };
 //@navigator
-var navigator = { userAgent: 'manuk', language: 'en-US', languages: ['en-US'], platform: 'Linux x86_64' };
+globalThis.navigator = { userAgent: 'manuk', language: 'en-US', languages: ['en-US'], platform: 'Linux x86_64' };
 //@console
-var console = { log: function () {}, warn: function () {}, error: function () {}, info: function () {}, debug: function () {} };
+globalThis.console = { log: function () {}, warn: function () {}, error: function () {}, info: function () {}, debug: function () {} };
+//@wpv
+// the per-document values the Rust install step hands the window prelude (dom_bindings.rs `wpv`)
+globalThis.__wpv = { ua: 'manuk', platform: 'Linux x86_64', uaver: '1', uafullver: '1.0.0', uachplatform: 'Linux', uaarch: 'x86', url: 'about:blank' };

@@ -17,6 +17,17 @@ pub enum Kind {
     /// function id + environment value (an Array-kind cell, slot 0 = parent env)
     Closure(u32, Value),
     Native(u32),
+    /// ArrayBuffer storage
+    Buffer(Vec<u8>),
+    /// a typed-array view of a `Buffer` cell
+    Typed {
+        buf: Value,
+        off: u32,
+        len: u32,
+        kind: u8,
+    },
+    /// (target, handler)
+    Proxy(Value, Value),
     /// built-in array / string iterator (symbol.rs); `target` is undefined once exhausted
     Iter {
         target: Value,
@@ -197,6 +208,12 @@ impl Heap {
                         if e.is_heap() {
                             work.push(e.handle());
                         }
+                    }
+                    if let Kind::Proxy(t, h) = &o.kind {
+                        work.extend([t, h].iter().filter(|v| v.is_heap()).map(|v| v.handle()));
+                    }
+                    if let Kind::Typed { buf, .. } = &o.kind {
+                        work.push(buf.handle());
                     }
                     if let Kind::Iter { target, .. } = &o.kind {
                         if target.is_heap() {

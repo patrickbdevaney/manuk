@@ -10,8 +10,12 @@ use std::rc::Rc;
 mod builtins;
 #[path = "intrinsics.rs"]
 mod intrinsics;
+#[path = "proxy.rs"]
+mod proxy;
 #[path = "symbol.rs"]
 mod symbol;
+#[path = "typed.rs"]
+mod typed;
 
 pub struct Ic {
     pub atom: u32,
@@ -63,6 +67,8 @@ struct Frame {
     construct: bool,
     /// a native re-entered the interpreter (getter/setter call): returning from this frame ends that nested run
     stop: bool,
+    /// `new.target` of a construct frame, undefined otherwise
+    nt: Value,
 }
 struct Handler {
     /// frames.len() when installed: the unwinder truncates the frame stack back to this
@@ -91,6 +97,8 @@ pub struct Vm {
     sym_registry: HashMap<JsString, u32>,
     wk: symbol::Wk,
     symbol_proto: Value,
+    /// `Symbol`: a constructor to the language although `new Symbol` throws
+    symbol_ctor: Value,
     array_iter_proto: Value,
     string_iter_proto: Value,
     shapes: Vec<Shape>,
@@ -150,6 +158,7 @@ impl Vm {
             sym_registry: HashMap::new(),
             wk: Default::default(),
             symbol_proto: UNDEF,
+            symbol_ctor: UNDEF,
             array_iter_proto: UNDEF,
             string_iter_proto: UNDEF,
             shapes: vec![
@@ -314,6 +323,9 @@ impl Vm {
     /// prototype of an object as the language sees it (arrays default to Array.prototype)
     fn proto_of(&self, h: u32) -> u32 {
         let o = self.heap.obj(h);
+        if let Kind::Proxy(t, _) = o.kind {
+            return self.proto_of(t.handle());
+        }
         if o.proto == NIL && matches!(o.kind, Kind::Array(_)) && h != self.array_proto.handle() {
             return self.array_proto.handle();
         }
@@ -329,6 +341,9 @@ impl Vm {
     /// own property names in `for-in` order (integer keys ascending, then insertion order)
     fn own_keys(&self, h: u32, all: bool) -> Vec<JsString> {
         let o = self.heap.obj(h);
+        if let Kind::Proxy(t, _) = o.kind {
+            return self.own_keys(t.handle(), all);
+        }
         let mut out: Vec<JsString> = vec![];
         let mut elems: Vec<(u32, JsString)> = vec![];
         if let Kind::Array(a) = &o.kind {
@@ -337,6 +352,9 @@ impl Vm {
                     .filter(|&i| a[i] != HOLE)
                     .map(|i| (i as u32, JsString::from(i.to_string()))),
             );
+        }
+        if let Kind::Typed { len, .. } = o.kind {
+            elems.extend((0..len).map(|i| (i, JsString::from(i.to_string()))));
         }
         let atoms: &[u32] = if o.shape == DICT {
             &o.dict.as_ref().unwrap().keys
@@ -389,21 +407,33 @@ impl Vm {
         let vals: Vec<Value> = names.into_iter().map(|s| self.new_string(s)).collect();
         self.new_array(vals)
     }
+    /// an own property, array elements and `length` included
+    fn has_own_raw(&self, h: u32, atom: u32) -> bool {
+        if self.lookup(h, atom).is_some() {
+            return true;
+        }
+        if let Kind::Typed { len, .. } = self.heap.obj(h).kind {
+            return canon_index(&self.atoms[atom as usize]).map_or(false, |i| i < len);
+        }
+        if let Kind::Array(a) = &self.heap.obj(h).kind {
+            let s = &self.atoms[atom as usize];
+            return *s == JsString::from("length")
+                || canon_index(s)
+                    .map_or(false, |i| a.get(i as usize).map_or(false, |x| *x != HOLE));
+        }
+        false
+    }
     fn has_property(&self, h: u32, atom: u32) -> bool {
         let mut cur = h;
         let mut depth = 0;
         while cur != NIL && depth < 10_000 {
-            if self.lookup(cur, atom).is_some() {
-                return true;
+            if let Kind::Proxy(t, _) = self.heap.obj(cur).kind {
+                cur = t.handle();
+                depth += 1;
+                continue;
             }
-            if let Kind::Array(a) = &self.heap.obj(cur).kind {
-                let s = &self.atoms[atom as usize];
-                if *s == JsString::from("length")
-                    || canon_index(s)
-                        .map_or(false, |i| a.get(i as usize).map_or(false, |x| *x != HOLE))
-                {
-                    return true;
-                }
+            if self.has_own_raw(cur, atom) {
+                return true;
             }
             cur = self.proto_of(cur);
             depth += 1;
@@ -506,6 +536,9 @@ impl Vm {
             return Err(format!("TypeError: {} is not a function", self.display(f)));
         }
         let top = self.cur_top;
+        if let Some(p) = self.proxy_parts(f) {
+            return self.proxy_call(p, this, args);
+        }
         let kind = match self.heap.obj(f.handle()).kind {
             Kind::Native(n) => Err(n),
             Kind::Func(fid) | Kind::Closure(fid, _) => Ok(fid),
@@ -543,6 +576,7 @@ impl Vm {
                     ret: top,
                     construct: false,
                     stop: true,
+                    nt: UNDEF,
                 });
                 self.run_from(fid, nb, false)
             }
@@ -692,12 +726,21 @@ impl Vm {
     fn get_prop_slow(&mut self, v: Value, atom: u32, ic: Option<usize>) -> R<Value> {
         if v.is_obj() {
             let h = v.handle();
+            if let Kind::Proxy(t, ph) = self.heap.obj(h).kind {
+                return self.proxy_get((t, ph), atom, v);
+            }
             if atom == self.a_dunder {
                 let p = self.proto_of(h);
                 return Ok(if p == NIL { NULL } else { Value::obj(p) });
             }
             if atom == self.a_length || atom == self.a_name || atom == self.a_prototype {
                 self.fn_meta(h);
+            }
+            if matches!(self.heap.obj(h).kind, Kind::Typed { .. }) {
+                if let Some(i) = canon_index(&self.atoms[atom as usize]) {
+                    let x = self.typed_get(h, i as usize).flatten();
+                    return Ok(x.unwrap_or(UNDEF));
+                }
             }
             if let Kind::Array(a) = &self.heap.obj(h).kind {
                 if atom == self.a_length {
@@ -752,6 +795,9 @@ impl Vm {
             while cur != NIL && depth < 10_000 {
                 if let Some(x) = self.lookup(cur, atom) {
                     return self.acc_get(cur, atom, x, v);
+                }
+                if let Some(p) = self.proxy_parts(Value::obj(cur)) {
+                    return self.proxy_get(p, atom, v);
                 }
                 cur = self.proto_of(cur);
                 depth += 1;
@@ -816,6 +862,9 @@ impl Vm {
             return Ok(());
         }
         let h = v.handle();
+        if let Some(p) = self.proxy_parts(v) {
+            return self.proxy_set(p, atom, val, v);
+        }
         if atom == self.a_dunder {
             if val.is_obj() || val.is_null() {
                 let np = if val.is_null() { NIL } else { val.handle() };
@@ -832,6 +881,11 @@ impl Vm {
         }
         if atom == self.a_length || atom == self.a_name || atom == self.a_prototype {
             self.fn_meta(h);
+        }
+        if matches!(self.heap.obj(h).kind, Kind::Typed { .. }) {
+            if let Some(i) = canon_index(&self.atoms[atom as usize]) {
+                return self.typed_set(h, i as usize, val);
+            }
         }
         if let Kind::Array(a) = &self.heap.obj(h).kind {
             let len = a.len();
@@ -973,10 +1027,11 @@ impl Vm {
     }
     fn callable(&self, v: Value) -> bool {
         v.is_obj()
-            && matches!(
-                self.heap.obj(v.handle()).kind,
-                Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
-            )
+            && match self.heap.obj(v.handle()).kind {
+                Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) => true,
+                Kind::Proxy(t, _) => self.callable(t),
+                _ => false,
+            }
     }
     fn to_num_r(&mut self, v: Value) -> R<f64> {
         let p = self.to_primitive(v, false)?;
@@ -1222,9 +1277,7 @@ impl Vm {
         } else if v.is_sym() {
             "symbol"
         } else if v.is_obj() {
-            if let Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) =
-                self.heap.obj(v.handle()).kind
-            {
+            if self.callable(v) {
                 "function"
             } else {
                 "object"
@@ -1245,6 +1298,7 @@ impl Vm {
         let mut roots: Vec<Value> = self.regs[..top.min(self.regs.len())].to_vec();
         roots.extend_from_slice(&self.roots);
         roots.extend(self.thrown);
+        roots.extend(self.frames.iter().map(|f| f.nt));
         for f in &self.funcs {
             roots.extend_from_slice(&f.consts);
         }
@@ -1277,6 +1331,18 @@ impl Vm {
         self.regs[1] = self.global;
         let mut r = self.run(fid, 1);
         self.frames.clear();
+        if let Ok(v) = r {
+            // the microtask checkpoint after a script
+            if let Some(f) = self.get_global("%drainJobs") {
+                let mark = self.roots.len();
+                self.roots.push(v);
+                self.cur_top = 2;
+                self.thrown = None;
+                r = self.call_value(f, UNDEF, &[]).map(|_| v);
+                self.roots.truncate(mark);
+                self.frames.clear();
+            }
+        }
         if matches!(&r, Err(e) if e.starts_with("Uncaught ")) {
             if let Some(t) = self.thrown.filter(|t| t.is_obj()) {
                 self.handlers.clear();
@@ -1917,6 +1983,13 @@ impl Vm {
                 Op::New { d, a, argc } => {
                     maybe_gc!();
                     let callee = r!(a);
+                    if self.proxy_parts(callee).is_some() {
+                        let at = base + a as usize + 2;
+                        let n = self.argc_of(argc);
+                        let args = self.regs[at..at + n].to_vec();
+                        r!(d) = self.construct(callee, &args, callee)?;
+                        continue;
+                    }
                     if !callee.is_obj()
                         || !matches!(
                             self.heap.obj(callee.handle()).kind,
@@ -1974,6 +2047,7 @@ impl Vm {
                                 ret: base + d as usize,
                                 construct: true,
                                 stop: false,
+                                nt: callee,
                             });
                             fid = cfid;
                             nregs = cn;
@@ -2036,7 +2110,7 @@ impl Vm {
                     }
                     let atom = self.key_atom_r(k)?;
                     self.fn_meta(o.handle());
-                    r!(d) = Value::bool(self.has_property(o.handle(), atom));
+                    r!(d) = Value::bool(self.has_property_r(o.handle(), atom)?);
                 }
                 Op::Delete { d, o, k } => {
                     let (ov, key) = (r!(o), r!(k));
@@ -2046,7 +2120,10 @@ impl Vm {
                     let mut ok = true;
                     if ov.is_obj() {
                         let atom = self.key_atom_r(key)?;
-                        ok = self.delete_own(ov.handle(), atom);
+                        ok = match self.proxy_parts(ov) {
+                            Some(p) => self.proxy_delete(p, atom)?,
+                            None => self.delete_own(ov.handle(), atom),
+                        };
                     }
                     r!(d) = Value::bool(ok);
                 }
@@ -2089,6 +2166,7 @@ impl Vm {
                                 ret: base + d as usize,
                                 construct: false,
                                 stop: false,
+                                nt: UNDEF,
                             });
                             fid = cfid;
                             nregs = cn;
@@ -2104,6 +2182,13 @@ impl Vm {
                             let argc = self.argc_of(argc);
                             let v = f(self, this, base + a as usize + 2, argc)?;
                             r!(d) = v;
+                        }
+                        Kind::Proxy(..) => {
+                            let this = r!(a + 1);
+                            let at = base + a as usize + 2;
+                            let n = self.argc_of(argc);
+                            let args = self.regs[at..at + n].to_vec();
+                            r!(d) = self.call_value(callee, this, &args)?;
                         }
                         _ => return Err("TypeError: not a function".into()),
                     }
@@ -2280,6 +2365,9 @@ impl Vm {
                         self.regs[base] = o;
                     }
                     r!(d) = self.regs[base];
+                }
+                Op::NewTarget { d } => {
+                    r!(d) = self.frames.last().map_or(UNDEF, |f| f.nt);
                 }
                 Op::TryLeave => {
                     self.handlers.pop();

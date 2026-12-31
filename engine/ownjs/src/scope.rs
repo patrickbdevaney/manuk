@@ -29,6 +29,7 @@ struct Fun {
     scopes: usize,
     uses_this: bool,
     uses_args: bool,
+    uses_nt: bool,
 }
 struct Resolver {
     /// name -> new name (`None`: keeps its name)
@@ -46,6 +47,7 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
             scopes: 0,
             uses_this: false,
             uses_args: false,
+            uses_nt: false,
         }],
         next: 0,
     };
@@ -173,6 +175,16 @@ impl Resolver {
                 }
             }
             Expr::Func(f) => self.func(f)?,
+            Expr::NewTarget => {
+                let o = self.outer();
+                if o == 0 {
+                    return Err("SyntaxError: new.target expression is not allowed here".into());
+                }
+                if self.fns.last().expect("function").arrow {
+                    self.fns[o].uses_nt = true;
+                    *e = Expr::Ident("%newtarget".into());
+                }
+            }
             Expr::Arr(v) | Expr::Seq(v) => {
                 for x in v {
                     self.expr(x)?;
@@ -302,6 +314,7 @@ impl Resolver {
             scopes: self.scopes.len(),
             uses_this: false,
             uses_args: false,
+            uses_nt: false,
         });
         self.scopes
             .push(vars.into_iter().map(|n| (n, None)).collect());
@@ -325,6 +338,9 @@ impl Resolver {
         }
         if me.uses_this {
             f.body.insert(at, hidden("%this", Expr::This));
+        }
+        if me.uses_nt {
+            f.body.insert(at, hidden("%newtarget", Expr::NewTarget));
         }
         Ok(())
     }

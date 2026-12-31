@@ -388,6 +388,9 @@ pub enum Op {
         t: u32,
     },
     TryLeave,
+    NewTarget {
+        d: u16,
+    },
     /// `this` in sloppy code: undefined/null become the global object, primitives are wrapped
     This {
         d: u16,
@@ -509,6 +512,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         | Expr::Bool(_)
         | Expr::Null
         | Expr::This
+        | Expr::NewTarget
         | Expr::Hole
         | Expr::TemplateObj(..) => {}
     }
@@ -795,6 +799,7 @@ fn simple(e: &Expr) -> bool {
         | Expr::Bool(_)
         | Expr::Null
         | Expr::This
+        | Expr::NewTarget
         | Expr::Ident(_)
         | Expr::Hole
         | Expr::TemplateObj(..) => true,
@@ -1972,6 +1977,11 @@ impl<'a> Cx<'a> {
                 let d = d!();
                 self.emit(Op::LoadNull { d });
                 Ok(d)
+            }
+            Expr::NewTarget => {
+                let d = d!();
+                self.emit(Op::NewTarget { d });
+                return Ok(d);
             }
             Expr::This => {
                 // strict code reads the slot as it is; sloppy code coerces it in place first
