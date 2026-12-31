@@ -33,6 +33,7 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use manuk_css::{
     BoxSizing, Clear, ComputedStyle, ContentPart, Dim, Display, Float, IntrinsicSize, Overflow,
@@ -776,8 +777,11 @@ pub struct TextFragment {
     /// Advance width of this run — lets a caller derive the run's rect without
     /// re-measuring (§4a element geometry).
     pub width: f32,
-    pub text: String,
-    pub style: TextStyle,
+    /// `Box<str>`, not `String`: a run's text is never edited after it is built (FL.P1.16.a).
+    pub text: Box<str>,
+    /// Shared between the runs that look alike (see [`share_style`]) instead of ~80 B inline in
+    /// each (FL.P1.16.a). Change it through [`TextFragment::restyle`].
+    pub style: Arc<TextStyle>,
     /// Deepest **element** ancestor of the text this run came from (e.g. the `<a>` in
     /// `<p>text <a>link</a></p>`). Inline elements produce no `LayoutBox`, so this is
     /// the only way to recover their geometry.
@@ -816,10 +820,44 @@ pub struct TextFragment {
     /// things; carrying the map instead keeps every existing reader correct-by-construction for
     /// horizontal text and makes a vertical reader announce itself. [`Self::rect`] applies it, so
     /// the DOM geometry every page measures is physical either way.
-    pub vertical: Option<VerticalRun>,
+    /// Boxed because a vertical run is rare and every horizontal one paid for it inline.
+    pub vertical: Option<Box<VerticalRun>>,
+}
+
+thread_local! {
+    /// The styles handed out recently, most recent last — see [`share_style`].
+    static SHARED_STYLES: RefCell<Vec<Arc<TextStyle>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// How many distinct styles [`share_style`] remembers. A page with more in rotation than this still
+/// lays out identically; it just shares less.
+const SHARED_STYLES_MAX: usize = 64;
+
+/// One `Arc` for every run with an equal [`TextStyle`]: a page has a handful of styles and
+/// thousands of runs.
+pub fn share_style(style: TextStyle) -> Arc<TextStyle> {
+    SHARED_STYLES.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(a) = c.iter().rev().find(|a| ***a == style) {
+            return a.clone();
+        }
+        if c.len() == SHARED_STYLES_MAX {
+            c.remove(0);
+        }
+        let a = Arc::new(style);
+        c.push(a.clone());
+        a
+    })
 }
 
 impl TextFragment {
+    /// Change this run's style without changing the runs that share it.
+    pub fn restyle(&mut self, change: impl FnOnce(&mut TextStyle)) {
+        let mut style = *self.style;
+        change(&mut style);
+        self.style = share_style(style);
+    }
+
     /// This run's box, as `getBoundingClientRect()` reports it: the **content area** (CSS 2.1
     /// §10.6.1) — the font's ascent+descent, centred on the line box by half-leading — **not** the
     /// line box.
@@ -847,7 +885,7 @@ impl TextFragment {
         // Every consumer of this function asks a physical question (`getBoundingClientRect`,
         // hit-testing, the a11y tree, the fidelity oracle), so it is answered physically here once
         // rather than at each of them.
-        if let Some(v) = self.vertical {
+        if let Some(v) = self.vertical.as_deref() {
             return Rect {
                 x: v.px(ly, lh),
                 y: v.py(lx),
@@ -873,7 +911,7 @@ impl TextFragment {
     /// strip is located per mode and the baseline is placed one ascent in from its RIGHT edge in
     /// both cases.
     pub fn vertical_pen(&self) -> Option<(f32, f32)> {
-        let v = self.vertical?;
+        let v = self.vertical.as_deref()?;
         let strip_right =
             v.px(self.baseline - self.content_ascent, self.content_height) + self.content_height;
         Some((strip_right - self.content_ascent, v.py(self.x)))
@@ -2576,7 +2614,7 @@ pub fn reuse_for_color_only(
             // changes), so leave it exactly as a fresh layout would.
             Some(_) if f.text.is_empty() && f.width != 0.0 => true,
             Some(c) if f.style.color == c.old => {
-                f.style.color = c.new;
+                f.restyle(|s| s.color = c.new);
                 true
             }
             Some(_) => {
@@ -3311,7 +3349,7 @@ fn apply_text_overflow_ellipsis(
     if line_right <= clip_right + 0.5 {
         return; // fits — nothing to truncate
     }
-    let base_style = frags[0].style;
+    let base_style = *frags[0].style;
     let ell = "\u{2026}";
     let ell_w = fonts.measure(ell, base_style.font_key, base_style.font_size);
     let cutoff = clip_right - ell_w;
@@ -3331,7 +3369,7 @@ fn apply_text_overflow_ellipsis(
         if f.x + f.width <= cutoff {
             // Fits entirely before the cutoff: keep it, and move the ellipsis anchor to its end.
             ell_x = f.x + f.width;
-            ell_style = f.style;
+            ell_style = *f.style;
             ell_ca = f.content_ascent;
             ell_ch = f.content_height;
             node = f.node;
@@ -3341,7 +3379,7 @@ fn apply_text_overflow_ellipsis(
             let budget = (cutoff - f.x).max(0.0);
             let (prefix, pw) = truncate_to_width(&f.text, &f.style, budget, fonts);
             ell_x = f.x + pw;
-            ell_style = f.style;
+            ell_style = *f.style;
             ell_ca = f.content_ascent;
             ell_ch = f.content_height;
             node = f.node;
@@ -3351,8 +3389,8 @@ fn apply_text_overflow_ellipsis(
                     line_top: f.line_top,
                     baseline: f.baseline,
                     width: pw,
-                    text: prefix,
-                    style: f.style,
+                    text: prefix.into(),
+                    style: f.style.clone(),
                     node: f.node,
                     origin: f.origin,
                     content_ascent: f.content_ascent,
@@ -3371,8 +3409,8 @@ fn apply_text_overflow_ellipsis(
         line_top,
         baseline,
         width: ell_w,
-        text: ell.to_string(),
-        style: ell_style,
+        text: ell.into(),
+        style: share_style(ell_style),
         // The ellipsis is synthesised by `text-overflow`; it came from no text node.
         origin: None,
         node,
@@ -3416,7 +3454,7 @@ fn apply_line_clamp(
     let drop_top = tops[n]; // first dropped line's top = bottom of line n
 
     let clip_right = cx + cw;
-    let base_style = frags[0].style;
+    let base_style = *frags[0].style;
     let ell = "\u{2026}";
     let ell_w = fonts.measure(ell, base_style.font_key, base_style.font_size);
     let cutoff = clip_right - ell_w;
@@ -3444,7 +3482,7 @@ fn apply_line_clamp(
         if f.x + f.width <= cutoff {
             // Fits before the cutoff: keep it, advance the ellipsis anchor to its end.
             ell_x = f.x + f.width;
-            ell_style = f.style;
+            ell_style = *f.style;
             node = f.node;
             out.push(f);
         } else if f.x < cutoff {
@@ -3452,7 +3490,7 @@ fn apply_line_clamp(
             let budget = (cutoff - f.x).max(0.0);
             let (prefix, pw) = truncate_to_width(&f.text, &f.style, budget, fonts);
             ell_x = f.x + pw;
-            ell_style = f.style;
+            ell_style = *f.style;
             node = f.node;
             if !prefix.is_empty() {
                 out.push(TextFragment {
@@ -3460,8 +3498,8 @@ fn apply_line_clamp(
                     line_top: f.line_top,
                     baseline: f.baseline,
                     width: pw,
-                    text: prefix,
-                    style: f.style,
+                    text: prefix.into(),
+                    style: f.style.clone(),
                     node: f.node,
                     origin: f.origin,
                     content_ascent: f.content_ascent,
@@ -3478,8 +3516,8 @@ fn apply_line_clamp(
         line_top: keep_top,
         baseline,
         width: ell_w,
-        text: ell.to_string(),
-        style: ell_style,
+        text: ell.into(),
+        style: share_style(ell_style),
         // The ellipsis is synthesised by `text-overflow`; it came from no text node.
         origin: None,
         node,
@@ -9046,8 +9084,8 @@ impl Ctx<'_> {
             baseline: content_y + lm.ascent,
             line_top: content_y,
             width: w,
-            text,
-            style,
+            text: text.into(),
+            style: share_style(style),
             node: Some(node),
             // A list marker is generated content, not a text node.
             origin: None,
@@ -17927,8 +17965,8 @@ fn close_line(
                 line_top: y,
                 baseline: y,
                 width: f.width,
-                text: f.text,
-                style: f.style,
+                text: f.text.into(),
+                style: share_style(f.style),
                 node: f.node,
                 origin: f.origin,
                 content_ascent: 0.0,
@@ -18256,8 +18294,8 @@ fn close_line(
                 line_top: y,
                 baseline: baseline - sh,
                 width: f.width,
-                text: f.text,
-                style: f.style,
+                text: f.text.into(),
+                style: share_style(f.style),
                 node: f.node,
                 origin: f.origin,
                 content_ascent: fa,
@@ -19717,7 +19755,9 @@ mod tests {
             let mut out = Vec::new();
             fn walk(b: &LayoutBox, out: &mut Vec<String>) {
                 match &b.content {
-                    BoxContent::Inline(frags) => out.extend(frags.iter().map(|f| f.text.clone())),
+                    BoxContent::Inline(frags) => {
+                        out.extend(frags.iter().map(|f| f.text.to_string()))
+                    }
                     BoxContent::Block(kids) => kids.iter().for_each(|k| walk(k, out)),
                 }
             }
@@ -28720,7 +28760,7 @@ mod tests {
                 if let BoxContent::Inline(fs) = &b.content {
                     for f in fs {
                         tops.insert(f.line_top as i32);
-                        texts.push(f.text.clone());
+                        texts.push(f.text.to_string());
                     }
                 }
             });
@@ -28877,7 +28917,7 @@ mod tests {
         let mut markers: Vec<String> = Vec::new();
         root.walk(&mut |b| {
             if let Some(m) = &b.marker {
-                markers.push(m.text.clone());
+                markers.push(m.text.to_string());
             }
         });
         assert_eq!(
@@ -28907,7 +28947,7 @@ mod tests {
         let mut markers: Vec<String> = Vec::new();
         root.walk(&mut |b| {
             if let Some(m) = &b.marker {
-                markers.push(m.text.clone());
+                markers.push(m.text.to_string());
             }
         });
         assert_eq!(
@@ -28978,7 +29018,7 @@ mod tests {
             if let BoxContent::Inline(f) = &b.content {
                 for fr in f {
                     if !fr.text.trim().is_empty() {
-                        frags.push((fr.text.clone(), fr.x));
+                        frags.push((fr.text.to_string(), fr.x));
                     }
                 }
             }
@@ -29774,7 +29814,7 @@ mod tests {
                 if let BoxContent::Inline(frags) = &b.content {
                     for f in &*frags {
                         if !f.text.is_empty() {
-                            v.push((f.text.clone(), f.width));
+                            v.push((f.text.to_string(), f.width));
                         }
                     }
                 }
@@ -29817,6 +29857,26 @@ mod tests {
         );
     }
 
+    /// FL.P1.16.a: runs that look alike hold ONE style between them, restyling one leaves the others
+    /// alone, and the run stays small enough for its own allocation to fit a 96 B malloc chunk.
+    #[test]
+    fn equal_text_styles_are_shared_and_restyle_is_local() {
+        let (_dom, root) = layout_html("<div>one</div><div>two</div>", "div{color:#000}", 400.0);
+        let mut frags: Vec<TextFragment> = Vec::new();
+        root.walk(&mut |b| {
+            if let BoxContent::Inline(fs) = &b.content {
+                frags.extend(fs.iter().filter(|f| !f.text.is_empty()).cloned());
+            }
+        });
+        assert_eq!(frags.len(), 2);
+        assert!(Arc::ptr_eq(&frags[0].style, &frags[1].style));
+        let before = *frags[1].style;
+        frags[0].restyle(|s| s.sideways = true);
+        assert!(frags[0].style.sideways);
+        assert_eq!(*frags[1].style, before);
+        assert!(std::mem::size_of::<TextFragment>() <= 88);
+    }
+
     /// `letter-spacing` widens a run by a fixed advance per character; `word-spacing` widens each
     /// inter-word space. Both pair constantly with tracked uppercase nav/buttons/labels. Baseline:
     /// unimplemented (0px), so a tracked heading measured and painted at its untracked width.
@@ -29828,7 +29888,7 @@ mod tests {
                 if let BoxContent::Inline(frags) = &b.content {
                     for f in &*frags {
                         if !f.text.is_empty() {
-                            v.push((f.text.clone(), f.x, f.width));
+                            v.push((f.text.to_string(), f.x, f.width));
                         }
                     }
                 }

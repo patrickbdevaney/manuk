@@ -852,7 +852,7 @@ fn text_runs(p: &Page) -> Vec<TextRun> {
             for f in frags.iter().filter(|f| !f.text.is_empty()) {
                 let r = f.rect();
                 out.push(TextRun {
-                    text: f.text.clone(),
+                    text: f.text.to_string(),
                     x: f.x,
                     line_top: f.line_top,
                     width: f.width,

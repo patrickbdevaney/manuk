@@ -503,7 +503,7 @@ pub(crate) fn end(dom: &Dom, pass: MemoPass) {
                     BoxContent::Block(k) => k.iter().map(bytes).sum::<usize>(),
                     BoxContent::Inline(f) => f
                         .iter()
-                        .map(|f| std::mem::size_of::<TextFragment>() + f.text.capacity())
+                        .map(|f| std::mem::size_of::<TextFragment>() + f.text.len())
                         .sum::<usize>(),
                 }
         }

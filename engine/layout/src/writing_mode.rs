@@ -388,8 +388,8 @@ pub(crate) fn map_subtree(boxes: &mut [LayoutBox], v: VerticalRun) {
 /// off its side, which is a *visual* regression bought with a geometry win; the ratchet refuses
 /// that trade, so they land together.
 pub(crate) fn mark_vertical(f: &mut crate::TextFragment, v: VerticalRun) {
-    f.vertical = Some(v);
-    f.style.sideways = true;
+    f.vertical = Some(Box::new(v));
+    f.restyle(|s| s.sideways = true);
 }
 
 /// The inverse of [`swap_sides`] — engine order (`left`=inline-start, `top`=block-start) back to

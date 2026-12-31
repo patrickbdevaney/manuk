@@ -13922,7 +13922,7 @@ impl Page {
                 for f in frags {
                     if let Some(fnode) = f.node {
                         if let Some(s) = styles.get(&fnode) {
-                            f.style.color = s.color;
+                            f.restyle(|st| st.color = s.color);
                         }
                     }
                 }

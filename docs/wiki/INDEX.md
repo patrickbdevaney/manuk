@@ -592,6 +592,12 @@
 `docs/wiki/a-text-a-human-cannot-see-is-judged-by-where-it-paints-not-by-its-css.md`
 
 
+## A text run shares its style with the runs that look alike
+`docs/wiki/a-text-run-shares-its-style-with-the-runs-that-look-alike.md`
+
+  - L7 · The layout
+  - L16 · Reading the heap report after a change like this
+
 ## A transform is physical in every writing mode
 `docs/wiki/a-transform-is-physical-in-every-writing-mode.md`
 
@@ -4228,4 +4234,4 @@
 
 
 ---
-3255 sections across 242 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3257 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
