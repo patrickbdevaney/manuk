@@ -1,3 +1,17 @@
+// FL.P1.15: the allocator A/B arms (bench/conc/fl_p1_15_ab.py). The mallopt bounds below still apply to C/C++ code.
+#[cfg(all(feature = "alloc-mimalloc", feature = "alloc-jemalloc"))]
+compile_error!("alloc-mimalloc and alloc-jemalloc are exclusive");
+#[cfg(feature = "alloc-mimalloc")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+#[cfg(all(feature = "alloc-jemalloc", not(feature = "alloc-mimalloc")))]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+/// Fast decay: freed pages go back to the kernel at once; 2 arenas, as the glibc arm has.
+#[cfg(feature = "alloc-jemalloc")]
+#[export_name = "_rjem_malloc_conf"]
+pub static MALLOC_CONF: &[u8] = b"narenas:2,dirty_decay_ms:0,muzzy_decay_ms:0\0"; // a fat pointer: jemalloc reads its first word as `const char *`
+
 /// DASH.MEM.1.b: stop glibc holding freed image rasters. Each decode runs on a blocking-pool thread, and a
 /// per-thread arena keeps every freed 25-45 MB raster resident: measured on dashdish-5, the same page peaked
 /// at ~2.9 GB with default malloc and ~1.2 GB with big blocks mmapped (returned on free) and 2 arenas.

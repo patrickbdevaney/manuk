@@ -20,6 +20,9 @@ grant-mutate = ["manuk-agent/grant-mutate"]
 gate-mutation = ["manuk-net/gate-mutation"]
 # W4.E2.c: EasyPrivacy for the lean profile (pulls the adblock crate).
 lean-easyprivacy = ["manuk-net/adblock"]
+# FL.P1.15: allocator A/B arms (Rust allocations only; C/C++ stays on glibc). Off by default; pick at most one.
+alloc-mimalloc = ["dep:mimalloc"]
+alloc-jemalloc = ["dep:tikv-jemallocator"]
 
 [dependencies]
 manuk-agent.workspace = true
@@ -35,6 +38,8 @@ anyhow.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 libc = "0.2"
+mimalloc = { version = "0.1", default-features = false, optional = true }
+tikv-jemallocator = { version = "0.6", optional = true }
 serde_json.workspace = true
 tokio.workspace = true
 url.workspace = true

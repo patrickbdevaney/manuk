@@ -1,0 +1,18 @@
+145.0.7632.116	preflight	glibc	live=glibc	fast_decay_or_default=True	bytes=57179672
+145.0.7632.116	preflight	mimalloc	live=mimalloc	fast_decay_or_default=True	bytes=57324840
+145.0.7632.116	preflight	jemalloc	live=jemalloc	fast_decay_or_default=True	bytes=57680008
+chrome_ver	run	arm	peak_pss_mb	settled_pss_mb	tiny_p50_ms	tiny_cpu_ms	form_p50_ms	form_cpu_ms	load1
+145.0.7632.116	1	glibc	33.211	33.120	0.797	0.650	21.810	21.400	35.1
+145.0.7632.116	1	mimalloc	43.008	40.232	0.760	0.600	22.512	21.600	35.1
+145.0.7632.116	1	jemalloc	31.681	28.671	0.758	0.600	21.672	21.250	35.1
+145.0.7632.116	2	glibc	33.202	33.193	1.874	1.050	26.958	24.450	31.2
+145.0.7632.116	2	mimalloc	43.466	41.249	2.056	1.250	27.681	25.400	31.2
+145.0.7632.116	2	jemalloc	31.656	28.737	1.976	1.250	28.393	26.000	31.2
+145.0.7632.116	3	glibc	33.206	33.187	1.236	1.000	26.726	25.600	30.4
+145.0.7632.116	3	mimalloc	43.556	40.558	1.293	0.950	26.750	25.600	30.4
+145.0.7632.116	3	jemalloc	31.616	28.617	1.119	0.850	27.931	25.850	30.4
+145.0.7632.116	band	glibc	33.206 [33.202-33.211]	33.187 [33.120-33.193]	1.236 [0.797-1.874]	1.000 [0.650-1.050]	26.726 [21.810-26.958]	24.450 [21.400-25.600]
+145.0.7632.116	band	mimalloc	43.466 [43.008-43.556]	40.558 [40.232-41.249]	1.293 [0.760-2.056]	0.950 [0.600-1.250]	26.750 [22.512-27.681]	25.400 [21.600-25.600]
+145.0.7632.116	band	jemalloc	31.656 [31.616-31.681]	28.671 [28.617-28.737]	1.119 [0.758-1.976]	0.850 [0.600-1.250]	27.931 [21.672-28.393]	25.850 [21.250-26.000]
+145.0.7632.116	verdict	mimalloc	KEEP-GLIBC	peak_pss_mb=above settled_pss_mb=above tiny_p50_ms=in-band tiny_cpu_ms=in-band form_p50_ms=in-band form_cpu_ms=in-band
+145.0.7632.116	verdict	jemalloc	ADOPT	peak_pss_mb=below settled_pss_mb=below tiny_p50_ms=in-band tiny_cpu_ms=in-band form_p50_ms=in-band form_cpu_ms=in-band
