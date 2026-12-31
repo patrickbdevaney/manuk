@@ -204,6 +204,7 @@ _launch fh32b cargo test -q -p manuk-page --features stylo,spidermonkey --test f
 _launch fh31a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h31a_js_url_iframe
 _launch fh12b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h12b_import_order
 _launch fh33c cargo test -q -p manuk-page --features stylo,spidermonkey --test g_h33c_fetch_method_normalized
+_launch fh12f cargo test -q -p manuk-page --features stylo,spidermonkey --test g_h12f_js_api_gaps
 _launch gcn cargo test -q -p manuk-page --features stylo,spidermonkey --test g_contain_native
 _launch gsn cargo test -q -p manuk-dom stale_handle
 _launch gcd cargo test -q -p manuk-page --features stylo,spidermonkey --test g_chardata
@@ -648,6 +649,11 @@ for fh110 in fh110a fh110b fh110c fh110d fh110e fh110f fh110g; do
   FH110=$(_out "$fh110" | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
   if [ -n "$FH110" ]; then ok "$fh110: $FH110"; else bad "$fh110 (engine/page/tests/fl_h110*) failed"; fi
 done
+
+head_ "FL.H1.2.f · census JS API gaps: SVGAnimatedString, window.name, an IndexedDB upgrade is not current until it ends"
+# mapquest.com threw on SVGAnimatedString; mastodon.social's upgrade was killed half way and stayed half-built.
+FH12F=$(_out fh12f | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
+if [ -n "$FH12F" ]; then ok "JS API gaps: $FH12F"; else bad "g_h12f_js_api_gaps failed"; fi
 
 head_ "FL.H1.6 · disabled and shadow-root sheets stay off the document; var() backgrounds paint"
 # developer.chrome.com painted dark, pypi.org lost its hero, fastmail.com was white text on white.

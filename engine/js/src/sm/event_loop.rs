@@ -6224,6 +6224,14 @@ const PRELUDE: &str = r#"
       // predictable. Entropy comes from the host OS CSPRNG via `__cryptoRandomHex`; the fill is
       // per-BYTE (so a Uint32Array gets full 32-bit values, not the old 0..255) and `randomUUID`
       // sets the RFC 4122 version (4) and variant (10xx) bits so it emits a *valid* v4 UUID.
+      // `window.name`: a string that always exists. Without it a strict-mode `name = x` throws
+      // `ReferenceError: assignment to undeclared variable name` (h78 mapquest, its ad loader).
+      if (!('name' in globalThis)) {
+        var __windowName = '';
+        Object.defineProperty(globalThis, 'name', { configurable: true, enumerable: true,
+          get: function () { return __windowName; },
+          set: function (v) { __windowName = String(v); } });
+      }
       if (typeof globalThis.crypto === 'undefined') {
         var __mkCryptoErr = function(name, msg) {
           try { return new DOMException(msg, name); }

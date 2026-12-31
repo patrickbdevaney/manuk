@@ -3614,6 +3614,7 @@
   - L318 · Two traps, both hit
   - L330 · The stub check caught its own author
   - L339 · What it bought, stated honestly
+  - L347 · An IndexedDB upgrade is current only when its handler returns (FL.H1.2.f)
 
 ## Table cell content geometry — the two things a cell forgot when its content made no line box
 `docs/wiki/table-cell-content-geometry.md`
@@ -4221,4 +4222,4 @@
 
 
 ---
-3252 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3253 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

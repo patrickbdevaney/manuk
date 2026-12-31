@@ -343,3 +343,13 @@ are gone and the page now fails one layer deeper, at `NotFoundError: no object s
 local-key-val`, because the wrapper finally works. This failure was on a cached-data path, not the
 first-paint path. *"The instrument cannot price this"* is the honest report, not *"this bought
 nothing"*.
+
+## An IndexedDB upgrade is current only when its handler returns (FL.H1.2.f)
+
+Every `createObjectStore`/`createIndex` sends the whole schema to the host, so the host must not write the
+file per call: mastodon.social makes about 150 of them, each save re-serialised the store, the script
+watchdog killed the handler, and the version had already been committed. The half-built database then
+failed with `no object store named bn` on every later load. Now the `upgrade` op only marks the store
+dirty, the shim sends the OLD version until the handler returns, and the trailing `flush` writes.
+Not covered: a handler that throws still commits (FL.H1.2.f.b), and a database already half-built on disk
+stays broken. Measurements must use a fresh `MANUK_STATE`, or an old run's storage leaks into them.

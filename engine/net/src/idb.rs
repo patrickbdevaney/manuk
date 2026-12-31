@@ -377,6 +377,8 @@ pub fn database_names(origin: &str) -> Vec<(String, u64)> {
 
 /// Flush to the profile. Called at the same points the cookie jar and `localStorage` flush.
 pub fn save() {
+    #[cfg(test)]
+    SAVE_CALLS.with(|c| c.set(c.get() + 1));
     let Ok(mut s) = state().lock() else {
         return;
     };
@@ -399,8 +401,27 @@ pub fn save() {
 }
 
 #[cfg(test)]
+thread_local! {
+    /// Per-thread, so tests running beside this one do not count.
+    static SAVE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_schema_op_does_not_write_the_store() {
+        let o = "https://idb-nosave.test";
+        let req = r#"{"op":"upgrade","db":"d","version":1,"stores":[{"name":"s"}]}"#;
+        let before = SAVE_CALLS.with(|c| c.get());
+        handle(o, req).unwrap();
+        assert_eq!(
+            SAVE_CALLS.with(|c| c.get()),
+            before,
+            "an upgrade op must leave the write to the trailing flush"
+        );
+    }
 
     #[test]
     fn upgrade_creates_stores_and_records_survive_a_later_upgrade() {
@@ -640,7 +661,8 @@ pub fn handle(origin: &str, req: &str) -> Option<String> {
                 .unwrap_or_default();
             let version = op.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
             commit_upgrade(&origin, &db, version, stores);
-            save();
+            // No `save()` here: an upgrade handler sends one of these per store and per index, and
+            // each save re-serialises the whole envelope. The shim sends `flush` when it is done.
             serde_json::json!({ "ok": true })
         }
         "deleteDatabase" => {

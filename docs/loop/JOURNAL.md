@@ -110252,3 +110252,11 @@ HYPOTHESIS: hydration makes MDN's inline elements lay out as blocks.
 RESULT: refuted for hydration: the 600 px "block" rects were the opening fragment left on the previous
 line. Fixed, with the two paint defects seen on the page. h26's scorecard class follows Chrome's ad
 (docs/sprint/fl/h110a/), so the node's gate is not met.
+
+## Tick 1516 — FL.H1.2.f: census JS API gaps (SVGAnimatedString, window.name, IndexedDB upgrade)
+
+TICK SHAPE: bugfix
+HYPOTHESIS: six census sites each miss one JS API.
+RESULT: partly refuted: h02/h54/h59 were already fixed. mapquest needed SVGAnimatedString and window.name;
+mastodon's upgrade was killed by the script watchdog (a full store write per createIndex) and left a
+half-built database stamped current. React #418 on proton.me remains (FL.H1.2.f.a).

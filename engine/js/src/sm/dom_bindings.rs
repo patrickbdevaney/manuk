@@ -20820,7 +20820,7 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                     meta.indexes[String(iname)] = { keyPath: kp, unique: !!opts.unique, multiEntry: !!opts.multiEntry };
                     db.__meta[storeName] = meta;
                     store.indexNames = mkNames(Object.keys(meta.indexes).sort());
-                    idbCall({ op: 'upgrade', db: db.name, version: db.version, stores: storesPayload(db.__meta) });
+                    idbCall({ op: 'upgrade', db: db.name, version: db.__schemaVersion, stores: storesPayload(db.__meta) });
                     return mkIndex(String(iname), meta.indexes[String(iname)]);
                 };
                 store.deleteIndex = function (iname) {
@@ -20828,7 +20828,7 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                     if (!meta.indexes || !meta.indexes[String(iname)]) { throw idbErr('NotFoundError', 'no index named ' + iname); }
                     delete meta.indexes[String(iname)];
                     store.indexNames = mkNames(Object.keys(meta.indexes).sort());
-                    idbCall({ op: 'upgrade', db: db.name, version: db.version, stores: storesPayload(db.__meta) });
+                    idbCall({ op: 'upgrade', db: db.name, version: db.__schemaVersion, stores: storesPayload(db.__meta) });
                 };
                 return idbExpose(globalThis.IDBObjectStore, store);
             };
@@ -20911,6 +20911,11 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                             // The UPGRADE transaction. `createObjectStore` commits eagerly, so a
                             // handler that seeds rows inside `onupgradeneeded` — which is what
                             // every real app does — writes into a store that already exists.
+                            // Schema calls made inside the handler persist the OLD version: a handler
+                            // the script watchdog kills half way (h34 mastodon, ~150 createIndex
+                            // calls) must run again on the next open, not leave a half-built
+                            // database that claims to be current.
+                            db.__schemaVersion = oldVersion;
                             var utx = mkTx(db, [], 'versionchange');
                             utx.objectStoreNames = mkNames([]);
                             db.createObjectStore = function (sn, opts) {
@@ -20921,20 +20926,22 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                                     autoIncrement: !!opts.autoIncrement
                                 };
                                 db.__refreshNames();
-                                idbCall({ op: 'upgrade', db: db.name, version: want, stores: storesPayload(db.__meta) });
+                                idbCall({ op: 'upgrade', db: db.name, version: db.__schemaVersion, stores: storesPayload(db.__meta) });
                                 utx.objectStoreNames = mkNames(db.objectStoreNames.slice());
                                 return db.__store(String(sn), utx);
                             };
                             db.deleteObjectStore = function (sn) {
                                 delete db.__meta[String(sn)];
                                 db.__refreshNames();
-                                idbCall({ op: 'upgrade', db: db.name, version: want, stores: storesPayload(db.__meta) });
+                                idbCall({ op: 'upgrade', db: db.name, version: db.__schemaVersion, stores: storesPayload(db.__meta) });
                             };
                             var uReq = req;
                             uReq.result = db;
                             uReq.transaction = utx;
                             uReq.__fire('upgradeneeded', { oldVersion: oldVersion, newVersion: want });
+                            db.__schemaVersion = want;
                             idbCall({ op: 'upgrade', db: db.name, version: want, stores: storesPayload(db.__meta) });
+                            idbCall({ op: 'flush' });
                         }
                         // `createObjectStore` outside an upgrade is an error, not a no-op — a page
                         // that calls it there has a bug, and a silent success hides it.
@@ -22151,6 +22158,48 @@ pub(crate) const WINDOW_PRELUDE: &str = r#"
                 }
                 return new Mat(s, 0, 0, s, tx, ty);
             };
+            // SVG `className` and `href` are `SVGAnimatedString` objects, not strings. Analytics
+            // and hydration code tests `x instanceof SVGAnimatedString ? x.baseVal : x`
+            // (h78 mapquest threw `SVGAnimatedString is not defined`).
+            if (typeof g.SVGAnimatedString === 'undefined') {
+                var HREF_EL = { a: 1, use: 1, image: 1, script: 1, linearGradient: 1,
+                    radialGradient: 1, pattern: 1, textPath: 1, feImage: 1, mpath: 1, filter: 1 };
+                var SAS = function SVGAnimatedString() { throw new TypeError('Illegal constructor'); };
+                var cache = new WeakMap();
+                Object.defineProperty(g, 'SVGAnimatedString', { configurable: true, writable: true, value: SAS });
+                var animated = function (el, attr) {
+                    var per = cache.get(el);
+                    if (!per) { per = {}; cache.set(el, per); }
+                    if (per[attr]) { return per[attr]; }
+                    var name = function () {
+                        return attr === 'href' && !el.hasAttribute('href') && el.hasAttribute('xlink:href')
+                            ? 'xlink:href' : attr;
+                    };
+                    var read = function () { return el.getAttribute(name()) || ''; };
+                    var o = Object.create(SAS.prototype, {
+                        baseVal: { enumerable: true, get: read,
+                            set: function (v) { el.setAttribute(name(), String(v)); } },
+                        animVal: { enumerable: true, get: read }
+                    });
+                    per[attr] = o;
+                    return o;
+                };
+                var reflect = function (prop, attr, applies) {
+                    var p = __elProto, d;
+                    while (p && !(d = Object.getOwnPropertyDescriptor(p, prop))) { p = Object.getPrototypeOf(p); }
+                    if (!d || !d.get) { return; }
+                    Object.defineProperty(__elProto, prop, { configurable: true, enumerable: true,
+                        get: function () {
+                            return isSvgEl(this) && applies(this) ? animated(this, attr) : d.get.call(this);
+                        },
+                        set: function (v) {
+                            if (isSvgEl(this) && applies(this)) { animated(this, attr).baseVal = v; }
+                            else if (d.set) { d.set.call(this, v); }
+                        } });
+                };
+                reflect('className', 'class', function () { return true; });
+                reflect('href', 'href', function (el) { return HREF_EL[el.localName] === 1; });
+            }
             Object.defineProperty(__elProto, 'ownerSVGElement', {
                 configurable: true, enumerable: true,
                 get: function () { return isSvgEl(this) ? ownerSvg(this) : undefined; }
