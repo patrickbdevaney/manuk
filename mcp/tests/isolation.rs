@@ -17,6 +17,19 @@ use serde_json::{json, Value};
 
 const SECRET: &str = "sidval-7f3a9c41e2b85d06";
 
+/// PQC.3: the jar is sealed at rest. Every child gets the key, so "the jar was not loaded" can only
+/// mean isolation and never "there was no key to open it with".
+const KEY: [u8; 32] = [0x5a; 32];
+
+fn mcp() -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"));
+    c.env(
+        "MANUK_STATE_KEY",
+        KEY.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+    );
+    c
+}
+
 /// `/login` sets a persistent cookie; every other path prints the Cookie header it received.
 fn server() -> u16 {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -67,7 +80,7 @@ impl Client {
         Self::try_start(args).expect("spawn manuk-mcp")
     }
     fn try_start(args: &[&str]) -> Option<Client> {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"))
+        let mut child = mcp()
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -222,7 +235,7 @@ fn ephemeral_session_does_not_load_the_human_jar() {
     let mut jar = manuk_net::cookies::CookieJar::new();
     let url = url::Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
     jar.store(&url, &format!("gui={SECRET}; Path=/; Max-Age=3600"));
-    jar.save_to(&state.join("cookies.json")).unwrap();
+    jar.save_sealed(&state.join("cookies.json"), &KEY).unwrap();
     // Positive control: a profile session on the same dir does load it (the seed is readable).
     let mut p = Client::start_with_state(&state, &["--profile", state.to_str().unwrap()]);
     assert!(
@@ -239,7 +252,7 @@ fn ephemeral_session_does_not_load_the_human_jar() {
 
 impl Client {
     fn start_with_state(state: &std::path::Path, args: &[&str]) -> Client {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"))
+        let mut child = mcp()
             .env("MANUK_STATE", state)
             .args(args)
             .stdin(Stdio::piped())
@@ -260,7 +273,7 @@ impl Client {
         c
     }
     fn try_start_env(state: &std::path::Path, port: u16) -> Client {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"))
+        let mut child = mcp()
             .env("MANUK_STATE", state)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -293,7 +306,7 @@ fn human_profile_cookie_is_invisible_until_a_per_origin_grant() {
     let mut jar = manuk_net::cookies::CookieJar::new();
     let url = url::Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
     jar.store(&url, &format!("gui={SECRET}; Path=/; Max-Age=3600"));
-    jar.save_to(&human).unwrap();
+    jar.save_sealed(&human, &KEY).unwrap();
     let h = human.to_str().unwrap();
 
     let mut plain = Client::start(&["--human-cookies", h]);
@@ -413,7 +426,7 @@ fn storage_state_import_of_a_non_storage_state_file_fails_loudly() {
     let msg = a.tool("storage_state", json!({"action": "import", "path": fs}));
     assert!(!msg.contains("imported"), "non-state file imported: {msg}");
     assert!(msg.contains("not Playwright storage state"), "{msg}");
-    let out = Command::new(env!("CARGO_BIN_EXE_manuk-mcp"))
+    let out = mcp()
         .args(["--storage-state", fs])
         .stdin(Stdio::null())
         .output()

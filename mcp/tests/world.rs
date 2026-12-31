@@ -327,6 +327,26 @@ fn forked_branch_holds_post_and_beacon_until_commit_which_sends_exactly_once() {
     assert_eq!(state(&base), "add=0 order=2 beacon=1");
 }
 
+/// The source minus what is never compiled into a shipped binary: comment lines and top-level
+/// `#[cfg(test)] mod … { }` blocks (rustfmt puts the closing brace in column 0).
+fn shipped_code(src: &str) -> String {
+    let mut out = String::new();
+    let mut lines = src.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line == "#[cfg(test)]"
+            && lines
+                .peek()
+                .is_some_and(|l| l.starts_with("mod ") && l.ends_with('{'))
+        {
+            assert!(lines.any(|l| l == "}"), "unterminated test module");
+        } else if !line.trim_start().starts_with("//") {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
 /// Every place in manuk-net that can put bytes on the wire, and why each is covered. A new one that
 /// is not listed here fails this test: that is the enumeration the node asks for.
 #[test]
@@ -335,7 +355,6 @@ fn every_wire_path_in_manuk_net_is_fenced_or_cannot_mutate() {
     const KNOWN: &[(&str, &str, &str)] = &[
         ("lib.rs", "Client::builder", "send_raw: ledger::gate before the hyper client (fetch/XHR/beacon/form/streaming/redirects)"),
         ("websocket.rs", "TcpStream::connect", "WebSocketConn::connect: ledger::gate(\"WS\") first"),
-        ("proxy.rs", "TcpStream::connect", "SOCKS test server only (cfg(test))"),
         ("proxy.rs", "send_request", "fetch_via_proxy: GET only, safe by construction"),
         ("aia.rs", "TcpStream::connect", "AIA certificate fetch: GET only, safe by construction"),
     ];
@@ -346,7 +365,7 @@ fn every_wire_path_in_manuk_net_is_fenced_or_cannot_mutate() {
         if !name.ends_with(".rs") || name == "ledger.rs" {
             continue;
         }
-        let text = std::fs::read_to_string(ent.path()).unwrap();
+        let text = shipped_code(&std::fs::read_to_string(ent.path()).unwrap());
         for prim in [
             "TcpStream::connect",
             "Client::builder",
@@ -366,14 +385,29 @@ fn every_wire_path_in_manuk_net_is_fenced_or_cannot_mutate() {
             "{f} uses {p}, a wire path that is not in the fence enumeration: gate it with ledger::gate or prove it GET-only, then list it"
         );
     }
-    // and the gate really is on the two mutating paths
-    let lib = std::fs::read_to_string(dir.join("lib.rs")).unwrap();
-    let send_raw = lib.split("async fn send_raw(").nth(1).unwrap();
-    assert!(
-        send_raw[..send_raw.find("\n}\n").unwrap()]
-            .lines()
-            .any(|l| !l.trim_start().starts_with("//") && l.contains("ledger::gate(")),
-        "send_raw lost its fence"
+    // a stale entry would silently allow a new use in that file
+    for (f, p, _) in KNOWN {
+        assert!(
+            found.iter().any(|(ff, fp)| ff == f && fp == p),
+            "{f} no longer uses {p}: drop it from the fence enumeration"
+        );
+    }
+    // and the gate really is on the two mutating paths. HTTP: every hyper request in lib.rs is made
+    // inside send_raw_timed (send_raw and the cookie path delegate to it), after ledger::gate.
+    let lib = shipped_code(&std::fs::read_to_string(dir.join("lib.rs")).unwrap());
+    let (_, body) = lib.split_once("async fn send_raw_timed(").unwrap();
+    let body = &body[..body.find("\n}\n").unwrap()];
+    let gate = body
+        .find("ledger::gate(")
+        .expect("send_raw_timed lost its fence");
+    let sent = body
+        .find(".request(")
+        .expect("send_raw_timed sends nothing");
+    assert!(gate < sent, "send_raw_timed sends before its fence");
+    assert_eq!(
+        lib.matches(".request(").count(),
+        body.matches(".request(").count(),
+        "a hyper request outside send_raw_timed skips the fence"
     );
     let ws = std::fs::read_to_string(dir.join("websocket.rs")).unwrap();
     assert!(
