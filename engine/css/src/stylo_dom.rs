@@ -267,7 +267,12 @@ mod selector_impl {
             OpaqueElement::new(self.dom.node(self.node))
         }
 
+        /// Stops at a shadow boundary, as selector matching requires: the host is reached only
+        /// through `containing_shadow_host`, where just `:host` can match it.
         fn parent_element(&self) -> Option<Self> {
+            if self.parent_node_is_shadow_root() {
+                return None;
+            }
             StyloElement::parent_element(self)
         }
 

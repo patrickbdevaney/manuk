@@ -4331,6 +4331,8 @@ impl<'a> RuleIndex<'a> {
 /// A parsed stylesheet (subset). Build one with [`Stylesheet::parse`].
 #[derive(Clone, Debug, Default)]
 pub struct Stylesheet {
+    /// The shadow root whose tree this sheet styles (a `<link>` inside it); `None` = the document.
+    tree_scope: Option<NodeId>,
     rules: std::sync::Arc<Vec<Rule>>,
     /// The original CSS source, retained so the Stylo engine can re-parse it with
     /// Stylo's own (spec-complete) parser. Empty for programmatically-built sheets.
@@ -4868,6 +4870,16 @@ impl Stylesheet {
     /// forward-compatible error recovery).
     ///
     /// Text parsed before on this thread is answered from [`SheetCache`].
+    /// This sheet, styling only the tree under `scope` (a shadow root).
+    pub fn scoped_to(mut self, scope: Option<NodeId>) -> Stylesheet {
+        self.tree_scope = scope;
+        self
+    }
+
+    pub fn tree_scope(&self) -> Option<NodeId> {
+        self.tree_scope
+    }
+
     pub fn parse(src: &str) -> Stylesheet {
         if src.is_empty() || !sheet_cache_enabled() {
             return Self::parse_uncached(src);
@@ -4914,6 +4926,7 @@ impl Stylesheet {
         parse_rules_into(&src, &[], &mut rules, &mut font_faces, 0);
         let source_hash = hash_str(&src);
         Stylesheet {
+            tree_scope: None,
             rules: std::sync::Arc::new(rules),
             source: std::sync::Arc::new(src),
             font_faces: std::sync::Arc::new(font_faces),
@@ -6478,7 +6491,10 @@ fn with_min_index<R>(sheets: &[Stylesheet], f: impl FnOnce(&RuleIndex<'_>) -> R)
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         scoped
     };
@@ -6526,7 +6542,10 @@ impl StyleEngine for MinimalCascade {
         let mut scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         scoped.extend(MinimalCascade::collect_shadow_stylesheets(dom));
         self.cascade_scoped(dom, &scoped)
@@ -6557,6 +6576,13 @@ impl MinimalCascade {
                         sheet: Stylesheet::parse(&dom.text_content(n)),
                     });
                 }
+            }
+            // Adopted sheets cascade after the root's own `<style>` elements (CSSOM order).
+            if let Some(css) = dom.adopted_css(sr) {
+                out.push(ScopedSheet {
+                    scope: Some(sr),
+                    sheet: Stylesheet::parse(css),
+                });
             }
         }
         out
@@ -7054,7 +7080,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = fresh
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index = Self::build_index(&scoped);
         let mut out = Vec::new();
@@ -7093,7 +7122,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index =
             Self::build_index_filtered(&scoped, &|sel| selector_mentions_class(sel, tokens, attrs));
@@ -7177,7 +7209,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index = Self::build_index(&scoped);
         for &r in roots {
@@ -7281,7 +7316,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index = Self::build_index(&scoped);
         // the changed nodes and everything above them
@@ -7369,7 +7407,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index = Self::build_index(&scoped);
         let init = ComputedStyle::initial();
@@ -7401,7 +7442,10 @@ impl MinimalCascade {
         let scoped: Vec<ScopedSheet> = sheets
             .iter()
             .cloned()
-            .map(|sheet| ScopedSheet { scope: None, sheet })
+            .map(|sheet| ScopedSheet {
+                scope: sheet.tree_scope(),
+                sheet,
+            })
             .collect();
         let index = Self::build_index(&scoped);
         let mut scratch = StyleMap::new();

@@ -1804,7 +1804,8 @@
   - L5231 · A CSS.supports FALSE CAN LEAVE A SERVER-RENDERED APP HIDDEN (FL.H1.3.a)
   - L5241 · WHAT THE AUTHOR HID MUST STAY HIDDEN (FL.H1.10)
   - L5256 · Which sheets reach which elements (FL.H1.6)
-  - L5271 · @import cascades where it stands (FL.H1.2.b)
+  - L5270 · @import cascades where it stands (FL.H1.2.b)
+  - L5289 · The shadow boundary in the Stylo rule index (FL.H1.6.b)
 
 ## Determinism has to hold across processes, not just across runs
 `docs/wiki/determinism-across-processes.md`
@@ -4222,4 +4223,4 @@
 
 
 ---
-3253 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3254 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

@@ -218,6 +218,9 @@ pub struct Dom {
     /// Shadow roots ever attached to this document (never decremented): 0 means the flat tree is the
     /// node tree, which lets the style pass skip work that only shadow content needs.
     shadow_attaches: u32,
+    /// The CSS each shadow root's `adoptedStyleSheets` contributes. Held beside the tree, not as a
+    /// child node, so `innerHTML =` cannot delete it and script cannot see it.
+    adopted_css: std::collections::HashMap<NodeId, String>,
     /// Monotonic count of mutations, bumped by every [`mark_dirty`](Self::mark_dirty).
     ///
     /// The dirty *bits* answer "must the next batch pass do work?" and are cleared by that
@@ -360,6 +363,7 @@ impl Dom {
             root: NodeId(0),
             structure_changed: false,
             shadow_attaches: 0,
+            adopted_css: Default::default(),
             mutation_seq: 0,
             tree_seq: 0,
             document_url: String::new(),
@@ -995,6 +999,21 @@ impl Dom {
     /// How many shadow roots this document has ever had attached (0: no shadow content, ever).
     pub fn shadow_attaches(&self) -> u32 {
         self.shadow_attaches
+    }
+
+    /// The adopted-sheet CSS of a shadow root (see [`Dom::set_adopted_css`]).
+    pub fn adopted_css(&self, root: NodeId) -> Option<&str> {
+        self.adopted_css.get(&root).map(String::as_str)
+    }
+
+    /// Replace the CSS `root.adoptedStyleSheets` contributes; empty clears it.
+    pub fn set_adopted_css(&mut self, root: NodeId, css: String) {
+        if css.trim().is_empty() {
+            self.adopted_css.remove(&root);
+        } else {
+            self.adopted_css.insert(root, css);
+        }
+        self.mark_dirty(root);
     }
 
     pub fn shadow_root(&self, host: NodeId) -> Option<NodeId> {

@@ -1038,6 +1038,7 @@ pub fn cascade_via_stylo_sized(
 ) -> StyleMap {
     // Read off the author's sheets: the rewrite below leaves no cq unit to find.
     let cq_units = uses_cq_units(dom, sheets);
+    let doc_scopes: Vec<Option<NodeId>> = sheets.iter().map(|s| s.tree_scope()).collect();
     let needs_sizes = needs_container_pass(dom, sheets);
     let cq_sheets: Option<Vec<Stylesheet>> =
         sheets.iter().any(|s| s.cq_rewritten().is_some()).then(|| {
@@ -1307,8 +1308,12 @@ pub fn cascade_via_stylo_sized(
         let mut h = std::collections::hash_map::DefaultHasher::new();
         UA_CSS.hash(&mut h);
         format!("{:?}", qm).hash(&mut h);
-        for sh in &shadow {
-            sh.scope.map(|n| n.0).hash(&mut h);
+        for scope in doc_scopes
+            .iter()
+            .copied()
+            .chain(shadow.iter().map(|s| s.scope))
+        {
+            scope.map(|n| n.0).hash(&mut h);
         }
         for sh in sheets.iter().chain(&shadow_sheets) {
             sh.source().hash(&mut h);
@@ -1374,7 +1379,8 @@ pub fn cascade_via_stylo_sized(
         .chain(shadow_sheets.iter())
         .collect();
     // Parallel to `all_sheets`: `None` = a UA or document sheet.
-    let scopes: Vec<Option<NodeId>> = std::iter::repeat_n(None, 1 + sheets.len())
+    let scopes: Vec<Option<NodeId>> = std::iter::once(None)
+        .chain(doc_scopes.iter().copied())
         .chain(shadow.iter().map(|s| s.scope))
         .collect();
     {
@@ -3334,7 +3340,11 @@ fn timed<T>(slot: &mut u128, f: impl FnOnce() -> T) -> T {
 /// `matches_selector`, and winners are still ordered by `(specificity, source order)`. The index only
 /// removes candidates that could not have matched.
 /// The author origin's rank in the cascade sort — see [`origin_rank`].
-const ORIGIN_AUTHOR: u8 = 3;
+const ORIGIN_AUTHOR: u8 = 4;
+
+/// `:host` and `::slotted()` declarations: an inner tree context, below the outer tree's author rules
+/// and above presentational hints.
+const ORIGIN_INNER_TREE: u8 = 3;
 
 /// **Presentational hints — the origin between USER and AUTHOR (t1026).**
 ///
@@ -3387,9 +3397,92 @@ struct RuleIndex {
     cur_scope: Option<NodeId>,
 }
 
-/// A shadow root's rule matches only elements inside that root.
-fn in_scope(dom: &Dom, node: NodeId, scope: Option<NodeId>) -> bool {
-    scope.is_none_or(|root| dom.enclosing_shadow_root(node) == Some(root))
+/// Where one element sits among the shadow trees: what decides which rules may reach it.
+#[derive(Clone, Copy, Default)]
+struct TreeScope {
+    /// The shadow root whose tree it is in.
+    own: Option<NodeId>,
+    /// The shadow root it hosts (reached by `:host`).
+    hosted: Option<NodeId>,
+    /// The shadow root holding the slot it is assigned to (reached by `::slotted()`).
+    slotted_into: Option<NodeId>,
+}
+
+impl TreeScope {
+    fn of(dom: &Dom, node: NodeId) -> Self {
+        if dom.shadow_attaches() == 0 {
+            return TreeScope::default();
+        }
+        TreeScope {
+            own: dom.enclosing_shadow_root(node),
+            hosted: dom.shadow_root(node),
+            slotted_into: dom
+                .assigned_slot(node)
+                .and_then(|slot| dom.enclosing_shadow_root(slot)),
+        }
+    }
+}
+
+/// How a rule reaches an element. The two `shadow host` values are the host of the rule's tree.
+#[derive(Clone, Copy)]
+enum Reach {
+    /// UA rules, and document rules on elements in no shadow tree.
+    Document,
+    /// A shadow sheet on an element of its own tree.
+    Inside(Option<NodeId>),
+    /// `:host` rules: the host is featureless, so only `:host` compounds can match it.
+    Host(Option<NodeId>),
+    /// `::slotted()` rules on a light-DOM element slotted into the tree.
+    Slotted(Option<NodeId>),
+}
+
+impl Reach {
+    /// Declarations from an inner tree context lose to the outer tree's normal ones and beat its
+    /// `!important` ones (CSS Cascade 5 §6.1).
+    fn from_inner_tree(self) -> bool {
+        matches!(self, Reach::Host(_) | Reach::Slotted(_))
+    }
+}
+
+/// The Cascade 5 tree-context gate: which rules may be tried against this element at all. A document
+/// author rule does not cross into a shadow tree; a shadow rule stays in its tree except for `:host`
+/// and `::slotted()`.
+fn reach_of(
+    dom: &Dom,
+    at: &TreeScope,
+    scope: Option<NodeId>,
+    origin_rank: u8,
+    sel: &selectors::parser::Selector<stylo::selector_parser::SelectorImpl>,
+) -> Option<Reach> {
+    let Some(root) = scope else {
+        return (at.own.is_none() || origin_rank != ORIGIN_AUTHOR).then_some(Reach::Document);
+    };
+    if at.own == Some(root) {
+        Some(Reach::Inside(dom.shadow_host(root)))
+    } else if at.hosted == Some(root) {
+        Some(Reach::Host(dom.shadow_host(root)))
+    } else if at.slotted_into == Some(root) && sel.is_slotted() {
+        Some(Reach::Slotted(dom.shadow_host(root)))
+    } else {
+        None
+    }
+}
+
+fn matches_reached(
+    sel: &selectors::parser::Selector<stylo::selector_parser::SelectorImpl>,
+    el: &StyloElement<'_>,
+    ctx: &mut MatchingContext<'_, stylo::selector_parser::SelectorImpl>,
+    reach: Reach,
+) -> bool {
+    let (host, featureless) = match reach {
+        Reach::Document => return matches_selector(sel, 0, None, el, ctx),
+        Reach::Inside(h) | Reach::Slotted(h) => (h, false),
+        Reach::Host(h) => (h, true),
+    };
+    let host = host.map(|h| StyloElement::new(el.dom, h, el.store));
+    ctx.with_shadow_host(host, |ctx| {
+        ctx.with_featureless(featureless, |ctx| matches_selector(sel, 0, None, el, ctx))
+    })
 }
 
 /// **Unlayered author declarations BEAT layered ones, regardless of document order** (CSS Cascade 5
@@ -4458,11 +4551,12 @@ fn cascade_pseudo(
         usize,
         ServoArc<stylo::shared_lock::Locked<PropertyDeclarationBlock>>,
     )> = Vec::new();
+    let at = TreeScope::of(el.dom, el.node);
     for i in picked {
         let r = &all[i as usize];
-        if !in_scope(el.dom, el.node, r.scope) {
+        let Some(reach) = reach_of(el.dom, &at, r.scope, r.origin_rank, &r.sel) else {
             continue;
-        }
+        };
         let mut ctx = MatchingContext::new(
             MatchingMode::ForStatelessPseudoElement,
             None,
@@ -4471,12 +4565,17 @@ fn cascade_pseudo(
             NeedsSelectorFlags::No,
             MatchingForInvalidation::No,
         );
-        if matches_selector(&r.sel, 0, None, el, &mut ctx) {
+        if matches_reached(&r.sel, el, &mut ctx, reach) {
             // ⚠ The PSEUDO index does not carry a layer rank yet — `UNLAYERED` for every rule, so
             // this sort behaves exactly as it did before layers were ranked. Stated rather than
             // silently omitted: `@layer { .x::before { … } }` still loses to nothing, which is the
             // pre-t790 behaviour and a named residue, not a claim.
-            winners.push((r.origin_rank, UNLAYERED, r.spec, r.order, r.block.clone()));
+            let rank = if reach.from_inner_tree() {
+                ORIGIN_INNER_TREE
+            } else {
+                r.origin_rank
+            };
+            winners.push((rank, UNLAYERED, r.spec, r.order, r.block.clone()));
         }
     }
     if winners.is_empty() {
@@ -5079,17 +5178,24 @@ fn cascade_one_element(
             .collect()
     });
     let mut bloom: Option<crate::AncBloom> = None;
+    let at = TreeScope::of(dom, node);
+    let mut inner_tree: Vec<ServoArc<stylo::shared_lock::Locked<PropertyDeclarationBlock>>> =
+        Vec::new();
     for &i in candidates.iter() {
         let r = &index.rules[i as usize];
         // A rule that names ancestors is skipped when one of them is nowhere above (the walk up would find none).
         let (req, n) = &anc[i as usize];
-        if *n > 0 && !no_anc_filter() {
+        let Some(reach) = reach_of(dom, &at, r.scope, r.origin_rank, &r.sel) else {
+            continue;
+        };
+        // `::slotted()` names ancestors of the slot, not of this element: no filter for it.
+        if *n > 0 && !no_anc_filter() && !matches!(reach, Reach::Slotted(_)) {
             let b = bloom.get_or_insert_with(|| crate::AncBloom::of_ancestors(dom, node, true));
             if !req[..*n as usize].iter().all(|&t| b.has(t)) {
                 continue;
             }
         }
-        if in_scope(dom, node, r.scope) && matches_selector(&r.sel, 0, None, el, &mut ctx) {
+        if matches_reached(&r.sel, el, &mut ctx, reach) {
             // A rule nested under `@container` applies only if EVERY nesting level has a matching
             // condition (comma list within a level = OR — Stylo's `container_condition_matches`
             // semantics). On the unsized first pass (`!cq_active`) they are held off wholesale:
@@ -5110,8 +5216,15 @@ fn cascade_one_element(
                     continue;
                 }
             }
+            if reach.from_inner_tree() {
+                inner_tree.push(r.block.clone());
+            }
             winners.push((
-                r.origin_rank,
+                if reach.from_inner_tree() {
+                    ORIGIN_INNER_TREE
+                } else {
+                    r.origin_rank
+                },
                 r.layer_rank,
                 r.spec,
                 r.order,
@@ -5226,6 +5339,14 @@ fn cascade_one_element(
     // …and the animation origin above even that (CSS Cascade §6.2) — see `anim_decls`.
     for decl in anim_decls {
         ascending.push((decl, Importance::Normal));
+    }
+    // An inner tree context's `!important` beats the outer tree's, inline included.
+    for block in &inner_tree {
+        for (decl, importance) in block.read_with(guard).declaration_importance_iter() {
+            if importance.important() {
+                ascending.push((decl, importance));
+            }
+        }
     }
     let merged_arc = ServoArc::new(lock.wrap(merge_ascending(&ascending)));
 

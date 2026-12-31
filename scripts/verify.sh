@@ -216,6 +216,7 @@ _launch fh12c cargo test -q -p manuk-page --features stylo,spidermonkey --test f
 _launch fh13a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h13a_data_url_scripts
 _launch fh16a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h16_sheet_scope
 _launch fh16b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h16_var_background
+_launch fh16c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h16b_shadow_cascade
 _launch fh110a cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_disclosure_window_handlers
 _launch fh110b cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_background_clip_text
 _launch fh110c cargo test -q -p manuk-page --features stylo,spidermonkey --test fl_h110_grid_clipped_item
@@ -654,6 +655,11 @@ head_ "FL.H1.2.f · census JS API gaps: SVGAnimatedString, window.name, an Index
 # mapquest.com threw on SVGAnimatedString; mastodon.social's upgrade was killed half way and stayed half-built.
 FH12F=$(_out fh12f | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
 if [ -n "$FH12F" ]; then ok "JS API gaps: $FH12F"; else bad "g_h12f_js_api_gaps failed"; fi
+
+head_ "FL.H1.6.b · the shadow boundary: :host and ::slotted match, document rules stay out, adopted sheets survive"
+# Every web component on the web: hosts rendered unsized, and page CSS restyled their insides.
+FH16C=$(_out fh16c | grep -oE 'test result: ok\. [1-9][0-9]* passed' | head -1)
+if [ -n "$FH16C" ]; then ok "shadow cascade: $FH16C"; else bad "fl_h16b_shadow_cascade failed"; fi
 
 head_ "FL.H1.6 · disabled and shadow-root sheets stay off the document; var() backgrounds paint"
 # developer.chrome.com painted dark, pypi.org lost its hero, fastmail.com was white text on white.

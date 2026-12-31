@@ -12083,10 +12083,8 @@ unsafe fn el_get_attribute_names(cx: *mut RawJSContext, _argc: u32, vp: *mut Val
 // `static styles = css`...`` built a `CSSStyleSheet`, adopted it, and the component rendered its
 // content completely unstyled. Every modern web-component library ships its styles this way.
 //
-// The bridge is deliberately not a second styling path. The sheet's text is materialized into a real
-// `<style>` node inside the root that adopted it, and the ordinary cascade takes it from there —
-// which works precisely because `collect_style_sources` now walks the FLAT tree and can therefore see
-// inside a shadow root at all. One mechanism, reached two ways; not two mechanisms that must agree.
+// The bridge is deliberately not a second styling path: the sheet's text is handed to the ordinary
+// cascade, as `Dom::set_adopted_css` for a shadow root and as a `<style>` node for the document.
 // ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /// The text of one JS `CSSStyleSheet` — whatever `replaceSync`/`replace` stored, plus any rules
@@ -12181,7 +12179,15 @@ unsafe fn el_set_adopted_stylesheets(cx: *mut RawJSContext, argc: u32, vp: *mut 
         }
     }
 
-    // Reuse the `<style>` we wrote last time rather than stacking a new one on every re-adopt —
+    // A shadow root's adopted CSS lives beside the tree: a child node would be deleted by the next
+    // `shadowRoot.innerHTML =` (which every component does on render) and would show in `childNodes`.
+    if (*dom).is_shadow_root(node) {
+        (*dom).set_adopted_css(node, css);
+        *vp = UndefinedValue();
+        return true;
+    }
+
+    // The document's: reuse the `<style>` we wrote last time rather than stacking a new one on every re-adopt —
     // a component that re-renders would otherwise grow one style node per render.
     let existing = (*dom).children(node).find(|&k| {
         (*dom)

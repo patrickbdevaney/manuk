@@ -110260,3 +110260,11 @@ HYPOTHESIS: six census sites each miss one JS API.
 RESULT: partly refuted: h02/h54/h59 were already fixed. mapquest needed SVGAnimatedString and window.name;
 mastodon's upgrade was killed by the script watchdog (a full store write per createIndex) and left a
 half-built database stamped current. React #418 on proton.me remains (FL.H1.2.f.a).
+
+## Tick 1516 — FL.H1.6.b: the shadow tree boundary in the Stylo cascade
+
+TICK SHAPE: bugfix
+HYPOTHESIS: web components render unstyled or leak because the hand-rolled rule index has no tree context.
+RESULT: confirmed. `:host` never matched, document rules crossed into shadow trees, shadow selectors
+climbed out to the host, and `innerHTML =` deleted adopted sheets. Found and not fixed: block
+`::before`/`::after` on an element with block children draws nothing (no shadow DOM involved).

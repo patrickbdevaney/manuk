@@ -5262,8 +5262,7 @@ Gate: `engine/page/tests/fl_h13a_data_url_scripts.rs`.
   `cascade_via_stylo_sized` adds them itself, each with its root as `scope`; `RuleIndex` and
   `PseudoIndex` match a scoped rule only inside that root (`in_scope`). Listed as document sheets,
   pypi.org's donation widget's `.banner { position:fixed; transform:… }` moved the page's hero away.
-  Still open: `:host`/`::slotted` do not match in the Stylo index, document rules still pierce shadow
-  trees, and `shadow.innerHTML =` removes adopted sheets.
+  Closed by FL.H1.6.b, below.
 - `MinimalCascade` has no custom properties, and Stylo's servo build does not hand us background
   images, so a `var()` background painted **nothing**. The raw value is kept (`background_var`) and
   substituted from the element's computed custom properties in the recovery step (`resolve_vars`).
@@ -5286,3 +5285,23 @@ is built with `AllowImportRules::No`: without a loader it can only drop the rule
 was not fetched: the page layer fetched it, and Stylo's parser could not know.
 
 Not covered: `@import` inside a shadow root's `<style>`.
+
+## The shadow boundary in the Stylo rule index (FL.H1.6.b)
+
+`RuleIndex`/`PseudoIndex` match selectors themselves, so the tree-context rules Stylo's own stylist
+applies have to be applied by hand (`reach_of` / `matches_reached` in `stylo_engine.rs`):
+
+- **Document author rules stop at a shadow boundary**; UA rules do not.
+- **A shadow sheet reaches its own tree, its host (`:host` only) and slotted nodes (`::slotted`).**
+  `:host` needs `with_shadow_host` *and* `with_featureless(true)`, or `*` and `div` match the host.
+- **`Element::parent_element` must return `None` for a child of a shadow root.** The selectors crate
+  then reaches the host through `containing_shadow_host`, featureless. Climbing straight to the host
+  let a shadow `div p` match because the *host* was a `div`.
+- **Inner-context declarations rank below the outer tree's author rules** (`ORIGIN_INNER_TREE`), and
+  their `!important` ones are appended last so they beat the outer `!important`.
+- A `<link>` sheet inside a shadow root carries `Stylesheet::scoped_to(root)`.
+- A shadow root's `adoptedStyleSheets` live in `Dom::adopted_css`, **not** in a child `<style>`: the
+  next `innerHTML =` deleted it, and script could see it in `childNodes`. Chrome orders adopted
+  sheets *after* the root's own `<style>` elements. The document's still use a `<style>` node.
+
+Gate: `engine/page/tests/fl_h16b_shadow_cascade.rs` (every number is Chrome 145's).

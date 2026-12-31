@@ -836,9 +836,11 @@ enum StyleSource {
     /// dark theme exactly this way, and we rendered the entire site dark on a light-scheme device.
     /// Every print sheet and every mobile sheet on the web is gated the same way.
     Inline(String, Option<String>),
-    External(String, Option<String>),
-    /// An `@import`ed sheet: its URL and the at-rules wrapping it, outermost first.
-    Import(String, Vec<String>),
+    /// `(url, media, shadow root)` — a `<link>` inside a shadow tree styles that tree only.
+    External(String, Option<String>, Option<NodeId>),
+    /// An `@import`ed sheet: its URL, the at-rules wrapping it (outermost first) and the scope of
+    /// the sheet that imports it.
+    Import(String, Vec<String>, Option<NodeId>),
 }
 
 /// `css` inside each of `wrappers` (outermost first).
@@ -869,6 +871,7 @@ fn expand_imports(
         base: &str,
         external: &HashMap<String, String>,
         conditions: &mut Vec<String>,
+        scope: Option<NodeId>,
         chain: &mut Vec<String>,
         imported: &mut usize,
         out: &mut Vec<StyleSource>,
@@ -900,18 +903,24 @@ fn expand_imports(
             let outer = conditions.len();
             conditions.extend(rule.conditions);
             chain.push(url.clone());
-            walk(text, &url, external, conditions, chain, imported, out);
+            walk(
+                text, &url, external, conditions, scope, chain, imported, out,
+            );
             chain.pop();
-            out.push(StyleSource::Import(url, conditions.clone()));
+            out.push(StyleSource::Import(url, conditions.clone(), scope));
             conditions.truncate(outer);
         }
     }
     let mut out = Vec::with_capacity(sources.len());
     let mut imported = 0;
     for source in sources {
+        let mut scope = None;
         let (css, base, media) = match &source {
             StyleSource::Inline(css, m) => (Some(css), final_url, m),
-            StyleSource::External(url, m) => (external.get(url), url.as_str(), m),
+            StyleSource::External(url, m, s) => {
+                scope = *s;
+                (external.get(url), url.as_str(), m)
+            }
             StyleSource::Import(..) => (None, final_url, &None),
         };
         if let Some(css) = css {
@@ -927,6 +936,7 @@ fn expand_imports(
                 base,
                 external,
                 &mut conditions,
+                scope,
                 &mut Vec::new(),
                 &mut imported,
                 &mut out,
@@ -2120,8 +2130,12 @@ fn cascade_fingerprint(
             StyleSource::Inline(css, m) => (0u8, css, m).hash(&mut h),
             // The URL is not enough: the same href can resolve to different bytes across a load (a
             // 404 the first time, a hit the second). Hash the CONTENT we will actually cascade.
-            StyleSource::External(url, m) => (1u8, url, m, external.get(url)).hash(&mut h),
-            StyleSource::Import(url, w) => (2u8, url, w, external.get(url)).hash(&mut h),
+            StyleSource::External(url, m, s) => {
+                (1u8, url, m, s.map(|n| n.0), external.get(url)).hash(&mut h)
+            }
+            StyleSource::Import(url, w, s) => {
+                (2u8, url, w, s.map(|n| n.0), external.get(url)).hash(&mut h)
+            }
         }
     }
     dom.descendants(dom.root()).count().hash(&mut h);
@@ -2154,14 +2168,14 @@ fn collect_style_sources(dom: &Dom, base: &str) -> Vec<StyleSource> {
     // itself, scoped to their root (`collect_shadow_stylesheets`); listing them here as well applied
     // every one of them to the whole document — pypi.org's donation widget's `.banner` moved the
     // page's own hero off screen.
-    let in_shadow: std::collections::HashSet<NodeId> = dom
+    let in_shadow: std::collections::HashMap<NodeId, NodeId> = dom
         .all_shadow_roots()
         .into_iter()
-        .flat_map(|root| dom.descendants(root))
+        .flat_map(|root| dom.descendants(root).map(move |n| (n, root)))
         .collect();
     for n in dom.flat_descendants(dom.root()) {
         match dom.tag_name(n) {
-            Some("style") if !in_shadow.contains(&n) => {
+            Some("style") if !in_shadow.contains_key(&n) => {
                 let media = dom
                     .element(n)
                     .and_then(|e| e.attr("media"))
@@ -2172,7 +2186,8 @@ fn collect_style_sources(dom: &Dom, base: &str) -> Vec<StyleSource> {
                 if let Some(el) = dom.element(n).filter(|el| link_sheet_applies(el)) {
                     if let Some(href) = el.attr("href").map(str::trim).filter(|h| !h.is_empty()) {
                         let media = el.attr("media").map(str::to_string);
-                        out.push(StyleSource::External(resolve_url(base, href), media));
+                        let scope = in_shadow.get(&n).copied();
+                        out.push(StyleSource::External(resolve_url(base, href), media, scope));
                     }
                 }
             }
@@ -3124,12 +3139,12 @@ fn sheets_of(
             // A sheet that has not arrived (or never will) contributes nothing — the same outcome
             // as before for a genuinely missing sheet, and `failed_css` is what records that it was
             // asked for.
-            StyleSource::External(url, m) => external_css
-                .get(url)
-                .map(|css| Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m))),
-            StyleSource::Import(url, w) => external_css
-                .get(url)
-                .map(|css| Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w))),
+            StyleSource::External(url, m, s) => external_css.get(url).map(|css| {
+                Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m)).scoped_to(*s)
+            }),
+            StyleSource::Import(url, w, s) => external_css.get(url).map(|css| {
+                Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w)).scoped_to(*s)
+            }),
         })
         .collect()
 }
@@ -5853,7 +5868,7 @@ impl Page {
             for url in collect_style_sources(&dom, final_url)
                 .iter()
                 .filter_map(|src| match src {
-                    StyleSource::External(u, _) => Some(u.clone()),
+                    StyleSource::External(u, ..) => Some(u.clone()),
                     _ => None,
                 })
                 .filter(|u| seen.insert(u.clone()))
@@ -14509,12 +14524,12 @@ impl Page {
             .filter_map(|s| match s {
                 // A conditional sheet is wrapped in its own `@media`, so the cascade decides.
                 StyleSource::Inline(css, m) => Some(Stylesheet::parse(&wrap_media(css, m))),
-                StyleSource::External(url, m) => external
-                    .get(url)
-                    .map(|css| Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m))),
-                StyleSource::Import(url, w) => external
-                    .get(url)
-                    .map(|css| Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w))),
+                StyleSource::External(url, m, s) => external.get(url).map(|css| {
+                    Stylesheet::parse(&wrap_media(&css_urls::rebase(css, url), m)).scoped_to(*s)
+                }),
+                StyleSource::Import(url, w, s) => external.get(url).map(|css| {
+                    Stylesheet::parse(&wrap_import(&css_urls::rebase(css, url), w)).scoped_to(*s)
+                }),
             })
             .collect();
         let mut new_styles = cascade_styles(&self.dom, &sheets, viewport_width);
@@ -14596,7 +14611,7 @@ impl Page {
         let ext_urls: Vec<String> = sources
             .iter()
             .filter_map(|s| match s {
-                StyleSource::External(url, _) => Some(url.clone()),
+                StyleSource::External(url, ..) => Some(url.clone()),
                 _ => None,
             })
             .filter(|url| seen.insert(url.clone()))
@@ -14893,7 +14908,7 @@ impl Page {
             // announce itself, it just looks like a page in a different font.
             let (css, base) = match s {
                 StyleSource::Inline(c, _) => (c.clone(), self.final_url.clone()),
-                StyleSource::External(url, _) | StyleSource::Import(url, _) => {
+                StyleSource::External(url, ..) | StyleSource::Import(url, ..) => {
                     (external.get(url).cloned().unwrap_or_default(), url.clone())
                 }
             };
@@ -16093,7 +16108,7 @@ async fn prepare_frame(html: &str, final_url: &str) -> PreparedFrame {
     let urls: Vec<String> = collect_style_sources(&dom, final_url)
         .iter()
         .filter_map(|src| match src {
-            StyleSource::External(u, _) => Some(u.clone()),
+            StyleSource::External(u, ..) => Some(u.clone()),
             _ => None,
         })
         .filter(|u| seen.insert(u.clone()))
@@ -16704,7 +16719,7 @@ async fn prepare_prefetched(html: String, final_url: String, mut csp: Csp) -> Re
     let ext: Vec<String> = collect_style_sources(&dom, &final_url)
         .iter()
         .filter_map(|s| match s {
-            StyleSource::External(u, _) => Some(u.clone()),
+            StyleSource::External(u, ..) => Some(u.clone()),
             _ => None,
         })
         .filter(|u| seen.insert(u.clone()))
