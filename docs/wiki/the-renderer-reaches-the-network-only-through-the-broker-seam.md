@@ -4,7 +4,7 @@ W7.S6.a.a. A sandboxed `manuk-renderer` has no socket (seccomp) and no files (La
 scripts, stylesheets and subresources. `manuk_net::transport` is the seam: when a `Transport` is installed (renderer
 only), the entry points `fetch_from`/`fetch`, `fetch_document`, `fetch_document_or_download`, `post_document`,
 `request_from`/`request`, `cors_preflight`, `fetch_streaming`, `request_streaming`, `fetch_prefix[_until]`,
-`document.cookie`, WebSocket, `localStorage`, IndexedDB and CacheStorage turn their arguments into a serializable `NetReq`, block on the broker socket,
+`document.cookie`, WebSocket, `localStorage`, IndexedDB and CacheStorage turn their arguments into a serializable `NetReq`, send it over the broker socket,
 and rebuild a `Response` from the `NetReply`. The broker (no transport installed) runs `transport::dispatch`, which calls
 the real network code, so cookies, the HTTP cache and the CORS ledger exist in exactly one process.
 
@@ -36,3 +36,16 @@ loop and a callback needs a demultiplexer, not a lock.**
 
 `--bypass-seam=<entry>` (gate only) makes one entry point skip the seam; in a sandboxed renderer it then tries its own
 socket, fails, and that feature goes red (`isolation/tests/seam_state.rs`, `seam_fetch.rs`).
+
+## Requests overlap (FL.H2.g.a)
+
+`Up::Net { id, req }` / `Down::Net { id, reply }`: answers come back in the order fetches finish. The renderer's side is
+`Transport::start` (a future, so `join_all` overlaps and timers fire); the broker admits the request (site checks, on its
+own thread), then runs it on the network runtime (`Fetcher::net_concurrent`), at most 32 on the wire per renderer and 512
+queued. ORB is applied in that task. Because the broker is now legitimately silent-but-busy, the hang deadline counts only
+while the renderer is owed nothing (`await_frame`).
+
+Still served one at a time: `PostDocument`, downloads, cookies, storage, WebSocket and the streaming pair
+(`StreamOpen`/`StreamRecv`), which the renderer drains with blocking `Transport::call`.
+
+Gate: `isolation/tests/parallel_fetch.rs` (five scripts held 1 s: 1.1 s; the serial-fetcher control: 5.1 s).

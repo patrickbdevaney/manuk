@@ -20,6 +20,7 @@ use std::path::Path;
 use std::process::{Child, ExitStatus};
 #[cfg(unix)]
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 use proto::{Down, Up};
 
@@ -84,6 +85,14 @@ pub trait Fetcher {
             Err(e) => NetReply::Err(e),
         }
     }
+    /// FL.H2.g.a: `req` as a future the broker can run while it keeps reading, so one renderer's fetches overlap.
+    /// `None` (the default) serves it on the broker's thread through [`Fetcher::net`].
+    fn net_concurrent(
+        &mut self,
+        _req: &manuk_net::transport::NetReq,
+    ) -> Option<manuk_net::transport::PendingReply> {
+        None
+    }
     /// Like `fetch`, plus the `Content-Type` and whether `X-Content-Type-Options: nosniff` was set (ORB inputs).
     fn fetch_meta(&mut self, url: &str) -> Result<FetchMeta, String> {
         self.fetch(url).map(|(status, body)| FetchMeta {
@@ -111,6 +120,12 @@ impl<F: FnMut(&str) -> Result<(u16, Vec<u8>), String>> Fetcher for F {
 /// `manuk_net` as the broker's network stack.
 pub struct NetFetcher;
 impl Fetcher for NetFetcher {
+    fn net_concurrent(
+        &mut self,
+        req: &manuk_net::transport::NetReq,
+    ) -> Option<manuk_net::transport::PendingReply> {
+        Some(Box::pin(manuk_net::transport::dispatch(req.clone())))
+    }
     fn net(&mut self, req: manuk_net::transport::NetReq) -> manuk_net::transport::NetReply {
         manuk_net::runtime().block_on(manuk_net::transport::dispatch(req))
     }
@@ -155,7 +170,12 @@ pub struct Renderer {
     pub site: String,
     child: Child,
     r: BufReader<Sock>,
-    w: BufWriter<Sock>,
+    /// Shared with the tasks that answer concurrent fetches.
+    w: Arc<Mutex<BufWriter<Sock>>>,
+    /// Concurrent fetches not yet answered, and when the last one was.
+    inflight: Arc<Mutex<InFlight>>,
+    /// At most this many of the renderer's fetches are on the network at once.
+    slots: Arc<tokio::sync::Semaphore>,
     /// Fetches the broker refused (initiator site mismatch) — visible to tests and the audit log.
     pub denied: Vec<String>,
     /// Cross-site responses the broker withheld under ORB (readable types: HTML/XML/JSON).
@@ -172,6 +192,26 @@ pub struct Renderer {
     /// Consumed by the first `PostDocument` this renderer makes, so the POST goes out with that page as the SameSite
     /// initiator even though this fresh renderer never showed it.
     pub post_initiator: Option<String>,
+}
+
+/// Concurrent fetches on the network at once, per renderer.
+const PARALLEL_FETCHES: usize = 32;
+/// Unanswered concurrent requests a renderer may queue before the broker stops reading to serve one itself
+/// (a hostile renderer must not grow the broker without bound).
+const QUEUED_FETCHES: usize = 512;
+
+struct InFlight {
+    n: usize,
+    last_done: std::time::Instant,
+    /// URLs ORB withheld, waiting to join [`Renderer::orb_blocked`].
+    orb_blocked: Vec<String>,
+}
+
+/// A request that passed the site checks.
+struct Admitted {
+    req: manuk_net::transport::NetReq,
+    url: String,
+    cross_site: bool,
 }
 
 /// ORB state of one streamed response (`cross_site` page requests only; documents are navigations).
@@ -270,7 +310,13 @@ impl Renderer {
             site: site.to_string(),
             child,
             r: BufReader::new(broker_end),
-            w,
+            w: Arc::new(Mutex::new(w)),
+            inflight: Arc::new(Mutex::new(InFlight {
+                n: 0,
+                last_done: std::time::Instant::now(),
+                orb_blocked: vec![],
+            })),
+            slots: Arc::new(tokio::sync::Semaphore::new(PARALLEL_FETCHES)),
             denied: vec![],
             post_initiator: None,
             ws_ids: Default::default(),
@@ -313,7 +359,7 @@ impl Renderer {
         }
         self.deadline = d;
         let _ = self.r.get_ref().set_read_timeout(d);
-        let _ = self.w.get_ref().set_write_timeout(d);
+        let _ = self.w.lock().unwrap().get_ref().set_write_timeout(d);
     }
 
     /// A deadline ran out: the renderer is hung. Kill it (SIGKILL also ends a SIGSTOPped process) and say so.
@@ -325,7 +371,8 @@ impl Renderer {
     }
 
     pub fn send(&mut self, m: &Down) -> Result<(), RendererError> {
-        match proto::write(&mut self.w, m) {
+        let written = proto::write(&mut *self.w.lock().unwrap(), m);
+        match written {
             Ok(()) => Ok(()),
             Err(e) if is_timeout(&e) => Err(self.hung()),
             Err(_) => Err(self.dead()),
@@ -357,7 +404,11 @@ impl Renderer {
     ) -> Result<Up, RendererError> {
         self.send(m)?;
         loop {
-            let up: Up = match proto::read(&mut self.r) {
+            self.await_frame()?;
+            let read = proto::read(&mut self.r);
+            let blocked = std::mem::take(&mut self.inflight.lock().unwrap().orb_blocked);
+            self.orb_blocked.extend(blocked);
+            let up: Up = match read {
                 Ok(Some(u)) => u,
                 Err(e) if is_timeout(&e) => return Err(self.hung()),
                 Ok(None) | Err(_) => return Err(self.dead()),
@@ -419,13 +470,112 @@ impl Renderer {
                     };
                     self.send(&reply)?;
                 }
-                Up::Net(req) => {
-                    let reply = self.serve_net(req, fetcher);
-                    self.send(&Down::Net(reply))?;
-                }
+                Up::Net { id, req } => match self.admit(req) {
+                    Err(reply) => self.send(&Down::Net { id, reply })?,
+                    Ok(a) => {
+                        if let Some(a) = self.spawn_fetch(id, a, fetcher) {
+                            let reply = self.serve_admitted(a, fetcher);
+                            self.send(&Down::Net { id, reply })?;
+                        }
+                    }
+                },
                 other => return Ok(other),
             }
         }
+    }
+
+    /// Wait until the renderer has something to read. It is hung only if it stays silent for the whole deadline
+    /// **while owed nothing**: one waiting on the broker's own fetches is not.
+    #[cfg(unix)]
+    fn await_frame(&mut self) -> Result<(), RendererError> {
+        let Some(d) = self.deadline else {
+            return Ok(());
+        };
+        if !self.r.buffer().is_empty() {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        loop {
+            let (owed, last_done) = {
+                let f = self.inflight.lock().unwrap();
+                (f.n > 0, f.last_done)
+            };
+            let quiet = started.max(last_done).elapsed();
+            let wait = if owed {
+                d
+            } else if quiet >= d {
+                return Err(self.hung());
+            } else {
+                d - quiet
+            };
+            let mut fd = libc::pollfd {
+                fd: self.r.get_ref().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let ms = wait.as_millis().clamp(1, i32::MAX as u128) as i32;
+            // Readable, closed or a real error all end the wait: the read reports which.
+            let n = unsafe { libc::poll(&mut fd, 1, ms) };
+            if n > 0
+                || (n < 0
+                    && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted)
+            {
+                return Ok(());
+            }
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn await_frame(&mut self) -> Result<(), RendererError> {
+        Ok(())
+    }
+
+    /// Run `a` on the network runtime and answer `id` when it finishes. Hands `a` back when it has to be served
+    /// here instead (a kind that needs `&mut self`, or a fetcher that is not concurrent).
+    fn spawn_fetch(&mut self, id: u64, a: Admitted, fetcher: &mut dyn Fetcher) -> Option<Admitted> {
+        use manuk_net::transport::{NetReply, NetReq};
+        if !matches!(
+            a.req,
+            NetReq::FetchFrom { .. }
+                | NetReq::FetchDocument { .. }
+                | NetReq::Request { .. }
+                | NetReq::Prefix { .. }
+                | NetReq::CorsPreflight { .. }
+        ) || self.inflight.lock().unwrap().n >= QUEUED_FETCHES
+        {
+            return Some(a);
+        }
+        let Some(fetch) = fetcher.net_concurrent(&a.req) else {
+            return Some(a);
+        };
+        self.inflight.lock().unwrap().n += 1;
+        let (w, inflight, slots) = (self.w.clone(), self.inflight.clone(), self.slots.clone());
+        let Admitted {
+            url, cross_site, ..
+        } = a;
+        manuk_net::runtime().spawn(async move {
+            let _slot = slots.acquire_owned().await;
+            // A second task, so a panic in the fetch is an error reply and not a renderer waiting forever.
+            let mut reply = tokio::spawn(fetch)
+                .await
+                .unwrap_or_else(|e| NetReply::Err(format!("broker fetch failed: {e}")));
+            if let NetReply::Response(r) = &reply {
+                if cross_site && orb_blocks(&r.headers, r.status, &r.body) {
+                    inflight.lock().unwrap().orb_blocked.push(url);
+                    reply = NetReply::Denied("ORB".into());
+                }
+            }
+            // Writing can block: keep it off the async workers.
+            let _ = tokio::task::spawn_blocking(move || {
+                // A failed write means the renderer is gone; its next read says so.
+                let _ = proto::write(&mut *w.lock().unwrap(), &Down::Net { id, reply });
+                let mut f = inflight.lock().unwrap();
+                f.n -= 1;
+                f.last_done = std::time::Instant::now();
+            })
+            .await;
+        });
+        None
     }
 
     /// Re-validate and serve one seam request. The renderer is untrusted (I6): each request must be made on behalf of
@@ -435,6 +585,17 @@ impl Renderer {
         req: manuk_net::transport::NetReq,
         fetcher: &mut dyn Fetcher,
     ) -> manuk_net::transport::NetReply {
+        match self.admit(req) {
+            Ok(a) => self.serve_admitted(a, fetcher),
+            Err(reply) => reply,
+        }
+    }
+
+    /// The site checks: the request, or the refusal to send back.
+    fn admit(
+        &mut self,
+        req: manuk_net::transport::NetReq,
+    ) -> Result<Admitted, manuk_net::transport::NetReply> {
         use manuk_net::transport::{NetReply, NetReq};
         let mut req = req;
         // FL.S1: a cross-site POST navigation. The broker, not the renderer, says who submitted the form.
@@ -497,12 +658,32 @@ impl Renderer {
         );
         if !allowed || (!id_op && url::Url::parse(&url).is_err()) {
             self.denied.push(url);
-            return NetReply::Denied("initiator is not this renderer's site".into());
+            return Err(NetReply::Denied(
+                "initiator is not this renderer's site".into(),
+            ));
         }
         let cross_site = !id_op && !mine(&url);
         if let Some(line) = request_line(&req) {
             self.served.push(line);
         }
+        Ok(Admitted {
+            req,
+            url,
+            cross_site,
+        })
+    }
+
+    fn serve_admitted(
+        &mut self,
+        a: Admitted,
+        fetcher: &mut dyn Fetcher,
+    ) -> manuk_net::transport::NetReply {
+        use manuk_net::transport::{NetReply, NetReq};
+        let Admitted {
+            req,
+            url,
+            cross_site,
+        } = a;
         if let NetReq::StreamRecv { id, .. } = req {
             return self.stream_recv(id, req, fetcher);
         }

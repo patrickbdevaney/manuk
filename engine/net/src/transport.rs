@@ -240,9 +240,18 @@ impl WireResponse {
     }
 }
 
-/// How a renderer reaches the broker. Blocking: the renderer's one socket is the whole channel.
+/// A reply that is still on its way.
+pub type PendingReply = std::pin::Pin<Box<dyn std::future::Future<Output = NetReply> + Send>>;
+
+/// How a renderer reaches the broker.
 pub trait Transport: Send + Sync {
+    /// Send `req` and block until it is answered.
     fn call(&self, req: NetReq) -> NetReply;
+    /// FL.H2.g.a: send `req` and await the answer without holding the thread, so a page's fetches overlap and its
+    /// timers keep firing. The default blocks in [`Transport::call`].
+    fn start(&self, req: NetReq) -> PendingReply {
+        Box::pin(std::future::ready(self.call(req)))
+    }
 }
 
 static TRANSPORT: OnceLock<Arc<dyn Transport>> = OnceLock::new();

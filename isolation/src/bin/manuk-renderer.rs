@@ -5,58 +5,95 @@ use manuk_isolation::proto::{
     self, AgentReply, AgentReq, Down, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
 };
 use manuk_isolation::{sandbox, Sock};
-use manuk_net::transport::{NetReply, NetReq, Transport};
+use manuk_net::transport::{NetReply, NetReq, PendingReply, Transport};
 use manuk_page::Page;
 use manuk_text::FontContext;
+use std::collections::HashMap;
 use std::io::{BufReader, BufWriter};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
-/// The renderer's one socket. A single thread reads it ([`split`]) and routes each frame: `Down::Net` answers to the
-/// seam caller, everything else to the main loop. The engine calls the seam from background tasks too (the WebSocket
-/// pump, a streaming fetch), and a caller reading the socket itself could swallow the broker's next command.
+/// The renderer's one socket. A single thread reads it ([`split`]) and routes each frame: `Down::Net` answers to
+/// whoever asked (by id), everything else to the main loop. The engine calls the seam from background tasks too (the
+/// WebSocket pump, a streaming fetch), and a caller reading the socket itself could swallow the broker's next command.
 struct Chan {
     w: Mutex<BufWriter<Sock>>,
-    /// Held for one whole request/answer: at most one `Net` request is outstanding.
-    net: Mutex<Receiver<NetReply>>,
+    /// The requests awaiting an answer; `None` once the broker's end has closed.
+    waiting: Mutex<Option<HashMap<u64, Waiter>>>,
+    next_id: AtomicU64,
 }
+type Waiter = Box<dyn FnOnce(NetReply) + Send>;
 impl Chan {
     fn send(&self, m: &Up) -> std::io::Result<()> {
         proto::write(&mut *self.w.lock().unwrap(), m)
     }
+
+    /// Send `req`; `done` gets the answer. A closed socket drops `done` uncalled.
+    fn ask(&self, req: NetReq, done: Waiter) {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        match self.waiting.lock().unwrap().as_mut() {
+            Some(w) => w.insert(id, done),
+            None => return,
+        };
+        if self.send(&Up::Net { id, req }).is_err() {
+            if let Some(w) = self.waiting.lock().unwrap().as_mut() {
+                w.remove(&id);
+            }
+        }
+    }
 }
 
-/// Start the reader thread. Both receivers disconnect when the broker's end closes.
+fn closed() -> NetReply {
+    NetReply::Err("broker socket closed".into())
+}
+
+/// Start the reader thread. The main loop's receiver disconnects when the broker's end closes.
 fn split(sock: Sock) -> (Arc<Chan>, Receiver<Down>) {
     let mut r = BufReader::new(sock.try_clone().expect("dup"));
     let (down_tx, down_rx) = channel();
-    let (net_tx, net_rx) = channel();
+    let chan = Arc::new(Chan {
+        w: Mutex::new(BufWriter::new(sock)),
+        waiting: Mutex::new(Some(HashMap::new())),
+        next_id: AtomicU64::new(1),
+    });
+    let routes = chan.clone();
     std::thread::spawn(move || {
         while let Ok(Some(m)) = proto::read::<_, Down>(&mut r) {
-            let sent = match m {
-                Down::Net(reply) => net_tx.send(reply).is_ok(),
-                m => down_tx.send(m).is_ok(),
-            };
-            if !sent {
-                break;
+            match m {
+                Down::Net { id, reply } => {
+                    let done = routes
+                        .waiting
+                        .lock()
+                        .unwrap()
+                        .as_mut()
+                        .and_then(|w| w.remove(&id));
+                    if let Some(done) = done {
+                        done(reply);
+                    }
+                }
+                m => {
+                    if down_tx.send(m).is_err() {
+                        break;
+                    }
+                }
             }
         }
+        // Whoever is still waiting gets "closed".
+        let orphans = routes.waiting.lock().unwrap().take();
+        drop(orphans);
     });
-    let chan = Chan {
-        w: Mutex::new(BufWriter::new(sock)),
-        net: Mutex::new(net_rx),
-    };
-    (Arc::new(chan), down_rx)
+    (chan, down_rx)
 }
 
-/// The renderer's only way to the network: the broker socket. One request, one reply, under one lock.
+/// The renderer's only way to the network: the broker socket. Requests overlap; each gets its own answer.
 struct Seam {
     chan: Arc<Chan>,
     site: String,
 }
-impl Transport for Seam {
-    fn call(&self, mut req: NetReq) -> NetReply {
-        match &mut req {
+impl Seam {
+    fn fill_initiator(&self, req: &mut NetReq) {
+        match req {
             NetReq::StreamOpen { initiator, .. } | NetReq::Prefix { initiator, .. }
                 if initiator.is_empty() =>
             {
@@ -69,18 +106,35 @@ impl Transport for Seam {
             }
             _ => {}
         }
+    }
+}
+impl Transport for Seam {
+    fn call(&self, mut req: NetReq) -> NetReply {
+        self.fill_initiator(&mut req);
         seam_call(&self.chan, req)
+    }
+    fn start(&self, mut req: NetReq) -> PendingReply {
+        self.fill_initiator(&mut req);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.chan.ask(
+            req,
+            Box::new(move |r| {
+                let _ = tx.send(r);
+            }),
+        );
+        Box::pin(async move { rx.await.unwrap_or_else(|_| closed()) })
     }
 }
 
 fn seam_call(chan: &Chan, req: NetReq) -> NetReply {
-    let replies = chan.net.lock().unwrap();
-    if chan.send(&Up::Net(req)).is_err() {
-        return NetReply::Err("broker socket closed".into());
-    }
-    replies
-        .recv()
-        .unwrap_or_else(|_| NetReply::Err("broker socket closed".into()))
+    let (tx, rx) = channel();
+    chan.ask(
+        req,
+        Box::new(move |r| {
+            let _ = tx.send(r);
+        }),
+    );
+    rx.recv().unwrap_or_else(|_| closed())
 }
 
 fn rss_kb() -> u64 {

@@ -4034,6 +4034,7 @@
   - L17 · Streams, downloads, probes (W7.S6.a.a.a.a)
   - L27 · One reader per socket
   - L35 · How the gate can go red
+  - L40 · Requests overlap (FL.H2.g.a)
 
 ## The root element's containing block is the viewport wide and holds the body's margins
 `docs/wiki/the-root-element-s-box-holds-the-body-s-margins.md`
@@ -4211,4 +4212,4 @@
 
 
 ---
-3242 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3243 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

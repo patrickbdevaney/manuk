@@ -33,8 +33,11 @@ pub enum Down {
     FetchProbe {
         url: String,
     },
-    /// The broker's answer to an `Up::Net`.
-    Net(NetReply),
+    /// The broker's answer to the `Up::Net` of the same `id`. Answers come back in the order fetches finish.
+    Net {
+        id: u64,
+        reply: NetReply,
+    },
     /// Test hook: the renderer sends this raw request through the seam (what an exploited renderer would do).
     NetProbe {
         req: NetReq,
@@ -59,7 +62,11 @@ pub enum Up {
         initiator: String,
     },
     /// A network request over the seam (fetch/request/fetch_document/post_document/cors_preflight/request_streaming).
-    Net(NetReq),
+    /// `id` is the renderer's own; several may be outstanding at once (FL.H2.g.a).
+    Net {
+        id: u64,
+        req: NetReq,
+    },
     NetResult(NetReply),
     /// FL.H2.e: a tab load's document has arrived (nothing has run yet). Precedes the `TabReply::Loaded`.
     Commit {

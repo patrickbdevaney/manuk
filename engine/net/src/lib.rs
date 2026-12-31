@@ -1981,10 +1981,11 @@ pub async fn fetch(url: &str) -> Result<Response> {
 /// back to the un-scoped [`fetch`] behaviour rather than dropping the request.
 pub async fn fetch_from(url: &str, initiator: Option<&str>) -> Result<Response> {
     if let Some(t) = transport::active_for("fetch_from") {
-        return transport::response_of(t.call(transport::NetReq::FetchFrom {
+        let req = transport::NetReq::FetchFrom {
             url: url.to_string(),
             initiator: initiator.map(str::to_string),
-        }));
+        };
+        return transport::response_of(t.start(req).await);
     }
     let init = initiator.and_then(|s| Url::parse(s).ok());
     fetch_scoped(url, init.as_ref()).await
@@ -2206,9 +2207,10 @@ pub fn document_timeout() -> std::time::Duration {
 
 pub async fn fetch_document(url: &str) -> Result<Response> {
     if let Some(t) = transport::active_for("fetch_document") {
-        return transport::response_of(t.call(transport::NetReq::FetchDocument {
+        let req = transport::NetReq::FetchDocument {
             url: url.to_string(),
-        }));
+        };
+        return transport::response_of(t.start(req).await);
     }
     fetch_with_deadline(url, document_timeout(), None).await
 }
@@ -2889,11 +2891,12 @@ pub(crate) async fn fetch_prefix_response(
     }
     if let Some(t) = transport::active_for("fetch_prefix") {
         // The early stop (`done`) cannot cross the seam; `max` is small, so the broker reads all of it.
-        let mut r = transport::response_of(t.call(transport::NetReq::Prefix {
+        let req = transport::NetReq::Prefix {
             url: url.into(),
             max: max.min(u32::MAX as usize) as u32,
             initiator: String::new(),
-        }))?;
+        };
+        let mut r = transport::response_of(t.start(req).await)?;
         r.body.truncate(max);
         return Ok(r);
     }
@@ -3238,12 +3241,15 @@ pub async fn cors_preflight(
         return Ok(true);
     }
     if let Some(t) = transport::active_for("cors_preflight") {
-        return match t.call(transport::NetReq::CorsPreflight {
-            page_origin: page_origin.to_string(),
-            url: url.to_string(),
-            method: method.to_string(),
-            headers: headers.to_vec(),
-        }) {
+        return match t
+            .start(transport::NetReq::CorsPreflight {
+                page_origin: page_origin.to_string(),
+                url: url.to_string(),
+                method: method.to_string(),
+                headers: headers.to_vec(),
+            })
+            .await
+        {
             transport::NetReply::Preflight(b) => Ok(b),
             transport::NetReply::Err(e) => bail!("{e}"),
             other => bail!("broker: {other:?}"),
@@ -3296,7 +3302,7 @@ pub async fn request_from(
 ) -> Result<Response> {
     if let Some(t) = transport::active_for("request") {
         return transport::response_of(
-            t.call(transport::NetReq::Request {
+            t.start(transport::NetReq::Request {
                 method: method.to_string(),
                 url: url.to_string(),
                 headers: headers
@@ -3305,7 +3311,8 @@ pub async fn request_from(
                     .collect(),
                 body: body.to_vec(),
                 initiator: initiator.map(str::to_string),
-            }),
+            })
+            .await,
         );
     }
     let u = Url::parse(url).with_context(|| format!("invalid URL: {url}"))?;
