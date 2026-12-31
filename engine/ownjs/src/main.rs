@@ -1,7 +1,13 @@
-//! `ownjs <file.js> [expr]` — run a script, then optionally an expression; prints `RESULT\t<value>\t<ms>` for the last step.
+//! `ownjs [--pre stubs.js] <file.js> [expr]` — run a script, then optionally an expression; prints `RESULT\t<value>\t<ms>` for the last step.
 use std::time::Instant;
 fn main() {
-    let a: Vec<String> = std::env::args().collect();
+    let mut a: Vec<String> = std::env::args().collect();
+    // `--pre FILE`: run FILE in the same global first (host stubs), so the script's own prologue is untouched
+    let mut pre = None;
+    if a.len() > 2 && a[1] == "--pre" {
+        pre = Some(a[2].clone());
+        a.drain(1..3);
+    }
     if a.len() < 2 {
         eprintln!("usage: ownjs <file.js> [expr]");
         std::process::exit(2);
@@ -40,6 +46,16 @@ fn main() {
         std::process::exit(2)
     });
     let mut vm = ownjs::Vm::new();
+    if let Some(p) = pre {
+        let pre_src = std::fs::read_to_string(&p).unwrap_or_else(|e| {
+            eprintln!("{}: {}", p, e);
+            std::process::exit(2)
+        });
+        if let Err(e) = vm.eval(&pre_src) {
+            println!("ERROR\tin --pre file: {}", e);
+            std::process::exit(3);
+        }
+    }
     let t = Instant::now();
     let mut r = vm.eval(&src);
     if let (Ok(_), Some(e)) = (&r, a.get(2)) {

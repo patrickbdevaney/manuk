@@ -3743,6 +3743,7 @@ dependencies = [
  "manuk-layout",
  "manuk-media",
  "manuk-net",
+ "manuk-ownjs",
  "manuk-text",
  "mozjs",
  "serde_json",

@@ -79,6 +79,8 @@ pub trait JsEngine {
     fn shutdown(&self);
 }
 
+pub mod ownjs_engine;
+
 /// The default runtime: executes nothing. Correct for the GUI-only, no-JS phase —
 /// `<script>` content is parsed into the DOM but not run.
 #[derive(Debug, Default)]

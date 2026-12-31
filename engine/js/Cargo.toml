@@ -35,6 +35,8 @@ spidermonkey-noicu = ["_sm", "mozjs/jit", "mozjs/libz-sys"]
 [dependencies]
 tiny-skia.workspace = true
 manuk-dom.workspace = true
+# FL.D1.1.c: our own engine behind the same `JsEngine` boundary (`ownjs_engine`). Not the default.
+manuk-ownjs = { path = "../ownjs" }
 # The in-process accessibility tree, for `__axRoleName` — the WPT accname/wai-aria suites read a
 # computed role and accessible name that only this crate can answer. `manuk-a11y` depends on
 # `manuk-dom`/`manuk-html` only, so this adds no cycle.

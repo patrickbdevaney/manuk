@@ -1,16 +1,16 @@
 construct	occurrences	chrome_ver
-new	420	145.0.7632.116
-try/catch	309	145.0.7632.116
-Object.defineProperty	212	145.0.7632.116
-Promise	171	145.0.7632.116
-regex literal	109	145.0.7632.116
-in operator	86	145.0.7632.116
-computed key / Symbol	58	145.0.7632.116
+new	425	145.0.7632.116
+try/catch	311	145.0.7632.116
+Object.defineProperty	217	145.0.7632.116
+Promise	172	145.0.7632.116
+regex literal	110	145.0.7632.116
+in operator	89	145.0.7632.116
+computed key / Symbol	60	145.0.7632.116
 for-in/of	40	145.0.7632.116
 instanceof	33	145.0.7632.116
 JSON	31	145.0.7632.116
+delete	29	145.0.7632.116
 Proxy/Reflect	29	145.0.7632.116
-delete	28	145.0.7632.116
 getter/setter	26	145.0.7632.116
 Map/Set/WeakMap	23	145.0.7632.116
 object method shorthand	8	145.0.7632.116
