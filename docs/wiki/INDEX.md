@@ -3350,6 +3350,7 @@
   - L91 · Block scope and arrows (FL.J1.d.e)
   - L97 · Host seam (FL.D1.1.c)
   - L102 · FL.J1.1: Proxy, new.target, Date, Promise, typed arrays (all 19 preludes run)
+  - L110 · FL.J1.d.f: destructuring
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4234,4 +4235,4 @@
 
 
 ---
-3257 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3258 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

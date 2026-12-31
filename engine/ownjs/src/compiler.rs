@@ -335,6 +335,26 @@ pub enum Op {
         k: u16,
     },
     ThrowConst,
+    /// TypeError if `s` is undefined or null (an object pattern's value)
+    RequireObj {
+        s: u16,
+    },
+    /// copy the own enumerable properties of `s` into `o`, except the keys in the array `ex`
+    RestProps {
+        o: u16,
+        s: u16,
+        ex: u16,
+    },
+    /// the next value of the iterator at `it`, or undefined once it is done
+    IterStep {
+        d: u16,
+        it: u16,
+    },
+    /// an array of the values the iterator at `it` still has; uses `d + 1` as scratch
+    IterRest {
+        d: u16,
+        it: u16,
+    },
     ToStr {
         d: u16,
         a: u16,
@@ -514,6 +534,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         | Expr::This
         | Expr::NewTarget
         | Expr::Hole
+        | Expr::TrailingComma
         | Expr::TemplateObj(..) => {}
     }
 }
@@ -521,7 +542,12 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
     match s {
         Stmt::Var(v) | Stmt::Lexical(_, v) => {
             for (n, e) in v {
-                refs.insert(n.clone());
+                match n {
+                    Binding::Name(n) => {
+                        refs.insert(n.clone());
+                    }
+                    Binding::Pattern(p) => walk_expr(p, refs, kids),
+                }
                 if let Some(e) = e {
                     walk_expr(e, refs, kids);
                 }
@@ -586,6 +612,26 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         }
         Stmt::Label(_, s) => walk_stmt(s, refs, kids),
         Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty => {}
+    }
+}
+/// how a pattern writes the names it binds
+#[derive(Clone, Copy)]
+enum Mode {
+    Assign,
+    Var,
+    Lexical,
+}
+/// an evaluated pattern target
+enum Ref<'e> {
+    Name(&'e String),
+    Prop(u16, &'e str),
+    Elem(u16, u16),
+    Pattern(&'e Expr),
+}
+fn split_default(e: &Expr) -> (&Expr, Option<&Expr>) {
+    match e {
+        Expr::Assign("=", t, d) => (t, Some(d)),
+        e => (e, None),
     }
 }
 /// Capture analysis. Returns the free names of the function; records, per function, which of its own
@@ -680,7 +726,7 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     let mut globals = HashMap::new();
     for s in body {
         if let Stmt::Lexical(konst, v) = s {
-            for (n, _) in v {
+            for n in v.iter().flat_map(|d| d.0.names()) {
                 globals.insert(n.clone(), (*konst, false));
             }
         }
@@ -731,11 +777,12 @@ fn hoist(
         match s {
             Stmt::Lexical(_, v) => lex.extend(
                 v.iter()
-                    .map(|d| d.0.clone())
-                    .filter(|n| crate::scope::is_block_name(n)),
+                    .flat_map(|d| d.0.names())
+                    .filter(|n| crate::scope::is_block_name(n))
+                    .cloned(),
             ),
             Stmt::Var(v) => {
-                for (n, _) in v {
+                for n in v.iter().flat_map(|d| d.0.names()) {
                     if !vars.contains(n) {
                         vars.push(n.clone());
                     }
@@ -802,6 +849,7 @@ fn simple(e: &Expr) -> bool {
         | Expr::NewTarget
         | Expr::Ident(_)
         | Expr::Hole
+        | Expr::TrailingComma
         | Expr::TemplateObj(..) => true,
         Expr::Bin(_, a, b) => simple(a) && simple(b),
         Expr::Unary(op, a) => *op != "tostring" && simple(a),
@@ -1107,8 +1155,9 @@ impl<'a> Cx<'a> {
         let mut decls: Vec<(&String, bool)> = vec![];
         for s in stmts {
             if let Stmt::Lexical(konst, v) = s {
-                let names = v.iter().filter(|d| crate::scope::is_block_name(&d.0));
-                decls.extend(names.map(|d| (&d.0, *konst)));
+                let names = v.iter().flat_map(|d| d.0.names());
+                let names = names.filter(|n| crate::scope::is_block_name(n));
+                decls.extend(names.map(|n| (n, *konst)));
             }
         }
         if decls.is_empty() {
@@ -1279,21 +1328,28 @@ impl<'a> Cx<'a> {
                 self.expr_stmt(e)?;
             }
             Stmt::Var(v) => {
-                for (n, init) in v {
+                for (b, init) in v {
                     if let Some(e) = init {
-                        match self.place(n)? {
-                            Place::Local(r) => {
+                        match b {
+                            Binding::Name(n) => match self.place(n)? {
+                                Place::Local(r) => {
+                                    self.expr_into(e, r)?;
+                                }
+                                Place::Global(g) => {
+                                    let r = self.expr(e, None)?;
+                                    let ic = self.vm.new_ic(&g);
+                                    self.emit(Op::SetGlobal { s: r, ic });
+                                }
+                                Place::Env { hops, idx } => {
+                                    let r = self.expr(e, None)?;
+                                    let e = self.env_at(hops)?;
+                                    self.emit(Op::SetEnv { e, i: idx, s: r });
+                                }
+                            },
+                            Binding::Pattern(p) => {
+                                let r = self.temp()?;
                                 self.expr_into(e, r)?;
-                            }
-                            Place::Global(g) => {
-                                let r = self.expr(e, None)?;
-                                let ic = self.vm.new_ic(&g);
-                                self.emit(Op::SetGlobal { s: r, ic });
-                            }
-                            Place::Env { hops, idx } => {
-                                let r = self.expr(e, None)?;
-                                let e = self.env_at(hops)?;
-                                self.emit(Op::SetEnv { e, i: idx, s: r });
+                                self.destructure(p, r, Mode::Var)?;
                             }
                         }
                         self.reset_temps();
@@ -1302,22 +1358,22 @@ impl<'a> Cx<'a> {
             }
             Stmt::Block(b) => self.block_body(b)?,
             Stmt::Lexical(_, v) => {
-                for (n, init) in v {
-                    let r = match init {
-                        Some(e) => self.expr(e, None)?,
-                        None => {
-                            let t = self.temp()?;
-                            self.emit(Op::LoadUndef { d: t });
-                            t
+                for (b, init) in v {
+                    match (b, init) {
+                        (Binding::Name(n), Some(e)) => {
+                            let r = self.expr(e, None)?;
+                            self.init_lexical(n, r)?;
                         }
-                    };
-                    self.store(n, r)?;
-                    // (a `switch` clears the flag again: its cases can jump over a declaration)
-                    if let Some(l) = self.f().lex.get_mut(n) {
-                        l.init = true;
-                    } else if let Some(g) = self.globals.get_mut(n) {
-                        if self.fns.len() == 1 {
-                            g.1 = true;
+                        (Binding::Name(n), None) => {
+                            let r = self.temp()?;
+                            self.emit(Op::LoadUndef { d: r });
+                            self.init_lexical(n, r)?;
+                        }
+                        (Binding::Pattern(p), init) => {
+                            let r = self.temp()?;
+                            let e = init.as_ref().ok_or("internal: pattern without a value")?;
+                            self.expr_into(e, r)?;
+                            self.destructure(p, r, Mode::Lexical)?;
                         }
                     }
                     self.reset_temps();
@@ -1556,7 +1612,7 @@ impl<'a> Cx<'a> {
                 }
                 let lexical: Vec<String> = all()
                     .filter_map(|s| match s {
-                        Stmt::Lexical(_, v) => Some(v.iter().map(|d| d.0.clone())),
+                        Stmt::Lexical(_, v) => Some(v.iter().flat_map(|d| d.0.names()).cloned()),
                         _ => None,
                     })
                     .flatten()
@@ -1628,6 +1684,166 @@ impl<'a> Cx<'a> {
                 self.f().loops[idx].conts.push(j);
             }
             Stmt::Label(..) => self.labelled(s)?,
+        }
+        Ok(())
+    }
+    /// initialize the `let`/`const` binding `n` with register `r`
+    fn init_lexical(&mut self, n: &str, r: u16) -> R<()> {
+        self.store(n, r)?;
+        // (a `switch` clears the flag again: its cases can jump over a declaration)
+        if let Some(l) = self.f().lex.get_mut(n) {
+            l.init = true;
+        } else if let Some(g) = self.globals.get_mut(n) {
+            if self.fns.len() == 1 {
+                g.1 = true;
+            }
+        }
+        Ok(())
+    }
+    /// Destructure the value in register `v` (a temporary nothing else writes) into the pattern `pat`.
+    fn destructure(&mut self, pat: &Expr, v: u16, mode: Mode) -> R<()> {
+        match pat {
+            Expr::Obj(props) => self.destructure_object(props, v, mode),
+            Expr::Arr(items) => self.destructure_array(items, v, mode),
+            _ => Err("internal: not a pattern".into()),
+        }
+    }
+    fn destructure_object(&mut self, props: &[Prop], v: u16, mode: Mode) -> R<()> {
+        self.emit(Op::RequireObj { s: v });
+        // the keys already read, which a `...rest` leaves out
+        let taken = match props.last() {
+            Some(p) if p.kind == 3 => {
+                let d = self.temp()?;
+                self.emit(Op::NewArr { d });
+                Some(d)
+            }
+            _ => None,
+        };
+        for Prop { key, val, kind } in props {
+            let save = self.f().next;
+            if *kind == 3 {
+                let r = self.pattern_ref(val)?;
+                let got = self.temp()?;
+                self.emit(Op::NewObj { d: got });
+                let ex = taken.ok_or("internal: rest without keys")?;
+                self.emit(Op::RestProps { o: got, s: v, ex });
+                self.store_ref(r, got, mode)?;
+                self.f().next = save;
+                continue;
+            }
+            let kr = self.temp()?;
+            match key {
+                Key::Name(k) => {
+                    let s = self.vm.new_string(k.clone());
+                    let k = self.konst(s)?;
+                    self.emit(Op::LoadK { d: kr, k });
+                }
+                Key::Computed(k) => {
+                    let a = self.expr(k, None)?;
+                    self.emit(Op::ToKey { d: kr, a });
+                }
+            }
+            if let Some(a) = taken {
+                self.emit(Op::ArrPush { a, s: kr });
+            }
+            let (target, default) = split_default(val);
+            let r = self.pattern_ref(target)?;
+            let got = self.temp()?;
+            self.emit(Op::GetElem {
+                d: got,
+                o: v,
+                k: kr,
+            });
+            self.apply_default(got, default)?;
+            self.store_ref(r, got, mode)?;
+            self.f().next = save;
+        }
+        Ok(())
+    }
+    fn destructure_array(&mut self, items: &[Expr], v: u16, mode: Mode) -> R<()> {
+        let it = self.temps(2)?;
+        let rexc = self.temp()?;
+        self.emit(Op::GetIter { d: it, o: v });
+        // a throw from a target, a default or a nested pattern closes the iterator
+        let enter = self.emit(Op::TryEnter { r: rexc, t: 0 });
+        for item in items {
+            let save = self.f().next;
+            match item {
+                Expr::Hole => {
+                    let d = self.temp()?;
+                    self.emit(Op::IterStep { d, it });
+                }
+                Expr::Spread(t) => {
+                    let r = self.pattern_ref(t)?;
+                    // the second register is the VM's scratch slot
+                    let d = self.temps(2)?;
+                    self.emit(Op::IterRest { d, it });
+                    self.store_ref(r, d, mode)?;
+                }
+                item => {
+                    let (target, default) = split_default(item);
+                    let r = self.pattern_ref(target)?;
+                    let d = self.temp()?;
+                    self.emit(Op::IterStep { d, it });
+                    self.apply_default(d, default)?;
+                    self.store_ref(r, d, mode)?;
+                }
+            }
+            self.f().next = save;
+        }
+        self.emit(Op::TryLeave);
+        self.emit(Op::IterClose { it, quiet: false });
+        let end = self.emit(Op::Jmp { t: 0 });
+        self.patch_here(vec![enter])?;
+        self.emit(Op::IterClose { it, quiet: true });
+        self.emit(Op::Throw { r: rexc });
+        self.patch_here(vec![end])
+    }
+    /// evaluate the object and key of a pattern target, which happens before its value is fetched
+    fn pattern_ref<'e>(&mut self, t: &'e Expr) -> R<Ref<'e>> {
+        Ok(match t {
+            Expr::Ident(n) => Ref::Name(n),
+            Expr::Member(o, name) => {
+                let obj = self.temp()?;
+                self.expr_into(o, obj)?;
+                Ref::Prop(obj, name)
+            }
+            Expr::Index(o, k) => {
+                let obj = self.temp()?;
+                self.expr_into(o, obj)?;
+                let key = self.temp()?;
+                self.expr_into(k, key)?;
+                Ref::Elem(obj, key)
+            }
+            p => Ref::Pattern(p),
+        })
+    }
+    fn apply_default(&mut self, v: u16, default: Option<&Expr>) -> R<()> {
+        let Some(e) = default else { return Ok(()) };
+        let save = self.f().next;
+        let c = self.temp()?;
+        self.emit(Op::LoadUndef { d: c });
+        self.emit(Op::SEq { d: c, a: v, b: c });
+        let skip = self.emit(Op::JmpF { c, t: 0 });
+        self.expr_into(e, v)?;
+        self.f().next = save;
+        self.patch_here(vec![skip])
+    }
+    fn store_ref(&mut self, r: Ref, v: u16, mode: Mode) -> R<()> {
+        match r {
+            Ref::Name(n) => match mode {
+                Mode::Assign => self.assign_from(&Expr::Ident(n.clone()), v)?,
+                Mode::Var => self.store(n, v)?,
+                Mode::Lexical => self.init_lexical(n, v)?,
+            },
+            Ref::Prop(o, name) => {
+                let ic = self.vm.new_ic(name);
+                self.emit(Op::SetProp { o, s: v, ic });
+            }
+            Ref::Elem(o, k) => {
+                self.emit(Op::SetElem { o, k, s: v });
+            }
+            Ref::Pattern(p) => self.destructure(p, v, mode)?,
         }
         Ok(())
     }
@@ -2032,6 +2248,13 @@ impl<'a> Cx<'a> {
                 let d = self.fresh_for_literal(dst)?;
                 self.emit(Op::NewObj { d });
                 for Prop { key, val, kind } in props {
+                    match kind {
+                        4 => {
+                            return Err("SyntaxError: Invalid shorthand property initializer".into())
+                        }
+                        5 => continue,
+                        _ => {}
+                    }
                     let save = self.f().next;
                     let k = match key {
                         Key::Name(k) => k,
@@ -2187,6 +2410,7 @@ impl<'a> Cx<'a> {
                 Ok(d)
             }
             Expr::Spread(_) => Err("SyntaxError: unexpected '...'".into()),
+            Expr::TrailingComma => Err("internal: stray trailing comma".into()),
             Expr::Delete(x) => {
                 let d = d!();
                 let save = self.f().next;
@@ -2354,6 +2578,7 @@ impl<'a> Cx<'a> {
         for it in items {
             let save = self.f().next;
             match it {
+                Expr::TrailingComma => {}
                 Expr::Spread(x) => {
                     let r = self.expr(x, None)?;
                     self.emit(Op::Spread { a: d, s: r });
@@ -2385,6 +2610,15 @@ impl<'a> Cx<'a> {
     }
     fn assign(&mut self, op: &'static str, target: &Expr, val: &Expr, dst: Option<u16>) -> R<u16> {
         let bop = &op[..op.len() - 1];
+        if let Expr::Arr(_) | Expr::Obj(_) = target {
+            // the value of the expression is the right-hand side, which targets cannot change
+            let v = self.temp()?;
+            self.expr_into(val, v)?;
+            let save = self.f().next;
+            self.destructure(target, v, Mode::Assign)?;
+            self.f().next = save;
+            return self.finish_value(dst, v);
+        }
         if let Expr::Ident(n) = target {
             match self.lexical(n) {
                 // `const`, or a binding that may still be in its dead zone
@@ -2535,6 +2769,12 @@ impl<'a> Cx<'a> {
     /// store register `v` into an assignment target (for-in variable)
     fn assign_from(&mut self, target: &Expr, v: u16) -> R<()> {
         match target {
+            Expr::Arr(_) | Expr::Obj(_) => {
+                // a copy: `v` may be a loop variable that the pattern assigns
+                let t = self.temp()?;
+                self.emit(Op::Move { d: t, s: v });
+                self.destructure(target, t, Mode::Assign)?;
+            }
             Expr::Ident(n) if self.lexical(n).map_or(false, |l| l.0 || l.1) => {
                 let (konst, check) = self.lexical(n).unwrap_or_default();
                 if check {

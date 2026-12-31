@@ -15,6 +15,8 @@ pub enum Expr {
     Hole,
     /// `...x` in an array literal or an argument list
     Spread(Box<Expr>),
+    /// marks a comma between a final `...x` and `]`: the literal ignores it, a pattern rejects it
+    TrailingComma,
     Obj(Vec<Prop>),
     /// the frozen strings array a tagged template passes to its tag, one per site
     TemplateObj(Vec<Option<JsString>>, Vec<JsString>),
@@ -37,7 +39,8 @@ pub enum Expr {
         target: Box<Expr>,
     },
 }
-/// an object-literal member: kind 0 = init, 1 = getter, 2 = setter, 3 = `...value` (no key)
+/// an object-literal member: kind 0 = init, 1 = getter, 2 = setter, 3 = `...value` (no key),
+/// 4 = `name = default` (only valid once it became a pattern), 5 = comma after a final `...value`
 #[derive(Debug, Clone)]
 pub struct Prop {
     pub key: Key,
@@ -49,11 +52,38 @@ pub enum Key {
     Name(JsString),
     Computed(Box<Expr>),
 }
+/// What a declaration binds. A pattern is the literal it was written as (`Expr::Arr` / `Expr::Obj`), checked by
+/// the parser: elements are targets, `Assign("=", target, default)`, `Hole` or a final `Spread`.
+#[derive(Debug, Clone)]
+pub enum Binding {
+    Name(String),
+    Pattern(Box<Expr>),
+}
+impl Binding {
+    /// every name this binds, in source order
+    pub fn names(&self) -> Vec<&String> {
+        let mut out = vec![];
+        match self {
+            Binding::Name(n) => out.push(n),
+            Binding::Pattern(p) => pattern_names(p, &mut out),
+        }
+        out
+    }
+}
+fn pattern_names<'a>(e: &'a Expr, out: &mut Vec<&'a String>) {
+    match e {
+        Expr::Ident(n) => out.push(n),
+        Expr::Assign(_, t, _) | Expr::Spread(t) => pattern_names(t, out),
+        Expr::Arr(v) => v.iter().for_each(|x| pattern_names(x, out)),
+        Expr::Obj(v) => v.iter().for_each(|p| pattern_names(&p.val, out)),
+        _ => {}
+    }
+}
 #[derive(Debug, Clone)]
 pub enum Stmt {
-    Var(Vec<(String, Option<Expr>)>),
+    Var(Vec<(Binding, Option<Expr>)>),
     /// `let` (false) / `const` (true); `scope::resolve` renames block-scoped names to be unique
-    Lexical(bool, Vec<(String, Option<Expr>)>),
+    Lexical(bool, Vec<(Binding, Option<Expr>)>),
     Expr(Expr),
     If(Expr, Box<Stmt>, Option<Box<Stmt>>),
     For(Option<Box<Stmt>>, Option<Expr>, Option<Expr>, Box<Stmt>),

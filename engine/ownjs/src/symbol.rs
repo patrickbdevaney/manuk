@@ -393,6 +393,31 @@ impl Vm {
         }
     }
 
+    /// `[a, ...rest]`: the remaining values of the iterator at register `at`, using register `tmp`
+    #[inline(never)]
+    pub(super) fn iter_rest(&mut self, tmp: usize, at: usize) -> R<Value> {
+        let arr = self.new_array(vec![]);
+        let mark = self.roots.len();
+        self.roots.push(arr);
+        while !self.regs[at].is_undef() {
+            match self.iter_next_op(tmp, at) {
+                Ok(true) => {
+                    let x = self.regs[tmp];
+                    if let Kind::Array(out) = &mut self.heap.obj_mut(arr.handle()).kind {
+                        out.push(x);
+                    }
+                }
+                Ok(false) => self.regs[at] = UNDEF,
+                Err(e) => {
+                    self.roots.truncate(mark);
+                    return Err(e);
+                }
+            }
+        }
+        self.roots.truncate(mark);
+        Ok(arr)
+    }
+
     /// `[...v]`: append to the array `arr`
     #[inline(never)]
     pub(super) fn spread_into(&mut self, arr: Value, v: Value) -> R<()> {
@@ -407,6 +432,27 @@ impl Vm {
     /// CopyDataProperties: `{...from}`
     #[inline(never)]
     pub(super) fn copy_props(&mut self, to: Value, from: Value) -> R<()> {
+        self.copy_props_except(to, from, &[])
+    }
+
+    /// `{a, ...rest}`: CopyDataProperties without the keys in the array `ex`
+    #[inline(never)]
+    pub(super) fn rest_props(&mut self, to: Value, from: Value, ex: Value) -> R<()> {
+        let keys = match &self.heap.obj(ex.handle()).kind {
+            Kind::Array(a) => a.clone(),
+            _ => Default::default(),
+        };
+        let mut skip = vec![];
+        for k in keys.iter() {
+            skip.push(self.key_atom_r(*k)?);
+        }
+        self.copy_props_except(to, from, &skip)
+    }
+
+    fn copy_props_except(&mut self, to: Value, from: Value, skip: &[u32]) -> R<()> {
+        if self.proxy_parts(from).is_some() {
+            return self.copy_proxy_props(to, from, skip);
+        }
         let mut atoms = vec![];
         if from.is_str() {
             let n = self.heap.str_len(from.handle());
@@ -419,6 +465,9 @@ impl Vm {
             atoms.extend(self.own_sym_atoms(h, false));
         }
         for a in atoms {
+            if skip.contains(&a) {
+                continue;
+            }
             let v = self.get_prop_slow(from, a, None)?;
             self.define_own(to.handle(), a, v, 0);
         }

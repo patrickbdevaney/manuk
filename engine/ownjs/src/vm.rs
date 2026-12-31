@@ -2083,6 +2083,34 @@ impl Vm {
                         self.iter_close(iter, quiet)?;
                     }
                 }
+                Op::RequireObj { s } => {
+                    let v = r!(s);
+                    if v.is_undef() || v.is_null() {
+                        return Err(format!(
+                            "TypeError: Cannot destructure '{}' as it has no properties",
+                            self.display(v)
+                        ));
+                    }
+                }
+                Op::RestProps { o, s, ex } => {
+                    maybe_gc!();
+                    let (to, from, ex) = (r!(o), r!(s), r!(ex));
+                    self.rest_props(to, from, ex)?;
+                }
+                // a finished iterator is marked by an undefined iterator register
+                Op::IterStep { d, it } => {
+                    maybe_gc!();
+                    if r!(it).is_undef()
+                        || !self.iter_next_op(base + d as usize, base + it as usize)?
+                    {
+                        r!(it) = UNDEF;
+                        r!(d) = UNDEF;
+                    }
+                }
+                Op::IterRest { d, it } => {
+                    maybe_gc!();
+                    r!(d) = self.iter_rest(base + d as usize + 1, base + it as usize)?;
+                }
                 Op::CopyProps { o, s } => {
                     maybe_gc!();
                     let (to, from) = (r!(o), r!(s));

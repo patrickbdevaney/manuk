@@ -21,6 +21,67 @@ pub fn parse(src: &str) -> R<Vec<Stmt>> {
     crate::scope::resolve(&mut v)?;
     Ok(v)
 }
+fn bad_target() -> String {
+    "SyntaxError: Invalid destructuring assignment target".into()
+}
+/// Turn an array or object literal into a destructuring pattern, or report why it is not one. `binding`: a
+/// declaration or parameter, where the targets must be names.
+fn to_pattern(e: Expr, binding: bool) -> R<Expr> {
+    match e {
+        Expr::Arr(v) => {
+            let n = v.len();
+            let v = v.into_iter().enumerate().map(|(i, x)| match x {
+                Expr::Hole => Ok(Expr::Hole),
+                Expr::Spread(t) if i + 1 == n && !matches!(*t, Expr::Assign(..)) => {
+                    Ok(Expr::Spread(Box::new(target(*t, binding)?)))
+                }
+                Expr::Spread(_) | Expr::TrailingComma => {
+                    Err("SyntaxError: Rest element must be last element".into())
+                }
+                x => element(x, binding),
+            });
+            Ok(Expr::Arr(v.collect::<R<_>>()?))
+        }
+        Expr::Obj(v) => {
+            let n = v.len();
+            let v = v.into_iter().enumerate().map(|(i, p)| {
+                let Prop { key, val, kind } = p;
+                let (val, kind) = match kind {
+                    0 | 4 => (element(val, binding)?, 0),
+                    3 if i + 1 == n && !matches!(val, Expr::Arr(_) | Expr::Obj(_)) => {
+                        (target(val, binding)?, 3)
+                    }
+                    3 | 5 => return Err("SyntaxError: Rest element must be last element".into()),
+                    _ => return Err(bad_target()),
+                };
+                Ok(Prop { key, val, kind })
+            });
+            Ok(Expr::Obj(v.collect::<R<_>>()?))
+        }
+        _ => Err(bad_target()),
+    }
+}
+/// a pattern element: a target with an optional default
+fn element(e: Expr, binding: bool) -> R<Expr> {
+    match e {
+        Expr::Assign("=", t, mut d) => {
+            let t = target(*t, binding)?;
+            if let Expr::Ident(n) = &t {
+                name_fn(&mut d, n);
+            }
+            Ok(Expr::Assign("=", Box::new(t), d))
+        }
+        e => target(e, binding),
+    }
+}
+fn target(e: Expr, binding: bool) -> R<Expr> {
+    match e {
+        Expr::Ident(_) => Ok(e),
+        Expr::Arr(_) | Expr::Obj(_) => to_pattern(e, binding),
+        Expr::Member(..) | Expr::Index(..) if !binding => Ok(e),
+        _ => Err(bad_target()),
+    }
+}
 /// an anonymous function takes the name of the binding or property it initializes
 fn name_fn(e: &mut Expr, name: &str) {
     if let Expr::Func(f) = e {
@@ -97,6 +158,19 @@ impl Parser {
             t => Err(format!("expected identifier, found {:?}", t)),
         }
     }
+    /// a name or a destructuring pattern being declared
+    fn binding(&mut self) -> R<Binding> {
+        if self.is_p("[") || self.is_p("{") {
+            let e = self.primary()?;
+            Ok(Binding::Pattern(Box::new(to_pattern(e, true)?)))
+        } else {
+            Ok(Binding::Name(self.ident()?))
+        }
+    }
+    fn fresh(&mut self, what: &str) -> String {
+        self.hidden += 1;
+        format!("%{}{}", what, self.hidden)
+    }
     fn semi(&mut self) -> R<()> {
         if self.eat_p(";") || self.is_p("}") || self.peek() == &Tok::Eof || self.t[self.p].nl {
             Ok(())
@@ -137,33 +211,58 @@ impl Parser {
     }
     /// parameter list and body, from the `(`
     fn func_rest(&mut self, name: Option<String>) -> R<Rc<FuncDef>> {
-        let (params, rest, defaults, length) = self.params()?;
+        let (params, rest, inits, length) = self.params()?;
         let body = self.func_body()?;
         Ok(Self::func_def(
-            name, params, rest, defaults, length, body, false,
+            name, params, rest, inits, length, body, false,
         ))
     }
+    /// The parameter names (a pattern gets a hidden one), the rest name, the statements that apply defaults and
+    /// destructure (in parameter order) and the `length`.
     #[allow(clippy::type_complexity)]
-    fn params(&mut self) -> R<(Vec<String>, Option<String>, Vec<(String, Expr)>, usize)> {
+    fn params(&mut self) -> R<(Vec<String>, Option<String>, Vec<Stmt>, usize)> {
         self.expect("(")?;
         let mut params: Vec<String> = vec![];
         let mut rest = None;
-        let mut defaults = vec![];
+        let mut inits = vec![];
         let mut length = None;
+        let mut bound: Vec<String> = vec![];
+        let mut destructures = false;
         while !self.is_p(")") {
-            if self.eat_p("...") {
-                rest = Some(self.ident()?);
-                break;
-            }
-            let n = self.ident()?;
-            if self.eat_p("=") {
+            let is_rest = self.eat_p("...");
+            let b = self.binding()?;
+            bound.extend(b.names().into_iter().cloned());
+            let (n, pattern) = match b {
+                Binding::Name(n) => (n, None),
+                p => {
+                    destructures = true;
+                    (self.fresh("param"), Some(p))
+                }
+            };
+            if !is_rest && self.eat_p("=") {
                 length.get_or_insert(params.len());
                 let saved = std::mem::replace(&mut self.no_in, false);
                 let e = self.assign();
                 self.no_in = saved;
                 let mut e = e?;
-                name_fn(&mut e, &n);
-                defaults.push((n.clone(), e));
+                if pattern.is_none() {
+                    name_fn(&mut e, &n);
+                }
+                // `if (p === void 0) p = <default>`
+                let undef = Expr::Unary("void", Box::new(Expr::Num(0.0)));
+                let id = Box::new(Expr::Ident(n.clone()));
+                inits.push(Stmt::If(
+                    Expr::Bin("===", id.clone(), Box::new(undef)),
+                    Box::new(Stmt::Expr(Expr::Assign("=", id, Box::new(e)))),
+                    None,
+                ));
+            }
+            if let Some(p) = pattern {
+                inits.push(Stmt::Var(vec![(p, Some(Expr::Ident(n.clone())))]));
+            }
+            if is_rest {
+                rest = Some(n);
+                break;
             }
             params.push(n);
             if !self.eat_p(",") {
@@ -171,8 +270,17 @@ impl Parser {
             }
         }
         self.expect(")")?;
+        if destructures {
+            let mut seen = std::collections::HashSet::new();
+            if let Some(n) = bound.iter().find(|n| !seen.insert(n.as_str())) {
+                return Err(format!(
+                    "SyntaxError: Identifier '{}' has already been declared",
+                    n
+                ));
+            }
+        }
         let length = length.unwrap_or(params.len());
-        Ok((params, rest, defaults, length))
+        Ok((params, rest, inits, length))
     }
     fn func_body(&mut self) -> R<Vec<Stmt>> {
         let saved = std::mem::replace(&mut self.no_in, false);
@@ -184,24 +292,15 @@ impl Parser {
         name: Option<String>,
         params: Vec<String>,
         rest: Option<String>,
-        defaults: Vec<(String, Expr)>,
+        inits: Vec<Stmt>,
         length: usize,
         mut body: Vec<Stmt>,
         arrow: bool,
     ) -> Rc<FuncDef> {
-        // `if (p === void 0) p = <default>`, in order, after the directive prologue
+        // the parameter initializers go after the directive prologue
         let at = crate::scope::directives(&body);
-        let n = defaults.len();
-        let init = defaults.into_iter().map(|(p, e)| {
-            let undef = Expr::Unary("void", Box::new(Expr::Num(0.0)));
-            let id = Box::new(Expr::Ident(p));
-            Stmt::If(
-                Expr::Bin("===", id.clone(), Box::new(undef)),
-                Box::new(Stmt::Expr(Expr::Assign("=", id, Box::new(e)))),
-                None,
-            )
-        });
-        body.splice(at..at, init);
+        let n = inits.len();
+        body.splice(at..at, inits);
         Rc::new(FuncDef {
             name,
             params,
@@ -229,7 +328,7 @@ impl Parser {
         }
     }
     fn arrow(&mut self) -> R<Expr> {
-        let (params, rest, defaults, length) = if self.is_p("(") {
+        let (params, rest, inits, length) = if self.is_p("(") {
             self.params()?
         } else {
             (vec![self.ident()?], None, vec![], 1)
@@ -241,17 +340,21 @@ impl Parser {
             vec![Stmt::Return(Some(self.assign()?))]
         };
         Ok(Expr::Func(Self::func_def(
-            None, params, rest, defaults, length, body, true,
+            None, params, rest, inits, length, body, true,
         )))
     }
     fn var_decl(&mut self) -> R<Stmt> {
         let mut v = vec![];
         loop {
-            let n = self.ident()?;
+            let n = self.binding()?;
             let init = if self.eat_p("=") {
                 let mut e = self.assign()?;
-                name_fn(&mut e, &n);
+                if let Binding::Name(n) = &n {
+                    name_fn(&mut e, n);
+                }
                 Some(e)
+            } else if let Binding::Pattern(_) = n {
+                return Err("SyntaxError: Missing initializer in destructuring declaration".into());
             } else {
                 None
             };
@@ -306,14 +409,27 @@ impl Parser {
                 self.p += 1;
                 let block = self.block()?;
                 let catch = if self.eat_kw("catch") {
+                    let mut pattern = None;
                     let param = if self.eat_p("(") {
-                        let n = self.ident()?;
+                        let n = match self.binding()? {
+                            Binding::Name(n) => n,
+                            p => {
+                                let n = self.fresh("catch");
+                                pattern = Some((p, Some(Expr::Ident(n.clone()))));
+                                n
+                            }
+                        };
                         self.expect(")")?;
                         Some(n)
                     } else {
                         None
                     };
-                    Some((param, self.block()?))
+                    let mut body = self.block()?;
+                    if let Some(p) = pattern {
+                        // the names the pattern binds share the handler block's scope
+                        body.insert(0, Stmt::Lexical(false, vec![p]));
+                    }
+                    Some((param, body))
                 } else {
                     None
                 };
@@ -392,7 +508,19 @@ impl Parser {
                         self.p += 1;
                         let n = self.ident()?;
                         self.p += 1;
-                        return self.for_each(k, n, of);
+                        return self.for_each(k, Binding::Name(n), of);
+                    }
+                    if matches!(self.t[self.p + 1].t, Tok::P("[" | "{")) {
+                        let start = self.p;
+                        self.p += 1;
+                        let b = self.binding()?;
+                        let of = matches!(self.peek(), Tok::Ident(w) if w == "of");
+                        if of || self.is_kw("in") {
+                            self.p += 1;
+                            return self.for_each(k, b, of);
+                        }
+                        // `for (;;)` with a destructuring declaration
+                        self.p = start;
                     }
                 }
                 let saved = std::mem::replace(&mut self.no_in, true);
@@ -416,10 +544,22 @@ impl Parser {
                         Some(Stmt::Expr(
                             t @ (Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)),
                         )) => self.for_of(None, t),
-                        _ => Err("invalid for-of target".into()),
+                        Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) => {
+                            let t = to_pattern(t, false)?;
+                            self.for_of(None, t)
+                        }
+                        _ => Err("SyntaxError: invalid for-of target".into()),
                     };
                 }
                 if self.is_kw("in") {
+                    if let Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) = init.as_deref() {
+                        let t = to_pattern(t.clone(), false)?;
+                        self.p += 1;
+                        let o = self.expr()?;
+                        self.expect(")")?;
+                        let b = Box::new(self.body_stmt()?);
+                        return Ok(Stmt::ForIn(None, t, o, b));
+                    }
                     if let Some(Stmt::Expr(t)) = init.as_deref() {
                         if matches!(t, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
                             self.p += 1;
@@ -500,13 +640,11 @@ impl Parser {
     }
     /// after `for (kind name in|of`. A lexical head becomes a hidden `var` loop variable and a body block that
     /// declares `name` from it, which gives every iteration its own binding.
-    fn for_each(&mut self, kind: &str, name: String, of: bool) -> R<Stmt> {
+    fn for_each(&mut self, kind: &str, name: Binding, of: bool) -> R<Stmt> {
         let lexical = kind != "var";
-        let var = if lexical {
-            self.hidden += 1;
-            format!("%loop{}", self.hidden)
-        } else {
-            name.clone()
+        let var = match &name {
+            Binding::Name(n) if !lexical => n.clone(),
+            _ => self.fresh("loop"),
         };
         let saved = std::mem::replace(&mut self.no_in, false);
         let o = if of { self.assign() } else { self.expr() };
@@ -514,9 +652,14 @@ impl Parser {
         let o = o?;
         self.expect(")")?;
         let mut b = self.body_stmt()?;
-        if lexical {
+        if lexical || matches!(name, Binding::Pattern(_)) {
             let decl = vec![(name, Some(Expr::Ident(var.clone())))];
-            b = Stmt::Block(vec![Stmt::Lexical(kind == "const", decl), b]);
+            let decl = if lexical {
+                Stmt::Lexical(kind == "const", decl)
+            } else {
+                Stmt::Var(decl)
+            };
+            b = Stmt::Block(vec![decl, b]);
         }
         let (v, t, b) = (Some(var.clone()), Expr::Ident(var), Box::new(b));
         Ok(if of {
@@ -558,7 +701,8 @@ impl Parser {
         if self.at_arrow() {
             return self.arrow();
         }
-        let l = self.cond()?;
+        let parenthesized = self.is_p("(");
+        let mut l = self.cond()?;
         if let Tok::P(op) = self.peek().clone() {
             if matches!(
                 op,
@@ -574,7 +718,9 @@ impl Parser {
                     | ">>="
                     | ">>>="
             ) {
-                if !matches!(l, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                if op == "=" && !parenthesized && matches!(l, Expr::Arr(_) | Expr::Obj(_)) {
+                    l = to_pattern(l, false)?;
+                } else if !matches!(l, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
                     return Err("invalid assignment target".into());
                 }
                 self.p += 1;
@@ -810,6 +956,7 @@ impl Parser {
                 Ok(e)
             }
             Tok::P("[") => {
+                let saved = std::mem::replace(&mut self.no_in, false);
                 let mut v = vec![];
                 while !self.is_p("]") {
                     if self.eat_p(",") {
@@ -820,7 +967,11 @@ impl Parser {
                     if !self.eat_p(",") {
                         break;
                     }
+                    if self.is_p("]") && matches!(v.last(), Some(Expr::Spread(_))) {
+                        v.push(Expr::TrailingComma);
+                    }
                 }
+                self.no_in = saved;
                 self.expect("]")?;
                 Ok(Expr::Arr(v))
             }
@@ -863,6 +1014,13 @@ impl Parser {
                 if !self.eat_p(",") {
                     break;
                 }
+                if self.is_p("}") {
+                    v.push(Prop {
+                        key: Key::Name(JsString::new()),
+                        val: Expr::Null,
+                        kind: 5,
+                    });
+                }
                 continue;
             }
             let mut kind = 0u8;
@@ -899,6 +1057,12 @@ impl Parser {
             let mut key = key;
             let mut val = if kind != 0 {
                 Expr::Func(self.func_rest(None)?)
+            } else if let (Some(n), true) = (&short, self.is_p("=")) {
+                // `{a = 1}`: only meaningful in a pattern
+                self.p += 1;
+                kind = 4;
+                let d = Box::new(self.assign()?);
+                Expr::Assign("=", Box::new(Expr::Ident(n.clone())), d)
             } else if self.is_p("(") {
                 Expr::Func(self.func_rest(None)?)
             } else if let (Some(n), true) = (short, self.is_p(",") || self.is_p("}")) {

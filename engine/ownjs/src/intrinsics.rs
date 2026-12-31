@@ -417,6 +417,41 @@ impl Vm {
         }
     }
 
+    /// `{...proxy}` / `{a, ...rest} = proxy`: string and symbol keys through the traps. A key in `skip` is not
+    /// even asked for its descriptor.
+    pub(super) fn copy_proxy_props(&mut self, to: Value, from: Value, skip: &[u32]) -> R<()> {
+        let Some(mut p) = self.proxy_parts(from) else {
+            return Ok(());
+        };
+        let atoms = loop {
+            if let Some(atoms) = self.proxy_own_keys(p)? {
+                break atoms;
+            }
+            match self.proxy_parts(p.0) {
+                Some(inner) => p = inner,
+                None => {
+                    let h = p.0.handle();
+                    let mut atoms = vec![];
+                    for k in self.own_keys(h, true) {
+                        atoms.push(self.intern_js(&k));
+                    }
+                    atoms.extend(self.own_sym_atoms(h, true));
+                    break atoms;
+                }
+            }
+        };
+        for a in atoms {
+            if skip.contains(&a)
+                || !has_own_key_r(self, from, a)?.map_or(false, |f| f & F_NOENUM == 0)
+            {
+                continue;
+            }
+            let v = self.get_prop_slow(from, a, None)?;
+            self.define_own(to.handle(), a, v, 0);
+        }
+        Ok(())
+    }
+
     // ----- generic array-like access -----
     /// `len_raw`, for the methods that walk or build the whole range
     pub(super) fn len_of(&mut self, o: Value) -> R<usize> {

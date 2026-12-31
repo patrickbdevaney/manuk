@@ -62,13 +62,13 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
     Ok(())
 }
 fn hidden(name: &str, value: Expr) -> Stmt {
-    Stmt::Var(vec![(name.to_string(), Some(value))])
+    Stmt::Var(vec![(Binding::Name(name.to_string()), Some(value))])
 }
 /// names a `var` or a function declaration binds anywhere under `s` (not inside nested functions)
 fn var_names(s: &Stmt, out: &mut HashSet<String>) {
     let each = |v: &[Stmt], out: &mut HashSet<String>| v.iter().for_each(|s| var_names(s, out));
     match s {
-        Stmt::Var(v) => out.extend(v.iter().map(|d| d.0.clone())),
+        Stmt::Var(v) => out.extend(v.iter().flat_map(|d| d.0.names()).cloned()),
         Stmt::FuncDecl(f) => out.extend(f.name.clone()),
         Stmt::If(_, a, b) => {
             var_names(a, out);
@@ -114,7 +114,7 @@ impl Resolver {
                 b.clone().for_each(|s| var_names(s, &mut t));
                 t
             });
-            for (n, _) in v {
+            for n in v.iter().flat_map(|d| d.0.names()) {
                 let new = rename.then(|| {
                     self.next += 1;
                     format!("{}{}{}", n, MARK, self.next)
@@ -225,6 +225,7 @@ impl Resolver {
             | Expr::Bool(_)
             | Expr::Null
             | Expr::Hole
+            | Expr::TrailingComma
             | Expr::TemplateObj(..) => {}
         }
         Ok(())
@@ -234,15 +235,12 @@ impl Resolver {
     }
     fn stmt(&mut self, s: &mut Stmt) -> R {
         match s {
-            Stmt::Var(v) => {
+            Stmt::Var(v) | Stmt::Lexical(_, v) => {
                 for (n, e) in v {
-                    self.rename(n);
-                    self.opt(e)?;
-                }
-            }
-            Stmt::Lexical(_, v) => {
-                for (n, e) in v {
-                    self.rename(n);
+                    match n {
+                        Binding::Name(n) => self.rename(n),
+                        Binding::Pattern(p) => self.expr(p)?,
+                    }
                     self.opt(e)?;
                 }
             }

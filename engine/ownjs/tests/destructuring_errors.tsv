@@ -1,0 +1,35 @@
+var [a];
+var {a};
+let [a];
+const {a};
+var [...a,] = [];
+var [...a, b] = [];
+var [...a = 1] = [];
+var {...a, b} = {};
+var {...a,} = {};
+var {...[a]} = {};
+var {...{a}} = {};
+[...a,] = [];
+[...a, b] = [];
+({...a, b} = {});
+({...[a]} = {});
+var [a.b] = [];
+var {a: a.b} = {};
+var [1] = [];
+[1] = [];
+[a + b] = [];
+({a: 1} = {});
+({a: b()} = {});
+[a] += 1;
+({a = 1});
+x = {a = 1};
+let [a, a] = [];
+let {a} = {}; let a;
+function f([a], a) {}
+function f({a}, a) {}
+function f([a]) { let a }
+try {} catch ([a, a]) {}
+try {} catch ([a]) { let a }
+for (var [a] = []; ;) break; for (let [b] of []) { } var {c} of
+var [a] = [], ;
+({a b} = {});

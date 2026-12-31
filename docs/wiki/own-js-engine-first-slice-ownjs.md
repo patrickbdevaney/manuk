@@ -106,3 +106,9 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - The preludes need typed arrays at load (`Object.getPrototypeOf(Uint8Array.prototype)`), not only Proxy and Date: the census's first error hides the next one, so budget for a chain.
 - Cost to know: realm build is eager parse + compile of all source, and time is linear in size (~1.15 MB of stubs + preludes). See `docs/sprint/fl/j1/J1-1.md`.
 - Gap found by running the same realm on SpiderMonkey: ownjs lets `Object.defineProperty` redefine a top-level `var` (it must be non-configurable).
+
+## FL.J1.d.f: destructuring
+- A pattern is the literal it was written as (`Expr::Arr`/`Expr::Obj`), converted and checked by `to_pattern` in `parser.rs` (cover grammar). Two things a literal loses are kept as markers: `{a = 1}` (prop kind 4; the compiler rejects a literal that still has one) and a comma after a final spread (`Expr::TrailingComma`, prop kind 5), which a pattern must reject.
+- Parameter patterns become a hidden parameter plus a leading statement in `body`, interleaved with the defaults, so `FuncDef.defaults` counts both.
+- A pattern target's object and key are evaluated before the value is fetched (`pattern_ref`).
+- `IterStep`/`IterRest` mark a finished iterator by clearing the iterator register, so `next` is not called again and `IterClose` is skipped.

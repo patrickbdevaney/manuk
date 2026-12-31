@@ -194,3 +194,19 @@ Gate: `cargo test -p manuk-ownjs` (`tests/es2015.tsv`, 131 cases, expected colum
 Cost against the FL.J1.d.d build, best of 15 interleaved runs, load average 100-145 (read as rough): fib(27) 25.5 vs 25.8 ms, prop(1000000) 69.0 vs 67.1, strb(20000) 10.5 vs 10.0, asum(200000) 35.1 vs 32.8, clos(1000000) 123.6 vs 118.8 (0.99x to 1.07x). Ratchet slice: 0 lost, 3/4 kernels >= 5x Boa.
 
 Limits (FL.J1.d.e.a): a named function expression cannot call itself; the `catch` parameter is function-scoped; parameter defaults have no dead zone over later parameters; a script's top-level `let`/`const` are also properties of the global object.
+
+## FL.J1.d.f: destructuring (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+Added: array and object patterns in `var`/`let`/`const`, assignment expressions, parameters (also arrow, method, setter and rest), `catch`, and `for`/`for-in`/`for-of` heads, with defaults, holes, array and object rest, computed keys, and IteratorClose. Object rest and spread now read a Proxy through its traps (they copied nothing before).
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `d3bf8418700b`), raw `docs/sprint/fl/j1/t262-ownjs-d-f.txt`: 17157 pass, 25108 fail, 0 panic, 830 skip. FL.J1.1 had 15198 pass. 1959 files gained, 0 lost. Ship bar (>= 97%) NOT met.
+
+`dstr/` files: 1894 of 7565 pass (0 before).
+
+| test/language | statements/for-of | expressions/assignment | statements/for | expressions/arrow-function | expressions/function | statements/function | statements/variable, let, const, try | expressions/object |
+|---|---|---|---|---|---|---|---|---|
+| `dstr/` files | 569 | 368 | 285 | 231 | 186 | 186 | 97, 93, 93, 93 | 561 |
+| pass | 458 | 266 | 231 | 154 | 154 | 154 | 77 each | 157 |
+
+The class, generator and async `dstr/` files stay at 0 (FL.J1.d.g, FL.J1.d.h). Other failures seen in the list: negative tests for reserved words and strict-mode early errors (FL.J1.d.a.a, FL.J1.d.b.a), strict assignment to an undeclared name (FL.J1.d.f.a), class expressions as defaults.
+
+Gate: `cargo test -p manuk-ownjs` (`tests/destructuring.tsv`, 104 cases, expected column printed by node, collector forced; `destructuring_errors.tsv`, 35 sources node rejects). Mutants: no IteratorClose after an array pattern, 2 cases fail; defaults ignored, 17 fail; object rest keeps the keys already read, 7 fail.
