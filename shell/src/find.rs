@@ -113,7 +113,7 @@ fn runs(root: &LayoutBox) -> Vec<Run> {
                     continue;
                 }
                 out.push(Run {
-                    text: f.text.clone(),
+                    text: f.text.to_string(),
                     rect: f.rect(),
                     continues_prev: prev.as_ref().is_some_and(|p| f.continues(p)),
                 });

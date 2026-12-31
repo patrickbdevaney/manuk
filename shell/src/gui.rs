@@ -3500,7 +3500,7 @@ impl App {
                             continue;
                         }
                         let h = (f.baseline - f.line_top).max(f.style.font_size) + 3.0;
-                        out.push((f.x, f.line_top, f.width, h, f.text.clone()));
+                        out.push((f.x, f.line_top, f.width, h, f.text.to_string()));
                     }
                 }
             });

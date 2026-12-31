@@ -569,7 +569,7 @@ pub fn analyze(
     Shield {
         text,
         marked,
-        withheld: w.out.into_iter().map(|(r, f)| (r, f.text)).collect(),
+        withheld: w.out.into_iter().map(|(r, f)| (r, f.text.into())).collect(),
         nodes,
     }
 }

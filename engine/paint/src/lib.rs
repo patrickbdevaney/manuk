@@ -871,8 +871,8 @@ impl DisplayList {
                 items.push(DisplayItem::Text {
                     x: m.x,
                     baseline: m.baseline,
-                    text: m.text.clone(),
-                    style: m.style,
+                    text: m.text.to_string(),
+                    style: *m.style,
                 });
             }
             // ⚠ **A BOX'S OWN TEXT IS ITS CONTENT, SO ITS OWN `overflow` CLIPS IT (W7.H5.2).** `clip` above
@@ -920,8 +920,8 @@ impl DisplayList {
                     items.push(DisplayItem::Text {
                         x: item_x,
                         baseline: item_baseline,
-                        text: f.text.clone(),
-                        style: f.style,
+                        text: f.text.to_string(),
+                        style: *f.style,
                     });
                     // `text-decoration`: a line ACROSS the run, not part of the glyphs.
                     //
