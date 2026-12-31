@@ -26,3 +26,11 @@ With `MANUK_PHASE_TIMING` set, `Page::dispatch_click_detail` times its five phas
 `click_pointer_pair`, `click_focus`, `click_activation_event`) with an RAII timer into a static queue. The agent drains it with
 `manuk_page::take_click_stages()` only after its own `act_click_event` clock is read, so printing never inflates the stage being split.
 Measured on the walk click: hover events are ~73% (2.56 of 3.5 ms); the page's own handler is 0.27 ms. Gate: `scripts/fl_p1_2_b_a_a_a_gate.py`.
+
+## The click's rect map is built on the first geometry read (FL.P1.11)
+
+Each hover, press and click dispatch used to walk the whole box tree into a node-to-rect map before running script. The
+map is now published as a `manuk_js::LazyRects` placeholder and built when a script first reads geometry. On the
+1500-row page with document-level `mouseover`/`mousedown` listeners: `click_hover_events` 4.31 -> 2.56 ms,
+`click_pointer_pair` 2.07 -> 0.58 ms (3 runs each arm, one binary, chrome_ver 145.0.7632.116, load1 ~49-190, rows in
+`docs/sprint/fl/p1-11/ab.tsv`). The quiet-path pages did not move. `MANUK_NO_LAZY_RECTS=1` is the eager arm.

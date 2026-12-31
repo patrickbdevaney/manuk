@@ -273,6 +273,7 @@
   - L5 · Mechanism
   - L18 · Limits
   - L23 · A click's act_click_event is split by direct timers (FL.P1.2.b.a.a.a)
+  - L30 · The click's rect map is built on the first geometry read (FL.P1.11)
 
 ## A lockstep gate scoped to one value
 `docs/wiki/a-lockstep-gate-scoped-to-one-value.md`
@@ -4212,4 +4213,4 @@
 
 
 ---
-3243 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3244 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

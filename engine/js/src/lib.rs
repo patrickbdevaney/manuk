@@ -2347,6 +2347,9 @@ pub fn run_document_scripts(
 
 pub mod import_scan;
 
+mod lazy_rects;
+pub use lazy_rects::LazyRects;
+
 pub mod determinism;
 #[cfg(feature = "_sm")]
 mod sm;

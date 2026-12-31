@@ -12087,6 +12087,21 @@ impl Page {
         None
     }
 
+    /// FL.P1.11: the rect map for an input dispatch, walked only if script reads geometry. Holds
+    /// raw field pointers so the dispatch can keep using `&mut self`; drop it before `self` moves.
+    fn lazy_rects(&self) -> manuk_js::LazyRects {
+        let root: *const LayoutBox = std::ptr::addr_of!(self.root_box);
+        let dom: *const Dom = &*self.dom;
+        manuk_js::LazyRects::new(move || {
+            // SAFETY: the value is a local of a `&mut self` dispatch method and runs only inside its
+            // script re-entries, where both fields are alive and nobody is replacing them.
+            unsafe { (*root).node_rects(&*dom) }
+                .into_iter()
+                .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
+                .collect()
+        })
+    }
+
     /// `mousedown` then `mouseup` on `node`. Verdicts discarded — see the caller's note.
     fn dispatch_pointer_pair(
         &mut self,
@@ -12107,12 +12122,7 @@ impl Page {
             ) {
                 return;
             }
-            let rects: HashMap<manuk_dom::NodeId, [f32; 4]> = self
-                .root_box
-                .node_rects(&self.dom)
-                .into_iter()
-                .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
-                .collect();
+            let rects = self.lazy_rects();
             let _reflow = ReflowScope::install(
                 &self.dom,
                 fonts,
@@ -12146,7 +12156,7 @@ impl Page {
                     detail,
                     0,
                     buttons,
-                    &rects,
+                    rects.map(),
                     &self.styles,
                 ) {
                     tracing::warn!("{ty} dispatch: {e}");
@@ -12175,12 +12185,7 @@ impl Page {
         // working checkboxes in every browser; gating the whole path on `self.js` meant a
         // script-free page's controls were inert. Event dispatch is what needs JS — the toggle is
         // not, so the two are separated below.
-        let rects: std::collections::HashMap<manuk_dom::NodeId, [f32; 4]> = self
-            .root_box
-            .node_rects(&self.dom)
-            .into_iter()
-            .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
-            .collect();
+        let rects = self.lazy_rects();
         // Covers every dispatch below, including the nested `dispatch_click` a <label> forwards
         // into — a handler that mutates and then measures must see what it just built.
         let _reflow = ReflowScope::install(
@@ -12212,7 +12217,7 @@ impl Page {
                     "click",
                     detail,
                     0,
-                    &rects,
+                    rects.map(),
                     &self.styles,
                 ) {
                     Ok(p) => p,
@@ -12244,7 +12249,7 @@ impl Page {
                 "click",
                 detail,
                 0,
-                &rects,
+                rects.map(),
                 &self.styles,
             ) {
                 Ok(p) => p,
@@ -12269,7 +12274,7 @@ impl Page {
                         &mut self.dom,
                         node,
                         kind,
-                        &rects,
+                        rects.map(),
                         &self.styles,
                     ) {
                         tracing::warn!("{kind} dispatch: {e}");
@@ -12412,7 +12417,7 @@ impl Page {
                             ctx,
                             &mut self.dom,
                             &js,
-                            &rects,
+                            rects.map(),
                             &self.styles,
                             None,
                         ) {
@@ -14046,12 +14051,7 @@ impl Page {
             {
                 return;
             }
-            let rects: std::collections::HashMap<manuk_dom::NodeId, [f32; 4]> = self
-                .root_box
-                .node_rects(&self.dom)
-                .into_iter()
-                .map(|(n, r)| (n, [r.x, r.y, r.width, r.height]))
-                .collect();
+            let rects = self.lazy_rects();
             let _reflow = ReflowScope::install(
                 &self.dom,
                 fonts,
@@ -14094,7 +14094,7 @@ impl Page {
                     0,
                     0,
                     0,
-                    &rects,
+                    rects.map(),
                     &self.styles,
                 ) {
                     tracing::warn!("{kind} dispatch: {e}");

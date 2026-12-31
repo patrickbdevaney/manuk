@@ -993,7 +993,7 @@ fn force_frame_reflow(dom: *mut Dom) {
     let (bw, bh) = owner
         .and_then(|n| {
             LAYOUT_RECTS_PTR.with(|c| {
-                let p = c.get();
+                let p = crate::lazy_rects::resolve(c.get());
                 if p.is_null() {
                     None
                 } else {
@@ -1242,7 +1242,7 @@ fn from_client(x: f32, y: f32) -> (f32, f32) {
 fn layout_rect(node: NodeId) -> Option<[f32; 4]> {
     force_reflow_if_stale();
     LAYOUT_RECTS_PTR.with(|c| {
-        let p = c.get();
+        let p = crate::lazy_rects::resolve(c.get());
         (!p.is_null())
             .then(|| unsafe { (*p).get(&node).copied() })
             .flatten()
@@ -5819,7 +5819,7 @@ unsafe fn doc_element_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Valu
     let (x, y) = from_client(x, y);
     let found = if true {
         LAYOUT_RECTS_PTR.with(|c| {
-            let p = c.get();
+            let p = crate::lazy_rects::resolve(c.get());
             if p.is_null() {
                 return None;
             }
@@ -5946,7 +5946,7 @@ unsafe fn doc_elements_from_point(cx: *mut RawJSContext, argc: u32, vp: *mut Val
     // `elementFromPoint(x,y)`), so they convert identically and at the same place in the sequence.
     let (x, y) = from_client(x, y);
     let mut hits: Vec<(NodeId, f32)> = LAYOUT_RECTS_PTR.with(|c| {
-        let p = c.get();
+        let p = crate::lazy_rects::resolve(c.get());
         if p.is_null() {
             return Vec::new();
         }
