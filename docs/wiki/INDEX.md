@@ -199,6 +199,10 @@
   - L35 · ⚠ And the system-font path is deliberately left coarse
   - L53 · What the gates cover, and one that had to move
 
+## A grid item is measured at the width its column gave it
+`docs/wiki/a-grid-item-is-measured-at-the-width-its-column-gave-it.md`
+
+
 ## A grouping rule has its own `cssRules`, and a rule keeps its identity
 `docs/wiki/a-grouping-rule-has-its-own-css-rules.md`
 
@@ -4224,4 +4228,4 @@
 
 
 ---
-3255 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3255 sections across 242 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

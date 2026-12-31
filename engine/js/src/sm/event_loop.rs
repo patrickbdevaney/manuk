@@ -865,7 +865,10 @@ const PRELUDE: &str = r#"
         var method = String(init.method
             || (input && typeof input === 'object' && input.method) || 'GET').toUpperCase();
         var pairs = [];
-        var h = init.headers;
+        // `new Request(request, init)` copies the source request's headers, body and modes; `init`
+        // overrides them one by one.
+        var from = (input instanceof globalThis.Request) ? input : null;
+        var h = init.headers || (from && from.headers);
         if (h) {
             if (Array.isArray(h)) {
                 for (var j = 0; j < h.length; j++) {
@@ -883,12 +886,43 @@ const PRELUDE: &str = r#"
         // (crates.io's summary API call, so its page body never rendered).
         var req = (this instanceof globalThis.Request) ? this : Object.create(globalThis.Request.prototype);
         req.url = url; req.method = method; req.headers = globalThis.__makeHeaders(pairs);
-        req.credentials = init.credentials || 'same-origin';
-        req.mode = init.mode || 'cors'; req.cache = init.cache || 'default';
-        req.redirect = init.redirect || 'follow'; req.body = init.body;
-        req.clone = function () { return new globalThis.Request(url, init); };
+        req.credentials = init.credentials || (from && from.credentials) || 'same-origin';
+        req.mode = init.mode || (from && from.mode) || 'cors';
+        req.cache = init.cache || (from && from.cache) || 'default';
+        req.redirect = init.redirect || (from && from.redirect) || 'follow';
+        req.body = (init.body !== undefined) ? init.body : (from ? from.body : undefined);
+        req.signal = init.signal || (from && from.signal) || undefined;
+        req.__used = false;
         return req;
     };
+    // The Body mixin on Request. A fetch wrapper (tiktok's privacy loader, every RUM SDK) does
+    // `request.clone().text()` to log what a page sends; without these it threw
+    // `m.text is not a function` and took the calling feature down with it.
+    (function (proto) {
+        // Each consumer goes through a Response over the same body, so both decode identically.
+        var consume = function (req, how) {
+            var b = req.body, out;
+            if (req.__used) { return Promise.reject(new TypeError('Body has already been consumed.')); }
+            if (b !== undefined && b !== null) { req.__used = true; }
+            try {
+                if (b && b.__isFormData) { b = b.__multipart(__multipartBoundary()); }
+                else if (b && typeof b.__blobText === 'string') { b = globalThis.__bytesFromLatin1(b.__blobText); }
+                else if (b && ArrayBuffer.isView(b)) { b = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); }
+                out = new globalThis.Response(b);
+            } catch (e) { return Promise.reject(e); }
+            return out[how]();
+        };
+        ['text', 'json', 'arrayBuffer', 'bytes', 'blob'].forEach(function (how) {
+            proto[how] = function () { return consume(this, how); };
+        });
+        Object.defineProperty(proto, 'bodyUsed', {
+            get: function () { return !!this.__used; }, enumerable: true, configurable: true
+        });
+        proto.clone = function () {
+            if (this.__used) { throw new TypeError('Request body is already used'); }
+            return new globalThis.Request(this);
+        };
+    })(globalThis.Request.prototype);
 
     // ── INCREMENTAL delivery — the response arrives in pieces, as it does on the wire. ──────────
     // `__deliverFetch` settles a request with its WHOLE body at once, which is all the buffered host
@@ -3966,6 +4000,27 @@ const PRELUDE: &str = r#"
       });
       iface('HTMLVideoElement', function(o){ return !!o && o.nodeType === 1 && o.tagName === 'VIDEO'; });
       iface('HTMLAudioElement', function(o){ return !!o && o.nodeType === 1 && o.tagName === 'AUDIO'; });
+      // The media methods on the PROTOTYPE too. The per-element surface below is own properties, so
+      // `HTMLMediaElement.prototype.play` was `undefined`, and tiktok's signing VM calls
+      // `HTMLMediaElement.prototype.play.toString()` — it threw, and the API requests it signs went
+      // unsigned (FL.H1.5.a). Each delegates to the element it is called on.
+      (function (media) {
+        ['play', 'pause', 'load', 'canPlayType'].forEach(function (name) {
+          if (Object.getOwnPropertyDescriptor(media, name)) { return; }
+          var fn = { [name](type) {
+            var d = this && this.nodeType === 1 && (this.tagName === 'VIDEO' || this.tagName === 'AUDIO')
+              && Object.getOwnPropertyDescriptor(globalThis.__manukMedia(this), name);
+            if (!d || d.value === fn) { throw new TypeError('Illegal invocation'); }
+            return d.value.apply(this, arguments);
+          } }[name];
+          Object.defineProperty(media, name, { value: fn, writable: true, enumerable: true, configurable: true });
+        });
+        [globalThis.HTMLVideoElement, globalThis.HTMLAudioElement].forEach(function (C) {
+          if (C.prototype !== media && Object.getPrototypeOf(C.prototype) === Object.prototype) {
+            Object.setPrototypeOf(C.prototype, media);
+          }
+        });
+      })(globalThis.HTMLMediaElement.prototype);
 
       // Installed on every media element as it is reflected. Own properties, like the rest of our DOM
       // surface — see the prototype bridge above for why that is not the same as having a prototype.

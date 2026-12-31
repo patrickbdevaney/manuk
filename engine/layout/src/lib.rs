@@ -1987,7 +1987,7 @@ struct Ctx<'a> {
     /// `measure_intrinsic` (`&self`) can fill it.
     /// `(width, height, first-line baseline)` — the baseline rides along because the measure
     /// already lays the subtree out and used to DISCARD the content it came from.
-    measure_cache: RefCell<HashMap<(NodeId, u32, bool), (f32, f32, Option<f32>)>>,
+    measure_cache: RefCell<HashMap<(NodeId, u32, u8), (f32, f32, Option<f32>)>>,
     /// The second-level memo behind `measure_cache`: the height and baseline of a flex/grid item's
     /// content depend ONLY on the width it resolved to, not on the available width or probe mode
     /// that produced it. Keyed `(node, width bits)`, so a probe at a different avail/mode that
@@ -9813,7 +9813,9 @@ impl Ctx<'_> {
                         let h = known.height.unwrap_or(0.0);
                         (h * r, h, None)
                     }
-                    None => self.measure_intrinsic_baselined(dn, aw),
+                    None => {
+                        self.measure_intrinsic_baselined_mode(dn, aw, false, known.width.is_some())
+                    }
                 },
             };
             (
@@ -10103,7 +10105,7 @@ impl Ctx<'_> {
         node: NodeId,
         avail_width: Option<f32>,
     ) -> (f32, f32, Option<f32>) {
-        self.measure_intrinsic_baselined_mode(node, avail_width, false)
+        self.measure_intrinsic_baselined_mode(node, avail_width, false, false)
     }
 
     /// [`Self::measure_intrinsic_baselined`], plus the one bit taffy's `LayoutInput` carries and its
@@ -10116,6 +10118,7 @@ impl Ctx<'_> {
         node: NodeId,
         avail_width: Option<f32>,
         content_suggestion: bool,
+        known_width: bool,
     ) -> (f32, f32, Option<f32>) {
         let avail = avail_width.unwrap_or(1.0e6);
         // Memoize: taffy probes each item several times per solve, and each probe re-lays-out
@@ -10126,7 +10129,7 @@ impl Ctx<'_> {
         let key = (
             node,
             avail.round().min(u32::MAX as f32) as u32,
-            content_suggestion,
+            content_suggestion as u8 | (known_width as u8) << 1,
         );
         if let Some(&cached) = self.measure_cache.borrow().get(&key) {
             note_measure_hit();
@@ -10140,7 +10143,7 @@ impl Ctx<'_> {
                 node,
                 probe: self.intrinsic_probe.get(),
                 a: avail.to_bits(),
-                b: content_suggestion as u32,
+                b: content_suggestion as u32 | (known_width as u32) << 1,
                 c: 0,
                 d: 0,
                 e: 0,
@@ -10167,7 +10170,7 @@ impl Ctx<'_> {
         node: NodeId,
         avail_width: Option<f32>,
         content_suggestion: bool,
-        key: (NodeId, u32, bool),
+        key: (NodeId, u32, u8),
     ) -> (f32, f32, Option<f32>) {
         let avail = avail_width.unwrap_or(1.0e6);
         // ⚠⚠ **A REPLACED ELEMENT HAS NO CHILDREN TO MEASURE, so measuring them reports ZERO.**
@@ -10212,7 +10215,13 @@ impl Ctx<'_> {
         // answering **1.02 where Chrome says 110** — a `width: min-content` flex box over 40px and
         // 70px inline-blocks, whose 110 is the sum of the items' definite widths. Without term 3
         // those items report their content minimum (~0) and the container collapses.
-        let width = if content_suggestion
+        // A width taffy has already DECIDED (a stretched grid item, a flexed main size) is the width
+        // the content is laid out at. Re-shrinking to the content made a grid row 0px tall when the
+        // item's child was `width:100%; aspect-ratio` — max-content 0, so height 0 (FL.H1.5.a,
+        // tiktok's explore grid).
+        let width = if key.2 & 2 != 0 {
+            avail
+        } else if content_suggestion
             && self.definite_content_width(node).is_some()
             && !self.intrinsic_probe.get()
         {
@@ -12791,7 +12800,12 @@ impl Ctx<'_> {
                     && matches!(avail.width, taffy::AvailableSpace::MinContent);
                 let (w, h, base) = match dps {
                     Some(ps) => self.measure_pseudo_item(dn, ps, aw),
-                    None => self.measure_intrinsic_baselined_mode(dn, aw, content_suggestion),
+                    None => self.measure_intrinsic_baselined_mode(
+                        dn,
+                        aw,
+                        content_suggestion,
+                        known.width.is_some(),
+                    ),
                 };
                 (
                     taffy::Size {
@@ -14020,7 +14034,12 @@ impl Ctx<'_> {
                     && matches!(avail.width, taffy::AvailableSpace::MinContent);
                 let (w, h, base) = match dps {
                     Some(ps) => self.measure_pseudo_item(dn, ps, aw),
-                    None => self.measure_intrinsic_baselined_mode(dn, aw, content_suggestion),
+                    None => self.measure_intrinsic_baselined_mode(
+                        dn,
+                        aw,
+                        content_suggestion,
+                        known.width.is_some(),
+                    ),
                 };
                 (
                     taffy::Size {
@@ -19177,6 +19196,44 @@ mod tests {
         let styles = MinimalCascade.cascade(&dom, &sheets);
         let root = TEST_FONTS.with(|fonts| layout_document(&dom, &styles, fonts, width));
         (dom, root)
+    }
+
+    /// FL.H1.5.a — **a grid row is as tall as its items are at the column width taffy gave them.**
+    /// The item measure re-shrank to max-content even with the width already known, so a child of
+    /// `width:100%; aspect-ratio` (max-content 0) made the row 0px: tiktok's explore grid, 200+ cards
+    /// stacked at one y with its infinite-scroll trigger on screen forever. Chrome 145: 182px, and the
+    /// ratio-only and half-width rows below are 68px. Red: drop the `key.2 & 2` arm.
+    #[test]
+    fn fl_h15a_grid_row_height_uses_the_known_item_width() {
+        for (child, want) in [
+            ("width:100%;aspect-ratio:0.75", 182.2),
+            ("aspect-ratio:2", 68.3),
+            ("width:50%;aspect-ratio:1", 68.3),
+        ] {
+            let (dom, root) = layout_html(
+                r#"<div id="g"><div><div class="c"></div></div><div></div></div>"#,
+                &format!(
+                    "body{{margin:0}} #g{{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;width:900px}} .c{{{child}}}"
+                ),
+                900.0,
+            );
+            // The grid box's OWN height: `content_bottom` would include the overflowing child and
+            // stay green on the collapsed row.
+            fn find(b: &LayoutBox, n: NodeId) -> Option<&LayoutBox> {
+                if b.node == Some(n) {
+                    return Some(b);
+                }
+                match &b.content {
+                    BoxContent::Block(kids) => kids.iter().find_map(|k| find(k, n)),
+                    _ => None,
+                }
+            }
+            let got = find(&root, by_id(&dom, "g")).expect("grid box").rect.height;
+            assert!(
+                (got - want).abs() < 1.0,
+                "{child}: row height {got}, Chrome {want}"
+            );
+        }
     }
 
     /// USABLE.1.b.a.a.a.a.a.a — **the next layout pass reuses every flex/grid subtree that did not

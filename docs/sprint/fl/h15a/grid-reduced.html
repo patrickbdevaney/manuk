@@ -1,0 +1,8 @@
+<!doctype html><style>body{margin:0;width:900px}.g{display:grid;grid-template-columns:repeat(6,1fr);gap:16px}.plain{width:138px}</style>
+<div class=g id=g><div id=a><div id=a1 style="width:100%;aspect-ratio:0.75"></div></div><div></div></div>
+<div class=plain id=p><div style="width:100%;aspect-ratio:0.75"></div></div>
+<div style="display:flex;width:900px"><div id=f style="width:150px"><div style="width:100%;aspect-ratio:0.75"></div></div></div>
+<div class=g id=g2><div id=b><div style="aspect-ratio:2"></div></div></div>
+<div class=g id=g3><div id=c><div style="width:50%;aspect-ratio:1"></div></div></div>
+<div class=g id=g4><div id=e><div><div style="width:100%;aspect-ratio:0.75"></div></div><div style="height:10px"></div></div></div>
+<script>var o=['g','a','a1','p','f','g2','b','g3','c','g4','e'].map(function(i){var r=document.getElementById(i).getBoundingClientRect();return i+'='+Math.round(r.width)+'x'+Math.round(r.height)});console.warn('R '+o.join(' '));document.title=o.join(' ')</script>

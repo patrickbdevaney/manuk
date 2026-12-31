@@ -110268,3 +110268,10 @@ HYPOTHESIS: web components render unstyled or leak because the hand-rolled rule 
 RESULT: confirmed. `:host` never matched, document rules crossed into shadow trees, shadow selectors
 climbed out to the host, and `innerHTML =` deleted adopted sheets. Found and not fixed: block
 `::before`/`::after` on an element with block children draws nothing (no shadow DOM involved).
+
+## Tick 1516 — FL.H1.5.a: Request body methods, media prototype, grid rows at the column width (tiktok.com)
+
+TICK SHAPE: bugfix
+HYPOTHESIS: two script errors and an unconverging load budget keep tiktok under 200 words.
+RESULT: partly refuted: both errors fixed, but the budget was spent on a layout bug (0px grid rows made the
+infinite scroll loop) and on slow forced layout. Words 56-107 before, 105-177 after; gate (200) not met.
