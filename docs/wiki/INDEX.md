@@ -4110,6 +4110,10 @@
   - L13 · The viewport is in CSS px (W7.H6.2.b)
   - L17 · Not done (follow-ups)
 
+## The window tells the page about the pointer, and about time
+`docs/wiki/the-window-tells-the-page-about-the-pointer-and-time.md`
+
+
 ## A guard that fires on a clock cannot name a cause — and will name whoever the author had in mind
 `docs/wiki/timeout-names-whose-clock.md`
 
@@ -4207,4 +4211,4 @@
 
 
 ---
-3242 sections across 240 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3242 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

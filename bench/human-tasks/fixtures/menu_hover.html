@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><title>hover menus</title>
+<style>
+ body{margin:0;background:#fff;font:16px sans-serif} .t{position:absolute;width:160px;height:40px;background:#ddd;top:0}
+ .p{position:absolute;top:40px;left:0;width:240px;height:200px;background:#06c;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+ #css{left:0} #css:hover .p{opacity:1;visibility:visible}
+ #js{left:300px} #js.open .p{opacity:1;visibility:visible}
+ #click{left:600px} #click.open .p{opacity:1;visibility:visible}
+</style>
+<div class=t id=css>css hover<div class=p></div></div>
+<div class=t id=js>js hover<div class=p></div></div>
+<div class=t id=click>click<div class=p></div></div>
+<script>
+ var j=document.getElementById('js'); j.addEventListener('mouseenter',function(){j.classList.add('open')});
+ var c=document.getElementById('click'); c.addEventListener('click',function(){c.classList.toggle('open')});
+</script>

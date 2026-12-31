@@ -48,11 +48,14 @@ const HTML: &str = r##"<!doctype html><html><head><style>
   body { margin: 0 }
   nav ul.sub { display: none; }
   nav li:hover > ul.sub { display: block; }
+  /* FL.H2.h: the Stylo path takes `visibility` from the second cascade, which must know `:hover` too. */
+  #tip { visibility: hidden; }
+  nav li:hover > #tip { visibility: visible; }
 </style>
 <link rel="stylesheet" href="/btn.css">
 </head><body>
 <nav><ul><li id="item"><a id="top" href="#">Products</a>
-  <ul class="sub"><li><a id="deep" href="/pricing">Pricing</a></li></ul>
+  <span id="tip">tip</span><ul class="sub"><li><a id="deep" href="/pricing">Pricing</a></li></ul>
 </li></ul></nav>
 <div id="btn"></div>
 <div id="log">-</div>
@@ -65,6 +68,9 @@ const HTML: &str = r##"<!doctype html><html><head><style>
     seq.push(who + ':' + t);
     document.getElementById('log').textContent = seq.join(',');
   };
+  document.getElementById('item').addEventListener('mouseenter', function () {
+    document.getElementById('log').setAttribute('data-tip', getComputedStyle(document.getElementById('tip')).visibility);
+  });
   ['mouseover','mouseout','mouseenter','mouseleave','mousemove'].forEach(function (t) {
     document.getElementById('item').addEventListener(t, function () { pub(t, 'item'); });
     document.getElementById('btn').addEventListener(t, function () { pub(t, 'btn'); });
@@ -164,6 +170,20 @@ fn hovering_reveals_the_menu_restyles_ancestors_and_fires_mouse_events_in_order(
         (rect_of(&page, "#btn").expect("#btn").width - 100.0).abs() < 0.5,
         "G_HOVER: #btn must return to 100px once the pointer leaves it. A hover state that is only \
          ever ADDED leaves every element the pointer has ever touched stuck in its hover style."
+    );
+
+    // ── Hover reveals by `visibility` too (the usual way a CSS dropdown with a fade is written).
+    let tip = {
+        let n = node_of(&page, "#log");
+        page.dom()
+            .element(n)
+            .and_then(|e| e.attr("data-tip"))
+            .map(str::to_string)
+    };
+    assert_eq!(
+        tip.as_deref(),
+        Some("visible"),
+        "G_HOVER: `li:hover > #tip {{ visibility: visible }}` must match while the pointer is in the <li>"
     );
 
     // ── The events, and their order.

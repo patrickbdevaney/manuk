@@ -1,0 +1,10 @@
+arm	task	kind	run	pass	secs	detail	chrome_ver
+manuk	t055	menu	1	1	35	menu_diff=0.063 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t055	menu	2	1	11	menu_diff=0.073 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t055	menu	3	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t056	menu	1	0	23	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t056	menu	2	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t056	menu	3	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t057	menu	1	0	28	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t057	menu	2	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116
+manuk	t057	menu	3	0	11	class=ACTION_FAIL;menu_diff=0.000 url_changed=False S=0;consent=none	145.0.7632.116

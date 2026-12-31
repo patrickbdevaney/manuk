@@ -286,6 +286,12 @@ pub fn running_nodes() -> Vec<NodeId> {
 
 /// Is any real-time transition currently running? A cascade is NOT idempotent while this is true.
 pub fn any_running_realtime() -> bool {
+    // A node removed mid-transition is never sampled again, so nothing else would retire its entry and a
+    // frame-stepping host would re-cascade for it for good. No interface transition lasts this long.
+    const STALE_MS: f64 = 10_000.0;
+    if let Some(now) = realtime_clock_ms() {
+        RUNNING.with(|r| r.borrow_mut().retain(|_, start| now - *start < STALE_MS));
+    }
     RUNNING.with(|r| !r.borrow().is_empty())
 }
 
