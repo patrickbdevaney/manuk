@@ -1,0 +1,113 @@
+typeof Symbol()	symbol
+typeof Symbol('a') + typeof Symbol.iterator	symbolsymbol
+Symbol() === Symbol()	false
+var s = Symbol('x'); [s === s, s == s, s != s].join()	true,true,false
+var s = Symbol('x'); String(s) + '|' + s.toString() + '|' + s.description	Symbol(x)|Symbol(x)|x
+[Symbol().description, Symbol('').description].join('|')	|
+Symbol(undefined).toString() + Symbol(7).toString()	Symbol()Symbol(7)
+var caught; try { Symbol() + '' } catch (e) { caught = e.name } caught	TypeError
+var caught; try { '' + Symbol() } catch (e) { caught = e.name } caught	TypeError
+var caught; try { Symbol() * 1 } catch (e) { caught = e.name } caught	TypeError
+var caught; try { +Symbol() } catch (e) { caught = e.name } caught	TypeError
+var caught; try { Symbol() < 1 } catch (e) { caught = e.name } caught	TypeError
+var caught; try { new Symbol() } catch (e) { caught = e.name } caught	TypeError
+var caught; try { [Symbol()].join() } catch (e) { caught = e.name } caught	TypeError
+!!Symbol()	true
+var s = Symbol(); var o = {a: 1}; o[s] = 2; [o[s], s in o, o.hasOwnProperty(s), Object.keys(o).join(), JSON.stringify(o), Object.getOwnPropertyNames(o).join()].join(';')	2;true;true;a;{"a":1};a
+var s = Symbol('k'); var o = {}; o[s] = 1; var n = 0; for (var k in o) n++; [n, Object.getOwnPropertySymbols(o).length, Object.getOwnPropertySymbols(o)[0] === s, Reflect.ownKeys(o).length].join()	0,1,true,1
+var a = Symbol('1'), o = []; o[a] = 5; [o.length, o[a], o[1]].join()	0,5,
+var s = Symbol(); var o = {}; o[s] = 1; delete o[s]; [s in o, o[s]].join()	false,
+var s = Symbol(); var o = {}; o[s] = 1; var p = Object.assign({}, o); p[s]	1
+var s = Symbol(); var o = {}; Object.defineProperty(o, s, {value: 3}); var d = Object.getOwnPropertyDescriptor(o, s); [d.value, d.writable, d.enumerable].join()	3,false,false
+var s = Symbol(); var o = {}; o[s] = 1; Object.freeze(o); o[s] = 2; [o[s], Object.isFrozen(o)].join()	1,true
+[Symbol.for('q') === Symbol.for('q'), Symbol.keyFor(Symbol.for('q')), Symbol.keyFor(Symbol('q'))].join()	true,q,
+var s = Symbol('b'); var w = Object(s); [typeof w, w.valueOf() === s, w == s, w === s].join()	object,true,true,false
+var d = Object.getOwnPropertyDescriptor(Symbol, 'iterator'); [d.writable, d.enumerable, d.configurable].join()	false,false,false
+[Symbol.prototype[Symbol.toStringTag], Object.prototype.toString.call(Symbol()), Object.prototype.toString.call(Math), Object.prototype.toString.call([].keys())].join()	Symbol,[object Symbol],[object Math],[object Array Iterator]
+var o = {}; o[Symbol.toStringTag] = 'Zed'; o.toString()	[object Zed]
+var o = {}; o[Symbol.toPrimitive] = function (h) { return h === 'number' ? 1 : h }; [+o, o + '', 'x' === 'x', String(o), o * 3, o == 'default'].join()	1,default,true,string,3,true
+var F = {}; F[Symbol.hasInstance] = function (x) { return x === 1 }; [1 instanceof F, 2 instanceof F].join()	true,false
+function F() {} [new F() instanceof F, Function.prototype[Symbol.hasInstance].call(F, new F()), ({}) instanceof F].join()	true,true,false
+var a = {0: 'a', 1: 'b', length: 2}; a[Symbol.isConcatSpreadable] = true; [0].concat(a).join()	0,a,b
+var a = [1, 2]; a[Symbol.isConcatSpreadable] = false; [0].concat(a).length	2
+var r = []; for (var x of [1, 2, 3]) r.push(x); r.join()	1,2,3
+var r = []; var x; for (x of 'a𝌆b') r.push(x.length); r.join()	1,2,1
+var r = []; for (let x of [1, , 3]) r.push(x); r.join('-')	1--3
+var a = [1], r = 0; for (var x of a) { r++; if (r < 4) a.push(r) } r	4
+var o = {}; var r = []; for (o.p of [4, 5]) r.push(o.p); r.join()	4,5
+var r = 0; for (var x of [1, 2, 3, 4]) { if (x === 2) continue; if (x === 4) break; r += x } r	4
+function f() { for (var x of [1, 2]) { return x * 10 } } f()	10
+var r = []; a: for (var x of [1, 2]) { for (var y of [3, 4]) { if (y === 4) continue a; r.push(x + '' + y) } } r.join()	13,23
+function f(a) { for (var x of a) { var g = function () { return x }; } return g() } f([1, 9])	9
+var caught; try { for (var x of 5) {} } catch (e) { caught = e.name } caught	TypeError
+var caught; try { for (var x of {}) {} } catch (e) { caught = e.name } caught	TypeError
+var n = 0, it = {}; it[Symbol.iterator] = function () { var i = 0; return {next: function () { return {done: i > 2, value: i++} }, return: function () { n++; return {} }} }; var r = []; for (var x of it) r.push(x); r.join() + ';' + n	0,1,2;0
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; return {} }} }; for (var x of it) break; n	1
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; return {} }} }; function f() { for (var x of it) return 2 } [f(), n].join()	2,1
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; return {} }} }; var caught; try { for (var x of it) throw 'z' } catch (e) { caught = [e, n].join() } caught	z,1
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; throw 'r' }} }; var caught; try { for (var x of it) throw 'body' } catch (e) { caught = [e, n].join() } caught	body,1
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; throw 'r' }} }; var caught; try { for (var x of it) break } catch (e) { caught = [e, n].join() } caught	r,1
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { throw 'nx' }, return: function () { n++; return {} }} }; var caught; try { for (var x of it) ; } catch (e) { caught = [e, n].join() } caught	nx,0
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; return {} }} }; o: for (var y of [1, 2]) for (var x of it) continue o; n	2
+var n = 0, it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: 1} }, return: function () { n++; return {} }} }; var i = 0; for (var x of it) { if (i++ < 3) continue; break } [i, n].join()	4,1
+var log = []; function f() { for (var x of [1, 2]) { try { if (x === 1) continue; return 'r' + x } finally { log.push(x) } } } [f(), log.join()].join(';')	r2;1,2
+[...[1, 2], 3, ...'ab', ...[]].join()	1,2,3,a,b
+var a = [...[1, , 3]]; [a.length, 1 in a, a[1]].join()	3,true,
+function f(a, b, c) { return [a, b, c, arguments.length].join() } f(...[1, 2]) + ';' + f(0, ...[1, 2, 3]) + ';' + f(...'xy', 'z')	1,2,,2;0,1,2,4;x,y,z,3
+var o = {m: function (a, b) { return this === o && a + b }}; [o.m(...[1, 2]), o['m'](...[3, 4])].join()	3,7
+Math.max(...[1, 9, 3])	9
+function f() { return arguments.length } var a = []; for (var i = 0; i < 1000; i++) a.push(i); [f(...a), Math.max(...a), [].concat(...[a, a]).length].join()	1000,999,2000
+function P(a, b) { this.s = a + b } [new P(...[1, 2]).s, new P(5, ...[6]).s, new Array(...[1, 2, 3]).length].join()	3,11,3
+var caught; try { [...1] } catch (e) { caught = e.name } caught	TypeError
+var a = []; a.push(...[1, 2], ...[3]); a.join()	1,2,3
+function f(a, ...r) { return [a, r.length, r.join('|'), Array.isArray(r), f.length].join() } f() + ';' + f(1) + ';' + f(1, 2, 3)	,0,,true,1;1,0,,true,1;1,2,2|3,true,1
+function f(...r) { return r.concat(arguments.length).join() } f(1, 2, 3)	1,2,3,3
+function f(a, ...r) { return function () { return r.join() + a } } f(1, 2, 3)()	2,31
+function C(...r) { this.n = r.length } new C(1, 2).n	2
+function f(x, y, ...r) { var z = 1; return [x, y, r.length, z].join() } f(1, 2, 3, 4, 5, 6, 7, 8)	1,2,6,1
+[typeof [][Symbol.iterator], [][Symbol.iterator] === [].values, ''[Symbol.iterator].name, [].values.name, Array.prototype[Symbol.iterator].length].join()	function,true,[Symbol.iterator],values,0
+var i = [1, 2][Symbol.iterator](); var a = i.next(), b = i.next(), c = i.next(); [a.value, a.done, b.value, c.value, c.done, i[Symbol.iterator]() === i].join()	1,false,2,,true,true
+var i = [7].entries(); i.next().value.join() + ';' + [...[7, 8].keys()].join()	0,7;0,1
+var a = [1]; var i = a.values(); i.next(); i.next(); a.push(2); i.next().done	true
+function f() { var r = []; for (var x of arguments) r.push(x); return r.join() + [...arguments].length } f(1, 2)	1,22
+var i = {0: 'a', length: 1}; [...Array.prototype.values.call(i)].join()	a
+var m = new Map([[1, 'a'], [2, 'b']]); var r = []; for (var e of m) r.push(e.join(':')); [r.join(), [...m.keys()].join(), [...m.values()].join(), m[Symbol.iterator] === m.entries].join(';')	1:a,2:b;1,2;a,b;true
+var s = new Set([1, 2, 2, 3]); [[...s].join(), [...s.entries()].join(), s.values === s.keys, s[Symbol.iterator] === s.values].join(';')	1,2,3;1,1,2,2,3,3;true;true
+var s = new Set('aba'); [...s].join()	a,b
+var m = new Map(); m.set(1, 1); var i = m.keys(); i.next(); m.set(2, 2); [i.next().value, i.next().done].join()	2,true
+var s = new Set(); for (var k = 0; k < 100; k++) s.add(k); var i = s.values(); for (var k = 0; k < 50; k++) i.next(); for (var k = 0; k < 70; k++) s.delete(k); [i.next().value, i.next().value].join()	70,71
+var s = new Set([1, 2]); var i = s.values(); i.next(); s.clear(); s.add(9); [i.next().value, i.next().done].join()	9,true
+var m = new Map(); var a = Symbol('d'), b = Symbol('d'); m.set(a, 1); m.set(b, 2); [m.size, m.get(a), m.get(b)].join()	2,1,2
+[Object.prototype.toString.call(new Map().keys()), Object.prototype.toString.call(new Set()), Object.prototype.toString.call(''[Symbol.iterator]())].join()	[object Map Iterator],[object Set],[object String Iterator]
+var n = 0; var it = {}; it[Symbol.iterator] = function () { return {next: function () { return {done: false, value: [1, 2]} }, return: function () { n++; return {} }} }; var bad = Map.prototype.set; Map.prototype.set = function () { throw 'adder' }; var r; try { new Map(it) } catch (e) { r = e } Map.prototype.set = bad; [r, n].join()	adder,1
+var it = {}; it[Symbol.iterator] = function () { var i = 0; return {next: function () { return {done: i > 1, value: i++} }} }; [Array.from(it).join(), Array.from(it, function (x) { return x + 1 }).join(), [...it].join()].join(';')	0,1;1,2;0,1
+Array.from({length: 2, 0: 'a', 1: 'b'}).join() + Array.from('hi').join()	a,bh,i
+Object.fromEntries(new Map([['a', 1]])).a	1
+var a = [1, 2]; a[Symbol.iterator] = function () { var d = false; return {next: function () { var r = {done: d, value: 'mine'}; d = true; return r }} }; var r = []; for (var x of a) r.push(x); [...a].concat(r).join()	mine,mine
+var next = [].values().__proto__.next; var P = [].values().__proto__; P.next = function () { var r = next.call(this); if (!r.done) r.value *= 10; return r }; var out = []; for (var x of [1, 2]) out.push(x); P.next = next; [out.join(), [...[3]].join()].join(';')	10,20;3
+var p = ''.matchAll(/a/g); typeof p.next	function
+var k = 'x'; for (var of of [1]) k = of; k	1
+function f(n) { var s = 0; for (var x of [n]) { if (x > 0) s = x + f(x - 1) } return s } f(100)	5050
+var r = []; for (var i = 0; i < 30000; i++) { for (var x of [{v: i}]) { if (x.v % 10000 === 0) r.push(x.v) } } r.join()	0,10000,20000
+var t = 0; for (var i = 0; i < 20000; i++) { var a = [...'abc', ...new Set([i])]; t += a.length } t	80000
+var s = Symbol('z'); var o = {}; Object.defineProperties(o, {0: {value: 1}}); o[0]	1
+var s = Symbol(); var p = {}; Object.defineProperty(p, s, {value: {value: 4, enumerable: true}, enumerable: true}); var o = Object.defineProperties({}, p); o[s]	4
+var s = Symbol('g'); var o = {}; Object.defineProperty(o, s, {get: function () { return 8 }}); o[s]	8
+var s = Symbol(); function F() {} F.prototype[s] = 'inh'; new F()[s]	inh
+var s = Symbol(); [s in {}, delete ({})[s]].join()	false,true
+var s = Symbol('same'); var o = {}; o['Symbol(same)'] = 'str'; o[s] = 'sym'; [o['Symbol(same)'], o[s], Object.keys(o).length].join()	str,sym,1
+var a = [3, 4]; var r = []; for (var x of a.entries()) r.push(x.join(':')); r.join()	0:3,1:4
+var i = 'ab'[Symbol.iterator](); [i.next().value, i.next().value, i.next().done, i.next().done].join()	a,b,true,true
+var caught; try { [].values().next.call({}) } catch (e) { caught = e.name } caught	TypeError
+var caught; try { new ([].values().next)() } catch (e) { caught = e.name } caught	TypeError
+var caught; try { [...{}] } catch (e) { caught = e.name } caught	TypeError
+var t = 0; var s = new Set(); for (var k = 0; k < 3000; k++) s.add('v' + k); for (var i = 0; i < 100; i++) { for (var v of s) t += v.length } t	1389000
+var t = 0; var a = []; for (var k = 0; k < 3000; k++) a.push(k); var it = {}; it[Symbol.iterator] = function () { var i = 0; return {next: function () { return {done: i >= 3000, value: {n: a[i++]}} }} }; for (var j = 0; j < 100; j++) for (var v of it) t += v.n || 0; t	449850000
+var t = 0; var it = {}; it[Symbol.iterator] = function () { var i = 0; return {next: function () { return {done: i >= 100000, value: 's' + i++} }} }; var a = [...it]; [a.length, a[0], a[99999]].join()	100000,s0,s99999
+var it = {}; it[Symbol.iterator] = function () { var i = 0; return {next: function () { return {done: i >= 100000, value: {k: 'n' + i, v: i++}} }} }; var a = Array.from(it, function (x) { return {s: x.k} }); [a.length, a[12345].s].join()	100000,n12345
+function f() { var t = 0; for (var i = 0; i < arguments.length; i++) t += arguments[i].v; return t } var a = []; for (var i = 0; i < 10000; i++) a.push({v: 1}); var g = function (...r) { var j = []; for (var k = 0; k < 100000; k++) j.push({}); return f(...r) }; g(...a)	10000
+var s = Symbol(); [s.hasOwnProperty('description'), (1).hasOwnProperty('x'), true.hasOwnProperty('x'), typeof s.constructor].join()	false,false,false,function
+function F() {} F.prototype = 1; var c; try { ({}) instanceof F } catch (e) { c = e.name } [c, 1 instanceof F].join()	TypeError,false
+var s = Symbol(); var a = {x: 1, y: 2}; a[s] = 3; var b = {w: 0, ...a, y: 5, ...'hi', ...null, ...undefined, ...[9]}; [Object.keys(b).join(), b.x, b.y, b[s], b.w, b[0], b[1]].join()	0,1,w,x,y,1,5,3,0,9,i
+var n = 0; var a = {get g() { return ++n }}; var b = {...a}; b.g; [b.g, n, Object.getOwnPropertyDescriptor(b, 'g').writable].join()	1,1,true
+var c = []; var m = [new Map().keys, new Map().values, new Set().values]; for (var i = 0; i < 3; i++) { try { m[i].call({}) } catch (e) { c.push(e.name) } } c.join()	TypeError,TypeError,TypeError

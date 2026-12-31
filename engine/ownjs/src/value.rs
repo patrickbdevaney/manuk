@@ -1,5 +1,5 @@
 //! NaN-boxed value: one u64. Doubles are stored as-is (hardware NaNs are all < 0xFFF9<<48);
-//! the four tags below sit in the otherwise-unused negative-NaN space.
+//! the five tags below sit in the otherwise-unused negative-NaN space.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct Value(pub u64);
 const SH: u32 = 48;
@@ -7,6 +7,7 @@ const T_INT: u64 = 0xFFF9;
 const T_SPEC: u64 = 0xFFFA;
 const T_STR: u64 = 0xFFFB;
 const T_OBJ: u64 = 0xFFFC;
+const T_SYM: u64 = 0xFFFD;
 pub const UNDEF: Value = Value(T_SPEC << SH);
 pub const NULL: Value = Value((T_SPEC << SH) | 1);
 pub const FALSE: Value = Value((T_SPEC << SH) | 2);
@@ -53,6 +54,15 @@ impl Value {
     #[inline(always)]
     pub fn obj(h: u32) -> Value {
         Value((T_OBJ << SH) | h as u64)
+    }
+    /// a symbol is its property-key atom (see symbol.rs)
+    #[inline(always)]
+    pub fn sym(atom: u32) -> Value {
+        Value((T_SYM << SH) | atom as u64)
+    }
+    #[inline(always)]
+    pub fn is_sym(self) -> bool {
+        self.tag() == T_SYM
     }
     #[inline(always)]
     pub fn tag(self) -> u64 {

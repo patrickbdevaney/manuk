@@ -11,7 +11,9 @@ pub enum Expr {
     Arr(Vec<Expr>),
     /// an elision in an array literal (`[1,,3]`)
     Hole,
-    /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter
+    /// `...x` in an array literal or an argument list
+    Spread(Box<Expr>),
+    /// (key, value, kind): kind 0 = init, 1 = getter, 2 = setter, 3 = `...value` (no key)
     Obj(Vec<(JsString, Expr, u8)>),
     Func(Rc<FuncDef>),
     Member(Box<Expr>, String),
@@ -55,6 +57,8 @@ pub enum Stmt {
     ),
     /// for (var? target in obj) body; the Option is the `var` name to hoist
     ForIn(Option<String>, Expr, Expr, Box<Stmt>),
+    /// for (var? target of iterable) body
+    ForOf(Option<String>, Expr, Expr, Box<Stmt>),
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
     Empty,
 }
@@ -62,5 +66,7 @@ pub enum Stmt {
 pub struct FuncDef {
     pub name: Option<String>,
     pub params: Vec<String>,
+    /// `...name` after the parameters
+    pub rest: Option<String>,
     pub body: Vec<Stmt>,
 }

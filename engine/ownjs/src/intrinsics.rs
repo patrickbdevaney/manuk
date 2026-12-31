@@ -82,7 +82,7 @@ impl Vm {
             self.define_own(h, pa, p, F_NOENUM | F_NOCFG);
         }
     }
-    fn set_meta(&mut self, h: u32, name: &str, len: usize) {
+    pub(super) fn set_meta(&mut self, h: u32, name: &str, len: usize) {
         self.heap.obj_mut(h).meta = true;
         let (al, an) = (self.a_length, self.a_name);
         self.define_own(h, al, Value::num(len as f64), F_RO | F_NOENUM);
@@ -388,7 +388,7 @@ impl Vm {
         Ok(n)
     }
     /// ToLength(o.length); a walk that can stop early bounds its own iterations (`step_cap`)
-    fn len_raw(&mut self, o: Value) -> R<usize> {
+    pub(super) fn len_raw(&mut self, o: Value) -> R<usize> {
         if o.is_str() {
             return Ok(self.heap.str_len(o.handle()));
         }
@@ -446,7 +446,7 @@ impl Vm {
         }
         None
     }
-    fn get_idx(&mut self, o: Value, i: usize) -> Nv {
+    pub(super) fn get_idx(&mut self, o: Value, i: usize) -> Nv {
         if o.is_obj() {
             if let Some(x) = self.elem(o, i) {
                 return Ok(x);
@@ -517,7 +517,7 @@ impl Vm {
 
     // ----- wrappers -----
     /// the primitive inside a `new Number/String/Boolean` object
-    fn boxed(&mut self, v: Value) -> Option<Value> {
+    pub(super) fn boxed(&mut self, v: Value) -> Option<Value> {
         if !v.is_obj() {
             return None;
         }
@@ -544,7 +544,9 @@ impl Vm {
         }
     }
     pub(super) fn wrap(&mut self, prim: Value) -> Value {
-        let p = if prim.is_str() {
+        let p = if prim.is_sym() {
+            self.symbol_proto
+        } else if prim.is_str() {
             self.string_proto
         } else if prim.is_num() {
             self.number_proto
@@ -1024,9 +1026,19 @@ fn define_all(vm: &mut Vm, o: Value, ps: Value) -> R<()> {
     if !ps.is_obj() {
         return Ok(());
     }
-    for k in vm.key_names(ps, false) {
-        let kv = vm.new_string(k.clone());
-        let a = vm.intern_js(&k);
+    let mut atoms: Vec<u32> = vm
+        .key_names(ps, false)
+        .iter()
+        .map(|k| vm.intern_js(k))
+        .collect();
+    atoms.extend(vm.own_sym_atoms(ps.handle(), false));
+    for a in atoms {
+        let kv = if vm.syms.contains_key(&a) {
+            Value::sym(a)
+        } else {
+            let k = vm.atoms[a as usize].clone();
+            vm.new_string(k)
+        };
         let d = vm.get_prop_slow(ps, a, None)?;
         vm.roots.push(d);
         let r = vm.define_from_desc(o, kv, d);
@@ -1104,16 +1116,29 @@ fn n_get_own_property_descriptor(vm: &mut Vm, _t: Value, b: usize, argc: usize) 
 fn n_get_own_property_descriptors(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
     let o = object_arg(vm, b, argc)?;
     let r = vm.new_object();
-    for k in vm.key_names(o, true) {
-        let a = vm.intern_js(&k);
+    let mut atoms: Vec<u32> = vm
+        .key_names(o, true)
+        .iter()
+        .map(|k| vm.intern_js(k))
+        .collect();
+    if o.is_obj() {
+        atoms.extend(vm.own_sym_atoms(o.handle(), true));
+    }
+    for a in atoms {
         let d = descriptor_of(vm, o, a);
         vm.set_prop(r, a, d);
     }
     Ok(r)
 }
 fn n_own_symbols(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
-    object_arg(vm, b, argc)?;
-    Ok(vm.new_array(vec![]))
+    let o = object_arg(vm, b, argc)?;
+    let v = if o.is_obj() {
+        let atoms = vm.own_sym_atoms(o.handle(), true);
+        atoms.into_iter().map(Value::sym).collect()
+    } else {
+        vec![]
+    };
+    Ok(vm.new_array(v))
 }
 fn enumerable_entries(vm: &mut Vm, o: Value, pairs: bool) -> Nv {
     let mark = vm.roots.len();
@@ -1158,33 +1183,24 @@ fn n_entries(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     enumerable_entries(vm, o, true)
 }
 fn n_from_entries(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
-    let mut src = object_arg(vm, b, c)?;
-    let a = vm.intern("_list");
-    if src.is_obj() && !matches!(vm.heap.obj(src.handle()).kind, Kind::Array(_)) {
-        let f = vm.get_prop_slow(src, a, None)?;
-        if !vm.is_fn(f) {
-            return Err("TypeError: object is not iterable".into());
-        }
-        src = vm.call_value(f, src, &[])?;
-    }
+    let src = object_arg(vm, b, c)?;
     let mark = vm.roots.len();
     let o = vm.new_object();
-    vm.roots.extend([src, o]);
-    let r = (|vm: &mut Vm| {
-        for i in 0..vm.len_of(src)? {
-            let e = vm.get_idx(src, i)?;
-            if !e.is_obj() {
-                return Err("TypeError: Iterator value is not an entry object".into());
-            }
-            let k = vm.get_idx(e, 0)?;
-            let v = vm.get_idx(e, 1)?;
-            let k = vm.key_atom_r(k)?;
-            vm.define_own(o.handle(), k, v, 0);
+    vm.roots.push(o);
+    let r = vm.iterate(src, |vm, e| {
+        if !e.is_obj() {
+            return Err("TypeError: Iterator value is not an entry object".into());
         }
-        Ok(o)
-    })(vm);
+        let k = vm.get_idx(e, 0)?;
+        vm.roots.push(k);
+        let v = vm.get_idx(e, 1)?;
+        vm.roots.push(v);
+        let k = vm.key_atom_r(k)?;
+        vm.define_own(o.handle(), k, v, 0);
+        Ok(())
+    });
     vm.roots.truncate(mark);
-    r
+    r.map(|()| o)
 }
 fn n_get_own_property_names(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
     let o = object_arg(vm, b, argc)?;
@@ -1198,6 +1214,8 @@ fn n_get_prototype_of(vm: &mut Vm, _t: Value, b: usize, argc: usize) -> Nv {
         vm.string_proto
     } else if o.is_num() {
         vm.number_proto
+    } else if o.is_sym() {
+        vm.symbol_proto
     } else if !o.is_obj() {
         vm.boolean_proto
     } else {
@@ -1242,8 +1260,15 @@ fn n_assign(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
         for i in 1..c {
             let src = vm.regs[b + i];
             if src.is_obj() || src.is_str() {
-                for k in vm.key_names(src, false) {
-                    let a = vm.intern_js(&k);
+                let mut atoms: Vec<u32> = vm
+                    .key_names(src, false)
+                    .iter()
+                    .map(|k| vm.intern_js(k))
+                    .collect();
+                if src.is_obj() {
+                    atoms.extend(vm.own_sym_atoms(src.handle(), false));
+                }
+                for a in atoms {
                     let v = vm.get_prop_slow(src, a, None)?;
                     vm.check_writable(target.handle(), a)?;
                     vm.set_prop_slow(target, a, v, None)?;
@@ -1276,8 +1301,7 @@ fn set_integrity(vm: &mut Vm, b: usize, c: usize, level: u8) -> Nv {
     }
     let al = vm.a_length;
     let is_array = matches!(vm.heap.obj(h).kind, Kind::Array(_));
-    for k in vm.own_keys(h, true) {
-        let a = vm.intern_js(&k);
+    for a in vm.own_atoms(h) {
         if is_array && a == al {
             continue;
         }
@@ -1289,7 +1313,7 @@ fn set_integrity(vm: &mut Vm, b: usize, c: usize, level: u8) -> Nv {
         } else {
             0
         };
-        if let (true, Some(i)) = (is_array, canon_index(&k)) {
+        if let (true, Some(i)) = (is_array, canon_index(&vm.atoms[a as usize])) {
             if let Kind::Array(x) = &mut vm.heap.obj_mut(h).kind {
                 if let Some(slot) = x.get_mut(i as usize) {
                     *slot = HOLE;
@@ -1326,8 +1350,7 @@ fn test_integrity(vm: &mut Vm, b: usize, c: usize, frozen: bool) -> Nv {
     if !vm.heap.obj(h).non_ext {
         return Ok(FALSE);
     }
-    for k in vm.own_keys(h, true) {
-        let a = vm.intern_js(&k);
+    for a in vm.own_atoms(h) {
         let Some((_, f)) = vm.own_property(h, a) else {
             continue;
         };
@@ -1912,7 +1935,15 @@ fn n_concat(vm: &mut Vm, this: Value, b: usize, c: usize) -> Nv {
         let mut items = vec![o];
         items.extend((0..c).map(|i| vm.regs[b + i]));
         for v in items {
-            if is_array(vm, v) {
+            let mut spread = is_array(vm, v);
+            if v.is_obj() {
+                let a = vm.wk.concat_spreadable;
+                let flag = vm.get_prop_slow(v, a, None)?;
+                if !flag.is_undef() {
+                    spread = vm.truthy(flag);
+                }
+            }
+            if spread {
                 let n = vm.len_of(v)?;
                 collect_range(vm, v, 0, n, &mut out)?;
             } else {
@@ -2119,41 +2150,51 @@ fn n_array_from(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv {
     if src.is_undef() || src.is_null() {
         return Err("TypeError: Array.from requires an array-like object".into());
     }
+    let iterable = {
+        let a = vm.wk.iterator;
+        let m = vm.get_prop_slow(src, a, None)?;
+        !m.is_undef() && !m.is_null()
+    };
     rooted(vm, |vm| {
         let mut out = vec![];
-        if src.is_str() {
-            // by code point
-            let u = vm.to_jsstr(src).units();
-            let mut i = 0;
-            while i < u.len() {
-                let pair = (0xd800..0xdc00).contains(&u[i])
-                    && u.get(i + 1).map_or(false, |l| (0xdc00..0xe000).contains(l));
-                let w = if pair { 2 } else { 1 };
-                let s = vm.new_string(JsString::from_units(&u[i..i + w]));
-                vm.roots.push(s);
-                out.push(s);
-                i += w;
-            }
-        } else {
-            let a = vm.intern("_list");
-            if src.is_obj() && !is_array(vm, src) {
-                let l = vm.get_prop_slow(src, a, None)?;
-                if vm.is_fn(l) {
-                    src = vm.call_value(l, src, &[])?;
+        let map = |vm: &mut Vm, x: Value, out: &mut Vec<Value>| -> R<()> {
+            let x = if f.is_undef() {
+                x
+            } else {
+                vm.call_value(f, t, &[x, Value::num(out.len() as f64)])?
+            };
+            vm.roots.push(x);
+            out.push(x);
+            Ok(())
+        };
+        if iterable {
+            // `iterate` restores `roots` on return: collect into a rooted array, not the root list
+            let list = vm.new_array(vec![]);
+            vm.roots.push(list);
+            vm.iterate(src, |vm, x| {
+                let i = match &vm.heap.obj(list.handle()).kind {
+                    Kind::Array(a) => a.len(),
+                    _ => 0,
+                };
+                let x = if f.is_undef() {
+                    x
+                } else {
+                    vm.call_value(f, t, &[x, Value::num(i as f64)])?
+                };
+                if let Kind::Array(a) = &mut vm.heap.obj_mut(list.handle()).kind {
+                    a.push(x);
                 }
-            }
-            vm.roots.push(src);
-            for i in 0..vm.len_of(src)? {
-                let x = vm.get_idx(src, i)?;
-                vm.roots.push(x);
-                out.push(x);
-            }
+                Ok(())
+            })?;
+            return Ok(list);
         }
-        if !f.is_undef() {
-            for (i, x) in out.iter_mut().enumerate() {
-                *x = vm.call_value(f, t, &[*x, Value::num(i as f64)])?;
-                vm.roots.push(*x);
-            }
+        if !src.is_obj() {
+            src = vm.wrap(src);
+        }
+        vm.roots.push(src);
+        for i in 0..vm.len_of(src)? {
+            let x = vm.get_idx(src, i)?;
+            map(vm, x, &mut out)?;
         }
         Ok(vm.array_of(out))
     })
@@ -2182,17 +2223,25 @@ pub(super) fn n_string_ctor(vm: &mut Vm, this: Value, b: usize, c: usize) -> Nv 
         vm.new_string("")
     } else {
         let v = vm.regs[b];
-        let s = vm.to_str_r(v)?;
+        // `String(sym)` is the one explicit conversion a symbol allows; `new String(sym)` still throws
+        let s = if v.is_sym() && !boxing(vm, this, vm.string_proto) {
+            vm.to_jsstr(v)
+        } else {
+            vm.to_str_r(v)?
+        };
         vm.new_string(s)
     };
     construct_box(vm, this, vm.string_proto, v)
 }
-/// `new X(v)` (a fresh object inheriting from X.prototype) boxes; a plain call returns the primitive
-fn construct_box(vm: &mut Vm, this: Value, proto: Value, prim: Value) -> Nv {
-    if this.is_obj()
+/// is this call a `new X(..)`: `this` is a fresh object inheriting from X.prototype
+fn boxing(vm: &Vm, this: Value, proto: Value) -> bool {
+    this.is_obj()
         && vm.heap.obj(this.handle()).proto == proto.handle()
         && vm.heap.obj(this.handle()).slots.is_empty()
-    {
+}
+/// `new X(v)` (a fresh object inheriting from X.prototype) boxes; a plain call returns the primitive
+fn construct_box(vm: &mut Vm, this: Value, proto: Value, prim: Value) -> Nv {
+    if boxing(vm, this, proto) {
         vm.box_into(this, prim);
         return Ok(this);
     }

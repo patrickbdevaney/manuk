@@ -261,6 +261,44 @@ pub enum Op {
     NewArr {
         d: u16,
     },
+    /// d = iterator of r[o], d+1 = its `next` method
+    GetIter {
+        d: u16,
+        o: u16,
+    },
+    /// d = the next value of the iterator at `it`; jumps to t when done
+    IterNext {
+        d: u16,
+        it: u16,
+        t: u16,
+    },
+    /// IteratorClose of the iterator at `it` unless it finished; `quiet` while a throw is in flight
+    IterClose {
+        it: u16,
+        quiet: bool,
+    },
+    /// object spread: define every own enumerable property of r[s] on r[o]
+    CopyProps {
+        o: u16,
+        s: u16,
+    },
+    /// append every value of the iterable r[s] to the array r[a]
+    Spread {
+        a: u16,
+        s: u16,
+    },
+    /// copy the elements of the array r[s] to the argument registers of the `Call` / `New` (argc = SPREAD)
+    /// that follows immediately
+    SpreadArgs {
+        a: u16,
+        s: u16,
+    },
+    /// d = array of the arguments from index `from`, read from the arguments object r[a]
+    Rest {
+        d: u16,
+        a: u16,
+        from: u16,
+    },
     ArrPush {
         a: u16,
         s: u16,
@@ -336,6 +374,8 @@ pub struct Func {
 }
 
 type R<T> = Result<T, String>;
+/// `argc` of a call whose arguments were placed by `Op::SpreadArgs` (literal argument lists stop at 200)
+pub const SPREAD: u16 = u16::MAX;
 /// A break target: a loop, a `switch` (`sw`), or a labelled non-loop statement (`block`)
 struct Loop {
     breaks: Vec<usize>,
@@ -347,6 +387,8 @@ struct Loop {
 /// A try statement being compiled: what a return/break/continue leaving it must run first.
 struct TryCtx {
     fin: Option<Rc<Vec<Stmt>>>,
+    /// a for-of loop: the iterator register to close
+    close: Option<u16>,
     /// number of enclosing loops when the try began
     loops: usize,
 }
@@ -391,7 +433,7 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(a, refs, kids);
             walk_expr(b, refs, kids);
         }
-        Expr::Delete(a) => walk_expr(a, refs, kids),
+        Expr::Delete(a) | Expr::Spread(a) => walk_expr(a, refs, kids),
         Expr::Seq(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
         Expr::Call(c, args) | Expr::New(c, args) => {
             walk_expr(c, refs, kids);
@@ -447,7 +489,7 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         }
         Stmt::Block(b) => b.iter().for_each(|x| walk_stmt(x, refs, kids)),
         Stmt::FuncDecl(f) => kids.push(f.clone()),
-        Stmt::ForIn(_, t, o, b) => {
+        Stmt::ForIn(_, t, o, b) | Stmt::ForOf(_, t, o, b) => {
             walk_expr(t, refs, kids);
             walk_expr(o, refs, kids);
             walk_stmt(b, refs, kids);
@@ -504,7 +546,8 @@ fn analyze(
     let mut kid_free = HashSet::new();
     scopes.push(declared.clone());
     for k in &kids {
-        let f = analyze(Some(Rc::as_ptr(k)), &k.params, &k.body, scopes, out);
+        let params: Vec<String> = k.params.iter().chain(&k.rest).cloned().collect();
+        let f = analyze(Some(Rc::as_ptr(k)), &params, &k.body, scopes, out);
         kid_free.extend(f);
     }
     scopes.pop();
@@ -547,6 +590,7 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     let def = FuncDef {
         name: Some("<main>".into()),
         params: vec![],
+        rest: None,
         body: vec![],
     };
     let mut info = HashMap::new();
@@ -590,7 +634,7 @@ fn hoist(body: &[Stmt], vars: &mut Vec<String>, funcs: &mut Vec<Rc<FuncDef>>) {
             Stmt::While(_, b) | Stmt::DoWhile(b, _) => hoist(std::slice::from_ref(b), vars, funcs),
             Stmt::Block(b) => hoist(b, vars, funcs),
             Stmt::Label(_, s) => hoist(std::slice::from_ref(s), vars, funcs),
-            Stmt::ForIn(v, _, _, b) => {
+            Stmt::ForIn(v, _, _, b) | Stmt::ForOf(v, _, _, b) => {
                 if let Some(n) = v {
                     if !vars.contains(n) {
                         vars.push(n.clone());
@@ -697,7 +741,8 @@ impl<'a> Cx<'a> {
             | Op::JLtI { t, .. }
             | Op::JLeI { t, .. }
             | Op::JNLtI { t, .. }
-            | Op::JNLeI { t, .. } => *t = t16,
+            | Op::JNLeI { t, .. }
+            | Op::IterNext { t, .. } => *t = t16,
             o => return Err(format!("patch non-jump {:?}", o)),
         }
         Ok(())
@@ -750,6 +795,18 @@ impl<'a> Cx<'a> {
                 }
             }
         }
+        let mut rest_reg = None;
+        if let Some(p) = &def.rest {
+            let r = fs.next;
+            fs.next += 1;
+            match cap_idx(&mut fs, p) {
+                Some(i) => copies.push((r, i)),
+                None => {
+                    fs.locals.insert(p.clone(), r);
+                }
+            }
+            rest_reg = Some(r);
+        }
         let mut vars = vec![];
         let mut funcs = vec![];
         hoist(body, &mut vars, &mut funcs);
@@ -757,7 +814,7 @@ impl<'a> Cx<'a> {
         // the `arguments` object, unless the name is taken by a parameter or a function declaration
         let mut args_reg = None;
         let mut args_env = None;
-        let shadowed = def.params.iter().any(|p| p == "arguments")
+        let shadowed = def.params.iter().chain(&def.rest).any(|p| p == "arguments")
             || funcs.iter().any(|f| f.name.as_deref() == Some("arguments"));
         let uses_args = !is_main && !shadowed && {
             let (mut refs, mut kids) = (HashSet::new(), vec![]);
@@ -771,6 +828,10 @@ impl<'a> Cx<'a> {
                     fs.locals.insert("arguments".into(), fs.next);
                 }
             }
+            args_reg = Some(fs.next);
+            fs.next += 1;
+        } else if rest_reg.is_some() {
+            // the rest array is sliced from an arguments object the program cannot name
             args_reg = Some(fs.next);
             fs.next += 1;
         }
@@ -808,6 +869,10 @@ impl<'a> Cx<'a> {
         // must be first: it reads the argument registers, which locals and temporaries reuse
         if let Some(d) = args_reg {
             self.emit(Op::Arguments { d });
+            if let Some(r) = rest_reg {
+                let from = def.params.len() as u16;
+                self.emit(Op::Rest { d: r, a: d, from });
+            }
         }
         if let Some(e) = env_reg {
             if own_env {
@@ -1116,6 +1181,55 @@ impl<'a> Cx<'a> {
                 self.f().base = saved_base;
                 self.f().next = saved_base;
             }
+            Stmt::ForOf(_, target, obj, body) => {
+                let saved_base = self.f().base;
+                let it = self.temps(2)?;
+                let rexc = self.temp()?;
+                let o = self.expr(obj, None)?;
+                self.emit(Op::GetIter { d: it, o });
+                self.f().next = rexc + 1;
+                self.f().base = rexc + 1;
+                // a throw from the loop variable or the body closes the iterator
+                let enter = self.emit(Op::TryEnter { r: rexc, t: 0 });
+                let loops = self.f().loops.len();
+                self.f().tries.push(TryCtx {
+                    fin: None,
+                    close: Some(it),
+                    loops,
+                });
+                self.push_loop(false);
+                let top = self.here();
+                let kr = self.temp()?;
+                let done = self.emit(Op::IterNext { d: kr, it, t: 0 });
+                self.assign_from(target, kr)?;
+                self.reset_temps();
+                self.stmt(body)?;
+                self.reset_temps();
+                let cont = self.here();
+                let j = self.emit(Op::Jmp { t: 0 });
+                self.patch(j, top)?;
+                let l = self.f().loops.pop().unwrap();
+                for j in l.conts {
+                    self.patch(j, cont)?;
+                }
+                self.f().tries.pop();
+                let mut to_end = vec![];
+                if !l.breaks.is_empty() {
+                    self.patch_here(l.breaks)?;
+                    self.emit(Op::TryLeave);
+                    self.emit(Op::IterClose { it, quiet: false });
+                    to_end.push(self.emit(Op::Jmp { t: 0 }));
+                }
+                self.patch_here(vec![done])?;
+                self.emit(Op::TryLeave);
+                to_end.push(self.emit(Op::Jmp { t: 0 }));
+                self.patch_here(vec![enter])?;
+                self.emit(Op::IterClose { it, quiet: true });
+                self.emit(Op::Throw { r: rexc });
+                self.patch_here(to_end)?;
+                self.f().base = saved_base;
+                self.f().next = saved_base;
+            }
             Stmt::Switch(disc, cases) => {
                 let saved_base = self.f().base;
                 let d = self.temp()?;
@@ -1215,6 +1329,7 @@ impl<'a> Cx<'a> {
                 | Stmt::DoWhile(..)
                 | Stmt::For(..)
                 | Stmt::ForIn(..)
+                | Stmt::ForOf(..)
                 | Stmt::Switch(..)
         ) {
             self.f().pending_labels = labels;
@@ -1243,6 +1358,9 @@ impl<'a> Cx<'a> {
         while self.f().tries.len() > keep {
             let ctx = self.f().tries.pop().unwrap();
             self.emit(Op::TryLeave);
+            if let Some(it) = ctx.close {
+                self.emit(Op::IterClose { it, quiet: false });
+            }
             if let Some(fin) = ctx.fin.clone() {
                 self.inline_block(&fin)?;
             }
@@ -1282,6 +1400,7 @@ impl<'a> Cx<'a> {
         let enter = self.emit(Op::TryEnter { r: rexc, t: 0 });
         self.f().tries.push(TryCtx {
             fin: finp.clone(),
+            close: None,
             loops,
         });
         for s in block {
@@ -1302,6 +1421,7 @@ impl<'a> Cx<'a> {
                 fin_enter = Some(self.emit(Op::TryEnter { r: rexc, t: 0 }));
                 self.f().tries.push(TryCtx {
                     fin: finp.clone(),
+                    close: None,
                     loops,
                 });
             }
@@ -1555,12 +1675,7 @@ impl<'a> Cx<'a> {
             Expr::Arr(items) => {
                 let d = self.fresh_for_literal(dst)?;
                 self.emit(Op::NewArr { d });
-                for it in items {
-                    let save = self.f().next;
-                    let r = self.expr(it, None)?;
-                    self.emit(Op::ArrPush { a: d, s: r });
-                    self.f().next = save;
-                }
+                self.push_items(d, items)?;
                 self.finish_literal(dst, d)
             }
             Expr::Obj(props) => {
@@ -1569,6 +1684,11 @@ impl<'a> Cx<'a> {
                 for (k, v, kind) in props {
                     let save = self.f().next;
                     let r = self.expr(v, None)?;
+                    if *kind == 3 {
+                        self.emit(Op::CopyProps { o: d, s: r });
+                        self.f().next = save;
+                        continue;
+                    }
                     let ic = self.vm.new_ic_js(k);
                     if *kind != 0 {
                         self.emit(Op::DefAcc {
@@ -1612,7 +1732,11 @@ impl<'a> Cx<'a> {
                 if args.len() > 200 {
                     return Err("too many arguments".into());
                 }
-                let a = self.temps(2 + args.len() as u16)?;
+                let spread = args.iter().any(|a| matches!(a, Expr::Spread(_)));
+                // spread: the arguments are collected in an array below the callee
+                let list = if spread { Some(self.temp()?) } else { None };
+                let argc = if spread { 0 } else { args.len() as u16 };
+                let a = self.temps(2 + argc)?;
                 let mut bare = false;
                 match &**callee {
                     Expr::Member(o, name) => {
@@ -1628,23 +1752,38 @@ impl<'a> Cx<'a> {
                             o: a + 1,
                             k: kr,
                         });
-                        self.f().next = a + 2 + args.len() as u16;
+                        self.f().next = a + 2 + argc;
                     }
                     c => {
                         self.expr_into(c, a)?;
                         bare = true;
                     }
                 }
-                for (i, arg) in args.iter().enumerate() {
-                    self.expr_into(arg, a + 2 + i as u16)?;
-                    self.f().next = a + 2 + args.len() as u16;
+                if let Some(s) = list {
+                    if bare {
+                        self.emit(Op::LoadUndef { d: a + 1 });
+                    }
+                    self.emit(Op::NewArr { d: s });
+                    self.push_items(s, args)?;
+                    self.emit(Op::SpreadArgs { a, s });
+                    self.emit(Op::Call {
+                        d,
+                        a,
+                        argc: SPREAD,
+                        u: false,
+                    });
+                } else {
+                    for (i, arg) in args.iter().enumerate() {
+                        self.expr_into(arg, a + 2 + i as u16)?;
+                        self.f().next = a + 2 + argc;
+                    }
+                    self.emit(Op::Call {
+                        d,
+                        a,
+                        argc,
+                        u: bare,
+                    });
                 }
-                self.emit(Op::Call {
-                    d,
-                    a,
-                    argc: args.len() as u16,
-                    u: bare,
-                });
                 self.f().next = save;
                 Ok(d)
             }
@@ -1654,21 +1793,33 @@ impl<'a> Cx<'a> {
                 if args.len() > 200 {
                     return Err("too many arguments".into());
                 }
-                let a = self.temps(2 + args.len() as u16)?;
-                self.expr_into(callee, a)?;
-                self.emit(Op::LoadUndef { d: a + 1 });
-                for (i, arg) in args.iter().enumerate() {
-                    self.expr_into(arg, a + 2 + i as u16)?;
-                    self.f().next = a + 2 + args.len() as u16;
+                if args.iter().any(|a| matches!(a, Expr::Spread(_))) {
+                    let s = self.temp()?;
+                    let a = self.temps(2)?;
+                    self.expr_into(callee, a)?;
+                    self.emit(Op::LoadUndef { d: a + 1 });
+                    self.emit(Op::NewArr { d: s });
+                    self.push_items(s, args)?;
+                    self.emit(Op::SpreadArgs { a, s });
+                    self.emit(Op::New { d, a, argc: SPREAD });
+                } else {
+                    let a = self.temps(2 + args.len() as u16)?;
+                    self.expr_into(callee, a)?;
+                    self.emit(Op::LoadUndef { d: a + 1 });
+                    for (i, arg) in args.iter().enumerate() {
+                        self.expr_into(arg, a + 2 + i as u16)?;
+                        self.f().next = a + 2 + args.len() as u16;
+                    }
+                    self.emit(Op::New {
+                        d,
+                        a,
+                        argc: args.len() as u16,
+                    });
                 }
-                self.emit(Op::New {
-                    d,
-                    a,
-                    argc: args.len() as u16,
-                });
                 self.f().next = save;
                 Ok(d)
             }
+            Expr::Spread(_) => Err("SyntaxError: unexpected '...'".into()),
             Expr::Delete(x) => {
                 let d = d!();
                 let save = self.f().next;
@@ -1814,6 +1965,24 @@ impl<'a> Cx<'a> {
                 }
             }
         }
+    }
+    /// append array-literal elements or call arguments to the array in `d`
+    fn push_items(&mut self, d: u16, items: &[Expr]) -> R<()> {
+        for it in items {
+            let save = self.f().next;
+            match it {
+                Expr::Spread(x) => {
+                    let r = self.expr(x, None)?;
+                    self.emit(Op::Spread { a: d, s: r });
+                }
+                _ => {
+                    let r = self.expr(it, None)?;
+                    self.emit(Op::ArrPush { a: d, s: r });
+                }
+            }
+            self.f().next = save;
+        }
+        Ok(())
     }
     // A literal/logical that writes its destination more than once must not use a local that its own operands read.
     fn fresh_for_literal(&mut self, dst: Option<u16>) -> R<u16> {

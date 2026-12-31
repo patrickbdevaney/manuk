@@ -1,11 +1,6 @@
 (function () {
   "use strict";
   var G = globalThis;
-  function codePoints(s) {
-    var r = [];
-    for (var i = 0; i < s.length; i++) { var c = s.codePointAt(i); r.push(String.fromCodePoint(c)); if (c > 65535) { i++; } }
-    return r;
-  }
   function def(o, name, f) { Object.defineProperty(o, name, { value: f, writable: true, enumerable: false, configurable: true }); }
   function defs(o, table) { for (var k in table) { def(o, k, table[k]); } }
 
@@ -100,14 +95,14 @@
       var out = []; for (var i = 0; i < rows.length; i++) { out.push(rows[i][2]); }
       return out;
     },
-    // returns an array, not an iterator
+    // returns an array's iterator over precomputed rows
     matchAll: function (p) {
       var s = String(this);
       if (p instanceof RegExp && !has(p, 'g')) { throw new TypeError('matchAll must be called with a global RegExp'); }
       var re = toRe(p, 'g');
       var rows = reAll(re['%source'], re['%flags'], s); rows.pop();
       var out = []; for (var i = 0; i < rows.length; i++) { var a = rows[i].slice(2); a.index = rows[i][0]; a.input = s; a.groups = undefined; out.push(a); }
-      return out;
+      return out[Symbol.iterator]();
     },
     search: function (p) { var re = toRe(p); var r = reExec(re['%source'], re['%flags'], String(this), 0); return r === null ? -1 : r[0]; },
     replaceAll: function (p, rep) {
@@ -121,19 +116,9 @@
     }
   });
 
-  // ---- Symbol: string-backed (typeof is 'string'; uniqueness holds, property keys work) ----
-  var symN = 0;
-  var registry = {};
-  function Symbol(desc) { symN++; return '@@sym:' + symN + ':' + (desc === undefined ? '' : desc); }
-  def(Symbol, 'for', function (k) { if (!(k in registry)) { registry[k] = '@@sym:for:' + k; } return registry[k]; });
-  def(Symbol, 'keyFor', function (s) { for (var k in registry) { if (registry[k] === s) { return k; } } return undefined; });
-  var wk = ['iterator', 'asyncIterator', 'hasInstance', 'toPrimitive', 'toStringTag', 'species', 'isConcatSpreadable', 'unscopables', 'match', 'replace', 'search', 'split'];
-  for (var wi = 0; wi < wk.length; wi++) { def(Symbol, wk[wi], '@@' + wk[wi]); }
-  def(G, 'Symbol', Symbol);
-
   // ---- Map / Set / WeakMap / WeakSet (insertion ordered; primitive keys hashed, object keys scanned) ----
   var TOMB = {};
-  function pk(k) { var t = typeof k; return (t === 'object' || t === 'function') ? null : t + ':' + k; }
+  function pk(k) { var t = typeof k; return (t === 'object' || t === 'function' || t === 'symbol') ? null : t + ':' + k; }
   function mapInit(m) {
     def(m, '_k', []); def(m, '_v', []); def(m, '_i', Object.create(null)); def(m, '_n', 0); def(m, '_dead', 0);
   }
@@ -153,14 +138,63 @@
         ks.push(m._k[i]); vs.push(m._v[i]);
       }
     }
+    forward(m, ks, vs);
     m._k = ks; m._v = vs; m._i = idx; m._dead = 0;
+  }
+  // live iterators holding the old arrays move to the new ones at the same live position
+  function forward(m, ks, vs) { def(m._k, 'forward', ks); def(m._k, 'forwardValues', vs); }
+  var iteratorProto = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));
+  function tag(o, name) { Object.defineProperty(o, Symbol.toStringTag, { value: name, configurable: true }); }
+  // kind 0 = keys, 1 = values, 2 = entries
+  function collectionIterator(name) {
+    var proto = Object.create(iteratorProto);
+    defs(proto, {
+      next: function () {
+        if (this === null || typeof this !== 'object' || Object.getPrototypeOf(this) !== proto || this === proto) {
+          throw new TypeError('next method called on an incompatible receiver');
+        }
+        var k = this._k;
+        if (k === undefined) { return { value: undefined, done: true }; }
+        var v = this._v, i = this._at;
+        while (k.forward !== undefined) {
+          var live = 0;
+          for (var j = 0; j < i; j++) { if (k[j] !== TOMB) { live++; } }
+          i = live; v = k.forwardValues; k = k.forward;
+        }
+        while (i < k.length && k[i] === TOMB) { i++; }
+        if (i >= k.length) { this._k = undefined; return { value: undefined, done: true }; }
+        this._k = k; this._v = v; this._at = i + 1;
+        return { value: this._kind === 0 ? k[i] : this._kind === 1 ? v[i] : [k[i], v[i]], done: false };
+      }
+    });
+    tag(proto, name);
+    return function (m, kind) {
+      var it = Object.create(proto);
+      def(it, '_k', m._k); def(it, '_v', m._v); def(it, '_at', 0); def(it, '_kind', kind);
+      return it;
+    };
+  }
+  var own = Object.prototype.hasOwnProperty;
+  function brand(o, slot) {
+    if (o === null || typeof o !== 'object' || !own.call(o, slot)) { throw new TypeError('method called on an incompatible receiver'); }
+    return o;
+  }
+  var mapIterator = collectionIterator('Map Iterator');
+  var setIterator = collectionIterator('Set Iterator');
+  // AddEntriesFromIterable and friends: a throwing adder closes the iterator (for-of does that)
+  function fill(target, init, adderName, entries) {
+    if (init === undefined || init === null) { return; }
+    var adder = target[adderName];
+    if (typeof adder !== 'function') { throw new TypeError(adderName + ' is not a function'); }
+    for (var e of init) {
+      if (!entries) { adder.call(target, e); continue; }
+      if (e === null || (typeof e !== 'object' && typeof e !== 'function')) { throw new TypeError('Iterator value is not an entry object'); }
+      adder.call(target, e[0], e[1]);
+    }
   }
   function Map(init) {
     mapInit(this);
-    if (init !== undefined && init !== null) {
-      var src = Array.isArray(init) ? init : init._list();
-      for (var i = 0; i < src.length; i++) { this.set(src[i][0], src[i][1]); }
-    }
+    fill(this, init, 'set', true);
   }
   defs(Map.prototype, {
     get: function (k) { var i = mapFind(this, k); return i < 0 ? undefined : this._v[i]; },
@@ -183,24 +217,27 @@
       if (this._dead > 32 && this._dead > this._n) { mapCompact(this); }
       return true;
     },
-    clear: function () { mapInit(this); },
+    clear: function () {
+      var k = this._k, v = this._v;
+      for (var i = 0; i < k.length; i++) { k[i] = TOMB; }
+      mapInit(this);
+      def(k, 'forward', this._k); def(k, 'forwardValues', this._v);
+    },
     forEach: function (fn, t) {
       for (var i = 0; i < this._k.length; i++) { if (this._k[i] !== TOMB) { fn.call(t, this._v[i], this._k[i], this); } }
     },
-    keys: function () { var r = []; for (var i = 0; i < this._k.length; i++) { if (this._k[i] !== TOMB) { r.push(this._k[i]); } } return r; },
-    values: function () { var r = []; for (var i = 0; i < this._k.length; i++) { if (this._k[i] !== TOMB) { r.push(this._v[i]); } } return r; },
-    entries: function () { var r = []; for (var i = 0; i < this._k.length; i++) { if (this._k[i] !== TOMB) { r.push([this._k[i], this._v[i]]); } } return r; },
-    _list: function () { return this.entries(); }
+    keys: function () { return mapIterator(brand(this, '_k'), 0); },
+    values: function () { return mapIterator(brand(this, '_k'), 1); },
+    entries: function () { return mapIterator(brand(this, '_k'), 2); }
   });
+  def(Map.prototype, Symbol.iterator, Map.prototype.entries);
+  tag(Map.prototype, 'Map');
   Object.defineProperty(Map.prototype, 'size', { get: function () { return this._n; }, enumerable: false, configurable: true });
   def(G, 'Map', Map);
 
   function Set(init) {
     def(this, '_m', new Map());
-    if (init !== undefined && init !== null) {
-      var src = Array.isArray(init) ? init : (typeof init === 'string' ? codePoints(init) : init._list());
-      for (var i = 0; i < src.length; i++) { this._m.set(src[i], src[i]); }
-    }
+    fill(this, init, 'add', false);
   }
   defs(Set.prototype, {
     add: function (v) { this._m.set(v, v); return this; },
@@ -208,35 +245,38 @@
     'delete': function (v) { return this._m['delete'](v); },
     clear: function () { this._m.clear(); },
     forEach: function (fn, t) { var s = this; this._m.forEach(function (v, k) { fn.call(t, k, k, s); }); },
-    values: function () { return this._m.keys(); },
-    keys: function () { return this._m.keys(); },
-    entries: function () { var r = this._m.keys(); for (var i = 0; i < r.length; i++) { r[i] = [r[i], r[i]]; } return r; },
-    _list: function () { return this._m.keys(); }
+    values: function () { return setIterator(brand(this, '_m')._m, 0); },
+    entries: function () { return setIterator(brand(this, '_m')._m, 2); }
   });
+  def(Set.prototype, 'keys', Set.prototype.values);
+  def(Set.prototype, Symbol.iterator, Set.prototype.values);
+  tag(Set.prototype, 'Set');
   Object.defineProperty(Set.prototype, 'size', { get: function () { return this._m._n; }, enumerable: false, configurable: true });
   def(G, 'Set', Set);
 
   function checkKey(k) { if (k === null || (typeof k !== 'object' && typeof k !== 'function')) { throw new TypeError('Invalid value used as weak map key'); } }
-  function WeakMap() { def(this, '_m', new Map()); }
+  function WeakMap(init) { def(this, '_m', new Map()); fill(this, init, 'set', true); }
   defs(WeakMap.prototype, {
     get: function (k) { return this._m.get(k); },
     has: function (k) { return this._m.has(k); },
     set: function (k, v) { checkKey(k); this._m.set(k, v); return this; },
     'delete': function (k) { return this._m['delete'](k); }
   });
+  tag(WeakMap.prototype, 'WeakMap');
   def(G, 'WeakMap', WeakMap);
-  function WeakSet() { def(this, '_m', new Map()); }
+  function WeakSet(init) { def(this, '_m', new Map()); fill(this, init, 'add', false); }
   defs(WeakSet.prototype, {
     has: function (k) { return this._m.has(k); },
     add: function (k) { checkKey(k); this._m.set(k, true); return this; },
     'delete': function (k) { return this._m['delete'](k); }
   });
+  tag(WeakSet.prototype, 'WeakSet');
   def(G, 'WeakSet', WeakSet);
 
   // ---- Reflect (Proxy is not implemented: see FL.D1.1.a.e.a) ----
   var Reflect = {};
   defs(Reflect, {
-    ownKeys: function (o) { return Object.getOwnPropertyNames(o); },
+    ownKeys: function (o) { return Object.getOwnPropertyNames(o).concat(Object.getOwnPropertySymbols(o)); },
     has: function (o, k) { return k in o; },
     get: function (o, k) { return o[k]; },
     set: function (o, k, v) { o[k] = v; return true; },
@@ -251,5 +291,6 @@
       return (r !== null && (typeof r === 'object' || typeof r === 'function')) ? r : o;
     }
   });
+  tag(Reflect, 'Reflect');
   def(G, 'Reflect', Reflect);
 })();

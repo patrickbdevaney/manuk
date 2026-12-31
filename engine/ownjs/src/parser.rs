@@ -1,4 +1,5 @@
 use crate::ast::*;
+use crate::jsstr::JsString;
 use crate::lexer::{lex, Tok, Token};
 use std::rc::Rc;
 pub struct Parser {
@@ -103,7 +104,12 @@ impl Parser {
         };
         self.expect("(")?;
         let mut params = vec![];
+        let mut rest = None;
         while !self.is_p(")") {
+            if self.eat_p("...") {
+                rest = Some(self.ident()?);
+                break;
+            }
             params.push(self.ident()?);
             if !self.eat_p(",") {
                 break;
@@ -114,7 +120,12 @@ impl Parser {
         let body = self.block();
         self.no_in = saved;
         let body = body?;
-        Ok(Rc::new(FuncDef { name, params, body }))
+        Ok(Rc::new(FuncDef {
+            name,
+            params,
+            rest,
+            body,
+        }))
     }
     fn var_decl(&mut self) -> R<Stmt> {
         let mut v = vec![];
@@ -258,6 +269,15 @@ impl Parser {
                     let b = Box::new(self.stmt()?);
                     return Ok(Stmt::ForIn(Some(n.clone()), Expr::Ident(n), o, b));
                 }
+                // for (var k of iterable)
+                if (self.is_kw("var") || self.is_kw("let") || self.is_kw("const"))
+                    && matches!(self.t[self.p + 1].t, Tok::Ident(_))
+                    && matches!(&self.t[self.p + 2].t, Tok::Ident(w) if w == "of")
+                {
+                    self.p += 1;
+                    let n = self.ident()?;
+                    return self.for_of(Some(n.clone()), Expr::Ident(n));
+                }
                 let saved = std::mem::replace(&mut self.no_in, true);
                 let init = if self.is_p(";") {
                     Ok(None)
@@ -269,6 +289,14 @@ impl Parser {
                 };
                 self.no_in = saved;
                 let init = init?;
+                if matches!(self.peek(), Tok::Ident(w) if w == "of") {
+                    return match init.map(|b| *b) {
+                        Some(Stmt::Expr(
+                            t @ (Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)),
+                        )) => self.for_of(None, t),
+                        _ => Err("invalid for-of target".into()),
+                    };
+                }
                 if self.is_kw("in") {
                     if let Some(Stmt::Expr(t)) = init.as_deref() {
                         if matches!(t, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
@@ -335,6 +363,23 @@ impl Parser {
                 Ok(Stmt::Expr(e))
             }
         }
+    }
+    /// the rest of a `for-of` statement, from the `of`
+    fn for_of(&mut self, var: Option<String>, target: Expr) -> R<Stmt> {
+        self.p += 1;
+        let saved = std::mem::replace(&mut self.no_in, false);
+        let o = self.assign();
+        self.no_in = saved;
+        let o = o?;
+        self.expect(")")?;
+        Ok(Stmt::ForOf(var, target, o, Box::new(self.stmt()?)))
+    }
+    /// an argument or array element, possibly spread
+    fn item(&mut self) -> R<Expr> {
+        if self.eat_p("...") {
+            return Ok(Expr::Spread(Box::new(self.assign()?)));
+        }
+        self.assign()
     }
     /// Expression including the comma operator
     fn expr(&mut self) -> R<Expr> {
@@ -490,7 +535,7 @@ impl Parser {
             } else if self.eat_p("(") {
                 let mut a = vec![];
                 while !self.is_p(")") {
-                    a.push(self.assign()?);
+                    a.push(self.item()?);
                     if !self.eat_p(",") {
                         break;
                     }
@@ -529,7 +574,7 @@ impl Parser {
         let mut a = vec![];
         if self.eat_p("(") {
             while !self.is_p(")") {
-                a.push(self.assign()?);
+                a.push(self.item()?);
                 if !self.eat_p(",") {
                     break;
                 }
@@ -576,7 +621,7 @@ impl Parser {
                         v.push(Expr::Hole);
                         continue;
                     }
-                    v.push(self.assign()?);
+                    v.push(self.item()?);
                     if !self.eat_p(",") {
                         break;
                     }
@@ -587,6 +632,13 @@ impl Parser {
             Tok::P("{") => {
                 let mut v = vec![];
                 while !self.is_p("}") {
+                    if self.eat_p("...") {
+                        v.push((JsString::new(), self.assign()?, 3));
+                        if !self.eat_p(",") {
+                            break;
+                        }
+                        continue;
+                    }
                     let first = self.next();
                     let mut kind = 0u8;
                     let mut tok = first.clone();

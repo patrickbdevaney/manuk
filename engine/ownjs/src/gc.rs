@@ -17,6 +17,12 @@ pub enum Kind {
     /// function id + environment value (an Array-kind cell, slot 0 = parent env)
     Closure(u32, Value),
     Native(u32),
+    /// built-in array / string iterator (symbol.rs); `target` is undefined once exhausted
+    Iter {
+        target: Value,
+        index: usize,
+        kind: u8,
+    },
 }
 pub struct Obj {
     pub shape: u32,
@@ -190,6 +196,11 @@ impl Heap {
                     if let Kind::Closure(_, e) = &o.kind {
                         if e.is_heap() {
                             work.push(e.handle());
+                        }
+                    }
+                    if let Kind::Iter { target, .. } = &o.kind {
+                        if target.is_heap() {
+                            work.push(target.handle());
                         }
                     }
                     if let Some(d) = &o.dict {

@@ -1,5 +1,5 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
-use crate::compiler::{compile_script, Func, Op};
+use crate::compiler::{compile_script, Func, Op, SPREAD};
 use crate::gc::{Dict, Heap, Kind, NIL};
 use crate::jsstr::JsString;
 use crate::number;
@@ -10,6 +10,8 @@ use std::rc::Rc;
 mod builtins;
 #[path = "intrinsics.rs"]
 mod intrinsics;
+#[path = "symbol.rs"]
+mod symbol;
 
 pub struct Ic {
     pub atom: u32,
@@ -61,12 +63,22 @@ pub struct Vm {
     pub heap: Heap,
     /// argument count of the latest function entry, read by `Op::Arguments`
     argc: usize,
+    /// argument count copied by the latest `Op::SpreadArgs`, for the call right after it
+    spread_n: usize,
     handlers: Vec<Handler>,
     /// the value of the throw statement currently unwinding (internal errors carry only a message)
     thrown: Option<Value>,
     error_protos: Vec<Value>,
     atoms: Vec<JsString>,
     atom_map: HashMap<JsString, u32>,
+    /// atoms that are symbols, with their descriptions
+    syms: HashMap<u32, Option<JsString>>,
+    /// `Symbol.for` keys
+    sym_registry: HashMap<JsString, u32>,
+    wk: symbol::Wk,
+    symbol_proto: Value,
+    array_iter_proto: Value,
+    string_iter_proto: Value,
     shapes: Vec<Shape>,
     ics: Vec<Ic>,
     funcs: Vec<Rc<Func>>,
@@ -109,11 +121,18 @@ impl Vm {
     pub fn new() -> Vm {
         let mut vm = Vm {
             heap: Heap::new(),
+            spread_n: 0,
             handlers: vec![],
             thrown: None,
             error_protos: vec![],
             atoms: vec![],
             atom_map: HashMap::new(),
+            syms: HashMap::new(),
+            sym_registry: HashMap::new(),
+            wk: Default::default(),
+            symbol_proto: UNDEF,
+            array_iter_proto: UNDEF,
+            string_iter_proto: UNDEF,
             shapes: vec![
                 Shape {
                     keys: vec![],
@@ -192,6 +211,14 @@ impl Vm {
         }
         vm.init_builtins();
         vm
+    }
+    #[inline(always)]
+    fn argc_of(&self, argc: u16) -> usize {
+        if argc == SPREAD {
+            self.spread_n
+        } else {
+            argc as usize
+        }
     }
     fn native(&mut self, f: Native) -> Value {
         self.natives.push(f);
@@ -284,6 +311,9 @@ impl Vm {
         };
         let (mut ints, mut rest): (Vec<(u32, JsString)>, Vec<JsString>) = (vec![], vec![]);
         for a in atoms {
+            if !self.syms.is_empty() && self.syms.contains_key(a) {
+                continue;
+            }
             if !all && self.flag(h, *a) & F_NOENUM != 0 {
                 continue;
             }
@@ -529,10 +559,13 @@ impl Vm {
         for (k, v) in hidden {
             self.set_prop(o, k, v);
         }
+        let iterator = self.wk.iterator;
+        self.set_prop(o, iterator, Value(self.wk.array_values));
         self.special = true;
         self.to_dict(h);
         if let Some(d) = self.heap.obj_mut(h).dict.as_mut() {
             d.flags.extend(hidden.map(|(k, _)| (k, F_NOENUM)));
+            d.flags.insert(iterator, F_NOENUM);
         }
         o
     }
@@ -710,17 +743,23 @@ impl Vm {
             }
             return Ok(UNDEF);
         }
-        if v.is_num() || v == TRUE || v == FALSE {
-            let p = if v.is_num() {
+        if v.is_num() || v.is_sym() || v == TRUE || v == FALSE {
+            let p = if v.is_sym() {
+                self.symbol_proto
+            } else if v.is_num() {
                 self.number_proto
             } else {
                 self.boolean_proto
             }
             .handle();
-            return match self.lookup(p, atom) {
-                Some(x) => self.acc_get(p, atom, x, v),
-                None => Ok(UNDEF),
-            };
+            let mut cur = p;
+            while cur != NIL {
+                if let Some(x) = self.lookup(cur, atom) {
+                    return self.acc_get(cur, atom, x, v);
+                }
+                cur = self.proto_of(cur);
+            }
+            return Ok(UNDEF);
         }
         if v.is_undef() || v.is_null() {
             return Err(format!(
@@ -858,12 +897,30 @@ impl Vm {
         }
         f64::NAN
     }
-    /// ToPrimitive: `valueOf`/`toString` in hint order; anything else is a TypeError
+    /// ToPrimitive: `Symbol.toPrimitive`, else `valueOf`/`toString` in hint order; anything else is a TypeError
     pub(crate) fn to_primitive(&mut self, v: Value, string_hint: bool) -> R<Value> {
         if !v.is_obj() {
             return Ok(v);
         }
-        let names = if string_hint {
+        self.to_primitive_hint(v, if string_hint { "string" } else { "number" })
+    }
+    /// the hint of `+` and `==`
+    fn to_primitive_default(&mut self, v: Value) -> R<Value> {
+        if !v.is_obj() {
+            return Ok(v);
+        }
+        self.to_primitive_hint(v, "default")
+    }
+    fn to_primitive_hint(&mut self, v: Value, hint: &str) -> R<Value> {
+        let fail = || "TypeError: Cannot convert object to primitive value".to_string();
+        let exotic = self.wk.to_primitive;
+        let f = self.get_prop_slow(v, exotic, None)?;
+        if !f.is_undef() && !f.is_null() {
+            let h = self.new_string(hint);
+            let r = self.call_value(f, v, &[h])?;
+            return if r.is_obj() { Err(fail()) } else { Ok(r) };
+        }
+        let names = if hint == "string" {
             ["toString", "valueOf"]
         } else {
             ["valueOf", "toString"]
@@ -878,7 +935,7 @@ impl Vm {
                 }
             }
         }
-        Err("TypeError: Cannot convert object to primitive value".into())
+        Err(fail())
     }
     fn callable(&self, v: Value) -> bool {
         v.is_obj()
@@ -889,6 +946,7 @@ impl Vm {
     }
     fn to_num_r(&mut self, v: Value) -> R<f64> {
         let p = self.to_primitive(v, false)?;
+        no_sym(p, "number")?;
         Ok(self.to_num(p))
     }
     fn to_i32_r(&mut self, v: Value) -> R<i32> {
@@ -896,10 +954,12 @@ impl Vm {
             return Ok(v.as_int());
         }
         let p = self.to_primitive(v, false)?;
+        no_sym(p, "number")?;
         Ok(self.to_i32(p))
     }
     fn to_str_r(&mut self, v: Value) -> R<JsString> {
         let p = self.to_primitive(v, true)?;
+        no_sym(p, "string")?;
         Ok(self.to_jsstr(p))
     }
     fn key_atom_r(&mut self, k: Value) -> R<u32> {
@@ -949,6 +1009,9 @@ impl Vm {
         }
         if v == FALSE {
             return "false".into();
+        }
+        if v.is_sym() {
+            return self.atoms[v.handle() as usize].clone();
         }
         if let Kind::Array(a) = &self.heap.obj(v.handle()).kind {
             let items = a.clone();
@@ -1075,12 +1138,15 @@ impl Vm {
             return Ok(self.strict_eq(a, b));
         }
         if a.is_obj() {
-            let p = self.to_primitive(a, false)?;
+            let p = self.to_primitive_default(a)?;
             return self.loose_eq(p, b);
         }
         if b.is_obj() {
-            let p = self.to_primitive(b, false)?;
+            let p = self.to_primitive_default(b)?;
             return self.loose_eq(a, p);
+        }
+        if a.is_sym() || b.is_sym() {
+            return Ok(a == b);
         }
         let (x, y) = (self.to_num(a), self.to_num(b));
         Ok(x == y)
@@ -1096,6 +1162,8 @@ impl Vm {
         let b = self.to_primitive(b, false);
         self.roots.truncate(mark);
         let b = b?;
+        no_sym(a, "number")?;
+        no_sym(b, "number")?;
         if a.is_str() && b.is_str() {
             self.heap.flatten(a.handle());
             self.heap.flatten(b.handle());
@@ -1117,6 +1185,8 @@ impl Vm {
             "undefined"
         } else if v == TRUE || v == FALSE {
             "boolean"
+        } else if v.is_sym() {
+            "symbol"
         } else if v.is_obj() {
             if let Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) =
                 self.heap.obj(v.handle()).kind
@@ -1130,6 +1200,9 @@ impl Vm {
         }
     }
     fn key_atom(&mut self, k: Value) -> u32 {
+        if k.is_sym() {
+            return k.handle();
+        }
         let s = self.to_jsstr(k);
         self.intern_js(&s)
     }
@@ -1835,7 +1908,8 @@ impl Vm {
                         Kind::Native(n) => {
                             let f = self.natives[n as usize];
                             let this = r!(a + 1);
-                            let v = f(self, this, base + a as usize + 2, argc as usize)?;
+                            let argc = self.argc_of(argc);
+                            let v = f(self, this, base + a as usize + 2, argc)?;
                             r!(d) = if v.is_obj() { v } else { this };
                         }
                         Kind::Func(cfid) | Kind::Closure(cfid, _) => {
@@ -1848,8 +1922,9 @@ impl Vm {
                             };
                             let nb = base + a as usize + 1;
                             self.ensure(nb + cn);
-                            self.argc = argc as usize;
-                            for i in argc as usize..cp {
+                            let argc = self.argc_of(argc);
+                            self.argc = argc;
+                            for i in argc..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
                             self.frames.push(Frame {
@@ -1872,32 +1947,47 @@ impl Vm {
                 }
                 Op::InstOf { d, a, b } => {
                     let (x, f) = (r!(a), r!(b));
-                    if !f.is_obj()
-                        || !matches!(
-                            self.heap.obj(f.handle()).kind,
-                            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_)
-                        )
-                    {
-                        return Err(
-                            "TypeError: Right-hand side of 'instanceof' is not callable".into()
-                        );
+                    r!(d) = Value::bool(self.instance_of(x, f)?);
+                }
+                Op::GetIter { d, o } => {
+                    maybe_gc!();
+                    let v = r!(o);
+                    let (it, next) = self.get_iterator(v)?;
+                    r!(d) = it;
+                    r!(d + 1) = next;
+                }
+                Op::IterNext { d, it, t } => {
+                    maybe_gc!();
+                    if !self.iter_next_op(base + d as usize, base + it as usize)? {
+                        pc = cb + t as usize;
                     }
-                    let pa = self.a_prototype;
-                    let pv = self.get_prop_slow(f, pa, None)?;
-                    let mut res = false;
-                    if x.is_obj() && pv.is_obj() {
-                        let mut c = self.proto_of(x.handle());
-                        let mut depth = 0;
-                        while c != NIL && depth < 10_000 {
-                            if c == pv.handle() {
-                                res = true;
-                                break;
-                            }
-                            c = self.proto_of(c);
-                            depth += 1;
-                        }
+                }
+                Op::IterClose { it, quiet } => {
+                    if !r!(it + 1).is_undef() {
+                        r!(it + 1) = UNDEF;
+                        let iter = r!(it);
+                        self.iter_close(iter, quiet)?;
                     }
-                    r!(d) = Value::bool(res);
+                }
+                Op::CopyProps { o, s } => {
+                    maybe_gc!();
+                    let (to, from) = (r!(o), r!(s));
+                    self.copy_props(to, from)?;
+                }
+                Op::SpreadArgs { a, s } => {
+                    let (at, list) = (base + a as usize + 2, r!(s));
+                    self.spread_n = self.spread_args(at, list)?;
+                    // the arguments can reach past the frame: nested calls must go above them
+                    self.cur_top = (base + nregs).max(at + self.spread_n);
+                }
+                Op::Spread { a, s } => {
+                    maybe_gc!();
+                    let (arr, v) = (r!(a), r!(s));
+                    self.spread_into(arr, v)?;
+                }
+                Op::Rest { d, a, from } => {
+                    let args = r!(a);
+                    r!(d) = self.rest_of(args, from as usize, self.argc);
                 }
                 Op::In { d, a, b } => {
                     let (k, o) = (r!(a), r!(b));
@@ -1947,8 +2037,9 @@ impl Vm {
                             };
                             let nb = base + a as usize + 1;
                             self.ensure(nb + cn);
-                            self.argc = argc as usize;
-                            for i in argc as usize..cp {
+                            let argc = self.argc_of(argc);
+                            self.argc = argc;
+                            for i in argc..cp {
                                 self.regs[nb + 1 + i] = UNDEF;
                             }
                             self.frames.push(Frame {
@@ -1970,7 +2061,8 @@ impl Vm {
                             maybe_gc!();
                             let f = self.natives[n as usize];
                             let this = r!(a + 1);
-                            let v = f(self, this, base + a as usize + 2, argc as usize)?;
+                            let argc = self.argc_of(argc);
+                            let v = f(self, this, base + a as usize + 2, argc)?;
                             r!(d) = v;
                         }
                         _ => return Err("TypeError: not a function".into()),
@@ -2155,12 +2247,14 @@ impl Vm {
     fn add_slow(&mut self, x: Value, y: Value) -> R<Value> {
         if x.is_obj() || y.is_obj() {
             let mark = self.roots.len();
-            let x = self.to_primitive(x, false)?;
+            let x = self.to_primitive_default(x)?;
             self.roots.push(x);
-            let y = self.to_primitive(y, false);
+            let y = self.to_primitive_default(y);
             self.roots.truncate(mark);
             return self.add_slow(x, y?);
         }
+        no_sym(x, "string")?;
+        no_sym(y, "string")?;
         if x.is_str() || y.is_str() {
             return self.concat(x, y);
         }
@@ -2194,6 +2288,16 @@ impl Vm {
 }
 
 // ---------- natives ----------
+/// implicit conversion of a symbol is a TypeError
+fn no_sym(v: Value, to: &str) -> R<()> {
+    if v.is_sym() {
+        return Err(format!(
+            "TypeError: Cannot convert a Symbol value to a {}",
+            to
+        ));
+    }
+    Ok(())
+}
 fn canon_index(s: &JsString) -> Option<u32> {
     let JsString::Latin1(b) = s else {
         return None;

@@ -158,3 +158,20 @@ Gate: `python3 -I docs/sprint/fl/j1/area-gate.py <FL.J1.b.c results> t262-ownjs-
 
 Cost, against the FL.J1.d.b binary, 5 interleaved runs on a loaded machine (load average 60-130, so read minima as rough): fib(27) 13.6 vs 15.1 ms, asum(200000) 17.9 vs 16.6, prop(1000000) 34.0 vs 37.2 (within noise); realm build 1.71 vs 1.50 ms per realm and about 0.12 MB more per realm (slower and larger).
 Limits: array-likes longer than 2^24 that must be walked in full, and `new Array(n > 2^24)`, throw RangeError; `localeCompare` is code-unit order; no Symbol.species, iterators, Date or Proxy.
+
+## FL.J1.d.d: Symbol and the iteration protocol (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+`src/symbol.rs`. `typeof Symbol()` is `'symbol'`: a symbol is a unique property-key atom (`Value::sym`), so it cannot collide with a string key, is skipped by `Object.keys`, `for-in` and `JSON.stringify`, and implicit conversion to string or number throws. `Symbol.for`/`keyFor`, `description`, the well-known symbols; `Symbol.iterator`, `toPrimitive`, `hasInstance`, `toStringTag` and `isConcatSpreadable` change behaviour. Iteration: `for-of` (with IteratorClose on `break`, `return`, outer `continue` and `throw`), array/call/`new` spread, object spread, rest parameters, live Array/String/Map/Set iterators (also `arguments`); `Array.from`, `Object.fromEntries` and the Map/Set/WeakMap/WeakSet constructors take any iterable.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `86b53673eab4`), raw `docs/sprint/fl/j1/t262-ownjs-d-d.txt`: 12536 pass, 29729 fail, 0 panic, 830 skip. FL.J1.d.c had 11977 pass. 559 files gained, 0 lost. Ship bar (>= 97%) NOT met.
+
+| area | built-ins/Symbol | iterator prototypes | expressions/array | expressions/call | statements/for-of | built-ins/Map | built-ins/Set |
+|---|---|---|---|---|---|---|---|
+| FL.J1.d.c | 24 / 98 | 0 / 56 | 11 / 52 | 31 / 92 | 0 / 751 | 118 / 204 | 166 / 383 |
+| FL.J1.d.d | 69 / 98 | 44 / 56 | 49 / 52 | 70 / 92 | 54 / 751 | 140 / 204 | 181 / 383 |
+
+Most of what still fails under `for-of` needs destructuring (FL.J1.d.f), `let`/`const` per-iteration bindings or generators (FL.J1.d.e, FL.J1.d.h).
+
+Gate: `cargo test -p manuk-ownjs` (`tests/iteration.tsv`, expected column printed by node). With `typeof` answering `'string'` for symbols 3 of 113 cases fail; with IteratorClose removed 8 fail. All suites except the timing-bounded regex one were also run with the collector forced every few hundred allocations.
+
+Cost against the FL.J1.d.c build, best of 15 interleaved runs, loaded machine (load average 40-80, so read as rough): fib(27) 25.0 vs 23.9 ms, prop(1000000) 60.5 vs 60.7, strb(20000) 10.1 vs 10.5, asum(200000) 29.5 vs 31.0, clos(1000000) 91.7 vs 100.9. Realm build over 200 realms +3% time and about 16 kB more per realm (slower and larger). A first version that merged spread calls into the `Call` opcode arm was 10-20% slower and was replaced by a separate `SpreadArgs` op.
+Limits: symbol atoms are never freed (`Symbol()` in a loop grows memory); `Symbol.species`, `match`/`replace`/`search`/`split` and `unscopables` exist but are not consulted; no computed keys in literals yet (FL.J1.d.e); `matchAll` iterates precomputed rows.

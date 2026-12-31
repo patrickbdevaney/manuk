@@ -82,3 +82,8 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - `to_primitive` runs user `valueOf`/`toString`, so any `*_r` conversion can re-enter the interpreter: natives holding a fresh value across it push it on `vm.roots`. `call_value` advances `cur_top` for native callees so nested natives do not overwrite each other's arguments.
 - A walk over a large sparse array must not intern an atom per index (`index_atom`).
 - Known gaps: no strict `arguments` thrower; `o[k]++` converts the key twice; object-literal methods still get a `prototype`; array-likes longer than 2^24 and `new Array(n > 2^24)` throw RangeError instead of being sparse; Symbol is still a string.
+
+## Symbols and iteration (FL.J1.d.d)
+- A symbol is an atom that is not in `atom_map` (`Value::sym`), so every property path works unchanged and the GC ignores symbols. The price: atoms are never freed. String-key listings (`own_keys`) skip symbol atoms; anything that must see them uses `own_sym_atoms` / `own_atoms`.
+- `for-of` is a try-like context in the compiler: `IterNext` clears the saved `next` register when the iterator finishes or throws, and `IterClose` does nothing once it is cleared. That one rule covers break, return, outer continue and throw.
+- Spread calls emit `SpreadArgs` before an ordinary `Call`/`New` with `argc = SPREAD`. Do not fold this into the `Call` arm: restructuring that arm made every kernel 10-20% slower.

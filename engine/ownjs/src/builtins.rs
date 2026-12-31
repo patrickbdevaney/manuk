@@ -184,7 +184,8 @@ impl Vm {
             self.hide(g, n, nf);
         }
         self.init_intrinsics();
-        // prelude.js: Symbol, Map/Set/WeakMap/WeakSet, Reflect, RegExp
+        self.init_symbols();
+        // prelude.js: Map/Set/WeakMap/WeakSet, Reflect, RegExp
         let src = include_str!("prelude.js");
         if let Err(e) = self.eval(src) {
             panic!("ownjs prelude failed: {}", e);
@@ -220,24 +221,37 @@ pub(super) fn n_bound_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Va
 
 // ----- Object -----
 pub(super) fn n_obj_to_string(vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
-    let s = if this.is_undef() {
-        "[object Undefined]"
-    } else if this.is_null() {
-        "[object Null]"
-    } else if this.is_obj() {
+    if this.is_undef() {
+        return ret_str(vm, "[object Undefined]");
+    }
+    if this.is_null() {
+        return ret_str(vm, "[object Null]");
+    }
+    let builtin = if this.is_obj() {
         match vm.heap.obj(this.handle()).kind {
-            Kind::Array(_) => "[object Array]",
-            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) => "[object Function]",
-            _ if vm.is_error(this) => "[object Error]",
-            _ => "[object Object]",
+            Kind::Array(_) => "Array",
+            Kind::Func(_) | Kind::Closure(..) | Kind::Native(_) => "Function",
+            _ if vm.is_error(this) => "Error",
+            _ => "Object",
         }
     } else if this.is_str() {
-        "[object String]"
+        "String"
     } else if this.is_num() {
-        "[object Number]"
+        "Number"
+    } else if this.is_sym() {
+        "Object"
     } else {
-        "[object Boolean]"
+        "Boolean"
     };
+    let a = vm.wk.to_string_tag;
+    let tag = vm.get_prop_slow(this, a, None)?;
+    let mut s = JsString::from("[object ");
+    if tag.is_str() {
+        s.push_str(&vm.to_jsstr(tag));
+    } else {
+        s.push_str(&builtin.into());
+    }
+    s.push_str(&"]".into());
     ret_str(vm, s)
 }
 fn n_value_of(_vm: &mut Vm, this: Value, _b: usize, _c: usize) -> R<Value> {
