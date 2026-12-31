@@ -65,7 +65,7 @@ pub trait JsRuntime {
     fn gc(&mut self) {}
 }
 
-/// Process-level engine boundary (TRACK-R §2, W7.T0.a). `sm::SpiderMonkeyEngine` is the sole impl; callers that
+/// Process-level engine boundary (TRACK-R §2, W7.T0.a). impls: `sm::SpiderMonkeyEngine` (default) and `ownjs_engine::OwnJsEngine`; callers that
 /// need "which engine, is it alive, tear it down" go through this instead of naming SpiderMonkey. The realm-level
 /// `JsRealm`/`HostHooks`/`ClassSpec` layers of the sketch are later steps (W7.T0.b+).
 pub trait JsEngine {
@@ -80,6 +80,9 @@ pub trait JsEngine {
 }
 
 pub mod ownjs_engine;
+
+/// FL.J2: which engine and tier each script context gets.
+pub mod policy;
 
 /// The default runtime: executes nothing. Correct for the GUI-only, no-JS phase —
 /// `<script>` content is parsed into the DOM but not run.

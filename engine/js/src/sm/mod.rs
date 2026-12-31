@@ -1,5 +1,5 @@
 //! SpiderMonkey backend — the ONLY place in `manuk-js` that names `mozjs::` (W7.T0.a, TRACK-R §3 step 1).
-//! `SpiderMonkeyEngine` is the sole impl of [`crate::JsEngine`]. Public paths are unchanged: lib.rs re-exports
+//! `SpiderMonkeyEngine` is the default impl of [`crate::JsEngine`]. Public paths are unchanged: lib.rs re-exports
 //! every module below, so `manuk_js::dom_bindings` etc. still resolve.
 
 #[cfg(feature = "_sm")]
@@ -43,7 +43,7 @@ mod engine {
     use super::spidermonkey;
     use crate::{JsEngine, JsError, JsRuntime};
 
-    /// The SpiderMonkey (mozjs) implementation of [`JsEngine`] — the only one.
+    /// The SpiderMonkey (mozjs) implementation of [`JsEngine`], the default.
     pub struct SpiderMonkeyEngine;
 
     impl JsEngine for SpiderMonkeyEngine {

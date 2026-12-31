@@ -5,7 +5,7 @@ Raw rows: `docs/sprint/fl/JS-POLICY.tsv` (kernels, call, realm; 3 runs) and `doc
 Reproduce: `cargo build --release --bin a11y-dump && python3 -I bench/js-policy/run.py --runs 3 --out X.tsv` (settle: `--only settle --sites 200 --timeout 30`; ~7 h at this network speed, run it in its own `systemd-run --user --unit=... --slice=backseat.slice` service).
 Arms: SpiderMonkey (mozjs_sys 153.9) through `a11y-dump` with `MANUK_JIT_MODE=full|baseline|none`; "full" = every tier, "baseline" = baseline interpreter+compiler only (Ion, native regexp, wasm JIT off), "none" = no JIT tier (jitless).
 
-## Policy table (the code is `tier_for` in `engine/js/src/sm/hardening.rs`; one function, tested)
+## Policy table (the code is `tier_for` in `engine/js/src/policy.rs`; one function, tested)
 | context | tier | why (numbers below) | measured cost vs the alternative |
 |---|---|---|---|
 | agent on an untrusted page (default) | SpiderMonkey **baseline** | Ion, wasm-JIT and native regexp off removes 82 of 308 JS-engine CVEs since 2020 (Ion 16, wasm 64, regexp 2); up to 63 more are baseline-or-Ion; page settle costs little (see below) | CPU-bound kernels 1.1x-8x slower than full (fib27 9.0 vs 2.6 ms); settle over 200 sites: +5% sum of per-site medians vs full (2097 vs 1998 s) on the 3-run FL.J2.c pass; re-measured on the 26 flagged sites with 5 interleaved runs per tier (FL.J2.c.a, `docs/sprint/fl/JS-POLICY-settle-recheck.tsv`): **0 of 26 disjoint-band slower under baseline** (0 faster, 26 overlap), sum +1.5% (256930 vs 260794 ms): the baseline settle cost is within noise |
@@ -13,8 +13,27 @@ Arms: SpiderMonkey (mozjs_sys 153.9) through `a11y-dump` with `MANUK_JIT_MODE=fu
 | human browsing (address bar, any site) | SpiderMonkey **baseline** | any URL is untrusted; same exposure argument as the agent | same as row 1; a heavy web app that is CPU-bound pays the kernel ratios (Speedometer is unscoreable, see below) |
 | local page (loopback/file/about, operator-controlled) | SpiderMonkey **full** | no untrusted code; fastest tier | none (this is the fastest) |
 | reader / extraction | **no script** | page script is not needed to read; I6 | zero script cost; pages that render only via JS read as empty |
+| (no context) | **OwnJs** (`engine/ownjs`, FL.J2.d) | selectable through `JsTier::OwnJs.engine()`, assigned to nothing: no DOM bindings, and its FL.J1.1 bars are unmet (below) | not a page tier, so no settle, Speedometer or agent-call number exists; see "The OwnJs tier" |
 
-Engines not selectable today (stated, not hidden): **own engine (`engine/ownjs`)** — an interpreter spike with no closures, `new`, try/catch, regexp (`docs/sprint/fl/OWN-JS.md`); 2.9-4.0x faster than SM's *interpreter* on 3 kernels but 1.9x-2.5x slower than SM baseline, so even complete it would not beat the baseline tier on speed; its case is the unsafe surface (0 `unsafe`, `forbid(unsafe_code)`). **Boa 0.22** — test262 95.09% (meets the reader bar by 0.09 pt) but 13-140x slower than SM on first-call kernels, no DOM bindings, 566 `unsafe` mentions (JS-SCORECARD W7.T2). Both stay behind the `JsEngine` trait; the table gets a row when one clears its bar. Own-engine JIT: the Pareto above says the prize is the gap between baseline (9.0 ms) and full (2.6 ms) on fib27, a 3.5x ceiling for a JIT, bought with exactly the JIT-page exposure the untrusted rows exist to avoid; a JIT for our engine pays only for the local/trusted row, which is the smallest use. Not worth starting before the interpreter passes test262.
+## The OwnJs tier (FL.J2.d, measured 2026-12-31; chrome_ver=145.0.7632.116)
+
+`JsTier::OwnJs` is built behind the `JsEngine` trait and **no `ExecContext` maps to it**. It has no DOM bindings, so it cannot load a page: settle, Speedometer, agent ms/call and MB/realm are **not measurable** for it and none is quoted. What can be compared is pure script. 3 runs, min-max (median); ownjs and the three SpiderMonkey tiers alternate inside each run; every arm returned the same checksum (`bench/js-policy/run.py --only kernels --arms full,baseline,none,ownjs`, raw rows `docs/sprint/fl/JS-POLICY-ownjs.tsv`). One shared box at 1-min load average 57-60 on 24 cores, so read these against each other, not against the older table below.
+
+| in-page kernel | SM full | SM baseline | SM none | OwnJs |
+|---|---|---|---|---|
+| fib(27) ms | 3.3-3.8 (3.7) | 13.9-14.8 (14.3) | 139.8-146.5 (143.2) | 22.5-27.3 (24.5) |
+| prop loop 1M ms | 3.1-4.7 (3.6) | 38.6-40.5 (39.5) | 228.4-233.0 (229.2) | 58.1-66.7 (60.6) |
+| string build 20k ms | 5.5-6.8 (5.8) | 5.9-6.5 (6.0) | 10.8-12.1 (11.2) | 10.6-11.8 (11.3) |
+| array push+sum 200k ms | 4.4-4.9 (4.8) | 10.5-11.4 (10.7) | 55.3-56.1 (55.7) | 31.4-38.4 (35.6) |
+| closure calls 1M ms | 5.5-7.0 (5.9) | 46.1-48.3 (46.7) | 361.0-466.0 (461.0) | 73.6-118.1 (106.2) |
+
+SM runs inside a manuk page and ownjs in its own process, each timing only the evaluated expression. Against **baseline** (today's untrusted tier) OwnJs is slower on all five (medians 1.5x-3.3x, bands disjoint). Against **none** (jitless) it is faster on four (1.6x-5.8x) and ties string build (bands overlap).
+
+Realm build (`realm_bench`: fresh global plus parse, compile and run of the host stubs and every prelude, no DOM bindings on either side, 3 x 20, arms alternating; load 50-100): OwnJs **117.9 [101.8-119.6] ms**, SpiderMonkey (default tiers) 32.1 [26.5-34.9] ms.
+
+**Why no context gets it.** The FL.J1.1 bars are unmet: realm build <= 4.5 ms (117.9 ms here) and every ES5-core test262 file passing (6,927 of 8,088 at FL.J1.1, `docs/sprint/fl/j1/J1-1.md`), and it has no DOM bindings. Its case for later is the surface: `forbid(unsafe_code)` and no generated machine code. That is a property of the source, not a CVE record: it has had no adversarial testing comparable to SpiderMonkey's.
+
+**Boa 0.22** is not a tier: test262 95.09% but 13-140x slower than SM on first-call kernels, no DOM bindings (JS-SCORECARD W7.T2). A JIT for our engine is not worth starting before the interpreter meets the bars above.
 
 ## Measured cost per tier (3 runs, min-max (median); in-page ms from `bench/own-js/page.html` kernels; SM through a11y-dump)
 | metric | full | baseline | none (jitless) |
@@ -47,7 +66,7 @@ Reading: the baseline tier's settle cost is small in aggregate (+5% on the 3-run
 | full | RWX-transition JIT pages, Ion + baseline + wasm JIT | the 12 CVEs fixed since ESR 140.12 (MFSA 2026-70 .. 2026-99, incl. critical CVE-2026-15718, wasm) were wasm/JIT bugs, 0 in the frontend (SYNTHESIS.md, LEDGER W1B03); **the full table counts 26 JS-engine CVEs in that window, 5 of them GC or other-runtime, so the 12-sample is not the window** | C++ engine + our embedding (616 `unsafe` sites, JS-SCORECARD) |
 | baseline | baseline-compiler pages only; Ion and wasm JIT off | removes the Ion, wasm and regexp classes (82 CVEs); baseline tier keeps 4 confirmed CacheIR CVEs, up to 63 with JIT-unspecified | same |
 | none | no generated code | removes the JIT class entirely (145 of 308 JS-engine CVEs since 2020); 163 remain (GC 55, runtime 98, frontend 5, builtins 5) (Microsoft 2021: ~45% of V8 CVEs were JIT, the rest are not removed by jitless) | same |
-| own engine / Boa | none (interpreters) | n/a; both re-import their own bug classes | 0 (ownjs, forbid) / ~566 mentions (Boa) |
+| OwnJs / Boa | none (interpreters) | no CVE history (not the same as no bugs) | 0 (ownjs, forbid) / ~566 mentions (Boa) |
 CVE history **by tier since 2020** is measured in the section "CVE history by tier since 2020" below (MFSA titles plus Bugzilla; 97 CVEs stay unclassified).
 
 ## CVE history by tier since 2020 (FL.J2.a, measured 2026-12-19; chrome_ver=145.0.7632.116)
@@ -71,7 +90,7 @@ CVE history **by tier since 2020** is measured in the section "CVE history by ti
 | other-builtins (`JavaScript: Standard Library`) | 5 | yes | yes | yes |
 | **sure reachable** | | **308** | **167** | **163** |
 
-Baseline and none assumptions: manuk's `baseline` turns Ion, native regexp and wasm JIT off; `none` turns every JIT tier off (`tier_for` in `engine/js/src/sm/hardening.rs`). Under `none` the wasm and regexp rows are also off.
+Baseline and none assumptions: manuk's `baseline` turns Ion, native regexp and wasm JIT off; `none` turns every JIT tier off (`tier_for` in `engine/js/src/policy.rs`). Under `none` the wasm and regexp rows are also off.
 
 ### The baseline-vs-none exposure delta, as a number
 
@@ -412,4 +431,4 @@ SYNTHESIS.md and the security table above say the 12 CVEs fixed since ESR 140.12
 - Agent ms/call under a multi-step task (only the one-shot empty-page call and the settle wall).
 
 ## Wiring and the gate
-`ExecContext` -> `tier_for` -> `JsTier::{SpiderMonkey(JitMode) | NoScript}` in `engine/js/src/sm/hardening.rs`; `apply_context` sets the process tier; `shell_mode` (shell), `confine::set_jit_mode` (agent) and `manuk-renderer` (broker `--jitless`) now all route through it. Process-wide today (a per-realm tier needs `JS::DisableJitBackend`-style per-runtime control, not bound by mozjs). Test: `cargo test -p manuk-js --features spidermonkey --lib policy_tests` (3 tests). Red proof: changing the agent/human tier to `Full` in `tier_for` failed all 3 tests; restored.
+`ExecContext` -> `tier_for` -> `JsTier::{SpiderMonkey(JitMode) | OwnJs | NoScript}` -> `JsTier::engine()` (`Box<dyn JsEngine>`) in `engine/js/src/policy.rs`, which builds without SpiderMonkey. `sm::hardening` keeps the SpiderMonkey part: `apply_context` sets the process JIT switch (a non-SpiderMonkey tier fails closed to jitless) and `shell_mode` (shell), `confine::set_jit_mode` (agent) and `manuk-renderer` (broker `--jitless`) route through it. Those callers set only the SpiderMonkey tier; page script still runs on SpiderMonkey and nothing in a shipping binary calls `engine()` yet. Process-wide today (a per-realm tier needs `JS::DisableJitBackend`-style per-runtime control, not bound by mozjs). Test: `cargo test -p manuk-js --features spidermonkey --lib policy` (4 tests). Red proof (FL.J2.d): `AgentUntrusted => JsTier::OwnJs` in `tier_for` failed 3 of the 4; restored.

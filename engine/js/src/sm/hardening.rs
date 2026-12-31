@@ -15,25 +15,8 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use mozjs::jsapi::JSJitCompilerOption as O;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum JitMode {
-    /// Engine defaults: every tier on (shell, tests).
-    Full = 0,
-    /// Baseline interpreter + baseline compiler only; the optimizing tiers stay off.
-    Baseline = 1,
-    /// No JIT tier at all.
-    None = 2,
-}
-
-impl JitMode {
-    pub fn name(self) -> &'static str {
-        match self {
-            JitMode::Full => "full",
-            JitMode::Baseline => "baseline",
-            JitMode::None => "none",
-        }
-    }
-}
+// FL.J2.d: the policy itself (context -> engine and tier) is engine-neutral and lives in `crate::policy`.
+pub use crate::policy::{is_local_target, tier_for, ExecContext, JitMode, JsTier};
 
 /// 255 = never set: `mode()` then reads `MANUK_JIT_MODE` (full|baseline|none) once, so measurement
 /// instruments that never call `set_mode` (manuk-wpt, drive-probe) can be run per tier (W7.S4). Every
@@ -69,71 +52,11 @@ pub fn enable_baseline_only() {
     set_mode(JitMode::Baseline);
 }
 
-/// SEC.DID.9: whether `target` (a URL, `file:` URL or path as typed) is a local page.
-pub fn is_local_target(target: &str) -> bool {
-    let t = target.trim();
-    if t.starts_with("about:") || t.starts_with("file:") || t.starts_with("data:") {
-        return true;
-    }
-    let Some((scheme, rest)) = t.split_once("://") else {
-        return !t.contains('.') || t.starts_with('/') || t.starts_with('.');
-    };
-    if scheme != "http" && scheme != "https" {
-        return true;
-    }
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or("");
-    let host = if host.starts_with('[') {
-        host.split(']').next().unwrap_or("").trim_start_matches('[')
-    } else {
-        host.split(':').next().unwrap_or("")
-    };
-    host == "localhost" || host == "::1" || host.starts_with("127.")
-}
-
-/// FL.J2: where script runs. The policy table (docs/sprint/fl/JS-POLICY.md) is `tier_for`; every binary
-/// that picks a tier goes through it, so "which context gets which tier" is one reviewed function.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ExecContext {
-    /// Agent driving an untrusted (non-local) page. The default agent context.
-    AgentUntrusted,
-    /// Agent with the operator's `--jitless`: no machine code at all.
-    AgentStrict,
-    /// Agent or shell on a loopback/file/about page the operator controls.
-    LocalPage,
-    /// Human at the address bar: any site, so untrusted, but a heavy web app is the usual load.
-    HumanBrowse,
-    /// Reader / extraction view: page script is not run at all.
-    Reader,
-}
-
-/// The engine+tier a context runs. SpiderMonkey is the only engine that passes the conformance floor
-/// (own engine: no closures/try/new; Boa: 5.8x-49.8x slower on the cold kernels), so the choice is a tier.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum JsTier {
-    SpiderMonkey(JitMode),
-    NoScript,
-}
-
-pub fn tier_for(ctx: ExecContext) -> JsTier {
-    match ctx {
-        ExecContext::AgentUntrusted | ExecContext::HumanBrowse => {
-            JsTier::SpiderMonkey(JitMode::Baseline)
-        }
-        ExecContext::AgentStrict => JsTier::SpiderMonkey(JitMode::None),
-        ExecContext::LocalPage => JsTier::SpiderMonkey(JitMode::Full),
-        ExecContext::Reader => JsTier::NoScript,
-    }
-}
-
-/// Set the process tier for `ctx`. A `Reader` context keeps the baseline set for any stray runtime
-/// (callers build `NoScriptRuntime` for it); returns what was chosen.
+/// Set the process SpiderMonkey tier for `ctx`; returns what was chosen. A tier that is not
+/// SpiderMonkey leaves any stray SpiderMonkey runtime jitless (see [`JsTier::jit_mode`]).
 pub fn apply_context(ctx: ExecContext) -> JsTier {
     let t = tier_for(ctx);
-    set_mode(match t {
-        JsTier::SpiderMonkey(m) => m,
-        JsTier::NoScript => JitMode::None,
-    });
+    set_mode(t.jit_mode());
     t
 }
 
@@ -150,30 +73,12 @@ pub fn shell_mode(browse: bool, target: Option<&str>, override_mode: Option<JitM
         _ if browse => ExecContext::HumanBrowse,
         _ => ExecContext::AgentUntrusted,
     };
-    match tier_for(ctx) {
-        JsTier::SpiderMonkey(m) => m,
-        JsTier::NoScript => JitMode::None,
-    }
+    tier_for(ctx).jit_mode()
 }
 
 #[cfg(test)]
 mod policy_tests {
     use super::*;
-    #[test]
-    fn each_context_gets_its_tier() {
-        use ExecContext::*;
-        assert_eq!(
-            tier_for(AgentUntrusted),
-            JsTier::SpiderMonkey(JitMode::Baseline)
-        );
-        assert_eq!(tier_for(AgentStrict), JsTier::SpiderMonkey(JitMode::None));
-        assert_eq!(tier_for(LocalPage), JsTier::SpiderMonkey(JitMode::Full));
-        assert_eq!(
-            tier_for(HumanBrowse),
-            JsTier::SpiderMonkey(JitMode::Baseline)
-        );
-        assert_eq!(tier_for(Reader), JsTier::NoScript);
-    }
     #[test]
     fn shell_routes_through_the_policy() {
         assert_eq!(
@@ -189,16 +94,6 @@ mod policy_tests {
             JitMode::Baseline
         );
         assert_eq!(shell_mode(true, None, Some(JitMode::None)), JitMode::None);
-    }
-    #[test]
-    fn untrusted_contexts_never_get_ion() {
-        for c in [
-            ExecContext::AgentUntrusted,
-            ExecContext::HumanBrowse,
-            ExecContext::AgentStrict,
-        ] {
-            assert_ne!(tier_for(c), JsTier::SpiderMonkey(JitMode::Full), "{c:?}");
-        }
     }
 }
 

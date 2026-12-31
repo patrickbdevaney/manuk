@@ -180,6 +180,7 @@
   - L17 · Gates
   - L22 · Update (JIT.BASE, 2026-10-29): baseline tiers are the agent default
   - L28 · Update (FL.J2, 2026-12-18): the tier is a policy function of the execution context
+  - L35 · Update (FL.J2.d, 2026-12-31): the policy is engine-neutral, and OwnJs is a tier nobody gets
 
 ## The agent picked the first substring match — and the scorer built to do better had no caller
 `docs/wiki/agent-target-selection.md`
@@ -4219,4 +4220,4 @@
 
 
 ---
-3250 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3251 sections across 241 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

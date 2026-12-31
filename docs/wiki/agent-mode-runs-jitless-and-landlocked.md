@@ -31,3 +31,8 @@ compiler still emits machine code; landlock bounds the blast radius.
 `confine::set_jit_mode` and `manuk-renderer` route through it (test: `policy_tests`). Measured cost per tier, the settle table and the
 exposure table are in `docs/sprint/fl/JS-POLICY.md`: baseline vs full is indistinguishable on page settle (8 sites), 1.1x-8x on hot kernels;
 jitless adds 1.9x-9.6x on kernels and ~1.5x on ebay/fdown settle; MB/realm and one-shot call cost do not depend on the tier.
+
+## Update (FL.J2.d, 2026-12-31): the policy is engine-neutral, and OwnJs is a tier nobody gets
+`tier_for`, `ExecContext`, `JsTier` and `JitMode` live in `engine/js/src/policy.rs` (builds without SpiderMonkey); `sm::hardening` re-exports
+them and keeps only the SpiderMonkey JIT switch. `JsTier::engine()` returns the `JsEngine` behind a tier. `JsTier::OwnJs` is mapped to no
+`ExecContext` and leaves SpiderMonkey jitless if applied. Test: `cargo test -p manuk-js --features spidermonkey --lib policy`.
