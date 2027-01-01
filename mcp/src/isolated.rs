@@ -32,7 +32,20 @@ pub fn requested() -> bool {
     manuk_isolation::agent_isolate_requested()
 }
 
+/// FL.S1.c.a.a: the GUI's human turn for a page held by a renderer (the in-window twin of
+/// `manuk_agent::HumanSurface`).
+#[async_trait(?Send)]
+pub trait TabHuman {
+    async fn turn(
+        &mut self,
+        b: &mut IsolatedBackend,
+        reason: &str,
+        timeout_ms: u64,
+    ) -> manuk_agent::HumanTurn;
+}
+
 pub struct IsolatedBackend {
+    human: Option<Box<dyn TabHuman>>,
     tx: mpsc::Sender<Job>,
     /// The last observation; cleared by everything that can change the page.
     look: RefCell<Option<Observation>>,
@@ -47,6 +60,11 @@ impl IsolatedBackend {
             "MANUK_ISOLATE=1 needs {} (cargo build -p manuk-isolation)",
             exe.display()
         );
+        IsolatedBackend::with_exe(exe, width, height)
+    }
+
+    /// [`IsolatedBackend::new`] with the renderer binary named by the caller (the GUI can be its own renderer).
+    pub fn with_exe(exe: std::path::PathBuf, width: u32, height: u32) -> Result<IsolatedBackend> {
         let (tx, rx) = mpsc::channel::<Job>();
         std::thread::Builder::new()
             .name("manuk-broker".into())
@@ -64,10 +82,43 @@ impl IsolatedBackend {
                 }
             })?;
         Ok(IsolatedBackend {
+            human: None,
             tx,
             look: RefCell::new(None),
             pid: RefCell::new(None),
         })
+    }
+
+    pub fn set_human(&mut self, h: Box<dyn TabHuman>) {
+        self.human = Some(h);
+    }
+
+    /// FL.S1.c.a.a: drive a GUI tab's renderer (see [`IsolatedAgent::adopt_renderer`]).
+    pub fn adopt_tab(&mut self, r: manuk_isolation::Renderer, history: Vec<String>) -> Result<()> {
+        self.dirty();
+        self.run(move |a| a.adopt_renderer(r, history))?
+    }
+
+    /// FL.S1.c.a.a: the renderer and its page back: `(renderer, url, title)`; `None` when it was lost.
+    pub fn release_tab(&mut self) -> Option<(manuk_isolation::Renderer, String, String)> {
+        self.dirty();
+        self.run(|a| a.release_renderer()).ok().flatten()
+    }
+
+    /// The observation as the agent's prompt renders it (for the take-over / resume effect diff).
+    pub fn prompt_observation(
+        &self,
+        policy: &manuk_agent::observation_policy::ObservationPolicy,
+    ) -> Option<String> {
+        self.observation().ok().map(|o| o.to_prompt_with(policy))
+    }
+
+    /// The agent's page painted read-only, for the window: `(w, h, rgba)`.
+    pub fn frame(&self, w: u32, h: u32, top: f32) -> Option<(u32, u32, Vec<u8>)> {
+        match self.ask(AgentReq::Frame { w, h, top }) {
+            Ok(AgentReply::Pixels { w, h, rgba }) => Some((w, h, rgba)),
+            _ => None,
+        }
     }
 
     fn run<R: Send + 'static>(
@@ -548,6 +599,17 @@ impl Backend for IsolatedBackend {
         ))
     }
     async fn human_turn(&mut self, _reason: &str, timeout_ms: u64) -> Result<String> {
+        if let Some(mut h) = self.human.take() {
+            let t = h.turn(self, _reason, timeout_ms).await;
+            self.human = Some(h);
+            self.dirty();
+            return Ok(match t {
+                manuk_agent::HumanTurn::Resumed => "resumed".into(),
+                manuk_agent::HumanTurn::TimedOut => {
+                    format!("TIMED OUT after {timeout_ms} ms (the human did not resume)")
+                }
+            });
+        }
         #[cfg(unix)]
         if let Some(sock) = crate::server::socket_human() {
             return self.socket_turn(sock, _reason, timeout_ms).await;

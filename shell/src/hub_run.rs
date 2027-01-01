@@ -8,6 +8,9 @@
 //! the window code is unchanged): the `!Send` page stays on the UI thread, a model call runs on the
 //! tokio pool and is polled, and a Hub call is a pinned future polled in short slices per winit turn.
 //!
+//! FL.S1.c.a.a: an isolated tab's page stays in its sandboxed renderer. The run borrows that renderer
+//! (the Hub drives it through [`IsolatedBackend`]) and gives it back on take over and at the end.
+//!
 //! `handoff` works in the GUI because [`ShellHuman`] implements `HumanSurface`: when the agent calls
 //! the tool it RELEASES the live page into a shared slot, the window shows it to the human, and the
 //! Hub call stays pending until the human presses Resume (or the timeout passes); the page then goes
@@ -25,11 +28,98 @@ use manuk_agent::{
     Message, Role, TabController,
 };
 use manuk_consent::HandoffConsent;
+use manuk_isolation::Renderer;
 use manuk_mcp::hub::Hub;
+use manuk_mcp::isolated::{IsolatedBackend, TabHuman};
 use manuk_mcp::Output;
 use serde_json::{Map, Value};
 
 use crate::agent_run::{clip, effect_diff, first_line, Phase};
+use manuk_compositor::TabId;
+
+/// The tab's renderer on its way between the window and the agent.
+pub struct Lent {
+    /// The tab it belongs to (the user may be looking at another one by now).
+    pub tab: TabId,
+    /// `(renderer, url, title)`; `None` = the renderer was lost.
+    pub page: Option<(Renderer, String, String)>,
+    /// The tab's session history, for the agent's browser.
+    pub history: Vec<String>,
+}
+
+/// The page on its way between the window and the agent.
+pub enum Held {
+    /// In-process: the live page itself.
+    Local(Handoff),
+    /// Isolated: the renderer that holds it.
+    Remote(Lent),
+}
+
+/// The Hub over whichever browser holds the page.
+enum AnyHub {
+    Local(Hub<AgentBrowser>),
+    Remote(Hub<IsolatedBackend>, TabId),
+}
+
+impl AnyHub {
+    async fn call(&mut self, tool: &str, args: &Map<String, Value>) -> Result<Output, String> {
+        match self {
+            AnyHub::Local(h) => h.call(tool, args).await,
+            AnyHub::Remote(h, _) => h.call(tool, args).await,
+        }
+    }
+
+    fn observe_prompt(&mut self) -> Option<String> {
+        let policy = AgentConfig::default().observation;
+        match self {
+            AnyHub::Local(h) => h
+                .with_default_backend(|b| b.observe().ok().map(|o| o.to_prompt_with(&policy)))
+                .flatten(),
+            AnyHub::Remote(h, _) => h
+                .with_default_backend(|b| b.prompt_observation(&policy))
+                .flatten(),
+        }
+    }
+
+    fn release(&mut self) -> Option<Held> {
+        match self {
+            AnyHub::Local(h) => h
+                .with_default_backend(|b| b.release())
+                .flatten()
+                .map(Held::Local),
+            AnyHub::Remote(h, tab) => {
+                let tab = *tab;
+                h.with_default_backend(|b| {
+                    Held::Remote(Lent {
+                        tab,
+                        page: b.release_tab(),
+                        history: Vec::new(),
+                    })
+                })
+            }
+        }
+    }
+
+    fn adopt(&mut self, held: Held) {
+        match (self, held) {
+            (AnyHub::Local(h), Held::Local(page)) => {
+                h.with_default_backend(|b| b.adopt(page));
+            }
+            (AnyHub::Remote(h, _), Held::Remote(l)) => {
+                h.with_default_backend(|b| adopt_lent(b, l));
+            }
+            _ => tracing::warn!("agent: the page came back in the wrong form"),
+        }
+    }
+}
+
+fn adopt_lent(b: &mut IsolatedBackend, l: Lent) {
+    if let Some((r, _, _)) = l.page {
+        if let Err(e) = b.adopt_tab(r, l.history) {
+            tracing::warn!("agent: the tab's renderer refused: {e:#}");
+        }
+    }
+}
 
 /// Verbs the window's tab set answers (the Hub's single-page backend has no tabs).
 fn is_tab_verb(tool: &str) -> bool {
@@ -103,19 +193,19 @@ const POLL_SLICE: Duration = Duration::from_millis(8);
 const KEEP_MESSAGES: usize = 24;
 const RESULT_CLIP: usize = 8000;
 
-type Call = Pin<Box<dyn Future<Output = (Hub<AgentBrowser>, Result<Output, String>)>>>;
+type Call = Pin<Box<dyn Future<Output = (AnyHub, Result<Output, String>)>>>;
 
 /// How a human turn ended, as the window reports it back to the waiting `handoff` call.
 enum Back {
-    Resumed(Handoff),
-    TimedOut(Handoff),
+    Resumed(Held),
+    TimedOut(Held),
 }
 
 /// The meeting point between the Hub call (inside [`ShellHuman::turn`]) and the window.
 #[derive(Default)]
 struct Slot {
     /// The released page and why the agent asked; taken by the window.
-    out: Option<(Handoff, HandoffRequest)>,
+    out: Option<(Held, HandoffRequest)>,
     back: Option<Back>,
 }
 
@@ -130,25 +220,64 @@ impl HumanSurface for ShellHuman {
         let Some(h) = b.release() else {
             return HumanTurn::TimedOut; // nothing loaded: there is no page to hand over
         };
-        self.slot.borrow_mut().out = Some((h, req.clone()));
-        let slot = self.slot.clone();
-        let back = std::future::poll_fn(move |cx| match slot.borrow_mut().back.take() {
-            Some(b) => std::task::Poll::Ready(b),
-            None => {
-                cx.waker().wake_by_ref();
-                std::task::Poll::Pending
-            }
-        })
-        .await;
-        match back {
-            Back::Resumed(h) => {
+        self.slot.borrow_mut().out = Some((Held::Local(h), req.clone()));
+        match wait_back(self.slot.clone()).await {
+            Back::Resumed(Held::Local(h)) => {
                 b.adopt(h);
                 HumanTurn::Resumed
             }
-            Back::TimedOut(h) => {
+            Back::TimedOut(Held::Local(h)) => {
                 b.adopt(h);
                 HumanTurn::TimedOut
             }
+            _ => HumanTurn::TimedOut,
+        }
+    }
+}
+
+async fn wait_back(slot: Rc<RefCell<Slot>>) -> Back {
+    std::future::poll_fn(move |cx| match slot.borrow_mut().back.take() {
+        Some(b) => std::task::Poll::Ready(b),
+        None => {
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await
+}
+
+/// [`ShellHuman`] for a page held by the tab's renderer.
+struct ShellTabHuman {
+    slot: Rc<RefCell<Slot>>,
+    tab: TabId,
+}
+
+#[async_trait::async_trait(?Send)]
+impl TabHuman for ShellTabHuman {
+    async fn turn(&mut self, b: &mut IsolatedBackend, reason: &str, timeout_ms: u64) -> HumanTurn {
+        let Some(page) = b.release_tab() else {
+            return HumanTurn::TimedOut;
+        };
+        let lent = Lent {
+            tab: self.tab,
+            page: Some(page),
+            history: Vec::new(),
+        };
+        let req = HandoffRequest {
+            reason: reason.to_string(),
+            timeout_ms,
+        };
+        self.slot.borrow_mut().out = Some((Held::Remote(lent), req));
+        match wait_back(self.slot.clone()).await {
+            Back::Resumed(Held::Remote(l)) => {
+                adopt_lent(b, l);
+                HumanTurn::Resumed
+            }
+            Back::TimedOut(Held::Remote(l)) => {
+                adopt_lent(b, l);
+                HumanTurn::TimedOut
+            }
+            _ => HumanTurn::TimedOut,
         }
     }
 }
@@ -163,7 +292,7 @@ enum HumanKind {
 
 pub struct HubRun {
     phase: Phase,
-    hub: Option<Hub<AgentBrowser>>,
+    hub: Option<AnyHub>,
     call: Option<(String, Call)>,
     slot: Rc<RefCell<Slot>>,
     backend: Arc<dyn InferenceBackend>,
@@ -211,6 +340,58 @@ impl HubRun {
         Self::start_with(task, handoff, None, config, backend, size)
     }
 
+    /// FL.S1.c.a.a: a run on an isolated tab. `lent` is the tab's renderer; it comes back through
+    /// [`Self::take_over`], [`Self::take_handed_page`] or [`Self::release_to_human`].
+    pub fn start_isolated(
+        task: &str,
+        lent: Lent,
+        consent: HandoffConsent,
+        config: AgentConfig,
+        backend: Box<dyn InferenceBackend>,
+        (w, h): (u32, u32),
+    ) -> Result<Self, Lent> {
+        let exe = crate::iso_surface::renderer_exe();
+        let mut first = match IsolatedBackend::with_exe(exe.clone(), w, h) {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!("agent: {e:#}");
+                return Err(lent);
+            }
+        };
+        let slot = Rc::new(RefCell::new(Slot::default()));
+        let tab = lent.tab;
+        let human = {
+            let slot = slot.clone();
+            move || {
+                Box::new(ShellTabHuman {
+                    slot: slot.clone(),
+                    tab,
+                })
+            }
+        };
+        adopt_lent(&mut first, lent);
+        first.set_human(human());
+        let cell = RefCell::new(Some(first));
+        let hub = Hub::new(
+            move || {
+                let mut b = cell.borrow_mut().take().unwrap_or_else(|| {
+                    IsolatedBackend::with_exe(exe.clone(), w, h).expect("renderer broker thread")
+                });
+                b.set_human(human());
+                b
+            },
+            None,
+        );
+        Ok(Self::new_run(
+            task,
+            AnyHub::Remote(hub, tab),
+            slot,
+            Some(consent),
+            config,
+            backend,
+        ))
+    }
+
     fn start_with(
         task: &str,
         handoff: Handoff,
@@ -236,6 +417,17 @@ impl HubRun {
             },
             None,
         );
+        Self::new_run(task, AnyHub::Local(hub), slot, consent, config, backend)
+    }
+
+    fn new_run(
+        task: &str,
+        hub: AnyHub,
+        slot: Rc<RefCell<Slot>>,
+        consent: Option<HandoffConsent>,
+        config: AgentConfig,
+        backend: Box<dyn InferenceBackend>,
+    ) -> Self {
         let messages = vec![
             Message::text(Role::System, system_prompt()),
             Message::text(Role::User, format!("Task: {task}")),
@@ -298,7 +490,13 @@ impl HubRun {
     /// The agent's page, painted read-only for the human view. `None` while a Hub call holds the
     /// browser (the window keeps its previous frame, see [`Self::view_busy`]).
     pub fn paint_view(&self, w: u32, h: u32, top: f32) -> Option<manuk_paint::Canvas> {
-        self.hub.as_ref()?.default_backend()?.paint_view(w, h, top)
+        match self.hub.as_ref()? {
+            AnyHub::Local(hub) => hub.default_backend()?.paint_view(w, h, top),
+            AnyHub::Remote(hub, _) => {
+                let (w, h, rgba) = hub.default_backend()?.frame(w, h, top)?;
+                manuk_paint::Canvas::from_rgba(w, h, rgba)
+            }
+        }
     }
 
     /// A Hub call is in flight: no frame can be painted from the page this turn.
@@ -313,7 +511,7 @@ impl HubRun {
 
     /// A tool-path handoff released the page: the window shows it to the human (once).
     /// Returns the page and the reason the agent gave.
-    pub fn take_handed_page(&mut self) -> Option<(Handoff, String)> {
+    pub fn take_handed_page(&mut self) -> Option<(Held, String)> {
         if self.phase != Phase::HumanTurn || self.human_kind != Some(HumanKind::Tool) {
             return None;
         }
@@ -329,7 +527,7 @@ impl HubRun {
     }
 
     /// Give the page back after a timeout.
-    pub fn timed_out(&mut self, handoff: Handoff) {
+    pub fn timed_out(&mut self, handoff: Held) {
         self.reclaim = false;
         self.human_deadline = None;
         self.slot.borrow_mut().back = Some(Back::TimedOut(handoff));
@@ -537,18 +735,15 @@ impl HubRun {
     }
 
     /// "Take over" (button): release the page to the human UI. Needs a human gesture.
-    pub fn take_over(&mut self, consent: HandoffConsent) -> Option<Handoff> {
+    pub fn take_over(&mut self, consent: HandoffConsent) -> Option<Held> {
         if self.phase != Phase::Running || self.call.is_some() {
             return None; // a call holds the browser; the human presses again
         }
         self.hub.as_ref()?;
         self.abort_inflight();
         let hub = self.hub.as_mut()?;
-        let policy = AgentConfig::default().observation;
-        self.before = hub
-            .with_default_backend(|b| b.observe().ok().map(|o| o.to_prompt_with(&policy)))
-            .flatten();
-        let h = hub.with_default_backend(|b| b.release()).flatten()?;
+        self.before = hub.observe_prompt();
+        let h = hub.release()?;
         self.held = Some(consent);
         self.phase = Phase::HumanTurn;
         self.human_kind = Some(HumanKind::Button);
@@ -557,7 +752,7 @@ impl HubRun {
     }
 
     /// "Resume": the human hands the (possibly changed) page back; the agent hears what changed.
-    pub fn resume(&mut self, handoff: Handoff, consent: HandoffConsent) {
+    pub fn resume(&mut self, handoff: Held, consent: HandoffConsent) {
         if self.phase != Phase::HumanTurn {
             return;
         }
@@ -572,14 +767,8 @@ impl HubRun {
             }
             _ => {
                 let Some(hub) = self.hub.as_mut() else { return };
-                let policy = AgentConfig::default().observation;
-                let after = hub
-                    .with_default_backend(|b| {
-                        b.adopt(handoff);
-                        b.observe().ok().map(|o| o.to_prompt_with(&policy))
-                    })
-                    .flatten()
-                    .unwrap_or_default();
+                hub.adopt(handoff);
+                let after = hub.observe_prompt().unwrap_or_default();
                 let effect = effect_diff(self.before.take().as_deref().unwrap_or(""), &after);
                 self.push_log(format!("resumed: {}", first_line(&effect)));
                 self.note = Some(format!(
@@ -593,15 +782,12 @@ impl HubRun {
     }
 
     /// The page back to the human UI once the run is over.
-    pub fn release_to_human(&mut self) -> Option<Handoff> {
+    pub fn release_to_human(&mut self) -> Option<Held> {
         if self.is_active() {
             return None;
         }
         self.held.take()?;
-        self.hub
-            .as_mut()?
-            .with_default_backend(|b| b.release())
-            .flatten()
+        self.hub.as_mut()?.release()
     }
 
     fn abort_inflight(&mut self) {
@@ -794,12 +980,20 @@ mod tests {
         (run, seen)
     }
 
+    fn local(h: Held) -> Handoff {
+        match h {
+            Held::Local(h) => h,
+            Held::Remote(_) => panic!("in-process run handed back a renderer"),
+        }
+    }
+
     /// The human types into the field of the page the window was handed.
-    fn human_types(h: Handoff, text: &str) -> Handoff {
+    fn human_types(h: Held, text: &str) -> Held {
+        let h = local(h);
         let mut probe = AgentBrowser::new(1024, 768);
         probe.adopt(h);
         probe.type_into("Code", text).unwrap();
-        probe.release().unwrap()
+        Held::Local(probe.release().unwrap())
     }
 
     fn pump_until(

@@ -10,7 +10,7 @@
 use anyhow::{bail, Result};
 use manuk_a11y::A11yNode;
 use manuk_isolation::proto::{Login, PostForm, TextRun};
-use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, TabState};
+use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, Renderer, TabState};
 use manuk_paint::Canvas;
 
 /// Set once `main` has been through [`serve_if_renderer`]: only then can this executable be spawned as a renderer
@@ -153,6 +153,8 @@ pub struct IsoPane {
     interim: Option<(Frame, f32)>,
     /// Page-region height of the last paint.
     view_h: u32,
+    /// The worker's answer to [`IsoPane::lend`].
+    lent: Option<Renderer>,
 }
 
 enum Cmd {
@@ -206,6 +208,9 @@ enum Cmd {
         y: f32,
     },
     PollDead,
+    /// FL.S1.c.a.a: give the renderer to the in-window agent.
+    Lend,
+    GiveBack(Option<(Renderer, String, String)>),
 }
 
 struct Snap {
@@ -234,6 +239,8 @@ enum Ev {
     /// The page's own event loop moved (timers, fetch/XHR) with no input; not an answer to a command.
     Pumped(InputOutcome, bool, Snap),
     Dead(bool, Snap),
+    Lent(Option<Renderer>, Snap),
+    GaveBack(Snap),
 }
 
 fn input_ev(out: InputOutcome, t: &IsoTab) -> Ev {
@@ -397,6 +404,11 @@ impl IsoPane {
                             Ev::Scrolled(snap(&t))
                         }
                         Cmd::PollDead => Ev::Dead(t.poll_dead(), snap(&t)),
+                        Cmd::Lend => Ev::Lent(t.lend(), snap(&t)),
+                        Cmd::GiveBack(lent) => {
+                            t.give_back(lent);
+                            Ev::GaveBack(snap(&t))
+                        }
                     };
                     if etx.send(ev).is_err() {
                         break;
@@ -423,6 +435,7 @@ impl IsoPane {
             loading: 0,
             interim: None,
             view_h: 0,
+            lent: None,
             runs: Vec::new(),
             content_height: 0.0,
             scroll_y: 0.0,
@@ -581,6 +594,16 @@ impl IsoPane {
                 s
             }
             Ev::Committed(..) | Ev::Interim(_) | Ev::Hover(..) => unreachable!("handled above"),
+            Ev::Lent(r, s) => {
+                self.lent = r;
+                s
+            }
+            Ev::GaveBack(s) => {
+                self.page_seq += 1;
+                self.dirty = true;
+                self.request_runs();
+                s
+            }
             Ev::Dead(changed, s) => {
                 if changed {
                     self.dirty = true;
@@ -735,6 +758,35 @@ impl IsoPane {
         self.dirty = true;
         self.send(Cmd::ScrollTo { y })
     }
+    /// FL.S1.c.a.a: take the tab's renderer for the in-window agent. Waits for the worker to reach it (bounded by
+    /// the renderer's hang deadline); `None` while the tab is loading, crashed, or already lent. The replies that
+    /// came in meanwhile are returned for the shell to apply.
+    pub fn lend(&mut self) -> (Option<Renderer>, PaneUpdate) {
+        let mut u = PaneUpdate::default();
+        if self.loading > 0 {
+            return (None, u);
+        }
+        self.pending += 1;
+        let _ = self.tx.send(Cmd::Lend);
+        loop {
+            let Ok(ev) = self.rx.recv() else {
+                break;
+            };
+            let done = matches!(ev, Ev::Lent(..));
+            self.apply(ev, &mut u);
+            if done {
+                break;
+            }
+        }
+        (self.lent.take(), u)
+    }
+
+    /// The agent's (or the human's turn with the) renderer is back.
+    pub fn give_back(&mut self, lent: Option<(Renderer, String, String)>) -> PaneUpdate {
+        self.dirty = true;
+        self.send(Cmd::GiveBack(lent))
+    }
+
     pub fn poll_dead(&mut self) {
         // One probe in flight is enough; a busy (hung) worker answers it after its deadline.
         if self.pending == 0 {

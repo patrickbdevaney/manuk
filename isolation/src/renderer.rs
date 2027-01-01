@@ -242,6 +242,58 @@ fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
     }
 }
 
+/// FL.S1.c.a.a: the tab's page moves into the agent browser (same document and script state, no reload).
+fn adopt_tab(
+    b: &mut manuk_agent::AgentBrowser,
+    page: &mut Option<Page>,
+    tab: &GuiTab,
+    history: Vec<String>,
+) -> AgentReply {
+    let Some(p) = page.take() else {
+        return AgentReply::Err {
+            error: "no page in this tab".into(),
+        };
+    };
+    // The agent sees labelled hidden icons as controls, as the in-process one does.
+    manuk_a11y::set_expose_labelled_hidden_icons(true);
+    b.adopt(manuk_agent::Handoff {
+        page: p,
+        scroll_y: tab.scroll,
+        history,
+    });
+    AgentReply::Done {
+        outcome: String::new(),
+    }
+}
+
+/// FL.S1.c.a.a: the agent's page moves back to the tab, at the agent's scroll position.
+fn release_tab(
+    b: &mut manuk_agent::AgentBrowser,
+    page: &mut Option<Page>,
+    tab: &mut GuiTab,
+) -> AgentReply {
+    let Some(h) = b.release() else {
+        return AgentReply::Err {
+            error: "the agent holds no page".into(),
+        };
+    };
+    manuk_a11y::set_expose_labelled_hidden_icons(false);
+    let url = h.page.final_url.clone();
+    let title = manuk_page::title_of(h.page.dom()).unwrap_or_default();
+    // A hop to another site brought this page to a renderer that never had a tab: size it from the agent's.
+    let (vw, vh) = if tab.vw > 0.0 {
+        (tab.vw, tab.vh)
+    } else {
+        let (w, h) = b.viewport();
+        (w as f32, h as f32)
+    };
+    tab.vw = vw;
+    tab.vh = vh;
+    tab.scroll = h.scroll_y.clamp(0.0, tab.max_scroll(&h.page));
+    *page = Some(h.page);
+    AgentReply::Released { url, title }
+}
+
 fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
     use manuk_agent::BrowserAction;
     let rt = manuk_net::runtime();
@@ -284,6 +336,20 @@ fn serve_agent(b: &mut manuk_agent::AgentBrowser, req: AgentReq) -> AgentReply {
                 viewport: o.viewport,
             },
             Err(e) => err(e),
+        },
+        AgentReq::Frame { w, h, top } => match b.paint_view(w, h, top) {
+            Some(c) => AgentReply::Pixels {
+                w: c.width(),
+                h: c.height(),
+                rgba: c.rgba_bytes().to_vec(),
+            },
+            None => AgentReply::Err {
+                error: "no page".into(),
+            },
+        },
+        // Answered above: they need the tab's page.
+        AgentReq::AdoptTab { .. } | AgentReq::ReleaseTab => AgentReply::Err {
+            error: "handled by the renderer loop".into(),
         },
         AgentReq::Screenshot => {
             rt.block_on(b.load_visuals());
@@ -1369,7 +1435,11 @@ pub fn main() {
                     b.set_site_lock(Some(site.clone()));
                     b
                 });
-                let reply = serve_agent(b, req);
+                let reply = match req {
+                    AgentReq::AdoptTab { history } => adopt_tab(b, &mut page, &tab, history),
+                    AgentReq::ReleaseTab => release_tab(b, &mut page, &mut tab),
+                    req => serve_agent(b, req),
+                };
                 if send(&Up::Agent(reply)).is_err() {
                     break;
                 }

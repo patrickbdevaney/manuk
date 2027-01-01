@@ -1047,6 +1047,43 @@ impl IsolatedAgent {
     pub fn settle(&mut self) -> Result<proto::AgentReply, RendererError> {
         self.ask(proto::AgentReq::Settle)
     }
+    /// FL.S1.c.a.a: take over a GUI tab's renderer: its live page becomes this agent's page. The renderer is
+    /// held (for [`IsolatedAgent::release_renderer`]) even when this errs.
+    pub fn adopt_renderer(&mut self, r: Renderer, history: Vec<String>) -> anyhow::Result<()> {
+        let site = r.site.clone();
+        self.broker.renderers.clear();
+        self.broker.renderers.insert(site.clone(), r);
+        self.segs = vec![Seg {
+            site: site.clone(),
+            entries: Vec::new(),
+            idx: 0,
+        }];
+        self.cur = 0;
+        self.site = Some(site);
+        let (w, h) = self.viewport;
+        self.loop_ask(proto::AgentReq::Viewport { w, h })?;
+        if let Some(js) = self.init_script.clone() {
+            self.loop_ask(proto::AgentReq::InitScript { js })?;
+        }
+        self.loop_ask(proto::AgentReq::AdoptTab { history })?;
+        Ok(())
+    }
+
+    /// FL.S1.c.a.a: hand the renderer that holds the live page back, with that page returned to its tab:
+    /// `(renderer, url, title)`. `None` when it is gone. Renderers of other sites are dropped.
+    pub fn release_renderer(&mut self) -> Option<(Renderer, String, String)> {
+        let reply = self.loop_ask(proto::AgentReq::ReleaseTab);
+        let site = self.site.take();
+        let r = site.and_then(|s| self.broker.renderers.remove(&s));
+        self.broker.renderers.clear();
+        self.segs.clear();
+        self.cur = 0;
+        match reply {
+            Ok(proto::AgentReply::Released { url, title }) => r.map(|r| (r, url, title)),
+            _ => None,
+        }
+    }
+
     /// The live renderer's pid (tests kill it to prove the Dead path).
     pub fn pid(&self) -> Option<u32> {
         self.site
@@ -1230,7 +1267,10 @@ impl AgentBackend {
                 | Q::Upload { .. }
                 | Q::Drag { .. }
                 | Q::ArmDialog { .. }
-                | Q::Query { .. } => R::Err {
+                | Q::Query { .. }
+                | Q::AdoptTab { .. }
+                | Q::ReleaseTab
+                | Q::Frame { .. } => R::Err {
                     error: "loop-only request: drive it through `LoopBrowser`".into(),
                 },
                 Q::ObserveDiff => reply_of(b.observe_diff().map(|d| {
@@ -1633,6 +1673,38 @@ impl IsoTab {
 
     pub fn pid(&self) -> Option<u32> {
         self.renderer.as_ref().map(|r| r.pid())
+    }
+
+    /// FL.S1.c.a.a: give this tab's renderer (with its live page) to the in-window agent. Until
+    /// [`IsoTab::give_back`] the tab has none and shows its last frame.
+    pub fn lend(&mut self) -> Option<Renderer> {
+        if !matches!(self.state, TabState::Live) {
+            return None;
+        }
+        let mut r = self.renderer.take()?;
+        r.set_deadline(hang_deadline(true));
+        Some(r)
+    }
+
+    /// FL.S1.c.a.a: the agent is done (or the human took over). `None` = the renderer was lost. A tab that was
+    /// navigated meanwhile has a new renderer and keeps it.
+    pub fn give_back(&mut self, lent: Option<(Renderer, String, String)>) {
+        if self.renderer.is_some() {
+            return;
+        }
+        match lent {
+            Some((r, url, title)) => {
+                self.renderer = Some(r);
+                self.url = url;
+                self.title = title;
+                self.state = TabState::Live;
+            }
+            None => {
+                self.state = TabState::Crashed {
+                    reason: "the page's renderer process was lost while the agent held it".into(),
+                };
+            }
+        }
     }
 
     fn ask(&mut self, req: proto::TabReq) -> Result<proto::TabReply, RendererError> {

@@ -321,6 +321,19 @@ pub enum AgentReq {
     Look,
     /// Load visuals and paint the viewport to PNG.
     Screenshot,
+    // ---- FL.S1.c.a.a: the GUI agent borrows a tab's renderer ----
+    /// Move the tab's live page into this agent browser (same document, no reload).
+    AdoptTab {
+        history: Vec<String>,
+    },
+    /// Move the page back to the tab. The reply is [`AgentReply::Released`].
+    ReleaseTab,
+    /// The agent's page painted read-only for the window, `top` px down. The reply is [`AgentReply::Pixels`].
+    Frame {
+        w: u32,
+        h: u32,
+        top: f32,
+    },
     ClickByName {
         role: String,
         name: String,
@@ -453,6 +466,15 @@ pub enum AgentReply {
     },
     Png {
         bytes: Option<Vec<u8>>,
+    },
+    Released {
+        url: String,
+        title: String,
+    },
+    Pixels {
+        w: u32,
+        h: u32,
+        rgba: Vec<u8>,
     },
     /// FL.S1.b.a: the observation tree.
     Tree {

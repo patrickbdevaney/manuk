@@ -24,7 +24,7 @@ use winit::window::{Window, WindowId};
 use crate::agent_run::Phase;
 use crate::chrome::{self, Bookmarks, History, Settings};
 use crate::find::{self, FindSession};
-use crate::hub_run::HubRun;
+use crate::hub_run::{Held, HubRun, Lent};
 use crate::panel::{self, PanelScope};
 use crate::prerender;
 use crate::session::{self, SessionStore};
@@ -458,6 +458,8 @@ struct App {
     agent_open: bool,
     /// W3.17: the live agent run (one step per winit turn), if any.
     agent: Option<HubRun>,
+    /// FL.S1.c.a.a: the isolated tab whose renderer the agent holds.
+    agent_lent: Option<TabId>,
     /// Live-window gate measurements (set only for a fixture run).
     live: Option<LiveMetrics>,
     /// Minted from the winit input event being dispatched right now; `None` otherwise.
@@ -737,6 +739,7 @@ impl App {
             store,
             agent_open: false,
             agent: None,
+            agent_lent: None,
             live: None,
             consent: None,
             activation: None,
@@ -2494,7 +2497,9 @@ impl App {
         let (w, h) = (gpu.config.width, gpu.config.height);
         // The page is painted **below** the chrome band: shifting the scroll by
         // -CHROME_HEIGHT moves page content down so its top sits just under the toolbar.
+        let lent_here = self.agent_lent == Some(self.tab_id);
         if self.page.is_none()
+            && (lent_here || !self.iso.contains_key(&self.tab_id))
             && self
                 .agent
                 .as_ref()
@@ -2507,7 +2512,7 @@ impl App {
         }
         let top = self.chrome_top() as u32;
         let mut canvas = match &self.page {
-            None if self.iso.contains_key(&self.tab_id) => {
+            None if self.iso.contains_key(&self.tab_id) && !lent_here => {
                 let tab = self.iso.get_mut(&self.tab_id).expect("checked");
                 let canvas = tab.paint(w, h, top);
                 self.scroll_y = tab.scroll_y;
@@ -4610,6 +4615,8 @@ impl App {
         let (w, h) = self.win_px();
         let top = self.chrome_top() as u32;
         let url = self.url.clone();
+        // A load the human started while the agent holds this tab shows the new page (in its own renderer).
+        self.agent_lent = self.agent_lent.filter(|t| *t != self.tab_id);
         self.page = None;
         self.scroll_y = 0.0;
         self.focused_input = None;
@@ -5198,88 +5205,143 @@ impl App {
             tracing::warn!("agent: a run is already active (Esc to stop it)");
             return;
         }
-        let Some(page) = self.page.take() else {
-            if self.iso.contains_key(&self.tab_id) {
-                tracing::warn!("agent: not available in an isolated tab yet");
+        let isolated = self.page.is_none() && self.iso.contains_key(&self.tab_id);
+        if self.page.is_none() && !isolated {
+            tracing::warn!("agent: no page loaded");
+            return;
+        }
+        // Live-window gate: a scripted model, chosen by env var only.
+        let (backend, cfg): (Box<dyn manuk_agent::InferenceBackend>, _) = if let Some((spec, fx)) =
+            std::env::var("MANUK_AGENT_FIXTURE").ok().and_then(|s| {
+                let fx = crate::agent_run::FixtureBackend::from_spec(&s)?.for_hub();
+                Some((s, fx))
+            }) {
+            let mut cfg = PanelScope::assistant().agent_config();
+            // The assistant grant refuses `handoff` (FL.S1.c.a.a.a); the gate that scripts one needs it.
+            if spec.ends_with(":handoff") {
+                cfg.capabilities = manuk_agent::capabilities::Capabilities::all_actions();
+            }
+            cfg.max_steps = 40;
+            cfg.send_screenshots = false;
+            (Box::new(fx), cfg)
+        } else {
+            // Resolve a backend from the environment; if none, tell the user how to get one.
+            let llama_port = std::env::var("MANUK_LLAMA_PORT")
+                .ok()
+                .and_then(|s| s.parse().ok());
+            manuk_agent::env::load_dotenv();
+            let groq_present = manuk_agent::env::single_key().is_some();
+            let Some(kind) = panel::resolve_panel_backend(llama_port, groq_present) else {
+                tracing::warn!(
+                    "agent: no backend configured. Set MANUK_LLAMA_PORT to a local llama-server, \
+                         or put GROQ_API_KEY in .env"
+                );
+                return;
+            };
+            let Some(backend) = panel::build_panel_backend(&kind) else {
+                tracing::warn!("agent: backend key disappeared");
+                return;
+            };
+            tracing::info!(backend = ?kind, task, "agent: running one step per frame (Esc stops)");
+            (Box::new(backend), PanelScope::assistant().agent_config())
+        };
+        let size = match &self.gpu {
+            Some(g) => (g.config.width, g.config.height),
+            None => (self.width, 768),
+        };
+        if std::env::var_os("MANUK_AGENT_FIXTURE").is_some() {
+            self.live = Some(LiveMetrics::default());
+        }
+        let run = match self.take_from_window() {
+            Some(Held::Local(handoff)) => HubRun::start(task, handoff, consent, cfg, backend, size),
+            Some(Held::Remote(lent)) => {
+                match HubRun::start_isolated(task, lent, consent, cfg, backend, size) {
+                    Ok(run) => run,
+                    Err(lent) => {
+                        self.show_held(Held::Remote(lent));
+                        return;
+                    }
+                }
+            }
+            None => {
                 self.toast = Some((
-                    "The in-window agent needs MANUK_ISOLATE=0".into(),
+                    "The agent cannot use this page yet (still loading, or crashed)".into(),
                     std::time::Instant::now(),
                 ));
                 self.needs_paint = true;
                 return;
             }
-            tracing::warn!("agent: no page loaded");
-            return;
         };
-        // Live-window gate: a scripted model, chosen by env var only.
-        if let Some(fx) = std::env::var("MANUK_AGENT_FIXTURE")
-            .ok()
-            .and_then(|s| crate::agent_run::FixtureBackend::from_spec(&s))
-            .map(crate::agent_run::FixtureBackend::for_hub)
-        {
-            let (w, h) = match &self.gpu {
-                Some(g) => (g.config.width, g.config.height),
-                None => (self.width, 768),
-            };
-            let handoff = Handoff {
+        self.agent_lent = isolated.then_some(self.tab_id);
+        self.agent = Some(run);
+        self.request_redraw();
+    }
+
+    /// The page leaves the window for the agent: the in-process `Page`, or the isolated tab's renderer.
+    fn take_from_window(&mut self) -> Option<Held> {
+        if let Some(page) = self.page.take() {
+            return Some(Held::Local(Handoff {
                 page,
                 scroll_y: self.scroll_y,
                 history: self.history.entries().to_vec(),
-            };
-            let mut cfg = PanelScope::assistant().agent_config();
-            cfg.max_steps = 40;
-            cfg.send_screenshots = false;
-            self.live = Some(LiveMetrics::default());
-            self.agent = Some(HubRun::start(
-                task,
-                handoff,
-                consent,
-                cfg,
-                Box::new(fx),
-                (w, h),
-            ));
-            self.request_redraw();
-            return;
+            }));
         }
-        // Resolve a backend from the environment; if none, tell the user how to get one.
-        let llama_port = std::env::var("MANUK_LLAMA_PORT")
-            .ok()
-            .and_then(|s| s.parse().ok());
-        manuk_agent::env::load_dotenv();
-        let groq_present = manuk_agent::env::single_key().is_some();
-        let Some(kind) = panel::resolve_panel_backend(llama_port, groq_present) else {
-            tracing::warn!(
-                "agent: no backend configured. Set MANUK_LLAMA_PORT to a local llama-server, \
-                 or put GROQ_API_KEY in .env"
-            );
-            self.page = Some(page); // hand the page straight back, untouched
-            return;
-        };
-        let Some(backend) = panel::build_panel_backend(&kind) else {
-            tracing::warn!("agent: backend key disappeared");
-            self.page = Some(page);
-            return;
-        };
-
-        let (w, h) = match &self.gpu {
-            Some(g) => (g.config.width, g.config.height),
-            None => (self.width, 768),
-        };
-        let handoff = Handoff {
-            page,
-            scroll_y: self.scroll_y,
+        // Gate-only mutation (`MANUK_NO_ISO_AGENT=1`): the agent cannot have an isolated tab.
+        if std::env::var_os("MANUK_NO_ISO_AGENT").is_some() {
+            return None;
+        }
+        let tab = self.tab_id;
+        let (renderer, update) = self.iso.get_mut(&tab)?.lend();
+        self.apply_iso_update(update);
+        let renderer = renderer?;
+        let pane = self.iso.get(&tab)?;
+        Some(Held::Remote(Lent {
+            tab,
+            page: Some((renderer, pane.url.clone(), pane.title.clone())),
             history: self.history.entries().to_vec(),
-        };
-        tracing::info!(backend = ?kind, task, "agent: running one step per frame (Esc stops)");
-        self.agent = Some(HubRun::start(
-            task,
-            handoff,
-            consent,
-            PanelScope::assistant().agent_config(),
-            Box::new(backend),
-            (w, h),
-        ));
-        self.request_redraw();
+        }))
+    }
+
+    /// The page comes back to the window: shown again, and the human's input reaches it.
+    fn show_held(&mut self, held: Held) {
+        match held {
+            Held::Local(h) => {
+                let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
+                self.scroll_y = h.scroll_y;
+                let mut page = h.page;
+                page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
+                // The agent may have navigated: the address bar names the page that is shown.
+                self.url = page.final_url.clone();
+                self.viewport.content_height = page.content_height;
+                self.page = Some(page);
+                self.clamp_scroll();
+                self.rerender();
+            }
+            Held::Remote(lent) => {
+                self.agent_lent = None;
+                let (w, h) = self.win_px();
+                let (top, zoom) = (self.chrome_top() as u32, self.eff_zoom());
+                let url = lent.page.as_ref().map(|(_, u, _)| u.clone());
+                // A tab closed meanwhile: its renderer goes with it.
+                let Some(tab) = self.iso.get_mut(&lent.tab) else {
+                    return;
+                };
+                // Gate-only mutation (`MANUK_NO_ISO_AGENT_GIVEBACK=1`): the tab never gets its renderer back.
+                if std::env::var_os("MANUK_NO_ISO_AGENT_GIVEBACK").is_some() {
+                    return;
+                }
+                let u = tab.give_back(lent.page);
+                let r = tab.relayout(w, h.saturating_sub(top).max(1), zoom);
+                if lent.tab == self.tab_id {
+                    if let Some(url) = url {
+                        self.url = url;
+                    }
+                    self.apply_iso_update(u);
+                    self.apply_iso_update(r);
+                }
+                self.rerender();
+            }
+        }
     }
 
     fn request_redraw(&self) {
@@ -5330,14 +5392,7 @@ impl App {
             return;
         };
         if let Some((h, reason)) = run.take_handed_page() {
-            let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
-            self.scroll_y = h.scroll_y;
-            let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
-            self.viewport.content_height = page.content_height;
-            self.page = Some(page);
-            self.clamp_scroll();
-            self.rerender();
+            self.show_held(h);
             if let Some(win) = &self.window {
                 win.set_title(&format!(
                     "[agent needs you] {} — manuk",
@@ -5349,13 +5404,11 @@ impl App {
             return;
         };
         if run.wants_page_back() {
-            if let Some(page) = self.page.take() {
-                let handoff = Handoff {
-                    page,
-                    scroll_y: self.scroll_y,
-                    history: self.history.entries().to_vec(),
-                };
-                run.timed_out(handoff);
+            if let Some(held) = self.take_from_window() {
+                self.agent_lent = matches!(held, Held::Remote(_)).then_some(self.tab_id);
+                if let Some(run) = self.agent.as_mut() {
+                    run.timed_out(held);
+                }
                 self.needs_paint = true;
                 self.request_redraw();
             }
@@ -5368,14 +5421,7 @@ impl App {
             return;
         };
         if let Some(h) = run.release_to_human() {
-            let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
-            self.scroll_y = h.scroll_y;
-            let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
-            self.viewport.content_height = page.content_height;
-            self.page = Some(page);
-            self.clamp_scroll();
-            self.rerender();
+            self.show_held(h);
         }
     }
 
@@ -5385,14 +5431,7 @@ impl App {
             return;
         };
         if let Some(h) = run.take_over(consent) {
-            let w = self.gpu.as_ref().map_or(self.width, |g| g.config.width);
-            self.scroll_y = h.scroll_y;
-            let mut page = h.page;
-            page.relayout_zoomed(&self.fonts, w as f32, self.eff_zoom());
-            self.viewport.content_height = page.content_height;
-            self.page = Some(page);
-            self.clamp_scroll();
-            self.rerender();
+            self.show_held(h);
         }
     }
 
@@ -5405,14 +5444,12 @@ impl App {
         if !phase_ok {
             return;
         }
-        let Some(page) = self.page.take() else { return };
-        let handoff = Handoff {
-            page,
-            scroll_y: self.scroll_y,
-            history: self.history.entries().to_vec(),
+        let Some(held) = self.take_from_window() else {
+            return;
         };
+        self.agent_lent = matches!(held, Held::Remote(_)).then_some(self.tab_id);
         if let Some(run) = self.agent.as_mut() {
-            run.resume(handoff, consent);
+            run.resume(held, consent);
         }
         self.needs_paint = true;
         self.request_redraw();
