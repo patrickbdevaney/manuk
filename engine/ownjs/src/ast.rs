@@ -217,4 +217,22 @@ pub struct DirectEval {
     pub this: Expr,
     /// the block-scoped names visible at the call: source name -> the name `scope::resolve` gave it
     pub visible: Rc<crate::hash::HashMap<String, String>>,
+    pub scope: Rc<EvalScope>,
+}
+/// an object environment around an `eval` call: that of a `with` statement, or the one that holds the names
+/// sloppy `eval` code declared in a function
+#[derive(Debug, Clone)]
+pub struct EvalWith {
+    /// the binding that holds the object
+    pub name: String,
+    pub eval_object: bool,
+    /// names declared between the object and the call: they hide its properties
+    pub shadow: Rc<crate::hash::HashSet<String>>,
+}
+#[derive(Debug, Clone, Default)]
+pub struct EvalScope {
+    /// outermost first
+    pub withs: Vec<EvalWith>,
+    /// where a `var` of sloppy code goes: the function's eval object, and the names the function declares
+    pub target: Option<(String, Rc<crate::hash::HashSet<String>>)>,
 }

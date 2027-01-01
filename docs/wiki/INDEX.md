@@ -3357,6 +3357,7 @@
   - L139 · Compiled on first call (FL.J1.1.a)
   - L146 · eval (FL.J1.1.c)
   - L153 · Global bindings (FL.J1.1.d)
+  - L160 · eval declarations (FL.J1.1.c.a)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4241,4 +4242,4 @@
 
 
 ---
-3264 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3265 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

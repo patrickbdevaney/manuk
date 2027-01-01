@@ -771,10 +771,19 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             }
         }
         Stmt::Label(_, s) => walk_stmt(s, refs, kids),
-        // lowered away by `scope::resolve`
-        Stmt::With(..) => {}
+        // lowered away by `scope::resolve`, which also asks before that (`mentions_eval`)
+        Stmt::With(o, b) => {
+            walk_expr(o, refs, kids);
+            walk_stmt(b, refs, kids);
+        }
         Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty => {}
     }
+}
+/// does `body` use the name `eval`, outside the functions nested in it
+pub(crate) fn mentions_eval(body: &[Stmt]) -> bool {
+    let (mut refs, mut kids) = (HashSet::default(), vec![]);
+    body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
+    refs.contains("eval")
 }
 /// how a pattern writes the names it binds
 #[derive(Clone, Copy)]
@@ -958,13 +967,12 @@ pub struct EvalSite {
     /// a `var` in sloppy `eval` code here makes a global, not a binding of some function
     pub global: bool,
     pub visible: Rc<HashMap<String, String>>,
+    pub scope: Rc<EvalScope>,
 }
-impl EvalSite {
-    /// is `n` a binding of the function that holds the call
-    pub fn declares(&self, n: &str) -> bool {
-        self.outer
-            .last()
-            .map_or(false, |f| f.captured.contains_key(n))
+impl Outer {
+    /// is `n` a plain (not block-scoped) binding of this function that closures reach
+    pub(crate) fn binds(&self, n: &str) -> bool {
+        self.captured.contains_key(n)
     }
 }
 /// Compile `eval` code as the body of a function nested at `site`. `def` has been through `scope::resolve_in`.
@@ -3190,12 +3198,8 @@ impl<'a> Cx<'a> {
     }
     /// append array-literal elements or call arguments to the array in `d`
     fn direct_eval(&mut self, e: &DirectEval, dst: Option<u16>) -> R<u16> {
-        // `eval(...list)` is compiled as an ordinary (indirect) call
-        if e.args.iter().any(|a| matches!(a, Expr::Spread(_))) {
-            let call = Expr::Call(Box::new(e.callee.clone()), e.args.clone());
-            return self.expr(&call, dst);
-        }
-        if e.args.len() > 200 {
+        let spread = e.args.iter().any(|a| matches!(a, Expr::Spread(_)));
+        if !spread && e.args.len() > 200 {
             return Err("too many arguments".into());
         }
         let d = match dst {
@@ -3203,16 +3207,36 @@ impl<'a> Cx<'a> {
             None => self.temp()?,
         };
         let save = self.f().next;
-        let argc = e.args.len().max(1) as u16;
+        let argc = if spread {
+            1
+        } else {
+            e.args.len().max(1) as u16
+        };
         let a = self.temps(2 + argc)?;
         self.expr_into(&e.callee, a)?;
         self.expr_into(&e.this, a + 1)?;
-        if e.args.is_empty() {
-            self.emit(Op::LoadUndef { d: a + 2 });
-        }
-        for (i, arg) in e.args.iter().enumerate() {
-            self.expr_into(arg, a + 2 + i as u16)?;
-            self.f().next = a + 2 + argc;
+        // `eval(...list)` evaluates the first element of the list
+        let mut list = None;
+        if spread {
+            let s = self.temps(2)?;
+            self.emit(Op::NewArr { d: s });
+            self.push_items(s, &e.args)?;
+            let k = self.konst(Value::num(0.0))?;
+            self.emit(Op::LoadK { d: s + 1, k });
+            self.emit(Op::GetElem {
+                d: a + 2,
+                o: s,
+                k: s + 1,
+            });
+            list = Some(s);
+        } else {
+            if e.args.is_empty() {
+                self.emit(Op::LoadUndef { d: a + 2 });
+            }
+            for (i, arg) in e.args.iter().enumerate() {
+                self.expr_into(arg, a + 2 + i as u16)?;
+                self.f().next = a + 2 + argc;
+            }
         }
         let root_global = self.root.as_ref().map_or(false, |r| r.2);
         let here = self.fns.last().expect("function");
@@ -3221,17 +3245,33 @@ impl<'a> Cx<'a> {
             env_reg: here.env_reg,
             strict: here.strict,
             visible: e.visible.clone(),
+            scope: e.scope.clone(),
             outer: self.fns.iter().map(Fs::snapshot).collect(),
         };
         let site = self.vm.add_eval_site(site)?;
         // skips the call when the callee is the real `eval`
         self.emit(Op::DirectEval { a, site });
-        self.emit(Op::Call {
-            d: a,
-            a,
-            argc: e.args.len() as u16,
-            u: false,
-        });
+        if let Some(s) = list {
+            // the skipped instruction jumps over the ordinary call
+            let call = self.emit(Op::Jmp { t: 0 });
+            let done = self.emit(Op::Jmp { t: 0 });
+            self.patch_here(vec![call])?;
+            self.emit(Op::SpreadArgs { a, s });
+            self.emit(Op::Call {
+                d: a,
+                a,
+                argc: SPREAD,
+                u: false,
+            });
+            self.patch_here(vec![done])?;
+        } else {
+            self.emit(Op::Call {
+                d: a,
+                a,
+                argc: e.args.len() as u16,
+                u: false,
+            });
+        }
         self.emit(Op::Move { d, s: a });
         self.f().next = save;
         Ok(d)

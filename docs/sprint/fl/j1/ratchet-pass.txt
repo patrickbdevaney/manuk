@@ -691,6 +691,7 @@ test/language/eval-code/direct/async-func-decl-fn-body-cntns-arguments-func-decl
 test/language/eval-code/direct/async-func-expr-nameless-fn-body-cntns-arguments-lex-bind-declare-arguments.js
 test/language/eval-code/direct/async-meth-no-pre-existing-arguments-bindings-are-present-declare-arguments-and-assign.js
 test/language/eval-code/direct/var-env-var-init-local-new.js
+test/language/eval-code/direct/var-env-var-non-strict.js
 test/language/eval-code/indirect/lex-env-distinct-cls.js
 test/language/eval-code/indirect/this-value-global.js
 test/language/expressions/addition/S11.6.1_A2.2_T2.js
@@ -1007,6 +1008,7 @@ test/language/expressions/generators/dstr/dflt-ary-ptrn-elision-step-err.js
 test/language/expressions/generators/dstr/dflt-ary-ptrn-empty.js
 test/language/expressions/generators/dstr/dflt-ary-ptrn-rest-not-final-obj.js
 test/language/expressions/generators/rest-params-trailing-comma-early-error.js
+test/language/expressions/generators/scope-param-rest-elem-var-close.js
 test/language/expressions/generators/use-strict-with-non-simple-param.js
 test/language/expressions/generators/yield-as-function-expression-binding-identifier.js
 test/language/expressions/generators/yield-identifier-non-strict.js
@@ -1528,6 +1530,7 @@ test/language/statements/function/dstr/dflt-obj-ptrn-prop-id-init-throws.js
 test/language/statements/function/dstr/dflt-obj-ptrn-rest-val-obj.js
 test/language/statements/function/early-errors/invalid-names-member-expression-this.js
 test/language/statements/function/object-destructuring-param-strict-body.js
+test/language/statements/function/scope-param-rest-elem-var-close.js
 test/language/statements/function/static-init-await-binding-valid.js
 test/language/statements/generators/dstr/ary-init-iter-no-close.js
 test/language/statements/generators/dstr/ary-ptrn-elem-ary-empty-iter.js

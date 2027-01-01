@@ -34,6 +34,42 @@ fn is_loop(s: &Stmt) -> bool {
             | Stmt::Switch(..)
     )
 }
+/// the names `var_names` finds that an eval object cannot take: bound by a pattern, or by a function that is
+/// not a statement of the code itself
+fn local_only(s: &Stmt, top: bool, out: &mut HashSet<String>) {
+    let mut each = |v: &[Stmt]| v.iter().for_each(|s| local_only(s, false, out));
+    match s {
+        Stmt::Var(v) => out.extend(
+            v.iter()
+                .filter(|d| !matches!(d.0, Binding::Name(_)))
+                .flat_map(|d| d.0.names())
+                .cloned(),
+        ),
+        Stmt::FuncDecl(f) if !top => out.extend(f.name.clone()),
+        Stmt::If(_, a, b) => {
+            local_only(a, false, out);
+            b.iter().for_each(|b| local_only(b, false, out));
+        }
+        Stmt::For(i, _, _, b) => {
+            i.iter().for_each(|i| local_only(i, false, out));
+            local_only(b, false, out);
+        }
+        Stmt::ForIn(_, _, _, b)
+        | Stmt::ForOf(_, _, _, b)
+        | Stmt::While(_, b)
+        | Stmt::DoWhile(b, _)
+        | Stmt::Label(_, b)
+        | Stmt::With(_, b) => local_only(b, false, out),
+        Stmt::Block(b) => each(b),
+        Stmt::Switch(_, cases) => cases.iter().for_each(|c| each(&c.1)),
+        Stmt::Try(b, c, f) => {
+            each(b);
+            c.iter().for_each(|c| each(&c.1));
+            f.iter().for_each(|f| each(f));
+        }
+        _ => {}
+    }
+}
 /// statements whose completion is `undefined`, not empty, when nothing inside them produced a value
 fn resets(s: &Stmt) -> bool {
     match s {
@@ -184,10 +220,33 @@ impl Vm {
         }
         // sloppy code adds its `var`s to the caller's scope. A function cannot grow one here, so a name it
         // does not already have stays local to the `eval` code (FL.J1.1.c.a)
-        let external: HashSet<String> = match (strict, at.global) {
-            (true, _) => HashSet::default(),
-            (false, true) => names,
-            (false, false) => names.into_iter().filter(|n| at.declares(n)).collect(),
+        // A function's own names are assigned where they are; others become properties of its eval object,
+        // which the code around the call reads like the object of a `with`. Names declared by a pattern or
+        // by a function in a block stay local to the `eval` code
+        let mut own: Vec<String> = vec![];
+        let external: HashSet<String> = match (strict, at.global, &at.scope.target) {
+            (true, _, _) => HashSet::default(),
+            (false, true, _) => names,
+            (false, false, Some((_, declared))) => {
+                let mut local = HashSet::default();
+                body.iter().for_each(|s| local_only(s, true, &mut local));
+                own.extend(
+                    names
+                        .iter()
+                        .filter(|n| !declared.contains(*n) && !local.contains(*n))
+                        .cloned(),
+                );
+                own.sort();
+                names
+                    .into_iter()
+                    .filter(|n| match declared.contains(n) {
+                        // (a name that is only a `let` of the body is not there for a parameter's `eval`)
+                        true => at.outer.iter().any(|f| f.binds(n)),
+                        false => !local.contains(n),
+                    })
+                    .collect()
+            }
+            (false, false, None) => HashSet::default(),
         };
         let (mut funcs, mut vars) = (vec![], vec![]);
         if at.global && !external.is_empty() {
@@ -205,7 +264,25 @@ impl Vm {
         };
         body[prologue..].iter_mut().for_each(complete);
         let head = Stmt::Var(vec![(Binding::Name(COMPLETION.into()), first)]);
-        body.insert(prologue, head);
+        // the object's properties exist, and its functions are made, before the code runs
+        let mut start = vec![head];
+        if let Some((object, _)) = at.scope.target.as_ref().filter(|_| !own.is_empty()) {
+            let mut args = vec![Expr::Ident(object.clone())];
+            args.extend(own.iter().map(|n| Expr::Str(n.as_str().into())));
+            let declare = Expr::Call(Box::new(Expr::Ident("%evalDeclare".into())), args);
+            start.push(Stmt::Expr(declare));
+            body.retain(|s| {
+                let Stmt::FuncDecl(f) = s else { return true };
+                let Some(n) = f.name.as_ref().filter(|n| own.contains(n)) else {
+                    return true;
+                };
+                let target = Box::new(Expr::Ident(n.clone()));
+                let value = Box::new(Expr::Func(f.clone()));
+                start.push(Stmt::Expr(Expr::Assign("=", target, value)));
+                false
+            });
+        }
+        body.splice(prologue..prologue, start);
         body.push(Stmt::Return(Some(Expr::Ident(COMPLETION.into()))));
         let def = FuncDef {
             name: Some("eval".into()),
@@ -225,7 +302,17 @@ impl Vm {
         self.eval_seq += 1;
         let seen = (*at.visible).clone();
         let next = self.eval_seq << 32;
-        crate::scope::resolve_in(&mut ast, seen, next, Some(!at.global)).map_err(syntax)?;
+        crate::scope::resolve_in(
+            &mut ast,
+            seen,
+            next,
+            !at.global,
+            strict,
+            src.contains("eval"),
+            &at.scope,
+            external.clone(),
+        )
+        .map_err(syntax)?;
         let def = match ast.pop() {
             Some(Stmt::Expr(Expr::Func(def))) => def,
             _ => return Err("internal: eval wrapper".into()),

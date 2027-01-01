@@ -23,7 +23,7 @@ pub struct Parser {
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
     let mut v = parse_unresolved(src, false)?;
-    crate::scope::resolve(&mut v)?;
+    crate::scope::resolve(&mut v, src.contains("eval"))?;
     Ok(v)
 }
 /// the statements before `scope::resolve`; `strict`: the code is inside strict code (a direct `eval`)

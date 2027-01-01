@@ -41,6 +41,9 @@ struct Fun {
     derived: bool,
     home: Option<&'static str>,
     no_args: bool,
+    strict: bool,
+    /// `EvalScope::target`
+    evars: Option<(String, Rc<HashSet<String>>)>,
     /// hidden variables the `with` lowering needs in this function
     temps: Vec<String>,
 }
@@ -51,12 +54,24 @@ struct Resolver {
     next: u64,
     /// resolving `eval` code: is the call inside a function (so that `new.target` means its caller's)
     eval_in_function: Option<bool>,
-    /// enclosing `with` statements: (the binding that holds the object, `scopes.len()` inside it)
-    withs: Vec<(String, usize)>,
+    /// enclosing object environments: those of `with` statements and of functions sloppy `eval` can extend
+    withs: Vec<With>,
+    /// the source mentions `eval`
+    may_eval: bool,
+    /// resolving `eval` code: names its wrapper function does not declare itself
+    outside: HashSet<String>,
     /// the `break` / `continue` targets around the statement being visited, in this function
     jumps: Vec<Target>,
     /// labels of the loop or `switch` about to be visited
     labels: Vec<String>,
+}
+#[derive(Clone)]
+struct With {
+    name: String,
+    /// names declared in a scope from this index on hide the object's
+    depth: usize,
+    eval_object: bool,
+    shadow: Option<Rc<HashSet<String>>>,
 }
 struct Target {
     labels: Vec<String>,
@@ -66,8 +81,13 @@ struct Target {
 }
 type R = Result<(), String>;
 
-pub fn resolve(body: &mut Vec<Stmt>) -> R {
-    resolve_in(body, HashMap::default(), 0, None)
+/// `may_eval`: the source mentions `eval`
+pub fn resolve(body: &mut Vec<Stmt>, may_eval: bool) -> R {
+    let strict = is_strict(body);
+    run(
+        resolver(HashMap::default(), 0, None, may_eval, strict),
+        body,
+    )
 }
 /// `resolve` for `eval` code: `seen` are the renamed names visible at the call, and new renamings are
 /// numbered from `next` so that they cannot collide with the caller's
@@ -75,10 +95,36 @@ pub fn resolve_in(
     body: &mut Vec<Stmt>,
     seen: HashMap<String, String>,
     next: u64,
-    eval_in_function: Option<bool>,
+    eval_in_function: bool,
+    strict: bool,
+    may_eval: bool,
+    around: &EvalScope,
+    outside: HashSet<String>,
 ) -> R {
+    let mut r = resolver(seen, next, Some(eval_in_function), may_eval, strict);
+    r.fns[0].evars = around.target.clone();
+    r.withs = around
+        .withs
+        .iter()
+        .map(|w| With {
+            name: w.name.clone(),
+            depth: 1,
+            eval_object: w.eval_object,
+            shadow: Some(w.shadow.clone()),
+        })
+        .collect();
+    r.outside = outside;
+    run(r, body)
+}
+fn resolver(
+    seen: HashMap<String, String>,
+    next: u64,
+    eval_in_function: Option<bool>,
+    may_eval: bool,
+    strict: bool,
+) -> Resolver {
     let seen = seen.into_iter().map(|(n, new)| (n, Some(new))).collect();
-    let mut r = Resolver {
+    Resolver {
         scopes: vec![seen],
         fns: vec![Fun {
             arrow: false,
@@ -89,6 +135,8 @@ pub fn resolve_in(
             derived: false,
             home: None,
             no_args: false,
+            strict,
+            evars: None,
             temps: vec![],
         }],
         next,
@@ -96,7 +144,11 @@ pub fn resolve_in(
         withs: vec![],
         jumps: vec![],
         labels: vec![],
-    };
+        may_eval,
+        outside: HashSet::default(),
+    }
+}
+fn run(mut r: Resolver, body: &mut Vec<Stmt>) -> R {
     r.declare(body, &[], false)?;
     for s in body.iter_mut() {
         r.stmt(s)?;
@@ -241,9 +293,34 @@ impl Resolver {
         self.withs
             .iter()
             .rev()
-            .filter(|w| declared.map_or(true, |d| d < w.1))
-            .map(|w| ident(&w.0))
+            .filter(|w| declared.map_or(true, |d| d < w.depth))
+            .filter(|w| !w.shadow.as_ref().map_or(false, |s| s.contains(n)))
+            .map(|w| ident(&w.name))
             .collect()
+    }
+    /// what `eval` code compiled for a call here sees
+    fn eval_scope(&self) -> EvalScope {
+        let withs = self
+            .withs
+            .iter()
+            .map(|w| {
+                let mut shadow: HashSet<String> = w
+                    .shadow
+                    .as_ref()
+                    .map_or_else(HashSet::default, |s| (**s).clone());
+                let inner = self.scopes.iter().skip(w.depth);
+                shadow.extend(inner.flat_map(|s| s.keys().cloned()));
+                EvalWith {
+                    name: w.name.clone(),
+                    eval_object: w.eval_object,
+                    shadow: Rc::new(shadow),
+                }
+            })
+            .collect();
+        EvalScope {
+            withs,
+            target: self.fns.last().and_then(|f| f.evars.clone()),
+        }
     }
     fn temp(&mut self) -> String {
         self.next += 1;
@@ -259,12 +336,52 @@ impl Resolver {
         self.withs = withs;
         r.map(|()| e)
     }
+    /// an assignment or declaration target: the names a destructuring one binds are written past any eval
+    /// object; its defaults and computed keys read through it as usual
+    fn pattern(&mut self, p: &mut Expr) -> R {
+        let pattern = matches!(p, Expr::Arr(_) | Expr::Obj(_));
+        if !pattern || !self.withs.iter().any(|w| w.eval_object) {
+            return self.expr(p);
+        }
+        self.element(p)
+    }
+    fn element(&mut self, p: &mut Expr) -> R {
+        match p {
+            Expr::Ident(_) => {
+                let real = self
+                    .withs
+                    .iter()
+                    .filter(|w| !w.eval_object)
+                    .cloned()
+                    .collect();
+                let all = std::mem::replace(&mut self.withs, real);
+                let r = self.expr(p);
+                self.withs = all;
+                r
+            }
+            Expr::Arr(v) => v.iter_mut().try_for_each(|x| self.element(x)),
+            Expr::Obj(v) => v.iter_mut().try_for_each(|x| {
+                if let Key::Computed(k) = &mut x.key {
+                    self.expr(k)?;
+                }
+                self.element(&mut x.val)
+            }),
+            Expr::Spread(x) => self.element(x),
+            Expr::Assign("=", t, d) => {
+                self.element(t)?;
+                self.expr(d)
+            }
+            _ => self.expr(p),
+        }
+    }
     fn no_with_pattern(&self, p: &Expr) -> R {
         let mut names = vec![];
         if !matches!(p, Expr::Ident(_)) {
             pattern_names(p, &mut names);
         }
-        match names.iter().any(|n| !self.with_objects(n).is_empty()) {
+        // (a pattern writes past an eval object; only a real `with` is refused)
+        let real = self.withs.iter().any(|w| !w.eval_object);
+        match real && names.iter().any(|n| !self.with_objects(n).is_empty()) {
             true => {
                 Err("SyntaxError: destructuring into a name inside 'with' is not supported".into())
             }
@@ -294,6 +411,16 @@ impl Resolver {
             return Ok(false);
         }
         let name = name.clone();
+        // a function found in an eval object is called like a variable, not like a `with` object's method
+        let eval_objects: Vec<Expr> = objects
+            .iter()
+            .filter(|o| {
+                let Expr::Ident(o) = o else { return false };
+                self.withs.iter().any(|w| w.eval_object && w.name == *o)
+            })
+            .cloned()
+            .collect();
+        let only_eval = eval_objects.len() == objects.len();
         let mut args = vec![Expr::Str(name.as_str().into())];
         args.extend(objects);
         let (b, x) = (self.temp(), self.plain(&name)?);
@@ -314,13 +441,27 @@ impl Resolver {
                 Expr::Delete(Box::new(prop())),
                 Expr::Delete(Box::new(x)),
             ),
+            Expr::Call(_, a) if only_eval => {
+                let mut a = a;
+                for arg in &mut a {
+                    self.expr(arg)?;
+                }
+                let f = self.temp();
+                let get = assign(ident(&f), read(x));
+                Expr::Seq(vec![find, get, call(&f, a)])
+            }
             Expr::Call(_, mut a) => {
                 for arg in &mut a {
                     self.expr(arg)?;
                 }
                 let f = self.temp();
                 let get = assign(ident(&f), read(x));
-                let run = call("%withCall", vec![ident(&f), ident(&b), Expr::Arr(a)]);
+                let mut this = ident(&b);
+                for o in eval_objects {
+                    let is = Expr::Bin("===", Box::new(ident(&b)), Box::new(o));
+                    this = cond(is, ident("undefined"), this);
+                }
+                let run = call("%withCall", vec![ident(&f), this, Expr::Arr(a)]);
                 Expr::Seq(vec![find, get, run])
             }
             Expr::Assign(op, _, mut rhs) => {
@@ -504,11 +645,12 @@ impl Resolver {
             Expr::Spread(a) | Expr::Member(a, _) | Expr::Unary(_, a) | Expr::Delete(a) => {
                 self.expr(a)?
             }
-            Expr::Index(a, b)
-            | Expr::Bin(_, a, b)
-            | Expr::Logic(_, a, b)
-            | Expr::Assign(_, a, b) => {
+            Expr::Index(a, b) | Expr::Bin(_, a, b) | Expr::Logic(_, a, b) => {
                 self.expr(a)?;
+                self.expr(b)?;
+            }
+            Expr::Assign(_, a, b) => {
+                self.pattern(a)?;
                 self.expr(b)?;
             }
             Expr::Call(c, _) if matches!(&**c, Expr::Ident(n) if n == "eval") => {
@@ -527,6 +669,7 @@ impl Resolver {
                     args,
                     this: Expr::This,
                     visible: Rc::new(visible),
+                    scope: Rc::default(),
                 }));
                 self.expr(e)?;
             }
@@ -541,6 +684,7 @@ impl Resolver {
                     self.fns[o].uses_nt = true;
                 }
                 self.expr(&mut d.this)?;
+                d.scope = Rc::new(self.eval_scope());
             }
             Expr::Call(c, args) | Expr::New(c, args) => {
                 self.expr(c)?;
@@ -588,7 +732,12 @@ impl Resolver {
             unreachable!()
         };
         let name = v[0].0.names()[0].clone();
-        self.withs.push((name, self.scopes.len()));
+        self.withs.push(With {
+            name,
+            depth: self.scopes.len(),
+            eval_object: false,
+            shadow: None,
+        });
         let mut body = *body;
         let r = self.stmt(&mut body);
         self.withs.pop();
@@ -742,7 +891,7 @@ impl Resolver {
                 for (n, e) in v {
                     match n {
                         Binding::Name(n) => self.rename(n),
-                        Binding::Pattern(p) => self.expr(p)?,
+                        Binding::Pattern(p) => self.pattern(p)?,
                     }
                     self.opt(e)?;
                 }
@@ -771,7 +920,7 @@ impl Resolver {
                 self.stmt(b)?;
             }
             Stmt::ForIn(_, t, o, b) | Stmt::ForOf(_, t, o, b) => {
-                self.expr(t)?;
+                self.pattern(t)?;
                 self.expr(o)?;
                 self.stmt(b)?;
             }
@@ -816,6 +965,43 @@ impl Resolver {
         let params: Vec<String> = f.params.iter().chain(&f.rest).cloned().collect();
         let mut vars: HashSet<String> = params.iter().cloned().collect();
         f.body.iter().for_each(|s| var_names(s, &mut vars));
+        let parent = self.fns.last().expect("function");
+        let strict = parent.strict || is_strict(&f.body);
+        // `eval` code's wrapper: its `var`s may be the caller's, and it has no eval object of its own
+        let wrapper = self.fns.len() == 1 && self.eval_in_function.is_some();
+        let mut evars = None;
+        if wrapper {
+            evars = parent.evars.clone();
+            vars.retain(|n| !self.outside.contains(n));
+        } else if self.may_eval && !strict && crate::compiler::mentions_eval(&f.body) {
+            let mut declared = vars.clone();
+            declared.extend(
+                f.body
+                    .iter()
+                    .filter_map(|s| match s {
+                        Stmt::Lexical(_, v) => Some(v),
+                        _ => None,
+                    })
+                    .flatten()
+                    .flat_map(|d| d.0.names())
+                    .cloned(),
+            );
+            if !f.arrow {
+                declared.insert("arguments".into());
+            }
+            self.next += 1;
+            evars = Some((format!("%ev{}", self.next), Rc::new(declared)));
+        }
+        let object = evars.as_ref().filter(|_| !wrapper).map(|e| e.0.clone());
+        if let Some(name) = &object {
+            // names declared by this function or inside it are found first
+            self.withs.push(With {
+                name: name.clone(),
+                depth: self.scopes.len(),
+                eval_object: true,
+                shadow: None,
+            });
+        }
         self.fns.push(Fun {
             arrow: f.arrow,
             scopes: self.scopes.len(),
@@ -825,6 +1011,8 @@ impl Resolver {
             derived: f.kind == FnKind::Derived,
             home: f.home,
             no_args: f.no_args,
+            strict,
+            evars,
             temps: vec![],
         });
         self.scopes
@@ -843,6 +1031,9 @@ impl Resolver {
         }
         self.scopes.truncate(self.scopes.len() - 2);
         let me = self.fns.pop().expect("function");
+        if object.is_some() {
+            self.withs.pop();
+        }
         declare_temps(&mut f.body, me.temps);
         if me.uses_args {
             let args = Expr::Ident("arguments".into());
@@ -853,6 +1044,10 @@ impl Resolver {
         }
         if me.uses_nt {
             f.body.insert(at, hidden("%newtarget", Expr::NewTarget));
+        }
+        if let Some(name) = object {
+            f.body
+                .insert(at, hidden(&name, call("%evalObject", vec![])));
         }
         Ok(())
     }

@@ -391,6 +391,10 @@ impl Vm {
         self.roots.push(v);
         v
     }
+    /// an object with no prototype
+    pub(crate) fn new_bare_object(&mut self) -> Value {
+        Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain))
+    }
     fn new_object(&mut self) -> Value {
         let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain);
         if self.object_proto.is_obj() {

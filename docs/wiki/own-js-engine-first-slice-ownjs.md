@@ -156,3 +156,8 @@ Measurements and the unmet realm-build bar: `docs/sprint/fl/j1/J1-1a.md`.
 - `delete name` is `false` for a declared local or `let`/`const`, and a real `[[Delete]]` on the global object otherwise. It was a constant `true` before.
 - The global read cache accepts any data property, so a non-configurable `var` is as fast as before; redefining it as an accessor resets the cache sites.
 - The `generators` deep-recursion test overflows the native stack in a debug build (also before this change); release passes.
+
+## `eval` declarations (FL.J1.1.c.a)
+- A function cannot grow a register or environment slot after it is compiled. Names that sloppy `eval` adds therefore live in a per-activation object handled like a `with` object: the resolver rewrites the function's free names to look there first.
+- The object is not a `with` object in two ways: a function found in it is called with `this` undefined, and destructuring targets are not rewritten.
+- `eval` code must know which `with` and `eval` objects surround its call and which names declared in between hide them (`ast::EvalScope`), because its scopes are resolved separately.

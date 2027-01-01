@@ -1,0 +1,80 @@
+function f(){eval('var x=2');return x}f()	2
+function f(){eval('function g(){return 3}');return g()}f()	3
+function f(){eval('var x=2')}f();typeof x	undefined
+function f(){eval('function g(){}')}f();typeof g	undefined
+function f(){eval('var x=2');var r=delete x;return r+':'+typeof x}f()	true:undefined
+function f(){eval('function g(){}');var r=delete g;return r+':'+typeof g}f()	true:undefined
+var x='g';function f(){eval('var x=2');return x}f()+':'+x	2:g
+var x='g';function f(){var a=x;eval('var x=2');return a+x}f()+x	g2g
+var x='g';function f(){eval('var x=2');delete x;return x}f()	g
+function f(){eval('var x');return typeof x+':'+('x' in globalThis)}f()	undefined:false
+function f(){var x=1;eval('var x');return x}f()	1
+function f(){var x=1;eval('var x=2');return x}f()	2
+function f(x){eval('var x=2');return x}f(1)	2
+function f(){var x=1;return eval('var x=5;x')+x}f()	10
+function f(){eval('var x=2');return function(){return x}}f()()	2
+function f(){var h=function(){return x};eval('var x=2');return h()}f()	2
+function f(){eval('var x=2');x++;x+=3;return x}f()	6
+function f(){eval('var x=2');return eval('x+1')}f()	3
+function f(){eval('var x=2');eval('var x=x+1');return x}f()	3
+function f(){eval('var x=2;var r=eval("x*2")');return r+x}f()	6
+function f(){eval('eval("var x=7")');return x}f()+':'+typeof x	7:undefined
+function f(){var a=1;eval('eval("var a=2")');return a}f()	2
+function f(){eval('var g=function(){return 4}');return g()}f()	4
+function f(){eval('function g(){return h} var h=8');return g()}f()	8
+function f(){var t=eval('typeof g');eval('function g(){}');return t}f()	undefined
+function f(){return eval('var a=1;function g(){return a}g()')}f()	1
+function f(){eval('var o={n:1,m:function(){return this.n}}');return o.m()}f()	1
+function f(){eval('function g(){return this===undefined||this===globalThis}');return g()}f()	true
+function f(){eval('for(var i=0;i<3;i++);');return i}f()	3
+function f(){eval('for(var k in {a:1,b:2});');return k}f()	b
+function f(){eval('if(1){var y=9}');return y}f()	9
+function f(a){if(a)eval('var x="in"');return x}var x='out';f(0)+f(1)+f(0)	outinout
+function f(a){eval(a);return x}var x='o';f('var x=1')+':'+f('')	1:o
+function f(){var n=0;function g(){eval('var n=5');return n}return g()+':'+n}f()	5:0
+function f(){function g(){eval('var z=1')}g();return typeof z}f()	undefined
+function f(){eval('var z=1');function g(){var z=2;return eval('z')}return g()}f()	2
+function f(){eval('var z=1');function g(z){return eval('z')}return g(3)}f()	3
+function f(){eval('var z=1');{let z=2;return eval('z')}}f()	2
+function f(){eval('var z=1');return [1].map(z=>eval('z'))[0]}f()	1
+var z=0;function f(){eval('var z=1');try{throw 2}catch(z){return z}}f()	2
+var f=()=>{eval('var q=1');return q};f()+typeof q	1undefined
+var o={m(){eval('var q=1');return q}};o.m()+typeof q	1undefined
+class A{m(){eval('var q=1');return typeof q}}new A().m()	undefined
+function f(){'use strict';eval('var x=2');return typeof x}f()	undefined
+function f(){eval('"use strict";var x=2');return typeof x}f()	undefined
+function*g(){eval('var x=1');yield x;x++;yield x}var i=g();i.next().value+','+i.next().value	1,2
+function f(p=eval('var d=4')){return d}f()	4
+function f(){var r=[];for(var i=0;i<2;i++){eval('var v'+i+'='+i)}return v0+v1}f()	1
+function f(){eval('var x=2');return x}f()+f()	4
+function f(d){eval('var x='+d);return function(){return x}}var a=f(1),b=f(2);a()+''+b()	12
+var o={p:1};function f(){with(o){eval('var p=2')}return typeof p}f()+':'+o.p	undefined:2
+var o={p:1};with(o){eval('p=5')}o.p	5
+var o={p:1};with(o){eval('var p=6')}o.p+':'+p	6:undefined
+var o={p:3};function f(){var p=1;with(o){return eval('p')}}f()	3
+var o={p:3};function f(){with(o){let p=1;return eval('p')}}f()	1
+var o={p:3};function f(){var r;with(o){r=eval('p=4;p')}return r+':'+o.p}f()	4:4
+function f(){var x=[3,4];return eval(...x)}f()	3
+function f(){var x='l';return eval(...['x'])}var x='g';f()	l
+function f(){var x='l';var e=eval;return e(...['x'])}var x='g';f()	g
+function f(){eval(...['var y=1']);return y}f()+typeof y	1undefined
+function f(){return eval(...[])}String(f())	undefined
+function f(){var eval=Math.max;return eval(...[1,5,2])}f()	5
+function f(){var x='l';return eval(...['x'],9)}f()	l
+function f(){eval('var x=1');var {length}=[1,2];return x+length}f()	3
+function f(){var a;eval('var x=1');[a]=[x];return a}f()	1
+function f(){eval('var [u,v]=[1,2]; var w=u+v');return w}f()	3
+function f(){eval('var x=1');return x===1&&typeof undefined==='undefined'&&Math.max(x,2)}f()	2
+function f(){eval('function g(){return this}');var o={};with(o){return g()===globalThis}}f()	true
+function f(){eval('var h=1');var o={g:function(){return this===o}};with(o){return g()}}f()	true
+function f(){var a,b;eval('');[a,b]=[1,2];return a+b}f()	3
+function f(){var r='';for({eval:r} of [{eval:'q'}]);return r}f()	q
+function f(){let eval;({eval}={eval:1});return eval}f()	1
+function f(){let eval;for({eval} of [{eval:2}]);return eval}f()	2
+var a=(p=eval("var arguments='param'"))=>{let arguments='local';return arguments};a()+typeof globalThis.arguments	localundefined
+function f(){var a=1;eval('[a]=[5]');return a}f()	5
+var o={a:1};with(o){var f=function(){var e=eval;this.zz=2}}f();var r=a;zz+r	ERR ReferenceError
+var o={p:1};function f(){eval('');this.k=1;return 2}var r;with(o){r=f()+p}r	3
+var x='o';var p;function f(..._){return 1}function g(_=eval('var x="in";'),...[a=function(){return x}]){return a()}g()	in
+function f(){eval('var d=7');var [a=d]=[];return a}f()	7
+function f(){eval('var k="q"');var {[k]:v}={q:5};return v}f()	5

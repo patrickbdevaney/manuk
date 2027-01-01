@@ -35,6 +35,8 @@ impl Vm {
             ("%withObj", n_with_obj),
             ("%withBase", n_with_base),
             ("%withCall", n_with_call),
+            ("%evalObject", n_eval_object),
+            ("%evalDeclare", n_eval_declare),
         ] {
             let nf = self.native(f);
             self.methods.insert(self.natives.len() as u32 - 1);
@@ -436,6 +438,21 @@ fn n_with_obj(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
     }
     let object = vm.get_global("Object").unwrap_or(UNDEF);
     vm.call_value(object, UNDEF, &[v])
+}
+/// `%evalObject()`: holds the names sloppy `eval` code declares in one activation of a function
+fn n_eval_object(vm: &mut Vm, _t: Value, _b: usize, _c: usize) -> R<Value> {
+    Ok(vm.new_bare_object())
+}
+/// `%evalDeclare(object, name...)`: a name the object does not have yet starts as `undefined`
+fn n_eval_declare(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let o = arg(vm, b, c, 0);
+    for i in 1..c {
+        let atom = vm.key_atom_r(arg(vm, b, c, i))?;
+        if !vm.has_property_r(o.handle(), atom)? {
+            vm.set_prop(o, atom, UNDEF);
+        }
+    }
+    Ok(UNDEF)
 }
 /// `%withBase(name, object...)`: the innermost `with` object that has `name` and does not list it in
 /// `Symbol.unscopables`, else undefined

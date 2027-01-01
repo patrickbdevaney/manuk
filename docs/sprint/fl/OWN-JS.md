@@ -257,9 +257,8 @@ completion value comes from an AST rewrite (`eval.rs`). Strict code now also thr
 an undeclared name (three ES5-core files had passed only because `eval` was missing or this check was).
 
 Deviations, all in `engine/ownjs`:
-- sloppy `eval("var x")` / `eval("function f(){}")` inside a function: a name the function does not already have stays
-  local to the `eval` code instead of joining the function (FL.J1.1.c.a). At the top level it makes a global.
-- `eval(...args)` is an indirect call; `eval` inside `with` does not see the `with` object's properties.
+- (the two deviations first listed here, names declared by `eval` staying local to it and `eval(...args)` / `eval`
+  inside `with`, are fixed: FL.J1.1.c.a below.)
 - `eval` nested more than 64 deep throws `RangeError` (each level nests the interpreter on the native stack).
 
 Gate: `cargo test -p manuk-ownjs --test eval` (119 node 20 completion values, 13 SyntaxErrors, runaway recursion).
@@ -275,3 +274,31 @@ Measured (test262 rev 2e58f87d, `t262-ownjs-j11c.txt`, `es5core-ownjs-j11c.txt`)
 
 The run 3 difference is one RegExp file that hit the 10 s cap and passes when rerun. No file that passes on a HEAD
 binary fails: every file failing here was rerun on it, and the only pass was that same RegExp file.
+
+## FL.J1.1.c.a: names declared by sloppy `eval` join the function (2027-01-01, chrome_ver=145.0.7632.116; no browser runs)
+A sloppy function that mentions `eval` gets a hidden prototype-less object per activation. It is put around the
+function's code the way a `with` object is (`scope.rs`, `%withBase`), below the function's own declarations. A `var` or
+function declared by a direct `eval` for a name the function does not have becomes a property of that object, so the
+function and its closures read it, `delete` removes it and nothing outside sees it. Names the function already has
+are assigned in place. A direct call also records the `with` objects around it, and `eval(...list)` is a direct call
+(the spec and test262 `eval-spread.js`; V8 treats it as indirect).
+
+Cost: in such a function and the functions inside it, every name that is not a local of the function or of one inside
+it is looked up through `%withBase` first. Other functions are unchanged. Not measured.
+
+Deviations (FL.J1.1.c.a.a): names declared by a destructuring `var` or by a function in a block stay local to the
+`eval` code; a destructuring assignment writes past the object; a parameter default's `eval` does not get its own
+environment.
+
+Gate: `cargo test -p manuk-ownjs --release --test eval`, `eval_vars.tsv` (80 cases: node's output except the two
+`eval(...list)` lines). Mutant: binding kept local to the `eval` code fails 38 of the 80.
+
+Measured (test262 rev 2e58f87d, 3 identical runs, `t262-ownjs-j11ca.txt`, `es5core-ownjs-j11ca.txt`; base is HEAD
+b4f96df8e, one run):
+
+| | HEAD | with this change |
+|---|---|---|
+| whole corpus pass | 31,739 | 31,791 (+52, 0 lost, 0 panic) |
+| ES5-core (`es5id`) files passing, of 8,088 | 7,553 | 7,570 (+17, 0 lost) |
+
+Prelude census 19/19.

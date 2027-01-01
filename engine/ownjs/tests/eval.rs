@@ -12,9 +12,21 @@ fn run(src: &str) -> String {
 
 #[test]
 fn eval_matches_node() {
+    matches_node(include_str!("eval.tsv"), 100);
+}
+
+/// FL.J1.1.c.a: a `var` or function declared by sloppy `eval` code in a function joins that function.
+/// `eval_vars.tsv` is node's output, except the two `eval(...list)` lines: the spec (and test262
+/// `language/expressions/call/eval-spread.js`) makes that a direct call, V8 makes it indirect.
+#[test]
+fn eval_declarations_join_the_function() {
+    matches_node(include_str!("eval_vars.tsv"), 60);
+}
+
+fn matches_node(cases: &str, at_least: usize) {
     let mut bad = vec![];
     let mut n = 0;
-    for line in include_str!("eval.tsv").lines() {
+    for line in cases.lines() {
         let (src, want) = line.rsplit_once('\t').unwrap();
         n += 1;
         let mut got = run(src);
@@ -26,7 +38,7 @@ fn eval_matches_node() {
             bad.push(format!("{} => got {:?} want {:?}", src, got, want));
         }
     }
-    assert!(n >= 100, "cases missing");
+    assert!(n >= at_least, "cases missing");
     assert!(
         bad.is_empty(),
         "{} of {}:\n{}",
