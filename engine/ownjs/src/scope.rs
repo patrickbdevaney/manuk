@@ -4,7 +4,7 @@
 //! - redeclarations are early SyntaxErrors;
 //! - `this` and `arguments` inside an arrow function become ordinary variables of the enclosing function.
 use crate::ast::*;
-use std::collections::{HashMap, HashSet};
+use crate::hash::{HashMap, HashSet};
 use std::rc::Rc;
 
 const MARK: char = '\u{1}';
@@ -51,6 +51,16 @@ struct Resolver {
     next: u32,
     /// enclosing `with` statements: (the binding that holds the object, `scopes.len()` inside it)
     withs: Vec<(String, usize)>,
+    /// the `break` / `continue` targets around the statement being visited, in this function
+    jumps: Vec<Target>,
+    /// labels of the loop or `switch` about to be visited
+    labels: Vec<String>,
+}
+struct Target {
+    labels: Vec<String>,
+    sw: bool,
+    /// a labelled statement that is neither a loop nor a `switch`
+    block: bool,
 }
 type R = Result<(), String>;
 
@@ -70,6 +80,8 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
         }],
         next: 0,
         withs: vec![],
+        jumps: vec![],
+        labels: vec![],
     };
     r.declare(body, &[], false)?;
     for s in body.iter_mut() {
@@ -153,7 +165,7 @@ impl Resolver {
         params: &[String],
         rename: bool,
     ) -> R {
-        let mut scope = HashMap::new();
+        let mut scope = HashMap::default();
         let mut taken: Option<HashSet<String>> = None;
         for s in b.clone() {
             let Stmt::Lexical(_, v) = s else { continue };
@@ -458,6 +470,10 @@ impl Resolver {
             }
             Expr::Obj(v) => {
                 for p in v {
+                    // only a pattern may have `a = 1`, and the parser turned those into ordinary elements
+                    if p.kind == 4 {
+                        return Err("SyntaxError: Invalid shorthand property initializer".into());
+                    }
                     if let Key::Computed(k) = &mut p.key {
                         self.expr(k)?;
                     }
@@ -586,6 +602,89 @@ impl Resolver {
         if !self.withs.is_empty() {
             self.with_decl(s)?;
         }
+        self.check_jump(s)?;
+        if matches!(s, Stmt::Label(..)) {
+            return self.labelled(s);
+        }
+        let looping = matches!(
+            s,
+            Stmt::While(..)
+                | Stmt::DoWhile(..)
+                | Stmt::For(..)
+                | Stmt::ForIn(..)
+                | Stmt::ForOf(..)
+                | Stmt::Switch(..)
+        );
+        if looping {
+            let labels = std::mem::take(&mut self.labels);
+            let sw = matches!(s, Stmt::Switch(..));
+            self.jumps.push(Target {
+                labels,
+                sw,
+                block: false,
+            });
+        }
+        let r = self.stmt_inner(s);
+        if looping {
+            self.jumps.pop();
+        }
+        r
+    }
+    /// The early errors of `break` and `continue`. They are checked here, not by the compiler, because a
+    /// function is only compiled when it is first called.
+    fn check_jump(&self, s: &Stmt) -> R {
+        let named = |l: &str| {
+            self.jumps
+                .iter()
+                .rev()
+                .find(|t| t.labels.iter().any(|x| x == l))
+        };
+        let (ok, what) = match s {
+            Stmt::Break(None) => (self.jumps.iter().any(|t| !t.block), "break"),
+            Stmt::Break(Some(l)) => (named(l).is_some(), "break"),
+            Stmt::Continue(None) => (self.jumps.iter().any(|t| !t.sw && !t.block), "continue"),
+            Stmt::Continue(Some(l)) => (named(l).map_or(false, |t| !t.sw && !t.block), "continue"),
+            _ => return Ok(()),
+        };
+        match ok {
+            true => Ok(()),
+            false => Err(format!("SyntaxError: illegal {} statement", what)),
+        }
+    }
+    fn labelled(&mut self, mut s: &mut Stmt) -> R {
+        let mut labels: Vec<String> = vec![];
+        while let Stmt::Label(name, inner) = s {
+            if labels.contains(name) || self.jumps.iter().any(|t| t.labels.contains(name)) {
+                return Err(format!(
+                    "SyntaxError: label '{}' has already been declared",
+                    name
+                ));
+            }
+            labels.push(name.clone());
+            s = inner;
+        }
+        if matches!(
+            s,
+            Stmt::While(..)
+                | Stmt::DoWhile(..)
+                | Stmt::For(..)
+                | Stmt::ForIn(..)
+                | Stmt::ForOf(..)
+                | Stmt::Switch(..)
+        ) {
+            self.labels = labels;
+            return self.stmt(s);
+        }
+        self.jumps.push(Target {
+            labels,
+            sw: false,
+            block: true,
+        });
+        let r = self.stmt(s);
+        self.jumps.pop();
+        r
+    }
+    fn stmt_inner(&mut self, s: &mut Stmt) -> R {
         match s {
             Stmt::Var(v) | Stmt::Lexical(_, v) => {
                 for (n, e) in v {
@@ -624,7 +723,6 @@ impl Resolver {
                 self.expr(o)?;
                 self.stmt(b)?;
             }
-            Stmt::Label(_, s) => self.stmt(s)?,
             Stmt::Block(b) => self.block(b)?,
             Stmt::FuncDecl(f) => self.func(f)?,
             Stmt::Try(b, c, f) => {
@@ -651,10 +749,17 @@ impl Resolver {
                 self.scopes.pop();
             }
             Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty | Stmt::With(..) => {}
+            Stmt::Label(..) => unreachable!("handled by `labelled`"),
         }
         Ok(())
     }
     fn func(&mut self, f: &mut Rc<FuncDef>) -> R {
+        let outer = std::mem::take(&mut self.jumps);
+        let r = self.func_body(f);
+        self.jumps = outer;
+        r
+    }
+    fn func_body(&mut self, f: &mut Rc<FuncDef>) -> R {
         let f = Rc::make_mut(f);
         let params: Vec<String> = f.params.iter().chain(&f.rest).cloned().collect();
         let mut vars: HashSet<String> = params.iter().cloned().collect();

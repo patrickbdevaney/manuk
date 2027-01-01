@@ -3858,6 +3858,9 @@ dependencies = [
 [[package]]
 name = "manuk-ownjs"
 version = "1.0.0"
+dependencies = [
+ "rustc-hash 2.1.3",
+]
 
 [[package]]
 name = "manuk-page"

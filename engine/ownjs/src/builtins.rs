@@ -3,6 +3,9 @@
 //! these). Natives read their callee from `regs[b-2]` (calls place callee, this, args contiguously).
 use super::intrinsics::rel;
 use super::*;
+use crate::ast::Stmt;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 pub(super) fn items(vm: &Vm, this: Value) -> R<Vec<Value>> {
     if this.is_obj() {
@@ -193,8 +196,7 @@ impl Vm {
         let nf = self.native(proxy::n_construct);
         self.hide(g, "%construct", nf);
         // prelude.js: Map/Set/WeakMap/WeakSet, Reflect, RegExp
-        let src = include_str!("prelude.js");
-        if let Err(e) = self.eval(src) {
+        if let Err(e) = self.eval_builtin("prelude.js", include_str!("prelude.js")) {
             panic!("ownjs prelude failed: {}", e);
         }
         let clock = self.native(n_clock);
@@ -213,11 +215,30 @@ impl Vm {
             ("promise.js", include_str!("promise.js")),
             ("typed.js", include_str!("typed.js")),
         ] {
-            if let Err(e) = self.eval(src) {
+            if let Err(e) = self.eval_builtin(name, src) {
                 panic!("ownjs {} failed: {}", name, e);
             }
         }
         self.seal_intrinsics();
+    }
+}
+
+impl Vm {
+    /// Run one of the engine's own scripts. Each thread parses it once: the tree is the same in every realm.
+    fn eval_builtin(&mut self, name: &'static str, src: &str) -> R<()> {
+        thread_local! {
+            static PARSED: RefCell<Vec<(&'static str, Rc<Vec<Stmt>>)>> = const { RefCell::new(Vec::new()) };
+        }
+        let cached = PARSED.with(|p| p.borrow().iter().find(|e| e.0 == name).map(|e| e.1.clone()));
+        let ast = match cached {
+            Some(ast) => ast,
+            None => {
+                let ast = Rc::new(crate::parser::parse(src)?);
+                PARSED.with(|p| p.borrow_mut().push((name, ast.clone())));
+                ast
+            }
+        };
+        self.run_program(&ast).map(|_| ())
     }
 }
 

@@ -1,0 +1,31 @@
+var f=(function(){var a=1; function g(){return a+b} var b=2; return g})(); f()	3
+var f; { let x=5; f=function(){return x} } f()	5
+var fs=[]; for(let i=0;i<3;i++){ fs.push(function(){return i}) } fs.map(function(g){return g()}).join()	0,1,2
+var f; (function(){ let a=1; { let b=2; { const c=3; f=function(){ return [a,b,c].join() } } } })(); f()	1,2,3
+var f; (function(){ var a=1; { let a=2; f=function(){return a} } a=3 })(); f()	2
+function o(){ var k=0; return function m(){ return function(){ return ++k } } } var c=o()(); c(); c()	2
+var r; try { (function(){ function g(){return z} g(); let z=1 })() } catch(e) { r=e.name } r	ReferenceError
+var r; { const k=1; var f=function(){ k=2 } } try{f()}catch(e){r=e.name} r	TypeError
+let late=1; function h(){ late=2; return late } h()+late	4
+var r; const K=1; function w(){ K=2 } try{w()}catch(e){r=e.name} r	TypeError
+(function(){'use strict'; return function(){ return typeof this }})()()	undefined
+(function(){ return function(){ return typeof this }})()()	object
+function s(){'use strict'; function t(){ return this===undefined } return t() } s()	true
+function m(a,b,c){} m.name+m.length+typeof m.prototype	m3object
+var a=(x,y)=>1; a.length+typeof a.prototype	2undefined
+function outer(){ return function named(p){} } var n=outer(); n.name+n.length	named1
+function P(v){this.v=v} new P(3).v	3
+class A{constructor(){this.a=1}} class B extends A{} new B().a	1
+class A{m(){return 'm'}} class B extends A{m(){return super.m()+'!'}} new B().m()	m!
+function F(){this.z=4} var p=new Proxy(F,{}); new p().z	4
+var p=new Proxy(function(a){return a*2},{}); p(21)	42
+Math.max.apply(null,[1,2]) + (function(a){return a}).call(null,7)	9
+var o={get g(){ var q=9; return (function(){return q})() }}; o.g	9
+function* g(){ var a=1; yield a; yield function(){return a+1}() } Array.from(g()).join()	1,2
+[3,1,2].sort(function(a,b){return a-b}).join()	1,2,3
+class C{ static x=(function(){return 5})(); y=()=>this.z; z=8 } C.x + new C().y()	13
+function args(){ return function(){ return arguments.length }(1,2,3) } args()	3
+var t=function fact(){ return function(n){ return n<2?1:n*arguments.callee(n-1) } }; t()(5)	120
+function r(n){ return n?r(n-1)+1:0 } r(50)+r(50)	100
+var a=async function(){ var x=1; return function(){return x} }; typeof a().then	function
+var n=0, e; (function(){ function q(){ return ++n } e = [q(), q()] })(); e.join()	1,2

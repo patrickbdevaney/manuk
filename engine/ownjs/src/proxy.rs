@@ -246,6 +246,7 @@ impl Vm {
                 if self.frames.len() >= MAX_DEPTH {
                     return Err("RangeError: Maximum call stack size exceeded".into());
                 }
+                self.ready(fid)?;
                 let fnc = Rc::clone(&self.funcs[fid as usize]);
                 let nb = top + 1;
                 self.ensure(nb + (fnc.nregs as usize).max(args.len()) + 1);

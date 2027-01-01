@@ -80,6 +80,7 @@ impl Vm {
         this: Value,
         args: &[Value],
     ) -> R<Value> {
+        self.ready(fid)?;
         let (nregs, flags) = {
             let f = &self.funcs[fid as usize];
             (f.nregs as usize, f.flags)

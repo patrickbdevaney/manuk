@@ -1,6 +1,6 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
 use crate::ast::FnKind;
-use crate::compiler::{compile_script, Func, Op, SPREAD};
+use crate::compiler::{compile_lazy, compile_script, Func, Op, LAZY, SPREAD};
 use crate::gc::{Dict, Heap, Kind, NIL};
 use crate::jsstr::JsString;
 use crate::number;
@@ -117,6 +117,8 @@ pub struct Vm {
     shapes: Vec<Shape>,
     ics: Vec<Ic>,
     funcs: Vec<Rc<Func>>,
+    /// property name -> the inline caches for it
+    ic_sites: HashMap<u32, Vec<u32>>,
     /// every compiled function's bytecode, back to back (Func::start); append-only, so a pc stays valid
     /// across nested compiles and a call/return moves no refcounts
     code: Vec<Op>,
@@ -194,6 +196,7 @@ impl Vm {
                 },
             ],
             ics: vec![],
+            ic_sites: Default::default(),
             funcs: vec![],
             code: vec![],
             func_objs: HashMap::new(),
@@ -317,6 +320,8 @@ impl Vm {
             new_shape: NO,
             proto: false,
         });
+        let at = (self.ics.len() - 1) as u32;
+        self.ic_sites.entry(atom).or_default().push(at);
         (self.ics.len() - 1).min(65535) as u16 // >65535 inline caches in one program is rejected by `eval`
     }
     pub fn new_string(&mut self, s: impl Into<JsString>) -> Value {
@@ -327,6 +332,40 @@ impl Vm {
         self.code.extend(code);
         self.funcs.push(Rc::new(f));
         (self.funcs.len() - 1) as u32
+    }
+    /// a function whose body is compiled on the first call
+    pub(crate) fn add_stub(&mut self, f: Func) -> u32 {
+        self.funcs.push(Rc::new(f));
+        (self.funcs.len() - 1) as u32
+    }
+    /// compile `fid` if it has not been: every path that runs a function's code or reads `nregs` comes first here
+    #[inline]
+    pub(super) fn ready(&mut self, fid: u32) -> R<()> {
+        if self.funcs[fid as usize].start != LAZY {
+            return Ok(());
+        }
+        self.compile_now(fid)
+    }
+    #[cold]
+    fn compile_now(&mut self, fid: u32) -> R<()> {
+        let Some(lazy) = self.funcs[fid as usize].lazy.clone() else {
+            return Err("internal: function without a body".into());
+        };
+        let ic_before = self.ics.len();
+        let (mut f, code) = compile_lazy(self, &lazy)?;
+        if self.ics.len() > 65535 {
+            self.ics.truncate(ic_before);
+            return Err("RangeError: program too large: more than 65535 property sites".into());
+        }
+        f.start = self.code.len() as u32;
+        self.code.extend(code);
+        self.funcs[fid as usize] = Rc::new(f);
+        Ok(())
+    }
+    /// functions compiled and functions still waiting for their first call (for tests)
+    pub fn function_counts(&self) -> (usize, usize) {
+        let lazy = self.funcs.iter().filter(|f| f.start == LAZY).count();
+        (self.funcs.len() - lazy, lazy)
     }
     pub fn func_object(&mut self, id: u32) -> Value {
         if let Some(v) = self.func_objs.get(&id) {
@@ -500,8 +539,18 @@ impl Vm {
             .unwrap_or(0)
     }
     fn invalidate_ics(&mut self, atom: u32, all_proto: bool) {
-        for ic in self.ics.iter_mut() {
-            if ic.atom == atom || (all_proto && ic.proto) {
+        if all_proto {
+            for ic in self.ics.iter_mut() {
+                if ic.atom == atom || ic.proto {
+                    ic.shape = NO;
+                }
+            }
+            return;
+        }
+        // only this name's sites: a scan of every site made each `defineProperty` cost the program's size
+        // (an index left over from a truncated program only invalidates a site needlessly)
+        for &i in self.ic_sites.get(&atom).into_iter().flatten() {
+            if let Some(ic) = self.ics.get_mut(i as usize) {
                 ic.shape = NO;
             }
         }
@@ -586,6 +635,7 @@ impl Vm {
                 if self.frames.len() >= MAX_DEPTH {
                     return Err("RangeError: Maximum call stack size exceeded".into());
                 }
+                self.ready(fid)?;
                 let fnc = Rc::clone(&self.funcs[fid as usize]);
                 if matches!(fnc.kind, FnKind::Ctor | FnKind::Derived) {
                     return Err(class_rt::needs_new(&fnc.name));
@@ -1352,8 +1402,12 @@ impl Vm {
                 ast.push(crate::ast::Stmt::Return(Some(e)));
             }
         }
+        self.run_program(&ast)
+    }
+    /// compile and run an already parsed program
+    pub(super) fn run_program(&mut self, ast: &[crate::ast::Stmt]) -> R<Value> {
         let ic_before = self.ics.len();
-        let fid = compile_script(self, &ast)?;
+        let fid = compile_script(self, ast)?;
         if self.ics.len() > 65535 {
             self.ics.truncate(ic_before);
             return Err("program too large: more than 65535 property sites".into());
@@ -1536,6 +1590,7 @@ impl Vm {
     /// `pc0` is relative to the function's start
     fn exec(&mut self, entry: u32, entry_base: usize, pc0: usize, init: bool) -> R<Value> {
         let mut fid = entry;
+        self.ready(entry)?;
         let (mut nregs, nparams, mut cb) = {
             let f = &self.funcs[fid as usize];
             (f.nregs as usize, f.nparams as usize, f.start as usize)
@@ -2079,6 +2134,7 @@ impl Vm {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
+                            self.ready(cfid)?;
                             let (cn, cp, cs) = {
                                 let f = &self.funcs[cfid as usize];
                                 (f.nregs as usize, f.nparams as usize, f.start as usize)
@@ -2112,6 +2168,13 @@ impl Vm {
                 Op::SuperNew { d, a, argc } => {
                     maybe_gc!();
                     let (parent, nt) = (r!(a), r!(a + 1));
+                    if parent.is_obj() {
+                        if let Kind::Func(f) | Kind::Closure(f, _) =
+                            self.heap.obj(parent.handle()).kind
+                        {
+                            self.ready(f)?;
+                        }
+                    }
                     let target = match parent {
                         p if p.is_obj() => match self.heap.obj(p.handle()).kind {
                             Kind::Func(f) | Kind::Closure(f, _) => {
@@ -2319,6 +2382,7 @@ impl Vm {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
+                            self.ready(cfid)?;
                             let (cn, cp, cs, flags) = {
                                 let f = &self.funcs[cfid as usize];
                                 if matches!(f.kind, FnKind::Ctor | FnKind::Derived) {

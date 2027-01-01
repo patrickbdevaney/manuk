@@ -33,50 +33,103 @@ pub struct Token {
     /// a legacy octal literal or escape (`017`, `08`, `"\1"`, `"\8"`): an early error in strict code
     pub legacy: bool,
 }
-const KW: &[&str] = &[
-    "var",
-    "let",
-    "const",
-    "function",
-    "return",
-    "if",
-    "else",
-    "for",
-    "while",
-    "do",
-    "break",
-    "continue",
-    "true",
-    "false",
-    "null",
-    "this",
-    "typeof",
-    "throw",
-    "try",
-    "catch",
-    "finally",
-    "new",
-    "instanceof",
-    "in",
-    "delete",
-    "switch",
-    "case",
-    "default",
-    "void",
-    "debugger",
-    "with",
-    "class",
-    "extends",
-    "super",
-    "undefined_",
-];
-// longest first
-const PUNCT: &[&str] = &[
-    ">>>=", "...", "===", "!==", ">>>", "<<=", ">>=", "=>", "&&", "||", "==", "!=", "<=", ">=",
-    "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "{", "}", "(", ")",
-    "[", "]", ";", ",", ".", "?", ":", "=", "<", ">", "+", "-", "*", "/", "%", "&", "|", "^", "!",
-    "~",
-];
+fn keyword(w: &str) -> Option<&'static str> {
+    Some(match w {
+        "var" => "var",
+        "let" => "let",
+        "const" => "const",
+        "function" => "function",
+        "return" => "return",
+        "if" => "if",
+        "else" => "else",
+        "for" => "for",
+        "while" => "while",
+        "do" => "do",
+        "break" => "break",
+        "continue" => "continue",
+        "true" => "true",
+        "false" => "false",
+        "null" => "null",
+        "this" => "this",
+        "typeof" => "typeof",
+        "throw" => "throw",
+        "try" => "try",
+        "catch" => "catch",
+        "finally" => "finally",
+        "new" => "new",
+        "instanceof" => "instanceof",
+        "in" => "in",
+        "delete" => "delete",
+        "switch" => "switch",
+        "case" => "case",
+        "default" => "default",
+        "void" => "void",
+        "debugger" => "debugger",
+        "with" => "with",
+        "class" => "class",
+        "extends" => "extends",
+        "super" => "super",
+        "undefined_" => "undefined_",
+        _ => return None,
+    })
+}
+/// the longest punctuator that starts `s`
+fn punct(s: &[u8]) -> Option<&'static str> {
+    let at = |i: usize| s.get(i).copied().unwrap_or(0);
+    Some(match (at(0), at(1), at(2), at(3)) {
+        (b'>', b'>', b'>', b'=') => ">>>=",
+        (b'.', b'.', b'.', _) => "...",
+        (b'=', b'=', b'=', _) => "===",
+        (b'!', b'=', b'=', _) => "!==",
+        (b'>', b'>', b'>', _) => ">>>",
+        (b'<', b'<', b'=', _) => "<<=",
+        (b'>', b'>', b'=', _) => ">>=",
+        (b'=', b'>', _, _) => "=>",
+        (b'&', b'&', _, _) => "&&",
+        (b'|', b'|', _, _) => "||",
+        (b'=', b'=', _, _) => "==",
+        (b'!', b'=', _, _) => "!=",
+        (b'<', b'=', _, _) => "<=",
+        (b'>', b'=', _, _) => ">=",
+        (b'+', b'+', _, _) => "++",
+        (b'-', b'-', _, _) => "--",
+        (b'+', b'=', _, _) => "+=",
+        (b'-', b'=', _, _) => "-=",
+        (b'*', b'=', _, _) => "*=",
+        (b'/', b'=', _, _) => "/=",
+        (b'%', b'=', _, _) => "%=",
+        (b'&', b'=', _, _) => "&=",
+        (b'|', b'=', _, _) => "|=",
+        (b'^', b'=', _, _) => "^=",
+        (b'<', b'<', _, _) => "<<",
+        (b'>', b'>', _, _) => ">>",
+        (b'{', _, _, _) => "{",
+        (b'}', _, _, _) => "}",
+        (b'(', _, _, _) => "(",
+        (b')', _, _, _) => ")",
+        (b'[', _, _, _) => "[",
+        (b']', _, _, _) => "]",
+        (b';', _, _, _) => ";",
+        (b',', _, _, _) => ",",
+        (b'.', _, _, _) => ".",
+        (b'?', _, _, _) => "?",
+        (b':', _, _, _) => ":",
+        (b'=', _, _, _) => "=",
+        (b'<', _, _, _) => "<",
+        (b'>', _, _, _) => ">",
+        (b'+', _, _, _) => "+",
+        (b'-', _, _, _) => "-",
+        (b'*', _, _, _) => "*",
+        (b'/', _, _, _) => "/",
+        (b'%', _, _, _) => "%",
+        (b'&', _, _, _) => "&",
+        (b'|', _, _, _) => "|",
+        (b'^', _, _, _) => "^",
+        (b'!', _, _, _) => "!",
+        (b'~', _, _, _) => "~",
+        _ => return None,
+    })
+}
 pub fn lex(src: &str) -> Result<Vec<Token>, String> {
     Ok(lex_from(src, 0, false)?.0)
 }
@@ -84,7 +137,8 @@ pub fn lex(src: &str) -> Result<Vec<Token>, String> {
 fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), String> {
     let b = src.as_bytes();
     let (mut i, mut nl, mut depth) = (start, false, 0usize);
-    let mut out = vec![];
+    // ~8 source bytes per token; growing from empty re-copies the whole stream a dozen times
+    let mut out = Vec::with_capacity(if sub { 8 } else { b.len() / 8 + 8 });
     while i < b.len() {
         let c = b[i];
         if c == b'\n' || c == b'\r' {
@@ -167,18 +221,16 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             let (w, escaped, end) = lex_ident(src, i)?;
             i = end;
             esc = escaped;
-            t = match KW.iter().find(|k| **k == w) {
+            t = match keyword(&w) {
                 Some(k) if escaped => Tok::EscKw(k),
                 Some(k) => Tok::Kw(k),
                 None => Tok::Ident(w),
             };
         } else {
-            let p = PUNCT
-                .iter()
-                .find(|p| src[i..].starts_with(**p))
-                .ok_or_else(|| format!("unexpected character {:?}", c as char))?;
+            let p =
+                punct(&b[i..]).ok_or_else(|| format!("unexpected character {:?}", c as char))?;
             i += p.len();
-            match *p {
+            match p {
                 "{" => depth += 1,
                 "}" => depth = depth.saturating_sub(1),
                 _ => {}
@@ -296,6 +348,20 @@ fn id_part(c: char) -> bool {
 }
 /// IdentifierName at `src[start]`, with `\uXXXX` / `\u{...}` escapes. Returns (name, had an escape, end).
 fn lex_ident(src: &str, start: usize) -> Result<(String, bool, usize), String> {
+    // plain ASCII names (nearly all of them) are one slice
+    let b = src.as_bytes();
+    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$';
+    if b.get(start)
+        .map_or(false, |&c| word(c) && !c.is_ascii_digit())
+    {
+        let mut end = start + 1;
+        while b.get(end).map_or(false, |&c| word(c)) {
+            end += 1;
+        }
+        if b.get(end).map_or(true, |&c| c < 0x80 && c != b'\\') {
+            return Ok((src[start..end].to_string(), false, end));
+        }
+    }
     let mut name = String::new();
     let (mut i, mut escaped) = (start, false);
     loop {

@@ -3,9 +3,9 @@
 //! callee's frame *starts at the `this` slot*, so arguments are never copied.
 use crate::ast::*;
 use crate::gc::Kind;
+use crate::hash::{HashMap, HashSet};
 use crate::value::*;
 use crate::vm::Vm;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug)]
@@ -510,6 +510,29 @@ pub struct Func {
     pub kind: FnKind,
     /// `GEN` | `ASYNC`
     pub flags: u8,
+    /// what is needed to compile the body on the first call; `None` once `start` is set
+    pub lazy: Option<Rc<Lazy>>,
+}
+/// `Func::start` of a function whose body has not been compiled yet. Its `consts` are empty and its `nregs` 0.
+pub const LAZY: u32 = u32::MAX;
+/// A function that was parsed, scope-resolved and capture-analysed but not compiled (FL.J1.1.a): its AST and
+/// the compiler's view of the functions around it, as they were where it is defined.
+pub struct Lazy {
+    def: Rc<FuncDef>,
+    info: Rc<HashMap<usize, Info>>,
+    blocks: Rc<HashSet<String>>,
+    globals: Rc<HashMap<String, (bool, bool)>>,
+    /// outermost first
+    outer: Vec<Outer>,
+}
+/// what name resolution reads from an enclosing function (the maps are shared until the parent changes them)
+struct Outer {
+    locals: Rc<HashMap<String, u16>>,
+    captured: Rc<HashMap<String, u16>>,
+    lex: Rc<HashMap<String, Lex>>,
+    depth: u16,
+    own_env: bool,
+    strict: bool,
 }
 
 type R<T> = Result<T, String>;
@@ -539,8 +562,8 @@ struct TryCtx {
 struct Fs {
     code: Vec<Op>,
     consts: Vec<Value>,
-    locals: HashMap<String, u16>,
-    captured: HashMap<String, u16>,
+    locals: Rc<HashMap<String, u16>>,
+    captured: Rc<HashMap<String, u16>>,
     own_env: bool,
     env_reg: Option<u16>,
     next: u16,
@@ -554,7 +577,7 @@ struct Fs {
     pending_labels: Vec<String>,
     tries: Vec<TryCtx>,
     /// block-scoped bindings (names are unique after `scope::resolve`)
-    lex: HashMap<String, Lex>,
+    lex: Rc<HashMap<String, Lex>>,
     /// number of block environments between `env_reg` and the function's own one
     depth: u16,
     flags: u8,
@@ -584,11 +607,15 @@ struct Info {
     captured: Vec<String>,
     uses_outer: bool,
 }
+/// most mentions of a name are repeats: look before cloning it
+fn note(refs: &mut HashSet<String>, n: &String) {
+    if !refs.contains(n) {
+        refs.insert(n.clone());
+    }
+}
 fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
     match e {
-        Expr::Ident(n) => {
-            refs.insert(n.clone());
-        }
+        Expr::Ident(n) => note(refs, n),
         Expr::Arr(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
         Expr::Obj(v) => v.iter().for_each(|p| {
             if let Key::Computed(k) = &p.key {
@@ -661,9 +688,7 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         Stmt::Var(v) | Stmt::Lexical(_, v) => {
             for (n, e) in v {
                 match n {
-                    Binding::Name(n) => {
-                        refs.insert(n.clone());
-                    }
+                    Binding::Name(n) => note(refs, n),
                     Binding::Pattern(p) => walk_expr(p, refs, kids),
                 }
                 if let Some(e) = e {
@@ -777,13 +802,13 @@ fn analyze(
     }
     // the block-scoped names of this function (of the script too: a closure may capture them)
     decl.extend(lex);
-    let (mut refs, mut kids) = (HashSet::new(), vec![]);
+    let (mut refs, mut kids) = (HashSet::default(), vec![]);
     body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
     if key.is_some() && refs.contains("arguments") {
         decl.push("arguments".into());
     }
     let declared: HashSet<String> = decl.iter().cloned().collect();
-    let mut kid_free = HashSet::new();
+    let mut kid_free = HashSet::default();
     scopes.push(declared.clone());
     for k in &kids {
         let params: Vec<String> = k.params.iter().chain(&k.rest).cloned().collect();
@@ -802,11 +827,9 @@ fn analyze(
             }
         }
     }
-    let free: HashSet<String> = refs
-        .union(&kid_free)
-        .filter(|n| !declared.contains(*n))
-        .cloned()
-        .collect();
+    let mut free = refs;
+    free.extend(kid_free);
+    free.retain(|n| !declared.contains(n));
     let uses_outer = free.iter().any(|n| scopes.iter().any(|sc| sc.contains(n)));
     if let Some(k) = key {
         out.insert(
@@ -846,11 +869,11 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         is_gen: false,
         is_async: false,
     };
-    let mut info = HashMap::new();
-    let mut blocks = HashSet::new();
+    let mut info = HashMap::default();
+    let mut blocks = HashSet::default();
     analyze(None, &[], body, &mut vec![], &mut info, &mut blocks);
     // the script's own `let`/`const` become properties of the global object, so later scripts see them
-    let mut globals = HashMap::new();
+    let mut globals = HashMap::default();
     for s in body {
         if let Stmt::Lexical(konst, v) = s {
             for n in v.iter().flat_map(|d| d.0.names()) {
@@ -861,24 +884,60 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     let mut c = Cx {
         vm,
         fns: vec![],
-        info,
-        blocks,
-        globals,
+        info: Rc::new(info),
+        blocks: Rc::new(blocks),
+        globals: Rc::new(globals),
     };
-    let id = c.func(&def, body, true)?;
-    for (n, (konst, _)) in c.globals {
-        c.vm.lex_globals.insert(n, konst);
+    let (f, code) = c.func(&def, body, true)?;
+    for (n, (konst, _)) in c.globals.iter() {
+        c.vm.lex_globals.insert(n.clone(), *konst);
     }
-    Ok(id)
+    Ok(c.vm.add_func(f, code))
+}
+/// Compile the body of function `fid`, deferred until now. The caller installs the result.
+pub fn compile_lazy(vm: &mut Vm, l: &Lazy) -> R<(Func, Vec<Op>)> {
+    let fns = l.outer.iter().map(Fs::enclosing).collect();
+    let mut c = Cx {
+        vm,
+        fns,
+        info: l.info.clone(),
+        blocks: l.blocks.clone(),
+        globals: l.globals.clone(),
+    };
+    c.func(&l.def, &l.def.body, false)
+}
+impl Fs {
+    /// an enclosing function as a lazily compiled one sees it: only name resolution reads it
+    fn enclosing(o: &Outer) -> Fs {
+        Fs {
+            code: vec![],
+            consts: vec![],
+            locals: o.locals.clone(),
+            captured: o.captured.clone(),
+            own_env: o.own_env,
+            env_reg: None,
+            next: 1,
+            max: 1,
+            base: 0,
+            is_main: false,
+            strict: o.strict,
+            loops: vec![],
+            pending_labels: vec![],
+            tries: vec![],
+            lex: o.lex.clone(),
+            depth: o.depth,
+            flags: 0,
+        }
+    }
 }
 struct Cx<'a> {
     vm: &'a mut Vm,
     fns: Vec<Fs>,
-    info: HashMap<usize, Info>,
+    info: Rc<HashMap<usize, Info>>,
     /// block-scoped names some closure captures
-    blocks: HashSet<String>,
+    blocks: Rc<HashSet<String>>,
     /// this script's top-level `let`/`const`: name -> (is const, initialized)
-    globals: HashMap<String, (bool, bool)>,
+    globals: Rc<HashMap<String, (bool, bool)>>,
 }
 
 /// The `var` names, hoisted function declarations and block-scoped names of a function body. A function
@@ -1058,7 +1117,7 @@ impl<'a> Cx<'a> {
         Ok(())
     }
 
-    fn func(&mut self, def: &FuncDef, body: &[Stmt], is_main: bool) -> R<u32> {
+    fn func(&mut self, def: &FuncDef, body: &[Stmt], is_main: bool) -> R<(Func, Vec<Op>)> {
         let info = self
             .info
             .get(&(def as *const FuncDef as usize))
@@ -1067,8 +1126,8 @@ impl<'a> Cx<'a> {
         let mut fs = Fs {
             code: vec![],
             consts: vec![],
-            locals: HashMap::new(),
-            captured: HashMap::new(),
+            locals: Rc::default(),
+            captured: Rc::default(),
             own_env: !info.captured.is_empty(),
             env_reg: None,
             next: 1,
@@ -1079,7 +1138,7 @@ impl<'a> Cx<'a> {
             loops: vec![],
             pending_labels: vec![],
             tries: vec![],
-            lex: HashMap::new(),
+            lex: Rc::default(),
             depth: 0,
             flags: if def.is_gen { GEN } else { 0 } | if def.is_async { ASYNC } else { 0 },
         };
@@ -1089,7 +1148,11 @@ impl<'a> Cx<'a> {
                 return None;
             }
             let next = fs.captured.len() as u16;
-            Some(*fs.captured.entry(n.to_string()).or_insert(next))
+            Some(
+                *Rc::make_mut(&mut fs.captured)
+                    .entry(n.to_string())
+                    .or_insert(next),
+            )
         };
         for p in &def.params {
             let r = fs.next;
@@ -1097,7 +1160,7 @@ impl<'a> Cx<'a> {
             match cap_idx(&mut fs, p) {
                 Some(i) => copies.push((r, i)),
                 None => {
-                    fs.locals.insert(p.clone(), r);
+                    Rc::make_mut(&mut fs.locals).insert(p.clone(), r);
                 }
             }
         }
@@ -1108,7 +1171,7 @@ impl<'a> Cx<'a> {
             match cap_idx(&mut fs, p) {
                 Some(i) => copies.push((r, i)),
                 None => {
-                    fs.locals.insert(p.clone(), r);
+                    Rc::make_mut(&mut fs.locals).insert(p.clone(), r);
                 }
             }
             rest_reg = Some(r);
@@ -1123,7 +1186,7 @@ impl<'a> Cx<'a> {
         let shadowed = def.params.iter().chain(&def.rest).any(|p| p == "arguments")
             || funcs.iter().any(|f| f.name.as_deref() == Some("arguments"));
         let uses_args = !is_main && !shadowed && {
-            let (mut refs, mut kids) = (HashSet::new(), vec![]);
+            let (mut refs, mut kids) = (HashSet::default(), vec![]);
             body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
             refs.contains("arguments")
         };
@@ -1131,7 +1194,8 @@ impl<'a> Cx<'a> {
             match cap_idx(&mut fs, "arguments") {
                 Some(i) => args_env = Some(i),
                 None => {
-                    fs.locals.insert("arguments".into(), fs.next);
+                    let r = fs.next;
+                    Rc::make_mut(&mut fs.locals).insert("arguments".into(), r);
                 }
             }
             args_reg = Some(fs.next);
@@ -1147,7 +1211,7 @@ impl<'a> Cx<'a> {
                     continue;
                 }
                 let r = fs.next;
-                fs.locals.insert(v.clone(), r);
+                Rc::make_mut(&mut fs.locals).insert(v.clone(), r);
                 fs.next += 1;
                 inits.push(r);
             }
@@ -1157,7 +1221,7 @@ impl<'a> Cx<'a> {
                         continue;
                     }
                     let r = fs.next;
-                    fs.locals.insert(n.clone(), r);
+                    Rc::make_mut(&mut fs.locals).insert(n.clone(), r);
                     fs.next += 1;
                     inits.push(r);
                 }
@@ -1238,9 +1302,10 @@ impl<'a> Cx<'a> {
         if fs.code.len() > 4_000_000 {
             return Err("function too large".into());
         }
-        Ok(self.vm.add_func(
+        Ok((
             Func {
                 start: 0,
+                lazy: None,
                 consts: fs.consts,
                 nregs: fs.max + 1,
                 nparams: def.params.len() as u16,
@@ -1461,7 +1526,7 @@ impl<'a> Cx<'a> {
                 at,
                 in_env,
             };
-            self.f().lex.insert(name.clone(), lex);
+            Rc::make_mut(&mut self.f().lex).insert(name.clone(), lex);
         }
         self.f().base = self.f().next;
         Ok(saved)
@@ -1488,8 +1553,37 @@ impl<'a> Cx<'a> {
         self.leave_scope(scope);
         Ok(())
     }
-    fn nested(&mut self, def: &FuncDef) -> R<u32> {
-        self.func(def, &def.body, false)
+    /// register the function `def` without compiling it (`compile_lazy` does, on the first call)
+    fn nested(&mut self, def: &Rc<FuncDef>) -> R<u32> {
+        let outer = self.fns.iter().map(|f| Outer {
+            locals: f.locals.clone(),
+            captured: f.captured.clone(),
+            lex: f.lex.clone(),
+            depth: f.depth,
+            own_env: f.own_env,
+            strict: f.strict,
+        });
+        let lazy = Lazy {
+            def: def.clone(),
+            info: self.info.clone(),
+            blocks: self.blocks.clone(),
+            globals: self.globals.clone(),
+            outer: outer.collect(),
+        };
+        let stub = Func {
+            start: LAZY,
+            consts: vec![],
+            nregs: 0,
+            nparams: def.params.len() as u16,
+            name: def.name.clone().unwrap_or_default(),
+            strict: self.fns.last().map_or(false, |f| f.strict) || use_strict(&def.body),
+            arrow: def.arrow,
+            length: def.length as u16,
+            kind: def.kind,
+            flags: if def.is_gen { GEN } else { 0 } | if def.is_async { ASYNC } else { 0 },
+            lazy: Some(Rc::new(lazy)),
+        };
+        Ok(self.vm.add_stub(stub))
     }
     /// put the function object for `def` (compiled as `id`) in `d`; a closure when it reads enclosing variables
     fn load_func(&mut self, def: &FuncDef, id: u32, d: u16) -> R<()> {
@@ -1939,7 +2033,7 @@ impl<'a> Cx<'a> {
                         self.stmt(s)?;
                         self.reset_temps();
                         for n in &lexical {
-                            if let Some(l) = self.f().lex.get_mut(n) {
+                            if let Some(l) = Rc::make_mut(&mut self.f().lex).get_mut(n) {
                                 l.init = false;
                             }
                         }
@@ -1988,9 +2082,9 @@ impl<'a> Cx<'a> {
     fn init_lexical(&mut self, n: &str, r: u16) -> R<()> {
         self.store(n, r)?;
         // (a `switch` clears the flag again: its cases can jump over a declaration)
-        if let Some(l) = self.f().lex.get_mut(n) {
+        if let Some(l) = Rc::make_mut(&mut self.f().lex).get_mut(n) {
             l.init = true;
-        } else if let Some(g) = self.globals.get_mut(n) {
+        } else if let Some(g) = Rc::make_mut(&mut self.globals).get_mut(n) {
             if self.fns.len() == 1 {
                 g.1 = true;
             }

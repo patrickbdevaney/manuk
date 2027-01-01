@@ -135,3 +135,10 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - Known deviations: no second `HasProperty` between the lookup and the get or set (a proxy sees one `has`, the spec two), and destructuring into a name that a `with` object may provide is refused with a SyntaxError.
 - Strictness is decided in the parser by peeking the directive prologue before the body, so errors apply to earlier directives too. Legacy octal is a token flag, scanned over the whole strict body, template substitutions included.
 - test262's runner puts a host line before `raw` files, so their directive is not first: the `*gs.js` directive-prologue failures are the runner's.
+
+## Compiled on first call (FL.J1.1.a)
+A function is parsed, scope-resolved and capture-analysed at load and compiled when first called: `Func::start`
+is `LAZY` until then, and every path that runs code or reads `nregs` goes through `Vm::ready` first. The stub
+shares the enclosing functions' name maps (`Rc`, copy on write) so the deferred bytecode is what eager compilation
+would have emitted. Anything the compiler used to reject as an early error must now be rejected by `scope.rs`.
+Measurements and the unmet realm-build bar: `docs/sprint/fl/j1/J1-1a.md`.

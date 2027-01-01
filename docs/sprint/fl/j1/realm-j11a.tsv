@@ -1,0 +1,7 @@
+run	engine	p50_ms	chrome_ver
+1	ownjs	64.791	145.0.7632.116
+1	spidermonkey	37.473	145.0.7632.116
+2	ownjs	62.237	145.0.7632.116
+2	spidermonkey	33.343	145.0.7632.116
+3	ownjs	65.691	145.0.7632.116
+3	spidermonkey	37.252	145.0.7632.116
