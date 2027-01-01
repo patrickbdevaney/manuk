@@ -712,9 +712,9 @@ fn builtins_survive_gc_pressure() {
 fn dict_mode_global_ic_stays_correct() {
     // the global is in dictionary mode (many builtins): a cached slot must survive deletes and redefinition
     let cases: &[(&str, &str)] = &[
-        ("var a1=1,a2=2;function f(){return a2} var r=[f(),f()];delete a1;r.push(f());r.join()", "2,2,2"),
-        ("var x=5;function f(){return x} var r=[f()];delete globalThis.x;try{f();r.push('no')}catch(e){r.push('ref')}r.join()", "5,ref"),
-        ("var y=1;function f(){return y} var r=[f(),f()];Object.defineProperty(globalThis,'y',{get:function(){return 9},configurable:true});r.push(f());r.join()", "1,1,9"),
+        ("a1=1;var a2=2;function f(){return a2} var r=[f(),f()];delete a1;r.push(f());r.join()", "2,2,2"),
+        ("x=5;function f(){return x} var r=[f()];delete globalThis.x;try{f();r.push('no')}catch(e){r.push('ref')}r.join()", "5,ref"),
+        ("y=1;function f(){return y} var r=[f(),f()];Object.defineProperty(globalThis,'y',{get:function(){return 9},configurable:true});r.push(f());r.join()", "1,1,9"),
         ("var z=1;function f(){return z} var s=0;for(var i=0;i<5;i++){s+=f();z=z+1}s", "15"),
     ];
     for (src, want) in cases {

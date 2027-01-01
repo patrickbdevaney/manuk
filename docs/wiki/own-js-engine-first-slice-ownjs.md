@@ -149,3 +149,10 @@ Measurements and the unmet realm-build bar: `docs/sprint/fl/j1/J1-1a.md`.
 - Anything that re-resolves `eval` code has to treat `new.target` as the caller's variable; `arguments` and `this` come from the site.
 - A function cannot grow a binding at run time, so a new `var` from sloppy `eval` inside a function stays in the `eval` code (FL.J1.1.c.a).
 - Every nested `eval` re-enters the interpreter natively, hence the depth cap of 64.
+
+## Global bindings (FL.J1.1.d)
+- A script's `var`s and functions are declared by `Vm::declare_globals` before it runs, as non-configurable data properties; `eval`'s go through the same check but stay deletable. A later script's `var` keeps the value.
+- The name set is `scope::var_names` (it includes `with` bodies and omits `catch` parameters, which are still stored as configurable globals).
+- `delete name` is `false` for a declared local or `let`/`const`, and a real `[[Delete]]` on the global object otherwise. It was a constant `true` before.
+- The global read cache accepts any data property, so a non-configurable `var` is as fast as before; redefining it as an accessor resets the cache sites.
+- The `generators` deep-recursion test overflows the native stack in a debug build (also before this change); release passes.

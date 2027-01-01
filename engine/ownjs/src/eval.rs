@@ -149,7 +149,7 @@ impl Vm {
         if self.eval_depth >= MAX_NESTING {
             return Err("RangeError: Maximum call stack size exceeded".into());
         }
-        self.declare_globals(&code.funcs, &code.vars)?;
+        self.declare_globals(&code.funcs, &code.vars, true)?;
         let f = self.func_object(code.fid);
         let f = self.mk_closure(f, env);
         self.eval_depth += 1;

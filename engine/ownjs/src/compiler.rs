@@ -885,7 +885,8 @@ fn use_strict(body: &[Stmt]) -> bool {
     }
     false
 }
-pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
+/// The function, its top-level function names and its other `var` names: the script's global declarations.
+pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<(u32, Vec<String>, Vec<String>)> {
     let def = FuncDef {
         name: Some("<main>".into()),
         params: vec![],
@@ -925,7 +926,14 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     for (n, (konst, _)) in c.globals.iter() {
         c.vm.lex_globals.insert(n.clone(), *konst);
     }
-    Ok(c.vm.add_func(f, code))
+    let (mut funcs, mut names) = (vec![], HashSet::default());
+    hoist(body, &mut vec![], &mut funcs, &mut vec![]);
+    body.iter()
+        .for_each(|s| crate::scope::var_names(s, &mut names));
+    let funcs: Vec<String> = funcs.iter().filter_map(|f| f.name.clone()).collect();
+    let mut vars: Vec<String> = names.into_iter().filter(|n| !funcs.contains(n)).collect();
+    vars.sort();
+    Ok((c.vm.add_func(f, code), funcs, vars))
 }
 /// Compile the body of function `fid`, deferred until now. The caller installs the result.
 pub fn compile_lazy(vm: &mut Vm, l: &Lazy) -> R<(Func, Vec<Op>)> {
@@ -1371,7 +1379,12 @@ impl<'a> Cx<'a> {
             self.emit(Op::LoadUndef { d: r });
         }
         if is_main {
-            for v in &vars {
+            // a script's `var`s are declared before it runs (`Vm::declare_globals`), and keep the value an
+            // earlier script gave them. What is left is the `catch` parameters, which are `var`s here
+            let mut declared = HashSet::default();
+            body.iter()
+                .for_each(|s| crate::scope::var_names(s, &mut declared));
+            for v in vars.iter().filter(|v| !declared.contains(*v)) {
                 let t = self.temp()?;
                 self.emit(Op::LoadUndef { d: t });
                 let ic = self.vm.new_ic(v);
@@ -3012,6 +3025,24 @@ impl<'a> Cx<'a> {
                         self.super_ref(home, this, key)?;
                         self.emit(Op::ThrowDeleteSuper);
                     }
+                    // a declared binding stays; any other name is a property of the global object
+                    Expr::Ident(n) => match self.place(n)? {
+                        Place::Global(g)
+                            if !self.globals.contains_key(&g) && !self.vm.is_lex_global(&g) =>
+                        {
+                            let k = self.konst(self.vm.global)?;
+                            let obj = self.temp()?;
+                            self.emit(Op::LoadK { d: obj, k });
+                            let v = self.vm.new_string(g.as_str());
+                            let k = self.konst(v)?;
+                            let kr = self.temp()?;
+                            self.emit(Op::LoadK { d: kr, k });
+                            self.emit(Op::Delete { d, o: obj, k: kr });
+                        }
+                        _ => {
+                            self.emit(Op::LoadBool { d, b: false });
+                        }
+                    },
                     other => {
                         self.expr(other, None)?;
                         self.emit(Op::LoadBool { d, b: true });

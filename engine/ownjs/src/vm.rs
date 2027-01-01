@@ -742,9 +742,15 @@ impl Vm {
     pub(crate) fn is_lex_global(&self, n: &str) -> bool {
         self.lex_globals.contains_key(n)
     }
-    /// The `var`s and functions of global `eval` code: all of them can be declared, or none is and it throws.
-    /// A name that does not exist yet starts as `undefined`.
-    pub(crate) fn declare_globals(&mut self, funcs: &[String], vars: &[String]) -> R<()> {
+    /// The `var`s and functions of a script or of global `eval` code: all of them can be declared, or none
+    /// is and it throws. A name that does not exist yet starts as `undefined`. A script's bindings are
+    /// non-configurable; those of `eval` code (`deletable`) are not.
+    pub(crate) fn declare_globals(
+        &mut self,
+        funcs: &[String],
+        vars: &[String],
+        deletable: bool,
+    ) -> R<()> {
         let g = self.global.handle();
         let closed = self.heap.obj(g).non_ext;
         for (names, function) in [(funcs, true), (vars, false)] {
@@ -761,9 +767,18 @@ impl Vm {
                 }
             }
         }
-        for n in funcs.iter().chain(vars) {
-            if self.get_global(n).is_none() {
-                self.set_global(n, UNDEF);
+        for (names, function) in [(funcs, true), (vars, false)] {
+            for n in names {
+                let atom = self.intern(n);
+                // a script's function also takes over a configurable property of its name
+                match self.own_property(g, atom) {
+                    None if deletable => self.set_global(n, UNDEF),
+                    None => self.define_own(g, atom, UNDEF, F_NOCFG),
+                    Some((_, f)) if !deletable && function && f & F_NOCFG == 0 => {
+                        self.define_own(g, atom, UNDEF, F_NOCFG)
+                    }
+                    Some(_) => {}
+                }
             }
         }
         Ok(())
@@ -1451,11 +1466,12 @@ impl Vm {
     /// compile and run an already parsed program
     pub(super) fn run_program(&mut self, ast: &[crate::ast::Stmt]) -> R<Value> {
         let ic_before = self.ics.len();
-        let fid = compile_script(self, ast)?;
+        let (fid, funcs, vars) = compile_script(self, ast)?;
         if self.ics.len() > 65535 {
             self.ics.truncate(ic_before);
             return Err("program too large: more than 65535 property sites".into());
         }
+        self.declare_globals(&funcs, &vars, false)?;
         let f = self.func_object(fid);
         self.frames.clear();
         self.handlers.clear();
@@ -1953,7 +1969,8 @@ impl Vm {
                         r!(d) = o.dict.as_ref().unwrap().vals[e.slot as usize];
                     } else {
                         let atom = e.atom;
-                        if o.shape == DICT && self.flag(g, atom) == 0 {
+                        // any data property: a redefinition as an accessor resets the site
+                        if o.shape == DICT && self.flag(g, atom) & F_ACC == 0 {
                             let dd = o.dict.as_ref().unwrap();
                             if let Some(i) = dd.idx.get(&atom).copied() {
                                 let v = dd.vals[i];

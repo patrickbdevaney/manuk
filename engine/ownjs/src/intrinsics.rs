@@ -1032,7 +1032,7 @@ pub(super) fn n_function_ctor(vm: &mut Vm, _t: Value, b: usize, c: usize) -> Nv 
         ast.push(crate::ast::Stmt::Return(Some(e)));
     }
     let before = vm.ics.len();
-    let fid = compile_script(vm, &ast).map_err(|e| format!("SyntaxError: {}", e))?;
+    let (fid, ..) = compile_script(vm, &ast).map_err(|e| format!("SyntaxError: {}", e))?;
     if vm.ics.len() > 65535 {
         vm.ics.truncate(before);
         return Err("RangeError: program too large".into());

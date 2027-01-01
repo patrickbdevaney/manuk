@@ -656,6 +656,7 @@ test/built-ins/parseFloat/tonumber-numeric-separator-literal-dd-nsl-dd-one-of.js
 test/built-ins/parseInt/S15.1.2.2_A2_T6.js
 test/built-ins/parseInt/S15.1.2.2_A3.1_T3.js
 test/built-ins/parseInt/S15.1.2.2_A7.3_T3.js
+test/built-ins/undefined/S15.1.1.3_A3_T2.js
 test/language/arguments-object/S10.6_A7.js
 test/language/arguments-object/cls-decl-async-private-gen-meth-args-trailing-comma-single-args.js
 test/language/arguments-object/cls-decl-async-private-gen-meth-static-args-trailing-comma-undefined.js
