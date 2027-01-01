@@ -1530,6 +1530,8 @@ pub struct InputOutcome {
     pub history: Vec<(u8, String)>,
     pub navigate: Option<String>,
     pub post: Option<proto::PostForm>,
+    /// The input submitted a login form with a password.
+    pub login: Option<proto::Login>,
 }
 
 /// Whether a GUI tab's renderer is up. A crashed tab keeps showing its crash page until reloaded.
@@ -1803,6 +1805,7 @@ impl IsoTab {
                 navigate,
                 post,
                 history,
+                login,
                 title,
             } => {
                 self.title = title;
@@ -1810,6 +1813,7 @@ impl IsoTab {
                     navigate,
                     post,
                     history,
+                    login,
                 })
             }
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
@@ -1830,6 +1834,7 @@ impl IsoTab {
                 navigate,
                 post,
                 history,
+                login,
                 title,
             } => {
                 self.title = title;
@@ -1837,6 +1842,7 @@ impl IsoTab {
                     navigate,
                     post,
                     history,
+                    login,
                 }))
             }
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
@@ -1886,11 +1892,48 @@ impl IsoTab {
                         navigate,
                         post,
                         history,
+                        login: None,
                     },
                 })
             }
             other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
         }
+    }
+
+    /// The page's accessibility tree, bounds in document coordinates.
+    pub fn a11y(&mut self) -> Result<manuk_a11y::A11yNode, RendererError> {
+        match self.ask(proto::TabReq::A11y)? {
+            proto::TabReply::A11y { root } => root
+                .into_node()
+                .map_err(|e| RendererError::Protocol(e.to_string())),
+            other => Err(RendererError::Protocol(format!("unexpected {other:?}"))),
+        }
+    }
+
+    /// A screen reader focused the field `node`.
+    pub fn focus_node(&mut self, node: u64) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::Focus { node })
+    }
+
+    /// A screen reader set the value of the field `node`.
+    pub fn set_value(&mut self, node: u64, value: &str) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::SetValue {
+            node,
+            value: value.into(),
+        })
+    }
+
+    /// The URL a saved login may be looked up for: the tab's URL, only while it belongs to the site its renderer
+    /// serves. After a cross-site redirect the renderer hosts another site's page, so nothing is filled or saved
+    /// until a reload gives the page its own renderer.
+    pub fn login_url(&self) -> Option<String> {
+        let site = &self.renderer.as_ref()?.site;
+        (site_of(&self.url).as_ref() == Some(site)).then(|| self.url.clone())
+    }
+
+    /// Type a saved login into the page's form. The caller has checked the human gesture and `login_url`.
+    pub fn fill_login(&mut self, login: proto::Login) -> Result<InputOutcome, RendererError> {
+        self.input(proto::TabReq::FillLogin(login))
     }
 
     /// IME commit / paste into the focused field.

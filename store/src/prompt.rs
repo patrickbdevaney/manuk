@@ -66,13 +66,29 @@ pub fn offer_save(
 ) -> Option<SavePrompt> {
     activation?;
     let form = find_login_form(dom)?;
-    let url = dom.document_url().to_string();
-    let realm = signon_realm(&url)?;
-    let password = value(dom, form.password);
+    let username = form.username.map(|u| value(dom, u)).unwrap_or_default();
+    offer_save_values(
+        &dom.document_url().to_string(),
+        username,
+        value(dom, form.password),
+        store,
+        activation,
+    )
+}
+
+/// [`offer_save`] for a submit whose page is not in this process (an isolated tab).
+pub fn offer_save_values(
+    url: &str,
+    username: String,
+    password: String,
+    store: &PasswordStore,
+    activation: Option<&HumanActivation>,
+) -> Option<SavePrompt> {
+    activation?;
+    let realm = signon_realm(url)?;
     if password.is_empty() {
         return None;
     }
-    let username = form.username.map(|u| value(dom, u)).unwrap_or_default();
     let mut is_update = false;
     for c in store.credentials() {
         if c.signon_realm == realm && c.username == username {
@@ -83,7 +99,7 @@ pub fn offer_save(
         }
     }
     // Origin-bind the pending secret so it is redacted from tool results while the prompt is open.
-    let _ = manuk_net::secrets::register(&format!("pending:{realm}"), &password, &url);
+    let _ = manuk_net::secrets::register(&format!("pending:{realm}"), &password, url);
     Some(SavePrompt {
         realm,
         username,
@@ -150,6 +166,21 @@ impl Picker {
                 username: s.credential.username.clone(),
             })
             .collect()
+    }
+
+    /// Suggestion `idx` itself, for a page in another process. Needs the human's activation.
+    pub fn credential(
+        &self,
+        idx: usize,
+        activation: Option<&HumanActivation>,
+    ) -> Result<Credential, FillError> {
+        if activation.is_none() {
+            return Err(FillError::NoHumanGesture);
+        }
+        self.suggestions
+            .get(idx)
+            .map(|s| s.credential.clone())
+            .ok_or(FillError::NoCredential)
     }
 
     /// Fill the page's login form with suggestion `idx`. Needs the human's activation (the click).

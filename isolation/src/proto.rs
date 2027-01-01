@@ -173,6 +173,33 @@ pub enum TabReq {
     Pump,
     /// Test hook: the renderer's page code faults (what a SpiderMonkey bug would do).
     Crash,
+    /// The page's accessibility tree, for the platform screen reader. The reply is [`TabReply::A11y`].
+    A11y,
+    /// A screen reader focused the text field `node` (an id from [`TabReply::A11y`]).
+    Focus {
+        node: u64,
+    },
+    /// A screen reader set the value of the text field `node`.
+    SetValue {
+        node: u64,
+        value: String,
+    },
+    /// Type a saved login into the page's login form. The broker sends this only for a human key press or click,
+    /// and only for the site this renderer serves.
+    FillLogin(Login),
+}
+
+/// A username and password crossing the seam. `Debug` never prints either.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct Login {
+    pub username: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for Login {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Login(<redacted>)")
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -203,8 +230,14 @@ pub enum TabReply {
         post: Option<PostForm>,
         /// `history.pushState`/`replaceState`/`back`/`forward`/`go` the page's script queued, as `(kind, url)`.
         history: Vec<(u8, String)>,
+        /// The click or Enter submitted a login form holding a password: what the shell offers to save.
+        login: Option<Login>,
         /// `document.title` after the input (empty = none).
         title: String,
+    },
+    /// The tree [`TabReq::A11y`] asked for; bounds are document coordinates.
+    A11y {
+        root: Box<WireNode>,
     },
     /// A [`TabReq::Hover`] that stayed on the same element: nothing to repaint.
     Unchanged,

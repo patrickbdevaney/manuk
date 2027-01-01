@@ -24,6 +24,7 @@ name = "agent-run"
 path = "src/bin/agent-run.rs"
 
 [dependencies]
+manuk-store = { path = "../store" }
 manuk-net.workspace = true
 manuk-agent.workspace = true
 tokio.workspace = true
