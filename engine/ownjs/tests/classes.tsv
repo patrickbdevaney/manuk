@@ -1,0 +1,119 @@
+class A{} ; typeof A	function
+class A{} ; A.name+'|'+A.length+'|'+Object.getOwnPropertyNames(A).join()	A|0|length,name,prototype
+class A{constructor(a,b){}} ; A.length	2
+class A{constructor(x){this.x=x}} ; new A(3).x	3
+class A{} ; var r; try{A()}catch(e){r=e.name}; r	TypeError
+class A{} ; var r; try{A.call({})}catch(e){r=e.name}; r	TypeError
+class A{m(){return 1}} ; Object.getOwnPropertyNames(A.prototype).join()+Object.keys(A.prototype).length	constructor,m0
+class A{m(){}} ; 'prototype' in A.prototype.m	false
+class A{m(){}} ; var r; try{new (new A().m)}catch(e){r=e.name}; r	TypeError
+class A{static m(){}} ; var r; try{new A.m()}catch(e){r=e.name}; r	TypeError
+class A{get v(){return 4} set v(x){this.w=x}} ; var a=new A(); a.v=9; a.v+','+a.w	4,9
+class A{static get v(){return 5}} ; A.v	5
+class A{static s(){return this.name}} ; A.s()	A
+class A{['a'+'b'](){return 6} static [1+1](){return 7}} ; new A().ab()+A[2]()	13
+class A{'q r'(){return 1} 3(){return 2}} ; new A()['q r']()+new A()[3]()	3
+class A{static(){return 's'} get(){return 'g'} set(){return 't'}} ; var a=new A(); a.static()+a.get()+a.set()	sgt
+class A{static static(){return 1}} ; A.static()	1
+var s=Symbol('d'); class A{[s](){}} ; A.prototype[s].name	[d]
+class A{get x(){return 1}} ; Object.getOwnPropertyDescriptor(A.prototype,'x').get.name	get x
+class A{m(){}} ; A.prototype.m.name	m
+class A{} ; var d=Object.getOwnPropertyDescriptor(A,'prototype'); [d.writable,d.enumerable,d.configurable].join()	false,false,false
+class A{m(){}} ; var d=Object.getOwnPropertyDescriptor(A.prototype,'m'); [d.writable,d.enumerable,d.configurable].join()	true,false,true
+class A{m(){return this}} ; var f=new A().m; typeof f()	undefined
+function mk(){return class{}} ; mk()===mk()	false
+var B=class{}; B.name	B
+var B=class C{n(){return C.name}}; [B.name,new B().n(),typeof C].join()	C,C,undefined
+(class{}).name === ''	true
+var o={K:class{}}; o.K.name	K
+class C{m(){C=1}} ; var r; try{new C().m()}catch(e){r=e.name}; r	TypeError
+class C{} ; C=1; C	1
+var r; try{new X(); class X{}}catch(e){r=e.name}; r	ReferenceError
+var r; try{class C extends C{}}catch(e){r=e.name}; r	ReferenceError
+var r; try{class C{[C.name](){}}}catch(e){r=e.name}; r	ReferenceError
+class A{constructor(){return {z:1}}} ; new A().z	1
+class A{constructor(){return 1}} ; typeof new A()	object
+class A{} class B extends A{} ; [new B() instanceof A, new B() instanceof B, Object.getPrototypeOf(B)===A, Object.getPrototypeOf(B.prototype)===A.prototype].join()	true,true,true,true
+class A{constructor(a){this.a=a}} class B extends A{} ; new B(5).a	5
+class A{constructor(...r){this.n=r.length}} class B extends A{} ; new B(1,2,3).n	3
+class A{constructor(a,b){this.s=a+b}} class B extends A{constructor(...x){super(...x)}} ; new B(2,3).s	5
+class A{constructor(a){this.a=a}} class B extends A{constructor(){super(1);this.b=this.a+1}} ; new B().b	2
+class A{m(){return 'A'}} class B extends A{m(){return 'B'+super.m()}} class C extends B{m(){return 'C'+super.m()}} ; new C().m()	CBA
+class A{static m(){return 'A'+this.name}} class B extends A{static m(){return 'B'+super.m()}} ; B.m()	BAB
+class A{get v(){return this.k}} class B extends A{constructor(){super();this.k=2} get v(){return super.v*10}} ; new B().v	20
+class A{set v(x){this.k=x}} class B extends A{set v(x){super.v=x+1}} ; var b=new B(); b.v=1; b.k	2
+class A{} class B extends A{m(){super.z=1;return Object.keys(this).join()}} ; new B().m()	z
+class A{} class B extends A{m(){return super.nothing}} ; String(new B().m())	undefined
+class A{m(x){return this.p+x}} class B extends A{m(){this.p='p';return super['m']('q')}} ; new B().m()	pq
+class A{m(){return 1}} class B extends A{m(){return (()=>super.m())()}} ; new B().m()	1
+class A{} class B extends A{constructor(){super(); var f=()=>this; this.ok=f()===this}} ; new B().ok	true
+class A{} class B extends A{constructor(){var f=()=>super(); f(); this.q=1}} ; new B().q	1
+class A{} class B extends A{constructor(){this.x=1;super()}} ; var r; try{new B()}catch(e){r=e.name}; r	ReferenceError
+class A{} class B extends A{constructor(){}} ; var r; try{new B()}catch(e){r=e.name}; r	ReferenceError
+class A{} class B extends A{constructor(){super();super()}} ; var r; try{new B()}catch(e){r=e.name}; r	ReferenceError
+class A{} class B extends A{constructor(){super();return 3}} ; var r; try{new B()}catch(e){r=e.name}; r	TypeError
+class A{} class B extends A{constructor(){return {r:1}}} ; new B().r	1
+class A{} class B extends A{constructor(){super();return}} ; new B() instanceof B	true
+class A{} class B extends A{constructor(){try{super();return}finally{this.f=1}}} ; new B().f	1
+class A{constructor(){this.t=new.target.name}} class B extends A{} ; new B().t+new A().t	BA
+class A{m(){return new.target}} ; String(new A().m())	undefined
+class A{constructor(){this.t=(()=>new.target)()}} ; new A().t===A	true
+class B extends Array{} ; var b=new B(); b.push(1,2); [b.length,b instanceof B,b instanceof Array,Array.isArray(b),b.join('-')].join()	2,true,true,true,1-2
+class B extends Array{push(x){return super.push(x*2)} first(){return this[0]}} ; var b=new B(); b.push(4); b.first()	8
+class B extends Array{constructor(){super(3)}} ; new B().length	3
+class E extends Error{} ; var e=new E('m'); [e instanceof E,e instanceof Error,e.message,e.name,String(e)].join()	true,true,m,Error,Error: m
+class E extends TypeError{constructor(m){super(m);this.name='E'}} ; var r; try{throw new E('z')}catch(e){r=String(e)+(e instanceof TypeError)}; r	E: ztrue
+class M extends Map{add(k){return this.set(k,k)}} ; var m=new M([[1,2]]); [m.get(1),m.add(3).size].join()	2,2
+class S extends Set{} ; new S([1,1,2]).size	2
+class F extends Function{} ; typeof F	function
+class O extends Object{} ; var o=new O(); [o instanceof O,typeof o].join()	true,object
+class P extends Promise{} ; P.resolve(1) instanceof P	true
+class A extends null{constructor(){return Object.create(A.prototype)} m(){return 1}} ; [new A().m(),Object.getPrototypeOf(A.prototype),Object.getPrototypeOf(A)===Function.prototype].join()	1,,true
+var r; try{class A extends 3{}}catch(e){r=e.name}; r	TypeError
+var r; try{class A extends (()=>1){}}catch(e){r=e.name}; r	TypeError
+function F(){this.f=1}; class A extends F{} ; new A().f	1
+function F(a){this.a=a}; F.prototype.g=function(){return this.a}; class A extends F{g(){return super.g()+1}} ; new A(1).g()	2
+class A{} ; Reflect.construct(A,[],Array) instanceof Array	true
+class A{constructor(x){this.x=x}} ; var B=A.bind(null,8); [new B().x,new B() instanceof A].join()	8,true
+class A{x=1;y=this.x+1;z} ; var a=new A(); [a.x,a.y,a.z,Object.keys(a).join('')].join()	1,2,,xyz
+class A{['k'+1]=2; 'q'=3; 4=5} ; JSON.stringify(new A())	{"4":5,"k1":2,"q":3}
+var n=0; class A{[(n++,'a')]=n} ; new A(); new A(); n	1
+class A{static s=1; static t=this.s+1} ; A.s+A.t	3
+class A{static f=function(){}; g=()=>1; h=class{}} ; [A.f.name,new A().g.name,new A().h.name].join()	f,g,h
+class A{static n=0; c=++A.n} ; new A(); new A().c	2
+class A{v=this.constructor.name} class B extends A{w=this.v+'!'} ; new B().w	B!
+class A{constructor(){this.order=(this.order||'')+'c'}} class B extends A{f=(this.order+='f')} ; new B().order	cf
+class A{m(){return 1}} class B extends A{x=super.m();static y=super.name} ; new B().x+B.y	1A
+class A{a=new.target} ; String(new A().a)	undefined
+class A{#x=1; get(){return this.#x} set(v){this.#x=v; return this}} ; new A().set(5).get()	5
+class A{#x=1; inc(){this.#x+=2; this.#x++; ++this.#x; return this.#x--}  v(){return this.#x}} ; var a=new A(); a.inc()+','+a.v()	5,4
+class A{#x; has(o){return #x in o}} ; [new A().has(new A()),new A().has({})].join()	true,false
+class A{#x=1; static r(o){return o.#x}} ; var r; try{A.r({})}catch(e){r=e.name}; r	TypeError
+class A{#x=1; static w(o){o.#x=2}} ; var r; try{A.w({})}catch(e){r=e.name}; r	TypeError
+class A{#m(){return this.n} n=3; call(){return this.#m()}} ; new A().call()	3
+class A{#m(){} set(){try{this.#m=1}catch(e){return e.name}}} ; new A().set()	TypeError
+class A{#m(){} static f(a){return a.#m.name}} ; A.f(new A())	#m
+class A{get #g(){return this.k} set #g(v){this.k=v*2} run(){this.#g=4;this.#g+=1;return this.#g}} ; new A().run()	18
+class A{get #g(){return 1} run(){try{this.#g=2}catch(e){return e.name}}} ; new A().run()	TypeError
+class A{static #c=0; static #bump(){return ++A.#c} static go(){A.#bump();return A.#bump()}} ; A.go()	2
+class A{#a=1;#b=this.#a+1; get b(){return this.#b}} ; new A().b	2
+class A{#x=1} ; var a=new A(); [Object.keys(a).length,Object.getOwnPropertyNames(a).length,Object.getOwnPropertySymbols(a).length,JSON.stringify(a)].join()	0,0,0,{}
+class A{#x=1; bump(){this.#x++;return this.#x}} ; Object.freeze(new A()).bump()	2
+function mk(){return class{#x=1; static r(o){return o.#x}}} ; var A=mk(),B=mk(); var r; try{A.r(new B())}catch(e){r=e.name}; r	TypeError
+class A{#x=1; p(){return new Proxy(this,{}).get()} get(){return this.#x}} ; var r; try{new A().p()}catch(e){r=e.name}; r	TypeError
+class O{#x='o'; run(){var self=this; class I{#y='i'; f(){return self.#x+this.#y}}; return new I().f()}} ; new O().run()	oi
+class A{#x=[1,2]; m(){[this.#x[0],this.#x[1]]=[this.#x[1],this.#x[0]]; return this.#x.join()}} ; new A().m()	2,1
+class A{#x; m(){({a:this.#x}={a:7}); return this.#x}} ; new A().m()	7
+class A{static x; static{this.x=1; var v=2; this.x+=v}} ; A.x	3
+class A{static #p=3; static q; static{this.q=this.#p}} ; A.q	3
+class B{static f(){return 1}} class A extends B{static x; static{this.x=super.f()}} ; A.x	1
+var o={__proto__:{f(){return 'P'+this.v}},v:7,m(){return super.f()}} ; o.m()	P7
+var p={g:2}; var o={get w(){return super.g}}; Object.setPrototypeOf(o,p); o.w	2
+var p={}; var o={s(){super.z=1;return this.z}}; Object.setPrototypeOf(o,p); o.s()	1
+class A{m(){return this}} ; var a=new A(); a.m()===a	true
+class A{'use'(){return 1}} ; new A().use()	1
+class A{m(){return typeof this}} ; var f=new A().m; f.call(5)	number
+class A{a(){return arguments.length}} ; new A().a(1,2,3)	3
+var t=[]; class A{[(t.push(1),'a')](){} static [(t.push(2),'b')]=t.push(4); [(t.push(3),'c')](){}} ; t.join()	1,2,3,4
+class A{m(){delete super.x}} ; var r; try{new A().m()}catch(e){r=e.name}; r	ReferenceError
+let C=1; { class C{} } ; C	1

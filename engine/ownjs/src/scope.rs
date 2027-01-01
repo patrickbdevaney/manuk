@@ -30,6 +30,10 @@ struct Fun {
     uses_this: bool,
     uses_args: bool,
     uses_nt: bool,
+    /// a derived class constructor: `this` is checked, `super()` is allowed
+    derived: bool,
+    home: Option<&'static str>,
+    no_args: bool,
 }
 struct Resolver {
     /// name -> new name (`None`: keeps its name)
@@ -48,6 +52,9 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
             uses_this: false,
             uses_args: false,
             uses_nt: false,
+            derived: false,
+            home: None,
+            no_args: false,
         }],
         next: 0,
     };
@@ -144,6 +151,16 @@ impl Resolver {
             *n = new.clone();
         }
     }
+    /// a private name must be declared by an enclosing class
+    fn private(&self, n: &str) -> R {
+        if self.scopes.iter().any(|s| s.contains_key(n)) {
+            return Ok(());
+        }
+        Err(format!(
+            "SyntaxError: Private field '{}' must be declared in an enclosing class",
+            n
+        ))
+    }
     /// inside an arrow: mark the function whose `this` / `arguments` it sees, and return its index
     fn outer(&self) -> usize {
         self.fns.iter().rposition(|f| !f.arrow).unwrap_or(0)
@@ -151,6 +168,12 @@ impl Resolver {
     fn expr(&mut self, e: &mut Expr) -> R {
         match e {
             Expr::Ident(n) => {
+                if n == "arguments" && self.fns[self.outer()].no_args {
+                    return Err(
+                        "SyntaxError: 'arguments' is not allowed in a class field initializer"
+                            .into(),
+                    );
+                }
                 let f = self.fns.last().expect("function");
                 if f.arrow && n == "arguments" {
                     let o = self.outer();
@@ -168,13 +191,86 @@ impl Resolver {
                 self.rename(n);
             }
             Expr::This => {
-                if self.fns.last().expect("function").arrow {
-                    let o = self.outer();
+                let o = self.outer();
+                if self.fns[o].derived {
+                    let mut this = Expr::Ident("%this".into());
+                    self.expr(&mut this)?;
+                    *e = Expr::CheckedThis(Box::new(this));
+                } else if self.fns.last().expect("function").arrow {
                     self.fns[o].uses_this = true;
                     *e = Expr::Ident("%this".into());
                 }
             }
             Expr::Func(f) => self.func(f)?,
+            Expr::Class(_) => {
+                let Expr::Class(class) = std::mem::replace(e, Expr::Null) else {
+                    unreachable!()
+                };
+                *e = crate::classes::lower(*class);
+                self.expr(e)?;
+            }
+            Expr::SuperMember(key) => {
+                let home = self.fns[self.outer()]
+                    .home
+                    .ok_or("SyntaxError: 'super' keyword unexpected here")?;
+                let key = std::mem::replace(&mut **key, Expr::Null);
+                *e = Expr::SuperRef(
+                    Box::new(Expr::Ident(home.into())),
+                    Box::new(Expr::This),
+                    Box::new(key),
+                );
+                self.expr(e)?;
+            }
+            Expr::SuperCall(args) => {
+                let o = self.outer();
+                if !self.fns[o].derived {
+                    return Err("SyntaxError: 'super' keyword unexpected here".into());
+                }
+                let args = std::mem::take(args);
+                *e = Expr::SuperConstruct(Box::new(SuperCtor {
+                    class: Expr::Ident("%ctor".into()),
+                    new_target: Expr::NewTarget,
+                    args,
+                    this: "%this".into(),
+                    fields: Some(Expr::Ident("%fields".into())),
+                }));
+                self.expr(e)?;
+            }
+            Expr::SuperConstruct(s) => {
+                self.expr(&mut s.class)?;
+                self.expr(&mut s.new_target)?;
+                for x in &mut s.args {
+                    self.expr(x)?;
+                }
+                self.rename(&mut s.this);
+                if let Some(f) = &mut s.fields {
+                    self.expr(f)?;
+                }
+            }
+            Expr::PrivMember(o, name) => {
+                self.private(name)?;
+                let name = Expr::Ident(std::mem::take(name));
+                let o = std::mem::replace(&mut **o, Expr::Null);
+                *e = Expr::PrivGet(Box::new(o), Box::new(name));
+                self.expr(e)?;
+            }
+            Expr::PrivIn(name, o) => {
+                self.private(name)?;
+                let name = Expr::Ident(std::mem::take(name));
+                let o = std::mem::replace(&mut **o, Expr::Null);
+                *e = Expr::Call(Box::new(Expr::Ident("%privHas".into())), vec![o, name]);
+                self.expr(e)?;
+            }
+            Expr::PrivGet(a, b) => {
+                self.expr(a)?;
+                self.expr(b)?;
+            }
+            Expr::SuperRef(a, b, c) => {
+                self.expr(a)?;
+                self.expr(b)?;
+                self.expr(c)?;
+            }
+            Expr::CheckedThis(_) | Expr::Uninit => {}
             Expr::NewTarget => {
                 let o = self.outer();
                 if o == 0 {
@@ -313,6 +409,9 @@ impl Resolver {
             uses_this: false,
             uses_args: false,
             uses_nt: false,
+            derived: f.kind == FnKind::Derived,
+            home: f.home,
+            no_args: f.no_args,
         });
         self.scopes
             .push(vars.into_iter().map(|n| (n, None)).collect());

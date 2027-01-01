@@ -210,3 +210,20 @@ test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identic
 The class, generator and async `dstr/` files stay at 0 (FL.J1.d.g, FL.J1.d.h). Other failures seen in the list: negative tests for reserved words and strict-mode early errors (FL.J1.d.a.a, FL.J1.d.b.a), strict assignment to an undeclared name (FL.J1.d.f.a), class expressions as defaults.
 
 Gate: `cargo test -p manuk-ownjs` (`tests/destructuring.tsv`, 104 cases, expected column printed by node, collector forced; `destructuring_errors.tsv`, 35 sources node rejects). Mutants: no IteratorClose after an array pattern, 2 cases fail; defaults ignored, 17 fail; object rest keeps the keys already read, 7 fail.
+
+## FL.J1.d.g: classes (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+Added: class declarations and expressions, constructors, methods, getters and setters, static members and static blocks, computed keys, `extends` (user classes, `null`, and built-ins such as `Array`, `Error`, `Map`, `Promise`), `super(...)` and `super.x` (also in object-literal methods), `new.target`, public and `#private` fields, private methods and accessors, and `#x in o`.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `2db4a9a6a29f`), raw `docs/sprint/fl/j1/t262-ownjs-d-g.txt`: 21466 pass, 20799 fail, 0 panic, 830 skip. FL.J1.d.f had 17157 pass. 4309 files gained, 0 lost. Ship bar (>= 97%) NOT met.
+
+| test/language | statements/class | expressions/class | expressions/super | class `dstr/` | class `elements/` | class `subclass*` |
+|---|---|---|---|---|---|---|
+| files run | 4413 | 4102 | 94 | 3840 | 3062 | 181 |
+| pass before | 10 | 10 | 1 | 0 | 20 | 0 |
+| pass now | 2063 | 1810 | 80 | 1272 | 1717 | 149 |
+
+Most of what still fails in the class directories is generator and async methods, which are rejected at parse time (FL.J1.d.h); also `eval`, and parse errors without a `SyntaxError` prefix (FL.J1.d.b.a).
+
+Gate: `cargo test -p manuk-ownjs` (`tests/classes.tsv`, 119 cases, expected column printed by node, collector forced; `classes_errors.tsv`, 29 sources node rejects). Mutants: class constructors callable without `new`, 1 case fails; `super()` twice allowed, 1 fails; no private brand check, 3 fail; `super.x` getter given the wrong receiver, 1 fails; undeclared private name accepted, 2 error cases fail.
+
+Cost against the FL.J1.d.f build (both built standalone, best of 40 interleaved runs, load average about 55, so read as rough): fib(27) 1.01x, prop(1000000) 1.09x, strb(20000) 0.85x, asum(200000) 0.66x, clos(1000000) 1.05x. An earlier best-of-15 pass with differently built binaries read strb 1.30x and asum 1.10x, so these two are noise-dominated; prop was 1.08x to 1.09x in both. Ratchet slice: 0 lost, 3/4 kernels >= 5x Boa.

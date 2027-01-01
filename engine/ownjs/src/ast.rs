@@ -21,6 +21,26 @@ pub enum Expr {
     /// the frozen strings array a tagged template passes to its tag, one per site
     TemplateObj(Vec<Option<JsString>>, Vec<JsString>),
     Func(Rc<FuncDef>),
+    /// a class expression; `classes::lower` (run by `scope::resolve`) rewrites it, the compiler never sees it
+    Class(Box<ClassDef>),
+    /// `obj.#name`; `name` includes the `#`
+    PrivMember(Box<Expr>, String),
+    /// `#name in obj`
+    PrivIn(String, Box<Expr>),
+    /// `super.x` / `super[x]`, as parsed (the key only)
+    SuperMember(Box<Expr>),
+    /// `super(...args)`, as parsed
+    SuperCall(Vec<Expr>),
+    /// lowered `obj.#name`: (object, the private name)
+    PrivGet(Box<Expr>, Box<Expr>),
+    /// lowered `super[key]`: (home object, this, key)
+    SuperRef(Box<Expr>, Box<Expr>, Box<Expr>),
+    /// lowered `super(...)` of a derived constructor
+    SuperConstruct(Box<SuperCtor>),
+    /// `this` of a derived constructor: a ReferenceError until `super()` ran
+    CheckedThis(Box<Expr>),
+    /// the value of a `this` that `super()` has not bound yet
+    Uninit,
     Member(Box<Expr>, String),
     Index(Box<Expr>, Box<Expr>),
     Call(Box<Expr>, Vec<Expr>),
@@ -109,6 +129,59 @@ pub enum Stmt {
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
     Empty,
 }
+/// what kind of function a `FuncDef` compiles to
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum FnKind {
+    #[default]
+    Plain,
+    /// a class method, accessor or field initializer: no `prototype`, not a constructor
+    Method,
+    /// a class constructor: throws when called without `new`
+    Ctor,
+    /// the constructor of a class with `extends`
+    Derived,
+}
+#[derive(Debug, Clone)]
+pub struct ClassDef {
+    /// the name bound inside the class body
+    pub binding: Option<String>,
+    /// the `name` property
+    pub name: Option<String>,
+    pub heritage: Option<Expr>,
+    pub ctor: Option<Rc<FuncDef>>,
+    pub elements: Vec<Element>,
+}
+#[derive(Debug, Clone)]
+pub enum ElemKey {
+    Name(JsString),
+    Computed(Expr),
+    /// includes the `#`
+    Private(String),
+}
+#[derive(Debug, Clone)]
+pub enum ElemKind {
+    /// 0 method, 1 getter, 2 setter
+    Method(u8, Rc<FuncDef>),
+    Field(Option<Expr>),
+    Block(Vec<Stmt>),
+}
+#[derive(Debug, Clone)]
+pub struct Element {
+    pub is_static: bool,
+    pub key: ElemKey,
+    pub kind: ElemKind,
+}
+#[derive(Debug, Clone)]
+pub struct SuperCtor {
+    /// the class constructor whose prototype is the parent
+    pub class: Expr,
+    pub new_target: Expr,
+    pub args: Vec<Expr>,
+    /// the `this` binding of the constructor
+    pub this: String,
+    /// the instance field initializer
+    pub fields: Option<Expr>,
+}
 #[derive(Debug, Clone)]
 pub struct FuncDef {
     pub name: Option<String>,
@@ -121,4 +194,9 @@ pub struct FuncDef {
     pub length: usize,
     /// leading statements of `body` (after its directives) that evaluate parameter defaults
     pub defaults: usize,
+    pub kind: FnKind,
+    /// for a class element: the hidden binding that holds its home object (`super.x`)
+    pub home: Option<&'static str>,
+    /// a class field initializer: `arguments` is an early error
+    pub no_args: bool,
 }

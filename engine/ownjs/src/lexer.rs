@@ -5,6 +5,8 @@ pub enum Tok {
     Num(f64),
     Str(JsString),
     Ident(String),
+    /// `#name`, including the `#`
+    Private(String),
     /// a reserved word spelled with a `\u` escape: a valid property name, never a keyword or binding
     EscKw(&'static str),
     /// (pattern, flags)
@@ -26,6 +28,8 @@ pub struct Template {
 pub struct Token {
     pub t: Tok,
     pub nl: bool,
+    /// an identifier spelled with `\u` escapes: it cannot be `static`, `get`, `set` or `async`
+    pub esc: bool,
 }
 const KW: &[&str] = &[
     "var",
@@ -58,6 +62,9 @@ const KW: &[&str] = &[
     "default",
     "void",
     "debugger",
+    "class",
+    "extends",
+    "super",
     "undefined_",
 ];
 // longest first
@@ -119,10 +126,12 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             out.push(Token {
                 t: Tok::Eof,
                 nl: true,
+                esc: false,
             });
             return Ok((out, i));
         }
         let t;
+        let mut esc = false;
         if c == b'`' {
             let (tpl, end) = lex_template(src, i)?;
             i = end;
@@ -141,9 +150,14 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             let (s, end) = lex_string(src, i)?;
             i = end;
             t = Tok::Str(s);
+        } else if c == b'#' {
+            let (w, _, end) = lex_ident(src, i + 1)?;
+            i = end;
+            t = Tok::Private(format!("#{}", w));
         } else if c.is_ascii_alphabetic() || matches!(c, b'_' | b'$' | b'\\') || c >= 0x80 {
             let (w, escaped, end) = lex_ident(src, i)?;
             i = end;
+            esc = escaped;
             t = match KW.iter().find(|k| **k == w) {
                 Some(k) if escaped => Tok::EscKw(k),
                 Some(k) => Tok::Kw(k),
@@ -162,7 +176,7 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             }
             t = Tok::P(p);
         }
-        out.push(Token { t, nl });
+        out.push(Token { t, nl, esc });
         nl = false;
     }
     if sub {
@@ -171,6 +185,7 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
     out.push(Token {
         t: Tok::Eof,
         nl: true,
+        esc: false,
     });
     Ok((out, i))
 }

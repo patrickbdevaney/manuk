@@ -335,6 +335,8 @@ pub enum Op {
         k: u16,
     },
     ThrowConst,
+    /// ReferenceError: `delete super.x`
+    ThrowDeleteSuper,
     /// TypeError if `s` is undefined or null (an object pattern's value)
     RequireObj {
         s: u16,
@@ -411,6 +413,38 @@ pub enum Op {
     NewTarget {
         d: u16,
     },
+    /// d = the private member r[k] of r[o]
+    PrivGet {
+        d: u16,
+        o: u16,
+        k: u16,
+    },
+    PrivSet {
+        o: u16,
+        k: u16,
+        s: u16,
+    },
+    /// d = `super[r[k]]`, with the home object in r[h] and `this` in r[h+1]
+    SuperGet {
+        d: u16,
+        h: u16,
+        k: u16,
+    },
+    SuperSet {
+        h: u16,
+        k: u16,
+        s: u16,
+    },
+    /// d = [[Construct]] of the parent r[a] with `new.target` r[a+1]; arguments as for `New`
+    SuperNew {
+        d: u16,
+        a: u16,
+        argc: u16,
+    },
+    /// ReferenceError if `super()` already bound the `this` in r[s]
+    BindThisOnce {
+        s: u16,
+    },
     /// `this` in sloppy code: undefined/null become the global object, primitives are wrapped
     This {
         d: u16,
@@ -429,6 +463,7 @@ pub struct Func {
     pub arrow: bool,
     /// the `length` property
     pub length: u16,
+    pub kind: FnKind,
 }
 
 type R<T> = Result<T, String>;
@@ -515,7 +550,25 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(a, refs, kids);
             walk_expr(b, refs, kids);
         }
-        Expr::Delete(a) | Expr::Spread(a) => walk_expr(a, refs, kids),
+        Expr::Delete(a) | Expr::Spread(a) | Expr::CheckedThis(a) => walk_expr(a, refs, kids),
+        Expr::PrivGet(a, b) => {
+            walk_expr(a, refs, kids);
+            walk_expr(b, refs, kids);
+        }
+        Expr::SuperRef(a, b, c) => {
+            walk_expr(a, refs, kids);
+            walk_expr(b, refs, kids);
+            walk_expr(c, refs, kids);
+        }
+        Expr::SuperConstruct(s) => {
+            walk_expr(&s.class, refs, kids);
+            walk_expr(&s.new_target, refs, kids);
+            s.args.iter().for_each(|x| walk_expr(x, refs, kids));
+            refs.insert(s.this.clone());
+            if let Some(f) = &s.fields {
+                walk_expr(f, refs, kids);
+            }
+        }
         Expr::Seq(v) => v.iter().for_each(|x| walk_expr(x, refs, kids)),
         Expr::Call(c, args) | Expr::New(c, args) => {
             walk_expr(c, refs, kids);
@@ -535,7 +588,14 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
         | Expr::NewTarget
         | Expr::Hole
         | Expr::TrailingComma
+        | Expr::Uninit
         | Expr::TemplateObj(..) => {}
+        // lowered away by `scope::resolve`
+        Expr::Class(_)
+        | Expr::PrivMember(..)
+        | Expr::PrivIn(..)
+        | Expr::SuperMember(_)
+        | Expr::SuperCall(_) => {}
     }
 }
 fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) {
@@ -626,6 +686,8 @@ enum Ref<'e> {
     Name(&'e String),
     Prop(u16, &'e str),
     Elem(u16, u16),
+    Priv(u16, u16),
+    Super(u16, u16),
     Pattern(&'e Expr),
 }
 fn split_default(e: &Expr) -> (&Expr, Option<&Expr>) {
@@ -718,6 +780,9 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         arrow: false,
         length: 0,
         defaults: 0,
+        kind: FnKind::Plain,
+        home: None,
+        no_args: false,
     };
     let mut info = HashMap::new();
     let mut blocks = HashSet::new();
@@ -853,7 +918,7 @@ fn simple(e: &Expr) -> bool {
         | Expr::TemplateObj(..) => true,
         Expr::Bin(_, a, b) => simple(a) && simple(b),
         Expr::Unary(op, a) => *op != "tostring" && simple(a),
-        Expr::Member(a, _) => simple(a),
+        Expr::Member(a, _) | Expr::CheckedThis(a) => simple(a),
         Expr::Index(a, b) => simple(a) && simple(b),
         _ => false,
     }
@@ -1111,6 +1176,7 @@ impl<'a> Cx<'a> {
                 strict: fs.strict,
                 arrow: def.arrow,
                 length: def.length as u16,
+                kind: def.kind,
             },
             fs.code,
         ))
@@ -1815,6 +1881,17 @@ impl<'a> Cx<'a> {
                 self.expr_into(k, key)?;
                 Ref::Elem(obj, key)
             }
+            Expr::PrivGet(o, k) => {
+                let obj = self.temp()?;
+                self.expr_into(o, obj)?;
+                let key = self.temp()?;
+                self.expr_into(k, key)?;
+                Ref::Priv(obj, key)
+            }
+            Expr::SuperRef(home, this, k) => {
+                let (h, key) = self.super_ref(home, this, k)?;
+                Ref::Super(h, key)
+            }
             p => Ref::Pattern(p),
         })
     }
@@ -1842,6 +1919,12 @@ impl<'a> Cx<'a> {
             }
             Ref::Elem(o, k) => {
                 self.emit(Op::SetElem { o, k, s: v });
+            }
+            Ref::Priv(o, k) => {
+                self.emit(Op::PrivSet { o, k, s: v });
+            }
+            Ref::Super(h, k) => {
+                self.emit(Op::SuperSet { h, k, s: v });
             }
             Ref::Pattern(p) => self.destructure(p, v, mode)?,
         }
@@ -2199,6 +2282,40 @@ impl<'a> Cx<'a> {
                 self.emit(Op::NewTarget { d });
                 return Ok(d);
             }
+            Expr::Uninit => {
+                let d = d!();
+                let k = self.konst(UNINIT)?;
+                self.emit(Op::LoadK { d, k });
+                Ok(d)
+            }
+            Expr::CheckedThis(this) => {
+                let r = self.expr(this, dst)?;
+                self.check_tdz(r, "this")?;
+                Ok(r)
+            }
+            Expr::PrivGet(o, name) => {
+                let d = d!();
+                let save = self.f().next;
+                let a = self.operand(o, name)?;
+                let k = self.expr(name, None)?;
+                self.emit(Op::PrivGet { d, o: a, k });
+                self.f().next = save;
+                Ok(d)
+            }
+            Expr::SuperRef(home, this, key) => {
+                let d = d!();
+                let save = self.f().next;
+                let (h, k) = self.super_ref(home, this, key)?;
+                self.emit(Op::SuperGet { d, h, k });
+                self.f().next = save;
+                Ok(d)
+            }
+            Expr::SuperConstruct(s) => self.super_construct(s, dst),
+            Expr::Class(_)
+            | Expr::PrivMember(..)
+            | Expr::PrivIn(..)
+            | Expr::SuperMember(_)
+            | Expr::SuperCall(_) => Err("internal: class syntax was not lowered".into()),
             Expr::This => {
                 // strict code reads the slot as it is; sloppy code coerces it in place first
                 if !self.f().strict {
@@ -2344,6 +2461,18 @@ impl<'a> Cx<'a> {
                         });
                         self.f().next = a + 2 + argc;
                     }
+                    Expr::PrivGet(o, name) => {
+                        self.expr_into(o, a + 1)?;
+                        let k = self.expr(name, None)?;
+                        self.emit(Op::PrivGet { d: a, o: a + 1, k });
+                        self.f().next = a + 2 + argc;
+                    }
+                    Expr::SuperRef(home, this, key) => {
+                        let (h, k) = self.super_ref(home, this, key)?;
+                        self.emit(Op::Move { d: a + 1, s: h + 1 });
+                        self.emit(Op::SuperGet { d: a, h, k });
+                        self.f().next = a + 2 + argc;
+                    }
                     c => {
                         self.expr_into(c, a)?;
                         bare = true;
@@ -2427,6 +2556,10 @@ impl<'a> Cx<'a> {
                         let obj = self.expr_keep(o)?;
                         let kr = self.expr_keep(k)?;
                         self.emit(Op::Delete { d, o: obj, k: kr });
+                    }
+                    Expr::SuperRef(home, this, key) => {
+                        self.super_ref(home, this, key)?;
+                        self.emit(Op::ThrowDeleteSuper);
                     }
                     other => {
                         self.expr(other, None)?;
@@ -2763,6 +2896,47 @@ impl<'a> Cx<'a> {
                 });
                 self.finish_value(dst, v)
             }
+            Expr::PrivGet(o, name) => {
+                let obj = self.temp()?;
+                self.expr_into(o, obj)?;
+                let key = self.temp()?;
+                self.expr_into(name, key)?;
+                let v = if op == "=" {
+                    self.expr(val, None)?
+                } else {
+                    let cur = self.temp()?;
+                    self.emit(Op::PrivGet {
+                        d: cur,
+                        o: obj,
+                        k: key,
+                    });
+                    let b = self.expr(val, None)?;
+                    let o2 = Self::bin_op(bop, cur, cur, b).ok_or("bad compound op")?;
+                    self.emit(o2);
+                    cur
+                };
+                self.emit(Op::PrivSet {
+                    o: obj,
+                    k: key,
+                    s: v,
+                });
+                self.finish_value(dst, v)
+            }
+            Expr::SuperRef(home, this, k) => {
+                let (h, key) = self.super_ref(home, this, k)?;
+                let v = if op == "=" {
+                    self.expr(val, None)?
+                } else {
+                    let cur = self.temp()?;
+                    self.emit(Op::SuperGet { d: cur, h, k: key });
+                    let b = self.expr(val, None)?;
+                    let o2 = Self::bin_op(bop, cur, cur, b).ok_or("bad compound op")?;
+                    self.emit(o2);
+                    cur
+                };
+                self.emit(Op::SuperSet { h, k: key, s: v });
+                self.finish_value(dst, v)
+            }
             _ => Err("invalid assignment target".into()),
         }
     }
@@ -2815,9 +2989,81 @@ impl<'a> Cx<'a> {
                     s: v,
                 });
             }
+            Expr::PrivGet(..) | Expr::SuperRef(..) => {
+                let r = self.pattern_ref(target)?;
+                self.store_ref(r, v, Mode::Assign)?;
+            }
             _ => return Err("invalid for-in target".into()),
         }
         Ok(())
+    }
+    /// evaluate `super[key]`: the register of [home, this] and the key register
+    fn super_ref(&mut self, home: &Expr, this: &Expr, key: &Expr) -> R<(u16, u16)> {
+        let h = self.temps(2)?;
+        // `this` first: an unbound `this` is an error before the key is evaluated
+        self.expr_into(this, h + 1)?;
+        self.expr_into(home, h)?;
+        let k = self.temp()?;
+        self.expr_into(key, k)?;
+        Ok((h, k))
+    }
+    /// `super(...)`: construct the parent, bind `this`, then run the instance field initializers
+    fn super_construct(&mut self, s: &SuperCtor, dst: Option<u16>) -> R<u16> {
+        let d = match dst {
+            Some(d) if d >= self.f().base => d,
+            _ => self.temp()?,
+        };
+        let save = self.f().next;
+        let spread = s.args.iter().any(|a| matches!(a, Expr::Spread(_)));
+        let list = if spread { Some(self.temp()?) } else { None };
+        let n = if spread { 0 } else { s.args.len() as u16 };
+        if s.args.len() > 200 {
+            return Err("too many arguments".into());
+        }
+        let a = self.temps(2 + n)?;
+        // the parent is read before the arguments are evaluated
+        let class = self.expr(&s.class, None)?;
+        let ic = self.vm.new_ic("__proto__");
+        self.emit(Op::GetProp { d: a, o: class, ic });
+        self.expr_into(&s.new_target, a + 1)?;
+        if let Some(list) = list {
+            self.emit(Op::NewArr { d: list });
+            self.push_items(list, &s.args)?;
+            self.emit(Op::SpreadArgs { a, s: list });
+            self.emit(Op::SuperNew { d, a, argc: SPREAD });
+        } else {
+            for (i, arg) in s.args.iter().enumerate() {
+                self.expr_into(arg, a + 2 + i as u16)?;
+                self.f().next = a + 2 + n;
+            }
+            self.emit(Op::SuperNew { d, a, argc: n });
+        }
+        let cur = self.temp()?;
+        self.read(&s.this, Some(cur))?;
+        self.emit(Op::BindThisOnce { s: cur });
+        self.store(&s.this, d)?;
+        if let Some(f) = &s.fields {
+            let init = self.temps(4)?;
+            let (callee, args) = (init, init + 2);
+            let ic = self.vm.new_ic("%init");
+            self.emit(Op::GetGlobal { d: callee, ic });
+            self.expr_into(f, args)?;
+            self.emit(Op::Move { d: args + 1, s: d });
+            self.emit(Op::Call {
+                d: cur,
+                a: callee,
+                argc: 2,
+                u: true,
+            });
+        }
+        self.f().next = save;
+        if let Some(t) = dst {
+            if t != d {
+                self.emit(Op::Move { d: t, s: d });
+            }
+            return Ok(t);
+        }
+        Ok(d)
     }
     fn finish_value(&mut self, dst: Option<u16>, v: u16) -> R<u16> {
         if let Some(d) = dst {

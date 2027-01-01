@@ -3,6 +3,7 @@
 //! checked and `getPrototypeOf`/`preventExtensions` traps are not implemented. A proxy cell is an empty
 //! dictionary-mode object, so no inline cache can ever match or write it.
 use super::*;
+use crate::ast::FnKind;
 
 impl Vm {
     pub(super) fn proxy_parts(&self, v: Value) -> Option<(Value, Value)> {
@@ -277,7 +278,10 @@ impl Vm {
         }
         match self.heap.obj(f.handle()).kind {
             Kind::Native(n) => f == self.symbol_ctor || !self.methods.contains(&n),
-            Kind::Func(n) | Kind::Closure(n, _) => !self.funcs[n as usize].arrow,
+            Kind::Func(n) | Kind::Closure(n, _) => {
+                let f = &self.funcs[n as usize];
+                !f.arrow && f.kind != FnKind::Method
+            }
             Kind::Proxy(t, _) => self.is_constructor(t),
             _ => false,
         }

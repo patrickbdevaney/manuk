@@ -72,7 +72,8 @@ impl Vm {
         self.heap.obj_mut(h).meta = true;
         let (n, name, arrow) = {
             let f = &self.funcs[id as usize];
-            (f.length as usize, f.name.clone(), f.arrow)
+            let method = f.kind == crate::ast::FnKind::Method;
+            (f.length as usize, f.name.clone(), f.arrow || method)
         };
         let had_proto = self.lookup(h, self.a_prototype).is_some();
         self.set_meta(h, &name, n);

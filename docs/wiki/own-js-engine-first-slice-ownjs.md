@@ -112,3 +112,12 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - Parameter patterns become a hidden parameter plus a leading statement in `body`, interleaved with the defaults, so `FuncDef.defaults` counts both.
 - A pattern target's object and key are evaluated before the value is fetched (`pattern_ref`).
 - `IterStep`/`IterRest` mark a finished iterator by clearing the iterator register, so `next` is not called again and `IterClose` is skipped.
+
+## FL.J1.d.g: classes
+- A class is lowered, not compiled: `classes::lower`, run by `scope::resolve`, rewrites it to an arrow function called in place. The arrow gives computed keys and `extends` the outer `this`; the hidden consts `%ctor`, `%home`, `%fields` are what `super`, `new.target` and field initializers refer to, so arrows and nested classes capture them like any variable.
+- The `%`-named natives it calls (`class_rt.rs`) are global but unreachable from source. `%mkClass` and `%method` allocate a fresh function object: a function that captures nothing is otherwise one shared object per source site (still true of ordinary functions).
+- Private members live in `Obj.privates`, outside the property table, so no reflective operation, `freeze` or proxy sees them. A private name is a counter value in a hidden const, new per class evaluation: that is the brand check.
+- `super(...)` is its own op (`SuperNew`) and pushes a frame, so class chains do not recurse in Rust; built-in parents go through `construct`. A derived constructor's `this` is the variable `%this`, checked on every read, and `return e` leaves a labelled block so that `finally` and IteratorClose run before the result is checked.
+- Two inline-cache rules changed because subclasses expose them: an array with a non-default prototype must not use the `Array.prototype` slot cache, and adding a property whose name is an accessor somewhere is never cached (a prototype setter would be skipped).
+- An object literal whose method uses `super` is wrapped the same way (`%objhome`).
+- Not supported: generator and async methods (FL.J1.d.h).

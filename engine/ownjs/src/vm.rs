@@ -1,4 +1,5 @@
 //! Register-bytecode interpreter with hidden classes (shapes) and per-instruction inline caches.
+use crate::ast::FnKind;
 use crate::compiler::{compile_script, Func, Op, SPREAD};
 use crate::gc::{Dict, Heap, Kind, NIL};
 use crate::jsstr::JsString;
@@ -8,6 +9,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 #[path = "builtins.rs"]
 mod builtins;
+#[path = "class_rt.rs"]
+mod class_rt;
 #[path = "intrinsics.rs"]
 mod intrinsics;
 #[path = "proxy.rs"]
@@ -135,6 +138,10 @@ pub struct Vm {
     pub gc_runs: usize,
     /// some property has attribute bits or is an accessor: only then do reads/writes pay for the checks
     special: bool,
+    /// atoms that were ever an accessor: adding one is never cached, a prototype's setter must see it
+    accessor_atoms: std::collections::HashSet<u32>,
+    /// the last private name handed out by a class evaluation
+    private_names: u32,
     /// first register above the running frame: where a native-initiated call may place its frame
     cur_top: usize,
     /// compiled regular expressions, keyed by (source, flags)
@@ -195,6 +202,8 @@ impl Vm {
             roots: vec![],
             gc_runs: 0,
             special: false,
+            accessor_atoms: Default::default(),
+            private_names: 0,
             argc: 0,
             lex_globals: HashMap::new(),
             cur_top: 0,
@@ -511,6 +520,7 @@ impl Vm {
         } else {
             F_ACC | flags
         };
+        self.accessor_atoms.insert(atom);
         self.define_own(h, atom, cell, fl | F_ACC);
     }
     fn accessor_pair(&self, cell: Value) -> (Value, Value) {
@@ -561,6 +571,9 @@ impl Vm {
                     return Err("RangeError: Maximum call stack size exceeded".into());
                 }
                 let fnc = Rc::clone(&self.funcs[fid as usize]);
+                if matches!(fnc.kind, FnKind::Ctor | FnKind::Derived) {
+                    return Err(class_rt::needs_new(&fnc.name));
+                }
                 let nb = top + 1;
                 self.ensure(nb + (fnc.nregs as usize).max(args.len()) + 1);
                 self.regs[top] = f;
@@ -774,6 +787,8 @@ impl Vm {
                 return self.acc_get(h, atom, x, v);
             }
             if matches!(self.heap.obj(h).kind, Kind::Array(_))
+                && (self.heap.obj(h).proto == NIL
+                    || self.heap.obj(h).proto == self.array_proto.handle())
                 && self.heap.obj(self.array_proto.handle()).shape != DICT
             {
                 let ap = self.array_proto.handle();
@@ -940,7 +955,7 @@ impl Vm {
         let before = self.heap.obj(h).shape;
         match self.set_prop(v, atom, val) {
             Some((os, slot, ns)) => {
-                if let Some(i) = ic {
+                if let Some(i) = ic.filter(|_| !self.accessor_atoms.contains(&atom)) {
                     self.ics[i] = Ic {
                         atom,
                         shape: os,
@@ -1859,7 +1874,11 @@ impl Vm {
                     let e = &self.ics[ic as usize];
                     if v.is_obj() {
                         let ob = self.heap.obj(v.handle());
-                        if ob.shape == e.shape {
+                        if ob.shape == e.shape
+                            && (!e.proto
+                                || ob.proto == NIL
+                                || ob.proto == self.array_proto.handle())
+                        {
                             r!(d) = if e.proto {
                                 self.heap.obj(self.array_proto.handle()).slots[e.slot as usize]
                             } else {
@@ -2007,6 +2026,9 @@ impl Vm {
                         if self.funcs[f as usize].arrow {
                             return Err("TypeError: arrow function is not a constructor".into());
                         }
+                        if self.funcs[f as usize].kind == FnKind::Method {
+                            return Err("TypeError: method is not a constructor".into());
+                        }
                     }
                     let pa = self.a_prototype;
                     let pv = self.get_prop_slow(callee, pa, None)?;
@@ -2058,6 +2080,95 @@ impl Vm {
                         }
                         _ => unreachable!(),
                     }
+                }
+                Op::SuperNew { d, a, argc } => {
+                    maybe_gc!();
+                    let (parent, nt) = (r!(a), r!(a + 1));
+                    let target = match parent {
+                        p if p.is_obj() => match self.heap.obj(p.handle()).kind {
+                            Kind::Func(f) | Kind::Closure(f, _) => {
+                                let f = &self.funcs[f as usize];
+                                (!f.arrow && f.kind != FnKind::Method && nt.is_obj()).then(|| {
+                                    let (n, p, s) = (f.nregs, f.nparams, f.start);
+                                    (n as usize, p as usize, s as usize)
+                                })
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let argc = self.argc_of(argc);
+                    let Some((cn, cp, cs)) = target else {
+                        // a built-in, proxy or bound parent (or no constructor at all)
+                        let at = base + a as usize + 2;
+                        let args = self.regs[at..at + argc].to_vec();
+                        r!(d) = self.construct(parent, &args, nt)?;
+                        continue;
+                    };
+                    if self.frames.len() >= MAX_DEPTH {
+                        return Err("RangeError: Maximum call stack size exceeded".into());
+                    }
+                    let pa = self.a_prototype;
+                    let pv = self.get_prop_slow(nt, pa, None)?;
+                    let h = self.heap.alloc_obj(PLAIN_ROOT, Kind::Plain);
+                    self.heap.obj_mut(h).proto = if pv.is_obj() {
+                        pv.handle()
+                    } else {
+                        self.object_proto.handle()
+                    };
+                    r!(a + 1) = Value::obj(h);
+                    let cfid = match self.heap.obj(parent.handle()).kind {
+                        Kind::Func(f) | Kind::Closure(f, _) => f,
+                        _ => unreachable!(),
+                    };
+                    let nb = base + a as usize + 1;
+                    self.ensure(nb + cn);
+                    self.argc = argc;
+                    for i in argc..cp {
+                        self.regs[nb + 1 + i] = UNDEF;
+                    }
+                    self.frames.push(Frame {
+                        fid,
+                        pc,
+                        base,
+                        ret: base + d as usize,
+                        construct: true,
+                        stop: false,
+                        nt,
+                    });
+                    fid = cfid;
+                    nregs = cn;
+                    cb = cs;
+                    base = nb;
+                    pc = cb;
+                    self.cur_top = base + nregs;
+                }
+                Op::BindThisOnce { s } => {
+                    if r!(s) != UNINIT {
+                        return Err(
+                            "ReferenceError: Super constructor may only be called once".into()
+                        );
+                    }
+                }
+                Op::PrivGet { d, o, k } => {
+                    maybe_gc!();
+                    let (obj, key) = (r!(o), r!(k));
+                    r!(d) = self.priv_get(obj, key)?;
+                }
+                Op::PrivSet { o, k, s } => {
+                    maybe_gc!();
+                    let (obj, key, val) = (r!(o), r!(k), r!(s));
+                    self.priv_set(obj, key, val)?;
+                }
+                Op::SuperGet { d, h, k } => {
+                    maybe_gc!();
+                    let (home, this, key) = (r!(h), r!(h + 1), r!(k));
+                    r!(d) = self.super_get(home, this, key)?;
+                }
+                Op::SuperSet { h, k, s } => {
+                    maybe_gc!();
+                    let (home, this, key, val) = (r!(h), r!(h + 1), r!(k), r!(s));
+                    self.super_set(home, this, key, val)?;
                 }
                 Op::InstOf { d, a, b } => {
                     let (x, f) = (r!(a), r!(b));
@@ -2178,6 +2289,9 @@ impl Vm {
                             }
                             let (cn, cp, cs) = {
                                 let f = &self.funcs[cfid as usize];
+                                if matches!(f.kind, FnKind::Ctor | FnKind::Derived) {
+                                    return Err(class_rt::needs_new(&f.name));
+                                }
                                 (f.nregs as usize, f.nparams as usize, f.start as usize)
                             };
                             let nb = base + a as usize + 1;
@@ -2257,6 +2371,9 @@ impl Vm {
                             self.to_string(name)
                         ));
                     }
+                }
+                Op::ThrowDeleteSuper => {
+                    return Err("ReferenceError: Unsupported reference to 'super'".into());
                 }
                 Op::ThrowConst => {
                     return Err("TypeError: Assignment to constant variable.".into());

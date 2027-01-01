@@ -46,6 +46,18 @@ pub struct Obj {
     pub meta: bool,
     /// preventExtensions/seal/freeze: no new properties
     pub non_ext: bool,
+    /// private fields, methods and accessors: invisible to every reflective operation
+    pub privates: Option<Box<Vec<Private>>>,
+}
+#[derive(Clone, Copy)]
+pub struct Private {
+    /// the private name, one per class evaluation
+    pub name: u32,
+    /// 0 field, 1 method, 2 getter, 3 setter, 4 getter and setter
+    pub kind: u8,
+    /// the value, the method or the getter
+    pub value: Value,
+    pub set: Value,
 }
 #[derive(Default)]
 pub struct Dict {
@@ -112,6 +124,7 @@ impl Heap {
             proto: NIL,
             meta: false,
             non_ext: false,
+            privates: None,
         })))
     }
     pub fn should_collect(&self) -> bool {
@@ -219,6 +232,14 @@ impl Heap {
                         if target.is_heap() {
                             work.push(target.handle());
                         }
+                    }
+                    for p in o.privates.iter().flat_map(|p| p.iter()) {
+                        work.extend(
+                            [p.value, p.set]
+                                .iter()
+                                .filter(|v| v.is_heap())
+                                .map(|v| v.handle()),
+                        );
                     }
                     if let Some(d) = &o.dict {
                         for v in &d.vals {

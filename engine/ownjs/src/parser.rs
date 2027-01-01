@@ -10,6 +10,8 @@ pub struct Parser {
     close: Vec<u32>,
     /// names for hidden loop variables
     hidden: u32,
+    /// `super.x` / `super[x]` seen so far: an object method that uses one needs a home object
+    supers: u32,
 }
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
@@ -78,16 +80,40 @@ fn target(e: Expr, binding: bool) -> R<Expr> {
     match e {
         Expr::Ident(_) => Ok(e),
         Expr::Arr(_) | Expr::Obj(_) => to_pattern(e, binding),
-        Expr::Member(..) | Expr::Index(..) if !binding => Ok(e),
+        e if !binding && is_ref(&e) => Ok(e),
         _ => Err(bad_target()),
     }
 }
+/// An object literal whose methods use `super` runs in an arrow that names the object for them.
+fn object_literal(v: Vec<Prop>) -> Expr {
+    let homed = v
+        .iter()
+        .any(|p| matches!(&p.val, Expr::Func(f) if f.home == Some("%objhome")));
+    if !homed {
+        return Expr::Obj(v);
+    }
+    let name = || "%objhome".to_string();
+    let body = vec![
+        Stmt::Lexical(true, vec![(Binding::Name(name()), Some(Expr::Obj(v)))]),
+        Stmt::Return(Some(Expr::Ident(name()))),
+    ];
+    let mut f = Parser::func_def(None, vec![], None, vec![], 0, body, true);
+    Rc::make_mut(&mut f).home = None;
+    Expr::Call(Box::new(Expr::Func(f)), vec![])
+}
+/// an expression that names a place which can be assigned (other than a plain name)
+fn is_ref(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Member(..) | Expr::Index(..) | Expr::PrivMember(..) | Expr::SuperMember(..)
+    )
+}
 /// an anonymous function takes the name of the binding or property it initializes
 fn name_fn(e: &mut Expr, name: &str) {
-    if let Expr::Func(f) = e {
-        if f.name.is_none() {
-            Rc::make_mut(f).name = Some(name.to_string());
-        }
+    match e {
+        Expr::Func(f) if f.name.is_none() => Rc::make_mut(f).name = Some(name.to_string()),
+        Expr::Class(c) if c.name.is_none() => c.name = Some(name.to_string()),
+        _ => {}
     }
 }
 impl Parser {
@@ -111,6 +137,7 @@ impl Parser {
             no_in: false,
             close,
             hidden,
+            supers: 0,
         }
     }
     fn peek(&self) -> &Tok {
@@ -309,6 +336,9 @@ impl Parser {
             arrow,
             length,
             defaults: n,
+            kind: FnKind::Plain,
+            home: None,
+            no_args: false,
         })
     }
     /// does an arrow function start here
@@ -387,6 +417,15 @@ impl Parser {
             Tok::Kw("function") => {
                 self.p += 1;
                 Ok(Stmt::FuncDecl(self.func(true)?))
+            }
+            Tok::Kw("class") => {
+                self.p += 1;
+                let name = self.ident()?;
+                let class = self.class_rest(Some(name.clone()), Some(name.clone()))?;
+                Ok(Stmt::Lexical(
+                    false,
+                    vec![(Binding::Name(name), Some(class))],
+                ))
             }
             Tok::Kw("return") => {
                 self.p += 1;
@@ -541,9 +580,9 @@ impl Parser {
                 let init = init?;
                 if matches!(self.peek(), Tok::Ident(w) if w == "of") {
                     return match init.map(|b| *b) {
-                        Some(Stmt::Expr(
-                            t @ (Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)),
-                        )) => self.for_of(None, t),
+                        Some(Stmt::Expr(t)) if matches!(t, Expr::Ident(_)) || is_ref(&t) => {
+                            self.for_of(None, t)
+                        }
                         Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) => {
                             let t = to_pattern(t, false)?;
                             self.for_of(None, t)
@@ -561,7 +600,7 @@ impl Parser {
                         return Ok(Stmt::ForIn(None, t, o, b));
                     }
                     if let Some(Stmt::Expr(t)) = init.as_deref() {
-                        if matches!(t, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                        if (matches!(t, Expr::Ident(_)) || is_ref(&t)) {
                             self.p += 1;
                             let o = self.expr()?;
                             self.expect(")")?;
@@ -633,7 +672,7 @@ impl Parser {
             self.p += 1;
             return Ok(Stmt::Expr(Expr::Ident("let".into())));
         }
-        if self.is_kw("let") || self.is_kw("const") {
+        if self.is_kw("let") || self.is_kw("const") || self.is_kw("class") {
             return Err("SyntaxError: lexical declaration in a single-statement context".into());
         }
         self.stmt()
@@ -720,7 +759,7 @@ impl Parser {
             ) {
                 if op == "=" && !parenthesized && matches!(l, Expr::Arr(_) | Expr::Obj(_)) {
                     l = to_pattern(l, false)?;
-                } else if !matches!(l, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                } else if !(matches!(l, Expr::Ident(_)) || is_ref(&l)) {
                     return Err("invalid assignment target".into());
                 }
                 self.p += 1;
@@ -786,7 +825,11 @@ impl Parser {
             }
             Tok::Kw("delete") => {
                 self.p += 1;
-                Ok(Expr::Delete(Box::new(self.unary()?)))
+                let e = self.unary()?;
+                if matches!(e, Expr::PrivMember(..)) {
+                    return Err("SyntaxError: Private fields can not be deleted".into());
+                }
+                Ok(Expr::Delete(Box::new(e)))
             }
             Tok::Kw("void") => {
                 self.p += 1;
@@ -799,7 +842,7 @@ impl Parser {
             Tok::P(op @ ("++" | "--")) => {
                 self.p += 1;
                 let t = self.unary()?;
-                if !matches!(t, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                if !(matches!(t, Expr::Ident(_)) || is_ref(&t)) {
                     return Err("invalid update target".into());
                 }
                 Ok(Expr::Update {
@@ -815,7 +858,7 @@ impl Parser {
         let e = self.call()?;
         if let Tok::P(op @ ("++" | "--")) = self.peek().clone() {
             if !self.t[self.p].nl {
-                if !matches!(e, Expr::Ident(_) | Expr::Member(..) | Expr::Index(..)) {
+                if !(matches!(e, Expr::Ident(_)) || is_ref(&e)) {
                     return Err("invalid update target".into());
                 }
                 self.p += 1;
@@ -832,12 +875,7 @@ impl Parser {
         let mut e = self.primary()?;
         loop {
             if self.eat_p(".") {
-                let n = match self.next() {
-                    Tok::Ident(s) => s,
-                    Tok::Kw(k) | Tok::EscKw(k) => k.to_string(),
-                    t => return Err(format!("bad property {:?}", t)),
-                };
-                e = Expr::Member(Box::new(e), n);
+                e = self.member(e)?;
             } else if self.eat_p("[") {
                 let i = self.expr()?;
                 self.expect("]")?;
@@ -863,6 +901,15 @@ impl Parser {
         }
         Ok(e)
     }
+    /// what follows the `.` of a member expression
+    fn member(&mut self, o: Expr) -> R<Expr> {
+        Ok(match self.next() {
+            Tok::Ident(s) => Expr::Member(Box::new(o), s),
+            Tok::Kw(k) | Tok::EscKw(k) => Expr::Member(Box::new(o), k.to_string()),
+            Tok::Private(n) => Expr::PrivMember(Box::new(o), n),
+            t => return Err(format!("bad property {:?}", t)),
+        })
+    }
     /// `new Callee(args)`: the callee is a member expression without calls
     fn new_expr(&mut self) -> R<Expr> {
         let mut c = if self.eat_kw("new") {
@@ -872,12 +919,7 @@ impl Parser {
         };
         loop {
             if self.eat_p(".") {
-                let n = match self.next() {
-                    Tok::Ident(s) => s,
-                    Tok::Kw(k) | Tok::EscKw(k) => k.to_string(),
-                    t => return Err(format!("bad property {:?}", t)),
-                };
-                c = Expr::Member(Box::new(c), n);
+                c = self.member(c)?;
             } else if self.eat_p("[") {
                 let i = self.expr()?;
                 self.expect("]")?;
@@ -946,6 +988,47 @@ impl Parser {
             Tok::Kw("null") => Ok(Expr::Null),
             Tok::Kw("this") => Ok(Expr::This),
             Tok::Kw("function") => Ok(Expr::Func(self.func(false)?)),
+            Tok::Kw("class") => {
+                let name = match self.peek() {
+                    Tok::Ident(_) => Some(self.ident()?),
+                    _ => None,
+                };
+                self.class_rest(name.clone(), name)
+            }
+            Tok::Kw("super") => {
+                if self.eat_p("(") {
+                    let mut a = vec![];
+                    while !self.is_p(")") {
+                        a.push(self.item()?);
+                        if !self.eat_p(",") {
+                            break;
+                        }
+                    }
+                    self.expect(")")?;
+                    Ok(Expr::SuperCall(a))
+                } else if self.eat_p(".") {
+                    self.supers += 1;
+                    match self.next() {
+                        Tok::Ident(s) => Ok(Expr::SuperMember(Box::new(Expr::Str(s.into())))),
+                        Tok::Kw(k) | Tok::EscKw(k) => {
+                            Ok(Expr::SuperMember(Box::new(Expr::Str(k.into()))))
+                        }
+                        t => Err(format!("SyntaxError: unexpected {:?} after 'super.'", t)),
+                    }
+                } else if self.eat_p("[") {
+                    self.supers += 1;
+                    let k = self.expr()?;
+                    self.expect("]")?;
+                    Ok(Expr::SuperMember(Box::new(k)))
+                } else {
+                    Err("SyntaxError: 'super' keyword unexpected here".into())
+                }
+            }
+            Tok::Private(n) if self.is_kw("in") && !self.no_in => {
+                self.p += 1;
+                let o = self.bin(7)?;
+                Ok(Expr::PrivIn(n, Box::new(o)))
+            }
             Tok::Ident(s) => Ok(Expr::Ident(s)),
             Tok::P("(") => {
                 let saved = std::mem::replace(&mut self.no_in, false);
@@ -979,7 +1062,7 @@ impl Parser {
                 let saved = std::mem::replace(&mut self.no_in, false);
                 let v = self.object_members();
                 self.no_in = saved;
-                Ok(Expr::Obj(v?))
+                Ok(object_literal(v?))
             }
             t => Err(format!("unexpected token {:?}", t)),
         }
@@ -999,6 +1082,181 @@ impl Parser {
             self.hidden = p.hidden;
         }
         Ok(out)
+    }
+    /// a class after its name: heritage and body
+    fn class_rest(&mut self, binding: Option<String>, name: Option<String>) -> R<Expr> {
+        let heritage = if self.eat_kw("extends") {
+            Some(self.call()?)
+        } else {
+            None
+        };
+        self.expect("{")?;
+        let mut ctor = None;
+        let mut elements: Vec<Element> = vec![];
+        // private names declared so far: name -> (getter/setter/other bits, static)
+        let mut privates: std::collections::HashMap<String, (u8, bool)> = Default::default();
+        let saved = std::mem::replace(&mut self.no_in, false);
+        while !self.eat_p("}") {
+            if self.eat_p(";") {
+                continue;
+            }
+            let is_static = self.word_is_modifier("static");
+            if is_static && self.is_p("{") {
+                let body = self.func_body()?;
+                elements.push(Element {
+                    is_static,
+                    key: ElemKey::Name(JsString::new()),
+                    kind: ElemKind::Block(body),
+                });
+                continue;
+            }
+            let kind = if self.word_is_modifier("get") {
+                1
+            } else if self.word_is_modifier("set") {
+                2
+            } else {
+                0u8
+            };
+            if self.is_p("*") || (self.is_word("async") && self.word_is_modifier("async")) {
+                return Err("SyntaxError: generator and async methods are not supported".into());
+            }
+            let key = match self.next() {
+                Tok::P("[") => {
+                    let k = self.assign()?;
+                    self.expect("]")?;
+                    ElemKey::Computed(k)
+                }
+                Tok::Ident(s) => ElemKey::Name(s.into()),
+                Tok::Str(s) => ElemKey::Name(s),
+                Tok::Num(n) => ElemKey::Name(crate::number::to_string(n).into()),
+                Tok::Kw(k) | Tok::EscKw(k) => ElemKey::Name(k.into()),
+                Tok::Private(n) => ElemKey::Private(n),
+                t => return Err(format!("SyntaxError: bad class member {:?}", t)),
+            };
+            let plain = match &key {
+                ElemKey::Name(k) => Some(k.to_lossy()),
+                _ => None,
+            };
+            let is_method = self.is_p("(");
+            if kind != 0 && !is_method {
+                return Err("SyntaxError: accessor without a parameter list".into());
+            }
+            if let ElemKey::Private(n) = &key {
+                if n == "#constructor" {
+                    return Err("SyntaxError: a private name cannot be '#constructor'".into());
+                }
+                let bits = match (is_method, kind) {
+                    (true, 1) => 1,
+                    (true, 2) => 2,
+                    _ => 3,
+                };
+                let old = privates.get(n).copied();
+                if old.map_or(false, |(b, s)| b & bits != 0 || s != is_static) {
+                    return Err(format!(
+                        "SyntaxError: Identifier '{}' has already been declared",
+                        n
+                    ));
+                }
+                privates.insert(n.clone(), (old.map_or(0, |o| o.0) | bits, is_static));
+            }
+            if plain.as_deref() == Some("constructor") && !is_static {
+                if !is_method || kind != 0 {
+                    return Err(
+                        "SyntaxError: a class constructor may not be a field or accessor".into(),
+                    );
+                }
+                if ctor.is_some() {
+                    return Err("SyntaxError: A class may only have one constructor".into());
+                }
+                let kind = if heritage.is_some() {
+                    FnKind::Derived
+                } else {
+                    FnKind::Ctor
+                };
+                ctor = Some(self.class_func(name.clone(), kind, "%home")?);
+                continue;
+            }
+            if is_static && plain.as_deref() == Some("prototype") {
+                return Err(
+                    "SyntaxError: Classes may not have a static property named 'prototype'".into(),
+                );
+            }
+            let home = if is_static { "%ctor" } else { "%home" };
+            let kind = if is_method {
+                let f = self.class_func(None, FnKind::Method, home)?;
+                if (kind == 1 && f.length != 0) || (kind == 2 && f.params.len() != 1) {
+                    return Err("SyntaxError: wrong number of parameters for an accessor".into());
+                }
+                ElemKind::Method(kind, f)
+            } else {
+                if plain.as_deref() == Some("constructor") {
+                    return Err(
+                        "SyntaxError: Classes may not have a field named 'constructor'".into(),
+                    );
+                }
+                let value = if self.eat_p("=") {
+                    let mut e = self.assign()?;
+                    match &key {
+                        ElemKey::Name(k) => name_fn(&mut e, &k.to_lossy()),
+                        ElemKey::Private(n) => name_fn(&mut e, n),
+                        ElemKey::Computed(_) => {}
+                    }
+                    Some(e)
+                } else {
+                    None
+                };
+                self.semi()?;
+                ElemKind::Field(value)
+            };
+            elements.push(Element {
+                is_static,
+                key,
+                kind,
+            });
+        }
+        self.no_in = saved;
+        Ok(Expr::Class(Box::new(ClassDef {
+            binding,
+            name,
+            heritage,
+            ctor,
+            elements,
+        })))
+    }
+    fn is_word(&self, w: &str) -> bool {
+        matches!(self.peek(), Tok::Ident(x) if x == w) && !self.t[self.p].esc
+    }
+    /// eats `static` / `get` / `set` when it modifies a member rather than naming one
+    fn word_is_modifier(&mut self, w: &str) -> bool {
+        let modifies =
+            self.is_word(w) && !matches!(self.t[self.p + 1].t, Tok::P("(" | "=" | ";" | "}"));
+        if modifies {
+            self.p += 1;
+        }
+        modifies
+    }
+    /// a method or constructor, from its `(`; class code is strict
+    fn class_func(
+        &mut self,
+        name: Option<String>,
+        kind: FnKind,
+        home: &'static str,
+    ) -> R<Rc<FuncDef>> {
+        let mut f = self.func_rest(name)?;
+        let d = Rc::make_mut(&mut f);
+        d.body.insert(0, Stmt::Expr(Expr::Str("use strict".into())));
+        d.kind = kind;
+        d.home = Some(home);
+        Ok(f)
+    }
+    /// a method or accessor of an object literal, from its `(`
+    fn object_method(&mut self) -> R<Rc<FuncDef>> {
+        let before = self.supers;
+        let mut f = self.func_rest(None)?;
+        if self.supers != before {
+            Rc::make_mut(&mut f).home = Some("%objhome");
+        }
+        Ok(f)
     }
     /// the members of an object literal, after the `{`
     fn object_members(&mut self) -> R<Vec<Prop>> {
@@ -1027,6 +1285,7 @@ impl Parser {
             if let Tok::Ident(w) = self.peek() {
                 let w = w.clone();
                 if (w == "get" || w == "set")
+                    && !self.t[self.p].esc
                     && !matches!(self.t[self.p + 1].t, Tok::P(":" | "(" | "," | "}"))
                 {
                     kind = if w == "get" { 1 } else { 2 };
@@ -1056,7 +1315,7 @@ impl Parser {
             };
             let mut key = key;
             let mut val = if kind != 0 {
-                Expr::Func(self.func_rest(None)?)
+                Expr::Func(self.object_method()?)
             } else if let (Some(n), true) = (&short, self.is_p("=")) {
                 // `{a = 1}`: only meaningful in a pattern
                 self.p += 1;
@@ -1064,7 +1323,7 @@ impl Parser {
                 let d = Box::new(self.assign()?);
                 Expr::Assign("=", Box::new(Expr::Ident(n.clone())), d)
             } else if self.is_p("(") {
-                Expr::Func(self.func_rest(None)?)
+                Expr::Func(self.object_method()?)
             } else if let (Some(n), true) = (short, self.is_p(",") || self.is_p("}")) {
                 // shorthand `__proto__` defines an own property, unlike `__proto__: x`
                 if n == "__proto__" {

@@ -1,0 +1,29 @@
+class A{constructor(){} constructor(){}}
+class A{get constructor(){return 1}}
+class A{constructor=1}
+class A{static prototype(){}}
+class A{#x;#x}
+class A{#x(){} get #x(){}}
+class A{get #x(){return 1} static set #x(v){}}
+class A{#constructor}
+class A{m(){this.#nope}}
+var o; o.#x
+class A{#x; m(){delete this.#x}}
+class A{constructor(){super()}}
+class A{m(){super()}}
+class A extends Object{m(){super()}}
+function f(){super.x}
+super()
+class A{x=arguments}
+class A{x=()=>arguments}
+class A{x=super()}
+class A{static{arguments}}
+class A{get v(a){}}
+class A{set v(){}}
+if(1) class A{}
+class A{} class A{}
+let A; class A{}
+({m(){super()}})
+class {}
+class A{m(){return 1},n(){}}
+class A{a b}

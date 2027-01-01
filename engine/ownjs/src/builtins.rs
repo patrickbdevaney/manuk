@@ -185,6 +185,7 @@ impl Vm {
         }
         self.init_intrinsics();
         self.init_symbols();
+        self.init_classes();
         let p = self.native(proxy::n_proxy);
         self.set_meta(p.handle(), "Proxy", 2);
         self.hide(g, "Proxy", p);
@@ -248,6 +249,10 @@ pub(super) fn n_bound_call(vm: &mut Vm, this: Value, b: usize, c: usize) -> R<Va
     } else {
         bt
     };
+    // `new` on a bound class (it brings a fresh `this`): calling it would throw, so construct it
+    if this.is_obj() && this != vm.global && vm.is_class(t) {
+        return vm.construct(t, &args, t);
+    }
     vm.call_value(t, use_this, &args)
 }
 

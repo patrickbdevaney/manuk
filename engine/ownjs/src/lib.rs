@@ -2,6 +2,7 @@
 //! indices, so the GC module needs no `unsafe` either. No JIT. Subset: see docs/sprint/fl/OWN-JS.md.
 #![forbid(unsafe_code)]
 pub mod ast;
+pub mod classes;
 pub mod compiler;
 pub mod gc;
 pub mod jsstr;
