@@ -75,14 +75,20 @@ mod unix {
 mod windows {
     use std::ffi::c_void;
     use std::fs::File;
-    use std::io;
+    use std::io::{self, Read, Write};
     use std::os::windows::io::{AsRawHandle, FromRawHandle, RawHandle};
     use std::process::{Child, Command};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     const HANDLE_FLAG_INHERIT: u32 = 1;
+    const PIPE_WAIT: u32 = 0;
+    const PIPE_NOWAIT: u32 = 1;
     const ARG: &str = "--broker-pipe=";
+    /// Buffer of each pipe, and the most a bounded write hands over at once (it must fit the buffer).
+    const BUFFER: u32 = 64 * 1024;
+    const CHUNK: usize = 4096;
 
     #[link(name = "kernel32")]
     extern "system" {
@@ -93,6 +99,12 @@ mod windows {
             size: u32,
         ) -> i32;
         fn SetHandleInformation(handle: RawHandle, mask: u32, flags: u32) -> i32;
+        fn SetNamedPipeHandleState(
+            pipe: RawHandle,
+            mode: *const u32,
+            max_collection: *const u32,
+            collect_timeout: *const u32,
+        ) -> i32;
         fn PeekNamedPipe(
             pipe: RawHandle,
             buffer: *mut c_void,
@@ -103,8 +115,68 @@ mod windows {
         ) -> i32;
     }
 
-    pub type RecvEnd = File;
-    pub type SendEnd = File;
+    /// A pipe end and its deadline in milliseconds (0 = none). Pipes have no timeouts of their own, so the deadline
+    /// means what a socket's does on Unix: one read or write that makes no progress for that long fails `TimedOut`.
+    pub struct RecvEnd {
+        f: File,
+        ms: AtomicU64,
+    }
+    pub struct SendEnd {
+        f: File,
+        ms: AtomicU64,
+    }
+
+    fn millis(d: Option<Duration>) -> u64 {
+        d.map_or(0, |d| d.as_millis().clamp(1, u64::MAX as u128) as u64)
+    }
+
+    fn bound(ms: &AtomicU64) -> Option<Duration> {
+        Some(ms.load(Ordering::Relaxed))
+            .filter(|&ms| ms > 0)
+            .map(Duration::from_millis)
+    }
+
+    impl Read for RecvEnd {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            // A pipe read returns what is there, so only the wait for something needs bounding.
+            if bound(&self.ms).is_some_and(|d| !wait_readable(self, d)) {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.f.read(buf)
+        }
+    }
+
+    impl Write for SendEnd {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let Some(d) = bound(&self.ms) else {
+                return self.f.write(buf);
+            };
+            // The handle is non-blocking here: a full pipe takes 0 bytes instead of holding the thread.
+            let chunk = &buf[..buf.len().min(CHUNK)];
+            let started = Instant::now();
+            loop {
+                let n = self.f.write(chunk)?;
+                if n > 0 || chunk.is_empty() {
+                    return Ok(n);
+                }
+                let waited = started.elapsed();
+                if waited >= d {
+                    return Err(io::ErrorKind::TimedOut.into());
+                }
+                // A draining reader frees room within microseconds; only a stalled one is worth sleeping on.
+                if waited < Duration::from_millis(2) {
+                    std::thread::yield_now();
+                } else {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            // `FlushFileBuffers` on a pipe waits for the reader; `File::flush` does not call it.
+            self.f.flush()
+        }
+    }
 
     fn check(ok: i32) -> io::Result<()> {
         if ok == 0 {
@@ -118,7 +190,7 @@ mod windows {
     fn pipe() -> io::Result<(File, File)> {
         let mut r: RawHandle = std::ptr::null_mut();
         let mut w: RawHandle = std::ptr::null_mut();
-        check(unsafe { CreatePipe(&mut r, &mut w, std::ptr::null(), 0) })?;
+        check(unsafe { CreatePipe(&mut r, &mut w, std::ptr::null(), BUFFER) })?;
         // SAFETY: CreatePipe succeeded, so both handles are open and owned here.
         Ok(unsafe { (File::from_raw_handle(r), File::from_raw_handle(w)) })
     }
@@ -145,7 +217,7 @@ mod windows {
         ));
         let child = cmd.spawn()?;
         // The child has its copies; ours are closed on return (before the lock: locals drop in reverse order).
-        Ok((child, broker_reads, broker_writes))
+        Ok((child, recv_end(broker_reads), send_end(broker_writes)))
     }
 
     /// In the renderer: the inherited ends. Call once.
@@ -166,11 +238,38 @@ mod windows {
         // Nothing this process starts gets them. This also fails on a handle that was never handed over.
         set_inherit(&r, false)?;
         set_inherit(&w, false)?;
-        Ok((r, w))
+        Ok((recv_end(r), send_end(w)))
     }
 
-    /// Anonymous pipes have no read or write timeout: a deadline is enforced by [`wait_readable`] only.
-    pub fn set_timeouts(_r: &RecvEnd, _w: &SendEnd, _d: Option<Duration>) {}
+    fn recv_end(f: File) -> RecvEnd {
+        RecvEnd {
+            f,
+            ms: AtomicU64::new(0),
+        }
+    }
+
+    fn send_end(f: File) -> SendEnd {
+        SendEnd {
+            f,
+            ms: AtomicU64::new(0),
+        }
+    }
+
+    pub fn set_timeouts(r: &RecvEnd, w: &SendEnd, d: Option<Duration>) {
+        let ms = millis(d);
+        r.ms.store(ms, Ordering::Relaxed);
+        w.ms.store(ms, Ordering::Relaxed);
+        let mode = if ms > 0 { PIPE_NOWAIT } else { PIPE_WAIT };
+        // SAFETY: `w` is an open pipe end (an anonymous pipe is a named pipe underneath); `mode` outlives the call.
+        unsafe {
+            SetNamedPipeHandleState(
+                w.f.as_raw_handle(),
+                &mode,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+    }
 
     /// `false` when `wait` passed with nothing to read. Readable or broken both answer `true`.
     pub fn wait_readable(r: &RecvEnd, wait: Duration) -> bool {
@@ -179,7 +278,7 @@ mod windows {
             let mut available = 0u32;
             let ok = unsafe {
                 PeekNamedPipe(
-                    r.as_raw_handle(),
+                    r.f.as_raw_handle(),
                     std::ptr::null_mut(),
                     0,
                     std::ptr::null_mut(),

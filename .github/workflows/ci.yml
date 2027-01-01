@@ -281,4 +281,4 @@ jobs:
         shell: bash
         run: |
           bash scripts/ci-run.sh "isolation unavailable (${{ matrix.target }})" \
-            cargo test --release -p manuk-isolation --no-default-features --target ${{ matrix.target }} --test unavailable --test transport
+            cargo test --release -p manuk-isolation --no-default-features --target ${{ matrix.target }} --test unavailable --test transport --test stall

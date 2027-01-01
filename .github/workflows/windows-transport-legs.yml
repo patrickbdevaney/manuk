@@ -5,10 +5,11 @@ name: windows-transport-legs (non-publishing)
 # Push a commit to `ci/winpipe` (expect green) or `ci/winpipe-mutant` (the broker no longer marks the pipe ends
 # inheritable; expect red: the gate can fail). On main the same test runs in ci.yml's Windows job. The loop host has
 # no API token, so results are read from the public check-run annotations (scripts/ci-run.sh emits them).
+# FL.S1.f.a.a: `ci/winstall-mutant-read` and `ci/winstall-mutant-write` remove one half of the pipe deadline each.
 
 on:
   push:
-    branches: [ci/winpipe, ci/winpipe-mutant]
+    branches: [ci/winpipe, ci/winpipe-mutant, ci/winstall-mutant-read, ci/winstall-mutant-write]
   workflow_dispatch:
 
 permissions:
@@ -35,15 +36,28 @@ jobs:
         run: |
           sed -i 's/set_inherit(&child_\(reads\|writes\), true)?;/let _ = \&child_\1;/' isolation/src/transport.rs
           grep -n 'let _ = &child_' isolation/src/transport.rs
-      - name: transport and unavailable tests
+      # FL.S1.f.a.a: each half of the bound removed on its own; `stall` must go red for either.
+      - name: "MUTANT - unbounded pipe reads (stall must go red at mid-frame)"
+        if: github.ref_name == 'ci/winstall-mutant-read'
+        shell: bash
+        run: |
+          sed -i 's/if bound(&self.ms).is_some_and/if None::<Duration>.is_some_and/' isolation/src/transport.rs
+          grep -n 'if None::<Duration>' isolation/src/transport.rs
+      - name: "MUTANT - unbounded pipe writes (stall must go red at no-read)"
+        if: github.ref_name == 'ci/winstall-mutant-write'
+        shell: bash
+        run: |
+          sed -i 's/{ PIPE_NOWAIT }/{ PIPE_WAIT }/' isolation/src/transport.rs
+          grep -n '{ PIPE_WAIT } else' isolation/src/transport.rs
+      - name: transport, stall and unavailable tests
         shell: bash
         run: |
           bash scripts/ci-run.sh "renderer transport (windows)" \
-            cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable -- --nocapture
+            cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable --test stall -- --nocapture
       # Annotations are the one thing readable without a token: publish the result on success too.
       - name: report the result
         if: success()
         shell: bash
         run: |
-          cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable 2>&1 \
+          cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable --test stall 2>&1 \
             | grep -E '^test ' | while IFS= read -r l; do echo "::notice title=transport (windows)::$l"; done

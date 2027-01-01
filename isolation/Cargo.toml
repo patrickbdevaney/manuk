@@ -47,3 +47,8 @@ tokio.workspace = true
 async-trait.workspace = true
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 futures-util.workspace = true
+
+# FL.S1.f.a.a: the binary is also the stalling child, so it has its own `main`.
+[[test]]
+name = "stall"
+harness = false
