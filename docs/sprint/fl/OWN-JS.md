@@ -248,3 +248,30 @@ Gate: `cargo test -p manuk-ownjs` (`tests/generators.tsv`, 82 cases, expected co
 Cost against the FL.J1.d.g build (both built from one tree, best of 40 interleaved runs, load average about 103, so read as rough): fib(27) 1.09x, prop(1000000) 1.02x, strb(20000) 1.00x, asum(200000) 1.08x, clos(1000000) 0.99x.
 
 Limits: at most 400 nested resumes (a generator stepping a generator, an async function calling one), then a `RangeError`, because each is a nested interpreter run on the Rust stack (FL.J1.d.h.a); no dynamic `GeneratorFunction` / `AsyncFunction` constructors; no top-level `await`.
+
+## FL.J1.1.c: direct and indirect `eval` (2027-01-01, chrome_ver=145.0.7632.116; no browser runs)
+A direct call compiles its code as a function nested at the call site, through the scope snapshot lazy compilation
+already takes (`compiler::EvalSite`). A function that contains `eval`, and every function around it, keeps all its
+bindings in heap environments, so functions without one pay nothing. An indirect call runs at the global scope. The
+completion value comes from an AST rewrite (`eval.rs`). Strict code now also throws `ReferenceError` when it assigns
+an undeclared name (three ES5-core files had passed only because `eval` was missing or this check was).
+
+Deviations, all in `engine/ownjs`:
+- sloppy `eval("var x")` / `eval("function f(){}")` inside a function: a name the function does not already have stays
+  local to the `eval` code instead of joining the function (FL.J1.1.c.a). At the top level it makes a global.
+- `eval(...args)` is an indirect call; `eval` inside `with` does not see the `with` object's properties.
+- `eval` nested more than 64 deep throws `RangeError` (each level nests the interpreter on the native stack).
+
+Gate: `cargo test -p manuk-ownjs --test eval` (119 node 20 completion values, 13 SyntaxErrors, runaway recursion).
+Mutants: `(0, eval)` compiled as direct fails 4 cases; dropping the completion-value reset fails 6.
+
+Measured (test262 rev 2e58f87d, `t262-ownjs-j11c.txt`, `es5core-ownjs-j11c.txt`):
+
+| | HEAD 4528a5a05 | with `eval` |
+|---|---|---|
+| ES5-core (`es5id`) files passing, of 8,088 | 6,927 (`es5core-ownjs-j11.txt`, FL.J1.1) | 7,541 (547 fail) |
+| whole corpus pass | 30,906 (FL.J1.1.a) | 31,707 in runs 1 and 2; 31,706 in run 3, the saved file |
+| panics | 0 | 0 |
+
+The run 3 difference is one RegExp file that hit the 10 s cap and passes when rerun. No file that passes on a HEAD
+binary fails: every file failing here was rerun on it, and the only pass was that same RegExp file.

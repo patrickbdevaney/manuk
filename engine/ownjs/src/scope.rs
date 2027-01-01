@@ -48,7 +48,9 @@ struct Resolver {
     /// name -> new name (`None`: keeps its name)
     scopes: Vec<HashMap<String, Option<String>>>,
     fns: Vec<Fun>,
-    next: u32,
+    next: u64,
+    /// resolving `eval` code: is the call inside a function (so that `new.target` means its caller's)
+    eval_in_function: Option<bool>,
     /// enclosing `with` statements: (the binding that holds the object, `scopes.len()` inside it)
     withs: Vec<(String, usize)>,
     /// the `break` / `continue` targets around the statement being visited, in this function
@@ -65,8 +67,19 @@ struct Target {
 type R = Result<(), String>;
 
 pub fn resolve(body: &mut Vec<Stmt>) -> R {
+    resolve_in(body, HashMap::default(), 0, None)
+}
+/// `resolve` for `eval` code: `seen` are the renamed names visible at the call, and new renamings are
+/// numbered from `next` so that they cannot collide with the caller's
+pub fn resolve_in(
+    body: &mut Vec<Stmt>,
+    seen: HashMap<String, String>,
+    next: u64,
+    eval_in_function: Option<bool>,
+) -> R {
+    let seen = seen.into_iter().map(|(n, new)| (n, Some(new))).collect();
     let mut r = Resolver {
-        scopes: vec![],
+        scopes: vec![seen],
         fns: vec![Fun {
             arrow: false,
             scopes: 0,
@@ -78,7 +91,8 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
             no_args: false,
             temps: vec![],
         }],
-        next: 0,
+        next,
+        eval_in_function,
         withs: vec![],
         jumps: vec![],
         labels: vec![],
@@ -123,7 +137,7 @@ fn call(f: &str, args: Vec<Expr>) -> Expr {
     Expr::Call(Box::new(ident(f)), args)
 }
 /// names a `var` or a function declaration binds anywhere under `s` (not inside nested functions)
-fn var_names(s: &Stmt, out: &mut HashSet<String>) {
+pub(crate) fn var_names(s: &Stmt, out: &mut HashSet<String>) {
     let each = |v: &[Stmt], out: &mut HashSet<String>| v.iter().for_each(|s| var_names(s, out));
     match s {
         Stmt::Var(v) => out.extend(v.iter().flat_map(|d| d.0.names()).cloned()),
@@ -266,6 +280,7 @@ impl Resolver {
                 Expr::Ident(n) => n,
                 _ => return Ok(false),
             },
+            Expr::Call(a, _) if matches!(&**a, Expr::Ident(n) if n == "eval") => return Ok(false),
             Expr::Call(a, _) | Expr::Assign(_, a, _) | Expr::Update { target: a, .. } => {
                 match &mut **a {
                     Expr::Ident(n) => n,
@@ -455,8 +470,14 @@ impl Resolver {
             Expr::CheckedThis(_) | Expr::Uninit => {}
             Expr::NewTarget => {
                 let o = self.outer();
-                if o == 0 {
+                // `eval` code sits in a wrapper function of its own (index 1), which has its caller's
+                let code = self.eval_in_function.filter(|_| o == 1);
+                if o == 0 || code == Some(false) {
                     return Err("SyntaxError: new.target expression is not allowed here".into());
+                }
+                if code.is_some() {
+                    *e = Expr::Ident("%newtarget".into());
+                    return Ok(());
                 }
                 if self.fns.last().expect("function").arrow {
                     self.fns[o].uses_nt = true;
@@ -489,6 +510,37 @@ impl Resolver {
             | Expr::Assign(_, a, b) => {
                 self.expr(a)?;
                 self.expr(b)?;
+            }
+            Expr::Call(c, _) if matches!(&**c, Expr::Ident(n) if n == "eval") => {
+                let Expr::Call(callee, args) = std::mem::replace(e, Expr::Null) else {
+                    unreachable!()
+                };
+                let mut visible = HashMap::default();
+                for (n, new) in self.scopes.iter().flatten() {
+                    match new {
+                        Some(new) => visible.insert(n.clone(), new.clone()),
+                        None => visible.remove(n),
+                    };
+                }
+                *e = Expr::DirectEval(Box::new(DirectEval {
+                    callee: *callee,
+                    args,
+                    this: Expr::This,
+                    visible: Rc::new(visible),
+                }));
+                self.expr(e)?;
+            }
+            Expr::DirectEval(d) => {
+                self.expr(&mut d.callee)?;
+                for x in &mut d.args {
+                    self.expr(x)?;
+                }
+                // the code may read `new.target`: keep it in a variable (the code's own wrapper has one already)
+                let o = self.outer();
+                if o > 0 && !(o == 1 && self.eval_in_function.is_some()) {
+                    self.fns[o].uses_nt = true;
+                }
+                self.expr(&mut d.this)?;
             }
             Expr::Call(c, args) | Expr::New(c, args) => {
                 self.expr(c)?;

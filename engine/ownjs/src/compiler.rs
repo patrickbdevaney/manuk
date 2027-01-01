@@ -10,6 +10,12 @@ use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Op {
+    /// if `r[a]` is the intrinsic `eval`: run `r[a + 2]` at `Vm::eval_sites[site]` with `this = r[a + 1]`,
+    /// leave the completion value in `r[a]` and skip the next instruction (the ordinary call)
+    DirectEval {
+        a: u16,
+        site: u16,
+    },
     Move {
         d: u16,
         s: u16,
@@ -191,6 +197,10 @@ pub enum Op {
     },
     GetGlobal {
         d: u16,
+        ic: u16,
+    },
+    /// throw a ReferenceError unless the global object has the property of `ics[ic]`
+    CheckGlobal {
         ic: u16,
     },
     SetGlobal {
@@ -526,7 +536,7 @@ pub struct Lazy {
     outer: Vec<Outer>,
 }
 /// what name resolution reads from an enclosing function (the maps are shared until the parent changes them)
-struct Outer {
+pub(crate) struct Outer {
     locals: Rc<HashMap<String, u16>>,
     captured: Rc<HashMap<String, u16>>,
     lex: Rc<HashMap<String, Lex>>,
@@ -624,6 +634,13 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(&p.val, refs, kids)
         }),
         Expr::Func(f) => kids.push(f.clone()),
+        Expr::DirectEval(d) => {
+            // not a name any program can write: it reaches every enclosing function as a free name
+            refs.insert(EVAL_MARK.into());
+            walk_expr(&d.callee, refs, kids);
+            walk_expr(&d.this, refs, kids);
+            d.args.iter().for_each(|x| walk_expr(x, refs, kids));
+        }
         Expr::Member(a, _) | Expr::Unary(_, a) => walk_expr(a, refs, kids),
         Expr::Index(a, b) | Expr::Bin(_, a, b) | Expr::Logic(_, a, b) | Expr::Assign(_, a, b) => {
             walk_expr(a, refs, kids);
@@ -784,8 +801,14 @@ fn split_default(e: &Expr) -> (&Expr, Option<&Expr>) {
 /// Capture analysis. Returns the free names of the function; records, per function, which of its own
 /// declarations are captured by a nested function (they live in a heap environment) and whether it (or a
 /// descendant) reads a name declared by an enclosing function.
+/// `eval` code as `analyze` sees it: the function wrapped round it, whose `var` names `external` belong to
+/// the caller or the global object
+type EvalRoot<'a> = Option<(*const FuncDef, &'a HashSet<String>)>;
+const EVAL_MARK: &str = "%eval";
 fn analyze(
     key: Option<*const FuncDef>,
+    arrow: bool,
+    root: EvalRoot,
     params: &[String],
     body: &[Stmt],
     scopes: &mut Vec<HashSet<String>>,
@@ -800,25 +823,33 @@ fn analyze(
         decl.extend(vars);
         decl.extend(funcs.iter().filter_map(|f| f.name.clone()));
     }
+    let external = root.filter(|r| Some(r.0) == key).map(|r| r.1);
+    if let Some(x) = external {
+        decl.retain(|n| !x.contains(n));
+    }
     // the block-scoped names of this function (of the script too: a closure may capture them)
     decl.extend(lex);
     let (mut refs, mut kids) = (HashSet::default(), vec![]);
     body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
-    if key.is_some() && refs.contains("arguments") {
-        decl.push("arguments".into());
-    }
-    let declared: HashSet<String> = decl.iter().cloned().collect();
+    let mut declared: HashSet<String> = decl.iter().cloned().collect();
     let mut kid_free = HashSet::default();
     scopes.push(declared.clone());
     for k in &kids {
         let params: Vec<String> = k.params.iter().chain(&k.rest).cloned().collect();
-        let f = analyze(Some(Rc::as_ptr(k)), &params, &k.body, scopes, out, blocks);
+        let (key, arrow) = (Some(Rc::as_ptr(k)), k.arrow);
+        let f = analyze(key, arrow, root, &params, &k.body, scopes, out, blocks);
         kid_free.extend(f);
     }
     scopes.pop();
+    // `eval` can name anything visible to it, so everything declared around it lives in an environment
+    let has_eval = refs.contains(EVAL_MARK) || kid_free.contains(EVAL_MARK);
+    if key.is_some() && external.is_none() && (refs.contains("arguments") || (has_eval && !arrow)) {
+        decl.push("arguments".into());
+        declared.insert("arguments".into());
+    }
     let mut captured = vec![];
     for n in &decl {
-        if kid_free.contains(n) && !captured.contains(n) {
+        if (has_eval || kid_free.contains(n)) && !captured.contains(n) {
             // block-scoped names live in their block's environment, not the function's
             if crate::scope::is_block_name(n) {
                 blocks.insert(n.clone());
@@ -830,7 +861,7 @@ fn analyze(
     let mut free = refs;
     free.extend(kid_free);
     free.retain(|n| !declared.contains(n));
-    let uses_outer = free.iter().any(|n| scopes.iter().any(|sc| sc.contains(n)));
+    let uses_outer = has_eval || free.iter().any(|n| scopes.iter().any(|sc| sc.contains(n)));
     if let Some(k) = key {
         out.insert(
             k as usize,
@@ -871,7 +902,8 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
     };
     let mut info = HashMap::default();
     let mut blocks = HashSet::default();
-    analyze(None, &[], body, &mut vec![], &mut info, &mut blocks);
+    let scopes = &mut vec![];
+    analyze(None, false, None, &[], body, scopes, &mut info, &mut blocks);
     // the script's own `let`/`const` become properties of the global object, so later scripts see them
     let mut globals = HashMap::default();
     for s in body {
@@ -887,6 +919,7 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         info: Rc::new(info),
         blocks: Rc::new(blocks),
         globals: Rc::new(globals),
+        root: None,
     };
     let (f, code) = c.func(&def, body, true)?;
     for (n, (konst, _)) in c.globals.iter() {
@@ -903,10 +936,80 @@ pub fn compile_lazy(vm: &mut Vm, l: &Lazy) -> R<(Func, Vec<Op>)> {
         info: l.info.clone(),
         blocks: l.blocks.clone(),
         globals: l.globals.clone(),
+        root: None,
     };
     c.func(&l.def, &l.def.body, false)
 }
+/// What a direct `eval` call sees: the compiler's view of the functions around it, outermost first.
+#[derive(Default)]
+pub struct EvalSite {
+    pub(crate) outer: Vec<Outer>,
+    /// the register that holds the environment at the call
+    pub env_reg: Option<u16>,
+    pub strict: bool,
+    /// a `var` in sloppy `eval` code here makes a global, not a binding of some function
+    pub global: bool,
+    pub visible: Rc<HashMap<String, String>>,
+}
+impl EvalSite {
+    /// is `n` a binding of the function that holds the call
+    pub fn declares(&self, n: &str) -> bool {
+        self.outer
+            .last()
+            .map_or(false, |f| f.captured.contains_key(n))
+    }
+}
+/// Compile `eval` code as the body of a function nested at `site`. `def` has been through `scope::resolve_in`.
+/// Its `var` names in `external` are not its own locals.
+pub fn compile_eval(
+    vm: &mut Vm,
+    site: &EvalSite,
+    def: &FuncDef,
+    external: HashSet<String>,
+) -> R<(Func, Vec<Op>)> {
+    let key = def as *const FuncDef;
+    let seen: HashSet<String> = site
+        .outer
+        .iter()
+        .flat_map(|o| o.captured.keys().chain(o.lex.keys()))
+        .cloned()
+        .collect();
+    let (mut info, mut blocks) = (HashMap::default(), HashSet::default());
+    analyze(
+        Some(key),
+        false,
+        Some((key, &external)),
+        &[],
+        &def.body,
+        &mut vec![seen],
+        &mut info,
+        &mut blocks,
+    );
+    // it reaches its caller's names through the closure environment
+    info.entry(key as usize)
+        .or_insert_with(Info::default)
+        .uses_outer = true;
+    let mut c = Cx {
+        vm,
+        fns: site.outer.iter().map(Fs::enclosing).collect(),
+        info: Rc::new(info),
+        blocks: Rc::new(blocks),
+        globals: Rc::default(),
+        root: Some((key, Rc::new(external), site.global)),
+    };
+    c.func(def, &def.body, false)
+}
 impl Fs {
+    fn snapshot(&self) -> Outer {
+        Outer {
+            locals: self.locals.clone(),
+            captured: self.captured.clone(),
+            lex: self.lex.clone(),
+            depth: self.depth,
+            own_env: self.own_env,
+            strict: self.strict,
+        }
+    }
     /// an enclosing function as a lazily compiled one sees it: only name resolution reads it
     fn enclosing(o: &Outer) -> Fs {
         Fs {
@@ -938,6 +1041,8 @@ struct Cx<'a> {
     blocks: Rc<HashSet<String>>,
     /// this script's top-level `let`/`const`: name -> (is const, initialized)
     globals: Rc<HashMap<String, (bool, bool)>>,
+    /// compiling `eval` code: its wrapper function, the `var` names that are not its own, `EvalSite::global`
+    root: Option<(*const FuncDef, Rc<HashSet<String>>, bool)>,
 }
 
 /// The `var` names, hoisted function declarations and block-scoped names of a function body. A function
@@ -1179,16 +1284,20 @@ impl<'a> Cx<'a> {
         let mut vars = vec![];
         let mut funcs = vec![];
         hoist(body, &mut vars, &mut funcs, &mut vec![]);
+        let root = self.root.as_ref().filter(|r| std::ptr::eq(r.0, def));
+        let external = root.map(|r| r.1.clone());
         let mut inits = vec![];
         // the `arguments` object, unless the name is taken by a parameter or a function declaration
         let mut args_reg = None;
         let mut args_env = None;
-        let shadowed = def.params.iter().chain(&def.rest).any(|p| p == "arguments")
+        // (`eval` code reads its caller's)
+        let shadowed = external.is_some()
+            || def.params.iter().chain(&def.rest).any(|p| p == "arguments")
             || funcs.iter().any(|f| f.name.as_deref() == Some("arguments"));
         let uses_args = !is_main && !shadowed && {
             let (mut refs, mut kids) = (HashSet::default(), vec![]);
             body.iter().for_each(|s| walk_stmt(s, &mut refs, &mut kids));
-            refs.contains("arguments")
+            refs.contains("arguments") || (refs.contains(EVAL_MARK) && !def.arrow)
         };
         if uses_args {
             match cap_idx(&mut fs, "arguments") {
@@ -1205,8 +1314,9 @@ impl<'a> Cx<'a> {
             args_reg = Some(fs.next);
             fs.next += 1;
         }
+        let theirs = |n: &str| external.as_ref().map_or(false, |x| x.contains(n));
         if !is_main {
-            for v in &vars {
+            for v in vars.iter().filter(|v| !theirs(v)) {
                 if fs.locals.contains_key(v) || cap_idx(&mut fs, v).is_some() {
                     continue;
                 }
@@ -1216,7 +1326,7 @@ impl<'a> Cx<'a> {
                 inits.push(r);
             }
             for f in &funcs {
-                if let Some(n) = &f.name {
+                if let Some(n) = f.name.as_ref().filter(|n| !theirs(n)) {
                     if fs.locals.contains_key(n) || cap_idx(&mut fs, n).is_some() {
                         continue;
                     }
@@ -1555,14 +1665,7 @@ impl<'a> Cx<'a> {
     }
     /// register the function `def` without compiling it (`compile_lazy` does, on the first call)
     fn nested(&mut self, def: &Rc<FuncDef>) -> R<u32> {
-        let outer = self.fns.iter().map(|f| Outer {
-            locals: f.locals.clone(),
-            captured: f.captured.clone(),
-            lex: f.lex.clone(),
-            depth: f.depth,
-            own_env: f.own_env,
-            strict: f.strict,
-        });
+        let outer = self.fns.iter().map(Fs::snapshot);
         let lazy = Lazy {
             def: def.clone(),
             info: self.info.clone(),
@@ -2624,6 +2727,7 @@ impl<'a> Cx<'a> {
                 self.f().next = save;
                 self.keep_value(dst, r)
             }
+            Expr::DirectEval(e) => self.direct_eval(e, dst),
             Expr::NewTarget => {
                 let d = d!();
                 self.emit(Op::NewTarget { d });
@@ -3054,6 +3158,59 @@ impl<'a> Cx<'a> {
         }
     }
     /// append array-literal elements or call arguments to the array in `d`
+    fn direct_eval(&mut self, e: &DirectEval, dst: Option<u16>) -> R<u16> {
+        // `eval(...list)` is compiled as an ordinary (indirect) call
+        if e.args.iter().any(|a| matches!(a, Expr::Spread(_))) {
+            let call = Expr::Call(Box::new(e.callee.clone()), e.args.clone());
+            return self.expr(&call, dst);
+        }
+        if e.args.len() > 200 {
+            return Err("too many arguments".into());
+        }
+        let d = match dst {
+            Some(d) => d,
+            None => self.temp()?,
+        };
+        let save = self.f().next;
+        let argc = e.args.len().max(1) as u16;
+        let a = self.temps(2 + argc)?;
+        self.expr_into(&e.callee, a)?;
+        self.expr_into(&e.this, a + 1)?;
+        if e.args.is_empty() {
+            self.emit(Op::LoadUndef { d: a + 2 });
+        }
+        for (i, arg) in e.args.iter().enumerate() {
+            self.expr_into(arg, a + 2 + i as u16)?;
+            self.f().next = a + 2 + argc;
+        }
+        let root_global = self.root.as_ref().map_or(false, |r| r.2);
+        let here = self.fns.last().expect("function");
+        let site = EvalSite {
+            global: here.is_main || (root_global && self.fns.len() == 1),
+            env_reg: here.env_reg,
+            strict: here.strict,
+            visible: e.visible.clone(),
+            outer: self.fns.iter().map(Fs::snapshot).collect(),
+        };
+        let site = self.vm.add_eval_site(site)?;
+        // skips the call when the callee is the real `eval`
+        self.emit(Op::DirectEval { a, site });
+        self.emit(Op::Call {
+            d: a,
+            a,
+            argc: e.args.len() as u16,
+            u: false,
+        });
+        self.emit(Op::Move { d, s: a });
+        self.f().next = save;
+        Ok(d)
+    }
+    /// strict code cannot create a global by assigning to it
+    fn check_declared(&mut self, ic: u16) {
+        if self.f().strict {
+            self.emit(Op::CheckGlobal { ic });
+        }
+    }
     fn push_items(&mut self, d: u16, items: &[Expr]) -> R<()> {
         for it in items {
             let save = self.f().next;
@@ -3177,6 +3334,10 @@ impl<'a> Cx<'a> {
                         cur
                     };
                     let ic2 = self.vm.new_ic(&g);
+                    // after the right-hand side: what it throws comes first
+                    if op == "=" {
+                        self.check_declared(ic2);
+                    }
                     self.emit(Op::SetGlobal { s: v, ic: ic2 });
                     let _ = save;
                     self.finish_value(dst, v)
@@ -3315,6 +3476,7 @@ impl<'a> Cx<'a> {
                 }
                 Place::Global(g) => {
                     let ic = self.vm.new_ic(&g);
+                    self.check_declared(ic);
                     self.emit(Op::SetGlobal { s: v, ic });
                 }
                 Place::Env { hops, idx } => {

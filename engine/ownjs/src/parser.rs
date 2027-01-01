@@ -22,8 +22,14 @@ pub struct Parser {
 }
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
+    let mut v = parse_unresolved(src, false)?;
+    crate::scope::resolve(&mut v)?;
+    Ok(v)
+}
+/// the statements before `scope::resolve`; `strict`: the code is inside strict code (a direct `eval`)
+pub fn parse_unresolved(src: &str, strict: bool) -> R<Vec<Stmt>> {
     let mut p = Parser::new(lex(src)?, 0);
-    p.strict = p.prologue_strict(0);
+    p.strict = strict || p.prologue_strict(0);
     let mut v = vec![];
     while p.peek() != &Tok::Eof {
         v.push(p.stmt()?);
@@ -31,7 +37,6 @@ pub fn parse(src: &str) -> R<Vec<Stmt>> {
     if p.strict && has_legacy(&p.t) {
         return Err(legacy_error());
     }
-    crate::scope::resolve(&mut v)?;
     Ok(v)
 }
 fn legacy_error() -> String {

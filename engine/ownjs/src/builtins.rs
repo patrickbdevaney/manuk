@@ -98,6 +98,11 @@ impl Vm {
             self.hide(proto, "constructor", c);
             self.set_global(name, c);
         }
+        let ev = self.native(crate::eval::n_eval);
+        self.set_meta(ev.handle(), "eval", 1);
+        self.hide(g, "eval", ev);
+        self.roots.push(ev);
+        self.eval_fn = ev;
         let fc = self.native(intrinsics::n_function_ctor);
         let pa = self.a_prototype;
         self.set_prop(fc, pa, fp);

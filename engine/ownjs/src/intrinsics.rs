@@ -103,7 +103,7 @@ impl Vm {
     }
 
     /// own property `atom`: (value, or the accessor cell when F_ACC, attribute bits)
-    fn own_property(&mut self, h: u32, atom: u32) -> Option<(Value, u8)> {
+    pub(super) fn own_property(&mut self, h: u32, atom: u32) -> Option<(Value, u8)> {
         self.fn_meta(h);
         if let Kind::Array(a) = &self.heap.obj(h).kind {
             if atom == self.a_length {

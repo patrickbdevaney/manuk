@@ -142,3 +142,10 @@ is `LAZY` until then, and every path that runs code or reads `nregs` goes throug
 shares the enclosing functions' name maps (`Rc`, copy on write) so the deferred bytecode is what eager compilation
 would have emitted. Anything the compiler used to reject as an early error must now be rejected by `scope.rs`.
 Measurements and the unmet realm-build bar: `docs/sprint/fl/j1/J1-1a.md`.
+
+## `eval` (FL.J1.1.c)
+- Direct `eval` is the lazy-compile mechanism reused: the call site records `EvalSite` (the enclosing functions' name maps and the environment register), and the code compiles as a function nested there. `analyze` propagates a `%eval` marker like a free name, so every function around the call keeps its bindings in environments.
+- Block bindings are renamed by `scope::resolve`, so the call also records which renamings are visible (`DirectEval::visible`). The compiler's `lex` maps cannot answer that: they keep closed sibling blocks.
+- Anything that re-resolves `eval` code has to treat `new.target` as the caller's variable; `arguments` and `this` come from the site.
+- A function cannot grow a binding at run time, so a new `var` from sloppy `eval` inside a function stays in the `eval` code (FL.J1.1.c.a).
+- Every nested `eval` re-enters the interpreter natively, hence the depth cap of 64.

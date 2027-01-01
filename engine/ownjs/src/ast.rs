@@ -12,6 +12,8 @@ pub enum Expr {
     This,
     /// `new.target`
     NewTarget,
+    /// `eval(..)` written as a call of the plain name `eval` (`scope::resolve` makes it)
+    DirectEval(Box<DirectEval>),
     Ident(String),
     Arr(Vec<Expr>),
     /// an elision in an array literal (`[1,,3]`)
@@ -206,4 +208,13 @@ pub struct FuncDef {
     pub no_args: bool,
     pub is_gen: bool,
     pub is_async: bool,
+}
+#[derive(Debug, Clone)]
+pub struct DirectEval {
+    pub callee: Expr,
+    pub args: Vec<Expr>,
+    /// `this` as the code around the call reads it
+    pub this: Expr,
+    /// the block-scoped names visible at the call: source name -> the name `scope::resolve` gave it
+    pub visible: Rc<crate::hash::HashMap<String, String>>,
 }
