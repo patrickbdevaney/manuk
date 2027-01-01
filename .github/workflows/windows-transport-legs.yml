@@ -1,0 +1,49 @@
+name: windows-transport-legs (non-publishing)
+
+# ── FL.S1.f.a: the broker <-> renderer transport gate on a REAL Windows runner (the loop host cannot link one).
+#
+# Push a commit to `ci/winpipe` (expect green) or `ci/winpipe-mutant` (the broker no longer marks the pipe ends
+# inheritable; expect red: the gate can fail). On main the same test runs in ci.yml's Windows job. The loop host has
+# no API token, so results are read from the public check-run annotations (scripts/ci-run.sh emits them).
+
+on:
+  push:
+    branches: [ci/winpipe, ci/winpipe-mutant]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  windows:
+    name: transport test (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: fetch pinned SpiderMonkey (sha256 pin; exports MOZJS_ARCHIVE)
+        shell: bash
+        run: MOZJS_TRIPLE=x86_64-pc-windows-msvc ./scripts/mozjs-fetch.sh
+      - name: "MUTANT - do not hand the pipe ends to the child (the gate must go red)"
+        if: github.ref_name == 'ci/winpipe-mutant'
+        shell: bash
+        run: |
+          sed -i 's/set_inherit(&child_\(reads\|writes\), true)?;/let _ = \&child_\1;/' isolation/src/transport.rs
+          grep -n 'let _ = &child_' isolation/src/transport.rs
+      - name: transport and unavailable tests
+        shell: bash
+        run: |
+          bash scripts/ci-run.sh "renderer transport (windows)" \
+            cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable -- --nocapture
+      # Annotations are the one thing readable without a token: publish the result on success too.
+      - name: report the result
+        if: success()
+        shell: bash
+        run: |
+          cargo test --release -p manuk-isolation --no-default-features --test transport --test unavailable 2>&1 \
+            | grep -E '^test ' | while IFS= read -r l; do echo "::notice title=transport (windows)::$l"; done
