@@ -18,6 +18,7 @@ fn isolation_defaults_on_for_tabs_and_zero_opts_out() {
     assert!(!agent_isolate_requested());
 
     std::env::set_var("MANUK_ISOLATE", "1");
-    assert_eq!(isolate_requested(), cfg!(target_os = "linux"));
-    assert_eq!(agent_isolate_requested(), cfg!(target_os = "linux"));
+    let can = cfg!(any(target_os = "linux", target_os = "macos"));
+    assert_eq!(isolate_requested(), can);
+    assert_eq!(agent_isolate_requested(), can);
 }

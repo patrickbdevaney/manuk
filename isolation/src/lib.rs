@@ -31,10 +31,10 @@ pub type Sock = std::os::unix::net::UnixStream;
 #[cfg(not(unix))]
 pub type Sock = std::net::TcpStream;
 
-/// `Some(why)` where renderer isolation cannot run on this platform at all (it needs the Linux sandbox).
+/// `Some(why)` where renderer isolation cannot run on this platform at all (no sandbox for it yet: Windows).
 pub fn unavailable_reason() -> Option<&'static str> {
-    (!cfg!(target_os = "linux")).then_some(
-        "renderer isolation is unavailable on this platform (the sandbox is Linux-only); running in-process",
+    (!cfg!(any(target_os = "linux", target_os = "macos"))).then_some(
+        "renderer isolation is unavailable on this platform (the sandbox is Linux and macOS only); running in-process",
     )
 }
 
@@ -297,7 +297,13 @@ impl Renderer {
         unsafe {
             cmd.pre_exec(move || {
                 // Put the socket at fd 3 (dup2 clears CLOEXEC on the new fd); every other fd is CLOEXEC in Rust.
-                if libc::dup2(cfd, 3) < 0 {
+                // `dup2(3, 3)` would leave CLOEXEC set and exec would close the socket: clear it instead.
+                let rc = if cfd == 3 {
+                    libc::fcntl(3, libc::F_SETFD, 0)
+                } else {
+                    libc::dup2(cfd, 3)
+                };
+                if rc < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 Ok(())
@@ -1129,7 +1135,8 @@ pub fn requested_given(env: Option<&str>, unavailable: Option<&str>, on_by_defau
 
 /// Whether GUI tabs run in per-site sandboxed renderers. On by default where the sandbox works (Linux with
 /// Landlock); `MANUK_ISOLATE=0` opts out, `MANUK_ISOLATE=1` forces it (and fails loudly if it cannot be done).
-/// Off Linux it is always false, with a warning unless opted out.
+/// On macOS it is opt-in (`MANUK_ISOLATE=1`); where there is no sandbox it is always false, with a warning unless
+/// opted out.
 pub fn isolate_requested() -> bool {
     let unavailable = unavailable_reason();
     requested_given(

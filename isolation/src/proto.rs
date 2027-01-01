@@ -449,6 +449,10 @@ pub struct ProbeReport {
     pub udp_socket: Result<(), String>,
     pub unix_socket: Result<(), String>,
     pub exec: Result<(), String>,
+    pub tcp_bind: Result<(), String>,
+    pub udp_send: Result<(), String>,
+    /// Connect to a Unix socket at the probed path.
+    pub unix_connect: Result<(), String>,
     pub broker_socket_still_works: bool,
 }
 

@@ -217,6 +217,12 @@ jobs:
         env:
           CI_LOG_DIR: ci-logs
         run: bash scripts/ci-run.sh "default build (${{ matrix.os }})" cargo build --workspace
+      # FL.S1.f.a: the renderer escape tests under the macOS Seatbelt profile (red control: ci/sandbox-mutant).
+      - name: renderer sandbox escape tests (macos)
+        if: matrix.os == 'macos-latest'
+        env:
+          CI_LOG_DIR: ci-logs
+        run: bash scripts/ci-run.sh "sandbox escape (macos)" cargo test -p manuk-isolation --test escape --test default_on
       - name: upload build logs (public API lists artifacts even when job logs are 403)
         if: always()
         uses: actions/upload-artifact@v4

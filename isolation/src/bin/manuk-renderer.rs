@@ -196,6 +196,17 @@ fn raw_sockets() -> [Result<(), String>; 3] {
     ]
 }
 
+/// Connect to the Unix socket at `path`.
+#[cfg(unix)]
+fn raw_unix_connect(path: &str) -> Result<(), String> {
+    errstr(std::os::unix::net::UnixStream::connect(path))
+}
+
+#[cfg(not(unix))]
+fn raw_unix_connect(_path: &str) -> Result<(), String> {
+    Err("unsupported".into())
+}
+
 #[cfg(not(unix))]
 fn raw_sockets() -> [Result<(), String>; 3] {
     std::array::from_fn(|_| Err("unsupported".into()))
@@ -210,7 +221,19 @@ fn probe(file: &str, host: &str, broker_ok: bool) -> ProbeReport {
         tcp_connect: raw_connect(host),
         udp_socket,
         unix_socket,
-        exec: errstr(std::process::Command::new("/bin/true").status()),
+        exec: errstr(
+            std::process::Command::new(if cfg!(target_os = "macos") {
+                "/usr/bin/true"
+            } else {
+                "/bin/true"
+            })
+            .status(),
+        ),
+        tcp_bind: errstr(std::net::TcpListener::bind("127.0.0.1:0")),
+        udp_send: errstr(
+            std::net::UdpSocket::bind("127.0.0.1:0").and_then(|s| s.send_to(b"x", host)),
+        ),
+        unix_connect: raw_unix_connect(file),
         broker_socket_still_works: broker_ok,
     }
 }

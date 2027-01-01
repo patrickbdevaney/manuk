@@ -1,0 +1,46 @@
+name: sandbox-legs (non-publishing)
+
+# ── FL.S1.f.a: the renderer escape tests on a REAL macOS runner (the loop host cannot run one).
+#
+# Push a commit to `ci/sandbox` (expect green) or `ci/sandbox-mutant` (the profile is opened to `allow default`;
+# expect red: the gate can fail). On main the same tests run in ci.yml's cross-platform macOS job. The loop host has no API token,
+# so results are read from the public check-run annotations (scripts/ci-run.sh emits them).
+
+on:
+  push:
+    branches: [ci/sandbox, ci/sandbox-mutant]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  macos:
+    name: escape tests (macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: fetch pinned SpiderMonkey (sha256 pin; exports MOZJS_ARCHIVE)
+        shell: bash
+        run: MOZJS_TRIPLE=aarch64-apple-darwin ./scripts/mozjs-fetch.sh
+      - name: "MUTANT - open the Seatbelt profile (the gate must go red)"
+        if: github.ref_name == 'ci/sandbox-mutant'
+        run: |
+          sed -i '' 's/^(deny default)$/(allow default)/; /^(deny file-read\* /d' isolation/src/sandbox.rs
+          grep -n 'allow default' isolation/src/sandbox.rs
+      - name: escape tests
+        run: |
+          bash scripts/ci-run.sh "sandbox escape (macos)" \
+            cargo test -p manuk-isolation --test escape --test default_on -- --nocapture --test-threads=1
+      # Annotations are the one thing readable without a token: publish the probe results either way.
+      - name: report the probe results
+        if: success()
+        run: |
+          cargo test -p manuk-isolation --test escape -- --nocapture --test-threads=1 2>&1 \
+            | grep -E '^sandboxed |^test ' | while IFS= read -r l; do echo "::notice title=escape (macos)::$l"; done

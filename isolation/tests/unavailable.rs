@@ -1,4 +1,4 @@
-//! FL.S1.d: off Linux, isolation reports "unavailable" and everything runs in-process. CI runs this on Windows. One
+//! FL.S1.d: where there is no sandbox (Windows), isolation reports "unavailable" and everything runs in-process. CI runs this on Windows. One
 //! test in its own binary: it edits the process environment.
 
 use manuk_isolation::{
@@ -6,7 +6,7 @@ use manuk_isolation::{
 };
 
 #[test]
-fn isolation_is_unavailable_off_linux() {
+fn isolation_is_unavailable_without_a_sandbox() {
     // The decision, for an unavailable platform, on any host: never isolate, whatever was asked.
     for env in [None, Some("0"), Some("1")] {
         for by_default in [false, true] {
@@ -18,11 +18,11 @@ fn isolation_is_unavailable_off_linux() {
     assert!(!requested_given(Some("0"), None, true));
 
     // This host.
-    let linux = cfg!(target_os = "linux");
-    assert_eq!(unavailable_reason().is_none(), linux);
+    let can = cfg!(any(target_os = "linux", target_os = "macos"));
+    assert_eq!(unavailable_reason().is_none(), can);
     std::env::set_var("MANUK_ISOLATE", "1");
-    assert_eq!(isolate_requested(), linux);
-    assert_eq!(agent_isolate_requested(), linux);
+    assert_eq!(isolate_requested(), can);
+    assert_eq!(agent_isolate_requested(), can);
     #[cfg(not(unix))]
     {
         let e = manuk_isolation::Renderer::spawn(std::path::Path::new("x"), "a.example")

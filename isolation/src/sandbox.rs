@@ -1,4 +1,4 @@
-//! Renderer sandbox (Linux): Landlock for files (+ TCP bind/connect on ABI>=4) and a seccomp-bpf denylist for
+//! Renderer sandbox. macOS: a Seatbelt profile (`mod mac`, deny by default). Linux: Landlock for files (+ TCP bind/connect on ABI>=4) and a seccomp-bpf denylist for
 //! sockets, exec and the kernel-attack-surface syscalls. Must run before the process creates any thread
 //! (Landlock has no TSYNC; the filter is installed with TSYNC anyway).
 //!
@@ -424,8 +424,77 @@ mod imp {
 #[cfg(target_os = "linux")]
 pub use imp::{allowed, enter, enter_partial, PROBE_UNLISTED, READ_ROOTS};
 
-/// Whether this kernel can sandbox a renderer (Linux with Landlock), asked from the parent without restricting it.
-/// False on a kernel before 5.13, with Landlock off, or in a container that blocks the syscall.
+/// FL.S1.f.a: the macOS profile. Deny by default: no network, no exec or fork, no mach services, and file reads only
+/// of the system roots the renderer needs (fonts, libraries, time zone). `sandbox_init` is deprecated by Apple but is
+/// what Chrome and Firefox confine their renderers with.
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::Outcome;
+    use std::ffi::{CStr, CString};
+    use std::os::raw::{c_char, c_int};
+
+    extern "C" {
+        fn sandbox_init(profile: *const c_char, flags: u64, errorbuf: *mut *mut c_char) -> c_int;
+        fn sandbox_free_error(errorbuf: *mut c_char);
+    }
+
+    // Later rules win. `/System/Volumes/Data` is the user data volume (so `/System/Volumes/Data/Users/x` IS `~x`):
+    // it must be taken back out of the `/System` grant. The cryptexes there hold the OS's own libraries.
+    const PROFILE: &str = r#"(version 1)
+(deny default)
+(allow sysctl-read)
+(allow signal (target self))
+(allow file-read*
+    (literal "/")
+    (subpath "/System")
+    (subpath "/usr/lib")
+    (subpath "/usr/share")
+    (subpath "/Library/Fonts")
+    (subpath "/private/var/db/timezone")
+    (literal "/private/etc/localtime")
+    (literal "/dev/null")
+    (literal "/dev/random")
+    (literal "/dev/urandom"))
+(allow file-read-metadata (literal "/etc") (literal "/var") (literal "/tmp"))
+(deny file-read* (subpath "/System/Volumes"))
+(allow file-read* (subpath "/System/Volumes/Preboot/Cryptexes"))
+(allow file-write-data (literal "/dev/null"))
+"#;
+
+    pub fn enter() -> Outcome {
+        let profile = CString::new(PROFILE).expect("no NUL in the profile");
+        let mut err: *mut c_char = std::ptr::null_mut();
+        // flags 0: `profile` is the profile's text, not the name of a built-in one.
+        if unsafe { sandbox_init(profile.as_ptr(), 0, &mut err) } == 0 {
+            return Outcome::Enforced {
+                landlock_abi: 0,
+                net_rules: true,
+            };
+        }
+        let why = if err.is_null() {
+            "unknown error".to_string()
+        } else {
+            let s = unsafe { CStr::from_ptr(err) }
+                .to_string_lossy()
+                .into_owned();
+            unsafe { sandbox_free_error(err) };
+            s
+        };
+        Outcome::Unsupported(format!("sandbox_init: {why}"))
+    }
+
+    /// The Linux gate's mutation seam has no halves here: one profile covers files and network.
+    pub fn enter_partial(_landlock_on: bool, _seccomp_on: bool) -> Outcome {
+        enter()
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub use mac::{enter, enter_partial};
+
+/// Whether GUI tabs may be isolated **by default**: a Linux kernel with Landlock, asked from the parent without
+/// restricting it. False on a kernel before 5.13, with Landlock off, or in a container that blocks the syscall.
+/// macOS is false until its tabs have the parity Linux has; `MANUK_ISOLATE=1` opts in there.
 pub fn supported() -> bool {
     #[cfg(target_os = "linux")]
     {
@@ -438,14 +507,12 @@ pub fn supported() -> bool {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn enter() -> Outcome {
-    Outcome::Unsupported(
-        "renderer sandbox is Linux-only (Windows/macOS profiles are Part IV items)".into(),
-    )
+    Outcome::Unsupported("renderer sandbox exists on Linux and macOS only".into())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub fn enter_partial(_landlock_on: bool, _seccomp_on: bool) -> Outcome {
     enter()
 }
