@@ -25,7 +25,7 @@ someone's everyday browser.
 
 Every comparison is against pinned Chrome 145.0.7632.116 driven the usual ways (a Chrome-backed MCP server, Playwright
 MCP), with three runs per number, reported as a min-max band, and the bars written before the runs. A difference inside
-the band is not counted as a difference. Figures as of 2026-12-30.
+the band is not counted as a difference. Figures as of 2027-01-01.
 
 | at a glance | Manuk engine | Chrome-driven |
 |---|---|---|
@@ -89,7 +89,10 @@ per node (peak anonymous memory on a heavy page 47.7 to 34.8 MB). Since then, in
 compiled only when first fired or read, and the previous page snapshot is freed before the next is built: on a page
 with 1,500 inline handlers, five agents went from 35.5 to 33.8 MB each. An action on a page with nothing queued now
 settles in 0.17 ms instead of 1.9 ms, and waiting for text that can no longer appear on an idle page returns in 0.11 s
-instead of running out a 15 s timeout. A three-run check on the newer build (2026-12-30) read **7.5 ms** [6.3-7.7] p50
+instead of running out a 15 s timeout. Since the last refresh, text runs that look alike share one style record, so
+layout boxes on a 1,500-row page take 1.40 MB instead of 1.90 MB, and hover, press and click build their page geometry
+map only when a handler asks for it (on the same page, a click with hover events went from 4.31 to 2.56 ms and a
+pointer press-release pair from 2.07 to 0.58 ms). A three-run check on the newer build (2026-12-30) read **7.5 ms** [6.3-7.7] p50
 per call against Lightpanda's 3.5 ms, about 2.1x, and 5.7 ms with a 50 ms think gap before each call
 ([`docs/sprint/fl/fl0ac/README.md`](docs/sprint/fl/fl0ac/README.md)); the banded headline above stays until a full
 re-band confirms it. The p95 is still about 400 ms against Lightpanda's 13 ms.
@@ -120,7 +123,13 @@ Fastmail, PyPI and developer.chrome.com), not yet re-banded. Since then login.li
 turned usable in three-run checks, walmart.com and tiktok.com went from a blank page to rendering their content, and
 several cascade fixes landed across sites: `@import` now cascades under its media and layer conditions, inline SVG
 resolves `var()` and `currentColor`, a stylesheet's relative `url()` resolves against the sheet, and variable webfonts
-render bold. The target is broken at or below 5%, and that is
+render bold. The newest round added the shadow DOM boundary to the cascade (`:host`, `::slotted`, scoped and adopted
+stylesheets, with Chrome's values as the reference), eight rendering fixes found on PyPI and Fastmail (PyPI now scores
+usable in three of three runs with its search box and fonts in place), grid rows sized at their column's width
+(tiktok.com's cards now stack and paint 105-177 words, up from 56-107), and retries for plain-http connects and for
+servers that hang up before answering a GET, which stopped search.yahoo.com from failing. In the GUI, the window now
+tells the page about pointer moves, so hover and fade-in menus open, and a sandboxed tab fetches its scripts and
+stylesheets in parallel (five scripts held one second each load in 1.1 s instead of 5.1 s). The target is broken at or below 5%, and that is
 the main human-browser work. On the 100-task human usability suite (read and scroll, open menus, search, fill forms,
 follow links, play video), driven through the GUI input path, about a quarter of tasks pass today. The GUI now performs
 script navigations, form submits and history changes after every page event, and the window title and address follow
@@ -152,8 +161,9 @@ tasks went from 0/3 to 3/3. Open targets and every limit:
   `manuk`, and the current release download ships only `manuk`, so it runs in-process. Isolated tabs do not yet play
   media, fill or save passwords, feed screen readers, host the in-window agent, follow `<meta refresh>` or update the
   address bar on `history.pushState`. Agent sessions (`manuk-mcp`, `agent-run`) opt in with `MANUK_ISOLATE=1`; the
-  40-task suite passes the same in isolated mode. Off Linux, isolation reports itself unavailable and tabs run
-  in-process. 10 fuzz targets run nightly and have found and fixed crashes in media
+  40-task suite passes the same in isolated mode. On macOS, `MANUK_ISOLATE=1` now runs renderers under a Seatbelt
+  sandbox whose escape test runs in CI; on Windows the renderer process and its broker channel work, with the sandbox
+  still to come, so isolation there reports itself unavailable and tabs run in-process. 10 fuzz targets run nightly and have found and fixed crashes in media
   demuxing, audio headers, URL policy and CSS parsing.
 - **Agent safety.** Origin grants, refusal of private network addresses, cross-origin value tracking, keyring-backed
   secrets that never enter the model's context, and withholding of text a person cannot see. On the hidden-instruction
@@ -382,12 +392,17 @@ bar; the bars are in [`docs/research/FINISH-LINE.md`](docs/research/FINISH-LINE.
 - Watch list: post-quantum certificates on the web PKI (Merkle Tree Certificates, ML-DSA X.509), HQC as a second KEM.
 
 **Platform and foundation**
-- Per-site renderer isolation on by default in release downloads, for agent sessions, and on Windows and macOS.
+- Per-site renderer isolation on by default in release downloads, for agent sessions, and on Windows and macOS (the
+  macOS sandbox is in as opt-in; Windows has the renderer process and a stall detector, with the sandbox next).
 - Windows and macOS release builds (Linux x86_64 is the supported platform today; Windows now builds in CI, without
   renderer isolation).
 - Our own JavaScript engine: a Rust engine with register bytecode, 5.9x to 50x the speed of Boa and ahead of SpiderMonkey's interpreter
-  on 3 of 4 kernels, with regular expressions, complete ES5 syntax and UTF-16 strings now in. It passes 17.3% of
-  executed test262 tests at the pinned revision today (up from 13.7%, with no test lost), with staged bars of 50%, 89%, 95% and 97% before it ships in the GUI, selectable per context alongside
+  on 3 of 4 kernels. Since the last refresh it gained classes (including private members and subclassing built-ins),
+  generators, async functions and `for await`, destructuring, `let`/`const`, arrow functions, template literals,
+  symbols and iterators, `eval`, `with` and strict-mode rules, and it now runs all 19 of the engine's own startup
+  scripts. It passes **75.2%** of executed test262 tests at the pinned revision (31,791 of 42,265, up from 17.3%, with
+  no test lost), past the first staged bar of 50%, and 93.6% of the ES5 core (7,570 of 8,088). Building a fresh
+  JavaScript realm takes 65 ms, down from 119 ms, against SpiderMonkey's 37 ms. The next bars are 89%, 95% and 97% before it ships in the GUI, selectable per context alongside
   SpiderMonkey on a measured security-versus-speed policy.
 - More WebDriver BiDi modules, and testing with Puppeteer, Selenium and Playwright's BiDi channel.
 
