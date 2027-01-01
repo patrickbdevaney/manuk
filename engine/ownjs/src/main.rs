@@ -56,6 +56,12 @@ fn main() {
             std::process::exit(3);
         }
     }
+    // test262's async harness reports through `print`
+    vm.define_host_fn("print", |vm, _this, args| {
+        let text: Vec<String> = args.iter().map(|a| vm.to_string(*a)).collect();
+        println!("{}", text.join(" "));
+        Ok(ownjs::value::UNDEF)
+    });
     let t = Instant::now();
     let mut r = vm.eval(&src);
     if let (Ok(_), Some(e)) = (&r, a.get(2)) {

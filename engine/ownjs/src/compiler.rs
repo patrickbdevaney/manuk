@@ -445,6 +445,50 @@ pub enum Op {
     BindThisOnce {
         s: u16,
     },
+    /// suspend the generator / async frame, handing out r[v]. On resume r[d] is the sent value and r[d+1] the
+    /// completion (0 next, 1 return, 2 throw). `kind`: 1 yield, 2 await, 3 yield an iterator result as is, 4 start
+    Yield {
+        d: u16,
+        v: u16,
+        kind: u8,
+    },
+    /// throw r[d] if the generator was resumed with `throw`
+    ResumeThrow {
+        d: u16,
+    },
+    /// d = async iterator of r[o] (a sync one is wrapped), d+1 = its `next`
+    GetAsyncIter {
+        d: u16,
+        o: u16,
+    },
+    /// one `yield*` step: call next / throw / return of the iterator at `it` with r[d]; the result goes to r[d]
+    DelegCall {
+        d: u16,
+        it: u16,
+    },
+    /// inspect the (awaited) result of `DelegCall`: r[d+1] = 0 go on yielding, 1 done, 2 done by `return`
+    DelegDone {
+        d: u16,
+        it: u16,
+        asynch: bool,
+    },
+    /// `for await`: d = next() of the iterator at `it`
+    AsyncNext {
+        d: u16,
+        it: u16,
+    },
+    /// `for await`: replace the awaited iterator result r[d] by its value, or jump to t when done
+    AsyncStep {
+        d: u16,
+        it: u16,
+        t: u16,
+    },
+    /// AsyncIteratorClose of the iterator at `it`: d = what `return()` gave, to be awaited
+    AsyncClose {
+        d: u16,
+        it: u16,
+        quiet: bool,
+    },
     /// `this` in sloppy code: undefined/null become the global object, primitives are wrapped
     This {
         d: u16,
@@ -464,9 +508,14 @@ pub struct Func {
     /// the `length` property
     pub length: u16,
     pub kind: FnKind,
+    /// `GEN` | `ASYNC`
+    pub flags: u8,
 }
 
 type R<T> = Result<T, String>;
+/// `Func::flags`
+pub const GEN: u8 = 1;
+pub const ASYNC: u8 = 2;
 /// `argc` of a call whose arguments were placed by `Op::SpreadArgs` (literal argument lists stop at 200)
 pub const SPREAD: u16 = u16::MAX;
 /// A break target: a loop, a `switch` (`sw`), or a labelled non-loop statement (`block`)
@@ -482,6 +531,8 @@ struct TryCtx {
     fin: Option<Rc<Vec<Stmt>>>,
     /// a for-of loop: the iterator register to close
     close: Option<u16>,
+    /// `close` is the iterator of a `for await`
+    close_async: bool,
     /// number of enclosing loops when the try began
     loops: usize,
 }
@@ -506,6 +557,7 @@ struct Fs {
     lex: HashMap<String, Lex>,
     /// number of block environments between `env_reg` and the function's own one
     depth: u16,
+    flags: u8,
 }
 #[derive(Clone, Copy)]
 struct Lex {
@@ -580,6 +632,12 @@ fn walk_expr(e: &Expr, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             walk_expr(c, refs, kids);
         }
         Expr::Update { target, .. } => walk_expr(target, refs, kids),
+        Expr::Yield(a, _) => {
+            if let Some(a) = a {
+                walk_expr(a, refs, kids);
+            }
+        }
+        Expr::Await(a) => walk_expr(a, refs, kids),
         Expr::Num(_)
         | Expr::Str(_)
         | Expr::Bool(_)
@@ -783,6 +841,8 @@ pub fn compile_script(vm: &mut Vm, body: &[Stmt]) -> R<u32> {
         kind: FnKind::Plain,
         home: None,
         no_args: false,
+        is_gen: false,
+        is_async: false,
     };
     let mut info = HashMap::new();
     let mut blocks = HashSet::new();
@@ -982,7 +1042,8 @@ impl<'a> Cx<'a> {
             | Op::JLeI { t, .. }
             | Op::JNLtI { t, .. }
             | Op::JNLeI { t, .. }
-            | Op::IterNext { t, .. } => *t = t16,
+            | Op::IterNext { t, .. }
+            | Op::AsyncStep { t, .. } => *t = t16,
             o => return Err(format!("patch non-jump {:?}", o)),
         }
         Ok(())
@@ -1018,6 +1079,7 @@ impl<'a> Cx<'a> {
             tries: vec![],
             lex: HashMap::new(),
             depth: 0,
+            flags: if def.is_gen { GEN } else { 0 } | if def.is_async { ASYNC } else { 0 },
         };
         let mut copies = vec![];
         let cap_idx = |fs: &mut Fs, n: &str| -> Option<u16> {
@@ -1157,9 +1219,17 @@ impl<'a> Cx<'a> {
         for fd in &funcs {
             self.instantiate(fd)?;
         }
-        for s in body {
+        // a generator runs its parameter initializers when called, then stops
+        let start = (def.is_gen).then(|| crate::scope::directives(body) + def.defaults);
+        for (i, s) in body.iter().enumerate() {
+            if start == Some(i) {
+                self.initial_yield()?;
+            }
             self.stmt(s)?;
             self.f().next = self.f().base;
+        }
+        if start.map_or(false, |at| at >= body.len()) {
+            self.initial_yield()?;
         }
         self.emit(Op::RetUndef);
         let fs = self.fns.pop().unwrap();
@@ -1177,9 +1247,136 @@ impl<'a> Cx<'a> {
                 arrow: def.arrow,
                 length: def.length as u16,
                 kind: def.kind,
+                flags: fs.flags,
             },
             fs.code,
         ))
+    }
+    fn initial_yield(&mut self) -> R<()> {
+        let d = self.temps(2)?;
+        self.emit(Op::Yield { d, v: d, kind: 4 });
+        self.reset_temps();
+        Ok(())
+    }
+    /// `await r[v]`: the register that receives the result
+    fn await_reg(&mut self, v: u16) -> R<u16> {
+        let d = self.temps(2)?;
+        self.emit(Op::Yield { d, v, kind: 2 });
+        self.emit(Op::ResumeThrow { d });
+        Ok(d)
+    }
+    fn is_async_gen(&mut self) -> bool {
+        self.f().flags == GEN | ASYNC
+    }
+    /// return r[r] from the middle of an expression, running the enclosing `finally` blocks
+    fn return_reg(&mut self, r: u16) -> R<()> {
+        self.unwind_tries(0)?;
+        self.emit(Op::Ret { r });
+        Ok(())
+    }
+    /// move a value computed above the live temporaries into `dst`, or into a temporary of its own
+    fn keep_value(&mut self, dst: Option<u16>, r: u16) -> R<u16> {
+        let d = match dst {
+            Some(d) => d,
+            None => self.temp()?,
+        };
+        if d != r {
+            self.emit(Op::Move { d, s: r });
+        }
+        Ok(d)
+    }
+    /// `yield v`
+    fn yield_value(&mut self, arg: Option<&Expr>) -> R<u16> {
+        let v = match arg {
+            Some(a) => self.expr(a, None)?,
+            None => {
+                let t = self.temp()?;
+                self.emit(Op::LoadUndef { d: t });
+                t
+            }
+        };
+        let asynch = self.is_async_gen();
+        let v = if asynch { self.await_reg(v)? } else { v };
+        let d = self.temps(2)?;
+        self.emit(Op::Yield { d, v, kind: 1 });
+        self.emit(Op::ResumeThrow { d });
+        // resumed by `return()`: d+1 is 1
+        let go_on = self.emit(Op::JmpF { c: d + 1, t: 0 });
+        let r = if asynch { self.await_reg(d)? } else { d };
+        self.return_reg(r)?;
+        self.patch_here(vec![go_on])?;
+        Ok(d)
+    }
+    /// `yield* arg`
+    fn yield_star(&mut self, arg: &Expr) -> R<u16> {
+        let asynch = self.is_async_gen();
+        let it = self.temps(2)?;
+        let st = self.temps(2)?;
+        let o = self.expr(arg, None)?;
+        if asynch {
+            self.emit(Op::GetAsyncIter { d: it, o });
+        } else {
+            self.emit(Op::GetIter { d: it, o });
+        }
+        self.emit(Op::LoadUndef { d: st });
+        self.emit(Op::LoadInt { d: st + 1, i: 0 });
+        let keep = self.f().next;
+        let top = self.here();
+        self.emit(Op::DelegCall { d: st, it });
+        if asynch {
+            let w = self.await_reg(st)?;
+            self.emit(Op::Move { d: st, s: w });
+            self.f().next = keep;
+        }
+        self.emit(Op::DelegDone { d: st, it, asynch });
+        let go_on = self.emit(Op::JmpF { c: st + 1, t: 0 });
+        let done = self.emit(Op::JLtI {
+            a: st + 1,
+            i: 2,
+            t: 0,
+        });
+        self.return_reg(st)?;
+        self.patch_here(vec![go_on])?;
+        let kind = if asynch { 1 } else { 3 };
+        self.emit(Op::Yield { d: st, v: st, kind });
+        if asynch {
+            // `return(x)` awaits x before the delegate sees it
+            let t = self.temps(2)?;
+            self.emit(Op::LoadInt { d: t, i: 1 });
+            self.emit(Op::SEq {
+                d: t + 1,
+                a: st + 1,
+                b: t,
+            });
+            let skip = self.emit(Op::JmpF { c: t + 1, t: 0 });
+            let w = self.await_reg(st)?;
+            self.emit(Op::Move { d: st, s: w });
+            self.patch_here(vec![skip])?;
+            self.f().next = keep;
+        }
+        let back = self.emit(Op::Jmp { t: 0 });
+        self.patch(back, top)?;
+        self.patch_here(vec![done])?;
+        Ok(st)
+    }
+    /// AsyncIteratorClose, awaited; `quiet` while a throw is in flight
+    fn async_close(&mut self, it: u16, quiet: bool) -> R<()> {
+        let save = self.f().next;
+        let d = self.temp()?;
+        self.emit(Op::AsyncClose { d, it, quiet });
+        if quiet {
+            // the original error wins over whatever `return()` settles with
+            let w = self.temps(2)?;
+            self.emit(Op::Yield {
+                d: w,
+                v: d,
+                kind: 2,
+            });
+        } else {
+            self.await_reg(d)?;
+        }
+        self.f().next = save;
+        Ok(())
     }
     /// compile a function declaration and bind its name
     fn instantiate(&mut self, fd: &Rc<FuncDef>) -> R<()> {
@@ -1446,11 +1643,14 @@ impl<'a> Cx<'a> {
                 }
             }
             Stmt::Return(e) => match e {
-                Some(Expr::Cond(..)) if self.f().tries.is_empty() => {
+                Some(Expr::Cond(..)) if self.f().tries.is_empty() && !self.is_async_gen() => {
                     self.ret_branches(e.as_ref().unwrap())?;
                 }
                 Some(e) => {
                     let mut r = self.expr(e, None)?;
+                    if self.is_async_gen() {
+                        r = self.await_reg(r)?;
+                    }
                     if !self.f().tries.is_empty() {
                         // a finally block may reassign the variable being returned: return the value as computed
                         let t = self.temp()?;
@@ -1615,10 +1815,20 @@ impl<'a> Cx<'a> {
             }
             Stmt::ForOf(_, target, obj, body) => {
                 let saved_base = self.f().base;
-                let it = self.temps(2)?;
+                // (`for await` keeps `next` aside in a third register while a step is in flight)
+                let awaits = matches!(obj, Expr::Unary("forawait", _));
+                let it = self.temps(if awaits { 3 } else { 2 })?;
                 let rexc = self.temp()?;
+                let obj = match obj {
+                    Expr::Unary("forawait", o) => &**o,
+                    o => o,
+                };
                 let o = self.expr(obj, None)?;
-                self.emit(Op::GetIter { d: it, o });
+                if awaits {
+                    self.emit(Op::GetAsyncIter { d: it, o });
+                } else {
+                    self.emit(Op::GetIter { d: it, o });
+                }
                 self.f().next = rexc + 1;
                 self.f().base = rexc + 1;
                 // a throw from the loop variable or the body closes the iterator
@@ -1627,12 +1837,22 @@ impl<'a> Cx<'a> {
                 self.f().tries.push(TryCtx {
                     fin: None,
                     close: Some(it),
+                    close_async: awaits,
                     loops,
                 });
                 self.push_loop(false);
                 let top = self.here();
                 let kr = self.temp()?;
-                let done = self.emit(Op::IterNext { d: kr, it, t: 0 });
+                let done = if awaits {
+                    self.emit(Op::AsyncNext { d: kr, it });
+                    let w = self.await_reg(kr)?;
+                    let done = self.emit(Op::AsyncStep { d: w, it, t: 0 });
+                    self.emit(Op::Move { d: kr, s: w });
+                    self.f().next = kr + 1;
+                    done
+                } else {
+                    self.emit(Op::IterNext { d: kr, it, t: 0 })
+                };
                 self.assign_from(target, kr)?;
                 self.reset_temps();
                 self.stmt(body)?;
@@ -1649,14 +1869,22 @@ impl<'a> Cx<'a> {
                 if !l.breaks.is_empty() {
                     self.patch_here(l.breaks)?;
                     self.emit(Op::TryLeave);
-                    self.emit(Op::IterClose { it, quiet: false });
+                    if awaits {
+                        self.async_close(it, false)?;
+                    } else {
+                        self.emit(Op::IterClose { it, quiet: false });
+                    }
                     to_end.push(self.emit(Op::Jmp { t: 0 }));
                 }
                 self.patch_here(vec![done])?;
                 self.emit(Op::TryLeave);
                 to_end.push(self.emit(Op::Jmp { t: 0 }));
                 self.patch_here(vec![enter])?;
-                self.emit(Op::IterClose { it, quiet: true });
+                if awaits {
+                    self.async_close(it, true)?;
+                } else {
+                    self.emit(Op::IterClose { it, quiet: true });
+                }
                 self.emit(Op::Throw { r: rexc });
                 self.patch_here(to_end)?;
                 self.f().base = saved_base;
@@ -1988,7 +2216,11 @@ impl<'a> Cx<'a> {
             let ctx = self.f().tries.pop().unwrap();
             self.emit(Op::TryLeave);
             if let Some(it) = ctx.close {
-                self.emit(Op::IterClose { it, quiet: false });
+                if ctx.close_async {
+                    self.async_close(it, false)?;
+                } else {
+                    self.emit(Op::IterClose { it, quiet: false });
+                }
             }
             if let Some(fin) = ctx.fin.clone() {
                 self.inline_block(&fin)?;
@@ -2027,6 +2259,7 @@ impl<'a> Cx<'a> {
         self.f().tries.push(TryCtx {
             fin: finp.clone(),
             close: None,
+            close_async: false,
             loops,
         });
         self.block_body(block)?;
@@ -2045,6 +2278,7 @@ impl<'a> Cx<'a> {
                 self.f().tries.push(TryCtx {
                     fin: finp.clone(),
                     close: None,
+                    close_async: false,
                     loops,
                 });
             }
@@ -2276,6 +2510,22 @@ impl<'a> Cx<'a> {
                 let d = d!();
                 self.emit(Op::LoadNull { d });
                 Ok(d)
+            }
+            Expr::Yield(a, delegate) => {
+                let save = self.f().next;
+                let r = match (a, delegate) {
+                    (Some(a), true) => self.yield_star(a)?,
+                    (a, _) => self.yield_value(a.as_deref())?,
+                };
+                self.f().next = save;
+                self.keep_value(dst, r)
+            }
+            Expr::Await(a) => {
+                let save = self.f().next;
+                let v = self.expr(a, None)?;
+                let r = self.await_reg(v)?;
+                self.f().next = save;
+                self.keep_value(dst, r)
             }
             Expr::NewTarget => {
                 let d = d!();

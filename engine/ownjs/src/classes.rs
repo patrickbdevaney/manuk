@@ -47,6 +47,8 @@ fn function(
         kind,
         home,
         no_args: false,
+        is_gen: false,
+        is_async: false,
     }
 }
 /// a field initializer or static block: a method whose body may not say `arguments`

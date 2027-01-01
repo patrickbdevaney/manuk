@@ -3352,6 +3352,7 @@
   - L102 · FL.J1.1: Proxy, new.target, Date, Promise, typed arrays (all 19 preludes run)
   - L110 · FL.J1.d.f: destructuring
   - L116 · FL.J1.d.g: classes
+  - L125 · FL.J1.d.h: generators and async functions
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4236,4 +4237,4 @@
 
 
 ---
-3259 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3260 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

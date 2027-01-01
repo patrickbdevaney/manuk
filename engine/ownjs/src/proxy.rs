@@ -280,7 +280,7 @@ impl Vm {
             Kind::Native(n) => f == self.symbol_ctor || !self.methods.contains(&n),
             Kind::Func(n) | Kind::Closure(n, _) => {
                 let f = &self.funcs[n as usize];
-                !f.arrow && f.kind != FnKind::Method
+                !f.arrow && f.flags == 0 && f.kind != FnKind::Method
             }
             Kind::Proxy(t, _) => self.is_constructor(t),
             _ => false,

@@ -12,6 +12,13 @@ pub struct Parser {
     hidden: u32,
     /// `super.x` / `super[x]` seen so far: an object method that uses one needs a home object
     supers: u32,
+    /// inside a generator / async function: `yield` / `await` are operators
+    in_gen: bool,
+    in_async: bool,
+    /// `yield`s and `await`s parsed so far: parameter lists may not add to it
+    suspends: u32,
+    /// inside a class: `yield` is reserved, parameter names are unique
+    strict: bool,
 }
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
@@ -116,6 +123,13 @@ fn name_fn(e: &mut Expr, name: &str) {
         _ => {}
     }
 }
+fn unique_params(params: &[String], rest: &Option<String>) -> R<()> {
+    let mut seen = std::collections::HashSet::new();
+    match params.iter().chain(rest).find(|n| !seen.insert(n.as_str())) {
+        Some(_) => Err("SyntaxError: Duplicate parameter name not allowed in this context".into()),
+        None => Ok(()),
+    }
+}
 impl Parser {
     fn new(t: Vec<Token>, hidden: u32) -> Parser {
         let mut close = vec![u32::MAX; t.len()];
@@ -138,6 +152,10 @@ impl Parser {
             close,
             hidden,
             supers: 0,
+            in_gen: false,
+            in_async: false,
+            suspends: 0,
+            strict: false,
         }
     }
     fn peek(&self) -> &Tok {
@@ -179,9 +197,22 @@ impl Parser {
             Err(format!("expected '{}' but found {:?}", s, self.peek()))
         }
     }
+    /// `yield` / `await` are not names inside a generator / async function
+    fn reserved_here(&self, s: &str) -> R<()> {
+        if ((self.in_gen || self.strict) && s == "yield") || (self.in_async && s == "await") {
+            return Err(format!(
+                "SyntaxError: '{}' is not a valid identifier here",
+                s
+            ));
+        }
+        Ok(())
+    }
     fn ident(&mut self) -> R<String> {
         match self.next() {
-            Tok::Ident(s) => Ok(s),
+            Tok::Ident(s) => {
+                self.reserved_here(&s)?;
+                Ok(s)
+            }
             t => Err(format!("expected identifier, found {:?}", t)),
         }
     }
@@ -226,23 +257,75 @@ impl Parser {
         self.p += 1;
         Ok(v)
     }
-    fn func(&mut self, need_name: bool) -> R<Rc<FuncDef>> {
-        let name = if let Tok::Ident(_) = self.peek() {
-            Some(self.ident()?)
-        } else if need_name {
-            return Err("function name expected".into());
-        } else {
-            None
+    /// a function after `function`
+    fn func(&mut self, need_name: bool, is_async: bool) -> R<Rc<FuncDef>> {
+        let is_gen = self.eat_p("*");
+        let name = match self.peek() {
+            Tok::Ident(_) if need_name => Some(self.ident()?),
+            Tok::Ident(_) => {
+                // the name of a function expression follows its own rules, not the enclosing ones
+                let saved = (self.in_gen, self.in_async);
+                (self.in_gen, self.in_async) = (is_gen, is_async);
+                let n = self.ident();
+                (self.in_gen, self.in_async) = saved;
+                Some(n?)
+            }
+            _ if need_name => return Err("function name expected".into()),
+            _ => None,
         };
-        self.func_rest(name)
+        self.func_rest(name, is_gen, is_async)
     }
     /// parameter list and body, from the `(`
-    fn func_rest(&mut self, name: Option<String>) -> R<Rc<FuncDef>> {
-        let (params, rest, inits, length) = self.params()?;
-        let body = self.func_body()?;
-        Ok(Self::func_def(
-            name, params, rest, inits, length, body, false,
-        ))
+    fn func_rest(&mut self, name: Option<String>, is_gen: bool, is_async: bool) -> R<Rc<FuncDef>> {
+        let saved = (self.in_gen, self.in_async);
+        (self.in_gen, self.in_async) = (is_gen, is_async);
+        let out = (|p: &mut Parser| {
+            let before = p.suspends;
+            let (params, rest, inits, length) = p.params()?;
+            if p.suspends != before {
+                return Err("SyntaxError: yield/await is not allowed in formal parameters".into());
+            }
+            let body = p.func_body()?;
+            p.param_errors(&params, &rest, &inits, &body, is_async)?;
+            let mut f = Self::func_def(name, params, rest, inits, length, body, false);
+            let d = Rc::make_mut(&mut f);
+            (d.is_gen, d.is_async) = (is_gen, is_async);
+            Ok(f)
+        })(self);
+        (self.in_gen, self.in_async) = saved;
+        out
+    }
+    /// the early errors that depend on the body or the kind of function; `unique`: duplicates are never allowed
+    fn param_errors(
+        &self,
+        params: &[String],
+        rest: &Option<String>,
+        inits: &[Stmt],
+        body: &[Stmt],
+        unique: bool,
+    ) -> R<()> {
+        let simple = rest.is_none() && inits.is_empty();
+        let use_strict = body[..crate::scope::directives(body)]
+            .iter()
+            .any(|s| matches!(s, Stmt::Expr(Expr::Str(t)) if t.to_lossy() == "use strict"));
+        if use_strict && !simple {
+            return Err(
+                "SyntaxError: Illegal 'use strict' directive in function with non-simple parameter list"
+                    .into(),
+            );
+        }
+        if unique || use_strict || self.strict || !simple {
+            unique_params(params, rest)?;
+        }
+        if (use_strict || self.strict)
+            && params
+                .iter()
+                .chain(rest)
+                .any(|n| n == "eval" || n == "arguments" || n == "yield")
+        {
+            return Err("SyntaxError: unexpected eval or arguments in strict mode".into());
+        }
+        Ok(())
     }
     /// The parameter names (a pattern gets a hidden one), the rest name, the statements that apply defaults and
     /// destructure (in parameter order) and the `length`.
@@ -289,6 +372,9 @@ impl Parser {
             }
             if is_rest {
                 rest = Some(n);
+                if !self.is_p(")") {
+                    return Err("SyntaxError: Rest parameter must be last formal parameter".into());
+                }
                 break;
             }
             params.push(n);
@@ -339,39 +425,88 @@ impl Parser {
             kind: FnKind::Plain,
             home: None,
             no_args: false,
+            is_gen: false,
+            is_async: false,
         })
     }
-    /// does an arrow function start here
-    fn at_arrow(&self) -> bool {
+    /// does an arrow function start at token `at`
+    fn arrow_at(&self, at: usize) -> bool {
         let arrow = |i: usize| {
             self.t
                 .get(i)
                 .map_or(false, |x| x.t == Tok::P("=>") && !x.nl)
         };
-        match self.peek() {
-            Tok::Ident(_) => arrow(self.p + 1),
-            Tok::P("(") => {
-                let c = self.close[self.p];
+        match self.t.get(at).map(|x| &x.t) {
+            Some(Tok::Ident(_)) => arrow(at + 1),
+            Some(Tok::P("(")) => {
+                let c = self.close[at];
                 c != u32::MAX && arrow(c as usize + 1)
             }
             _ => false,
         }
     }
-    fn arrow(&mut self) -> R<Expr> {
-        let (params, rest, inits, length) = if self.is_p("(") {
-            self.params()?
-        } else {
-            (vec![self.ident()?], None, vec![], 1)
+    /// does an arrow function start here
+    fn at_arrow(&self) -> bool {
+        self.arrow_at(self.p)
+    }
+    /// `async x => ...` / `async (x) => ...`
+    fn at_async_arrow(&self) -> bool {
+        self.is_word("async")
+            && self.t.get(self.p + 1).map_or(false, |x| !x.nl)
+            && self.arrow_at(self.p + 1)
+    }
+    /// is the token here `async function`
+    fn at_async_function(&self) -> bool {
+        self.is_word("async")
+            && self
+                .t
+                .get(self.p + 1)
+                .map_or(false, |x| x.t == Tok::Kw("function") && !x.nl)
+    }
+    fn arrow(&mut self, is_async: bool) -> R<Expr> {
+        let saved = (self.in_gen, self.in_async);
+        (self.in_gen, self.in_async) = (false, is_async);
+        let out = (|p: &mut Parser| {
+            let before = p.suspends;
+            let (params, rest, inits, length) = if p.is_p("(") {
+                p.params()?
+            } else {
+                (vec![p.ident()?], None, vec![], 1)
+            };
+            if p.suspends != before {
+                return Err("SyntaxError: await is not allowed in arrow parameters".into());
+            }
+            p.expect("=>")?;
+            let body = if p.is_p("{") {
+                p.func_body()?
+            } else {
+                vec![Stmt::Return(Some(p.assign()?))]
+            };
+            p.param_errors(&params, &rest, &inits, &body, true)?;
+            let mut f = Self::func_def(None, params, rest, inits, length, body, true);
+            Rc::make_mut(&mut f).is_async = is_async;
+            Ok(Expr::Func(f))
+        })(self);
+        (self.in_gen, self.in_async) = saved;
+        out
+    }
+    /// after `yield`
+    fn yield_expr(&mut self) -> R<Expr> {
+        self.suspends += 1;
+        let bare = |p: &Parser| {
+            matches!(
+                p.peek(),
+                Tok::Eof | Tok::P(")" | "]" | "}" | "," | ";" | ":" | "?")
+            ) || p.is_kw("in")
         };
-        self.expect("=>")?;
-        let body = if self.is_p("{") {
-            self.func_body()?
-        } else {
-            vec![Stmt::Return(Some(self.assign()?))]
-        };
-        Ok(Expr::Func(Self::func_def(
-            None, params, rest, inits, length, body, true,
-        )))
+        if self.is_p("?") || (self.t[self.p].nl && self.is_p("*")) {
+            return Err("SyntaxError: unexpected token after 'yield'".into());
+        }
+        if self.t[self.p].nl || bare(self) {
+            return Ok(Expr::Yield(None, false));
+        }
+        let delegate = self.eat_p("*");
+        Ok(Expr::Yield(Some(Box::new(self.assign()?)), delegate))
     }
     fn var_decl(&mut self) -> R<Stmt> {
         let mut v = vec![];
@@ -416,7 +551,11 @@ impl Parser {
             }
             Tok::Kw("function") => {
                 self.p += 1;
-                Ok(Stmt::FuncDecl(self.func(true)?))
+                Ok(Stmt::FuncDecl(self.func(true, false)?))
+            }
+            Tok::Ident(_) if self.at_async_function() => {
+                self.p += 2;
+                Ok(Stmt::FuncDecl(self.func(true, true)?))
             }
             Tok::Kw("class") => {
                 self.p += 1;
@@ -498,6 +637,7 @@ impl Parser {
                 Ok(Stmt::Empty)
             }
             Tok::Ident(name) if self.t[self.p + 1].t == Tok::P(":") => {
+                self.reserved_here(&name)?;
                 self.p += 2;
                 Ok(Stmt::Label(name, Box::new(self.body_stmt()?)))
             }
@@ -535,100 +675,20 @@ impl Parser {
             }
             Tok::Kw("for") => {
                 self.p += 1;
-                self.expect("(")?;
-                // for (var|let|const k in o / of iterable)
-                if let Tok::Kw(k @ ("var" | "let" | "const")) = self.peek().clone() {
-                    let of = matches!(&self.t.get(self.p + 2).map(|x| &x.t), Some(Tok::Ident(w)) if w == "of");
-                    let is_in = self
-                        .t
-                        .get(self.p + 2)
-                        .map_or(false, |x| x.t == Tok::Kw("in"));
-                    if matches!(self.t[self.p + 1].t, Tok::Ident(_)) && (of || is_in) {
-                        self.p += 1;
-                        let n = self.ident()?;
-                        self.p += 1;
-                        return self.for_each(k, Binding::Name(n), of);
-                    }
-                    if matches!(self.t[self.p + 1].t, Tok::P("[" | "{")) {
-                        let start = self.p;
-                        self.p += 1;
-                        let b = self.binding()?;
-                        let of = matches!(self.peek(), Tok::Ident(w) if w == "of");
-                        if of || self.is_kw("in") {
-                            self.p += 1;
-                            return self.for_each(k, b, of);
-                        }
-                        // `for (;;)` with a destructuring declaration
-                        self.p = start;
-                    }
+                let awaits = self.in_async && self.is_word("await");
+                if awaits {
+                    self.p += 1;
                 }
-                let saved = std::mem::replace(&mut self.no_in, true);
-                let init = if self.is_p(";") {
-                    Ok(None)
-                } else if self.eat_kw("var") {
-                    self.var_decl().map(|d| Some(Box::new(d)))
-                } else if self.is_kw("let") || self.is_kw("const") {
-                    let konst = self.next() == Tok::Kw("const");
-                    self.var_decl().map(|d| match d {
-                        Stmt::Var(v) => Some(Box::new(Stmt::Lexical(konst, v))),
-                        d => Some(Box::new(d)),
-                    })
-                } else {
-                    self.expr().map(|e| Some(Box::new(Stmt::Expr(e))))
-                };
-                self.no_in = saved;
-                let init = init?;
-                if matches!(self.peek(), Tok::Ident(w) if w == "of") {
-                    return match init.map(|b| *b) {
-                        Some(Stmt::Expr(t)) if matches!(t, Expr::Ident(_)) || is_ref(&t) => {
-                            self.for_of(None, t)
-                        }
-                        Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) => {
-                            let t = to_pattern(t, false)?;
-                            self.for_of(None, t)
-                        }
-                        _ => Err("SyntaxError: invalid for-of target".into()),
-                    };
-                }
-                if self.is_kw("in") {
-                    if let Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) = init.as_deref() {
-                        let t = to_pattern(t.clone(), false)?;
-                        self.p += 1;
-                        let o = self.expr()?;
-                        self.expect(")")?;
-                        let b = Box::new(self.body_stmt()?);
-                        return Ok(Stmt::ForIn(None, t, o, b));
+                let s = self.for_rest()?;
+                match (awaits, s) {
+                    (false, s) => Ok(s),
+                    (true, Stmt::ForOf(v, t, o, b)) => {
+                        self.suspends += 1;
+                        let o = Expr::Unary("forawait", Box::new(o));
+                        Ok(Stmt::ForOf(v, t, o, b))
                     }
-                    if let Some(Stmt::Expr(t)) = init.as_deref() {
-                        if (matches!(t, Expr::Ident(_)) || is_ref(&t)) {
-                            self.p += 1;
-                            let o = self.expr()?;
-                            self.expect(")")?;
-                            let b = Box::new(self.body_stmt()?);
-                            if let Some(bx) = init {
-                                if let Stmt::Expr(t) = *bx {
-                                    return Ok(Stmt::ForIn(None, t, o, b));
-                                }
-                            }
-                            unreachable!()
-                        }
-                    }
-                    return Err("invalid for-in target".into());
+                    (true, _) => Err("SyntaxError: 'for await' needs an 'of' loop".into()),
                 }
-                self.expect(";")?;
-                let cond = if self.is_p(";") {
-                    None
-                } else {
-                    Some(self.expr()?)
-                };
-                self.expect(";")?;
-                let upd = if self.is_p(")") {
-                    None
-                } else {
-                    Some(self.expr()?)
-                };
-                self.expect(")")?;
-                Ok(Stmt::For(init, cond, upd, Box::new(self.body_stmt()?)))
             }
             Tok::Kw("switch") => {
                 self.p += 1;
@@ -665,6 +725,104 @@ impl Parser {
             }
         }
     }
+    /// a `for` statement, from the `(`
+    fn for_rest(&mut self) -> R<Stmt> {
+        self.expect("(")?;
+        // for (var|let|const k in o / of iterable)
+        if let Tok::Kw(k @ ("var" | "let" | "const")) = self.peek().clone() {
+            let of =
+                matches!(&self.t.get(self.p + 2).map(|x| &x.t), Some(Tok::Ident(w)) if w == "of");
+            let is_in = self
+                .t
+                .get(self.p + 2)
+                .map_or(false, |x| x.t == Tok::Kw("in"));
+            if matches!(self.t[self.p + 1].t, Tok::Ident(_)) && (of || is_in) {
+                self.p += 1;
+                let n = self.ident()?;
+                self.p += 1;
+                return self.for_each(k, Binding::Name(n), of);
+            }
+            if matches!(self.t[self.p + 1].t, Tok::P("[" | "{")) {
+                let start = self.p;
+                self.p += 1;
+                let b = self.binding()?;
+                let of = matches!(self.peek(), Tok::Ident(w) if w == "of");
+                if of || self.is_kw("in") {
+                    self.p += 1;
+                    return self.for_each(k, b, of);
+                }
+                // `for (;;)` with a destructuring declaration
+                self.p = start;
+            }
+        }
+        let saved = std::mem::replace(&mut self.no_in, true);
+        let init = if self.is_p(";") {
+            Ok(None)
+        } else if self.eat_kw("var") {
+            self.var_decl().map(|d| Some(Box::new(d)))
+        } else if self.is_kw("let") || self.is_kw("const") {
+            let konst = self.next() == Tok::Kw("const");
+            self.var_decl().map(|d| match d {
+                Stmt::Var(v) => Some(Box::new(Stmt::Lexical(konst, v))),
+                d => Some(Box::new(d)),
+            })
+        } else {
+            self.expr().map(|e| Some(Box::new(Stmt::Expr(e))))
+        };
+        self.no_in = saved;
+        let init = init?;
+        if matches!(self.peek(), Tok::Ident(w) if w == "of") {
+            return match init.map(|b| *b) {
+                Some(Stmt::Expr(t)) if matches!(t, Expr::Ident(_)) || is_ref(&t) => {
+                    self.for_of(None, t)
+                }
+                Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) => {
+                    let t = to_pattern(t, false)?;
+                    self.for_of(None, t)
+                }
+                _ => Err("SyntaxError: invalid for-of target".into()),
+            };
+        }
+        if self.is_kw("in") {
+            if let Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) = init.as_deref() {
+                let t = to_pattern(t.clone(), false)?;
+                self.p += 1;
+                let o = self.expr()?;
+                self.expect(")")?;
+                let b = Box::new(self.body_stmt()?);
+                return Ok(Stmt::ForIn(None, t, o, b));
+            }
+            if let Some(Stmt::Expr(t)) = init.as_deref() {
+                if (matches!(t, Expr::Ident(_)) || is_ref(&t)) {
+                    self.p += 1;
+                    let o = self.expr()?;
+                    self.expect(")")?;
+                    let b = Box::new(self.body_stmt()?);
+                    if let Some(bx) = init {
+                        if let Stmt::Expr(t) = *bx {
+                            return Ok(Stmt::ForIn(None, t, o, b));
+                        }
+                    }
+                    unreachable!()
+                }
+            }
+            return Err("invalid for-in target".into());
+        }
+        self.expect(";")?;
+        let cond = if self.is_p(";") {
+            None
+        } else {
+            Some(self.expr()?)
+        };
+        self.expect(";")?;
+        let upd = if self.is_p(")") {
+            None
+        } else {
+            Some(self.expr()?)
+        };
+        self.expect(")")?;
+        Ok(Stmt::For(init, cond, upd, Box::new(self.body_stmt()?)))
+    }
     /// the statement governed by `if`, a loop or a label: not a `let`/`const` declaration
     fn body_stmt(&mut self) -> R<Stmt> {
         // `let` and a line break (not before `[`) is the identifier `let`, ended by automatic semicolon insertion
@@ -672,7 +830,13 @@ impl Parser {
             self.p += 1;
             return Ok(Stmt::Expr(Expr::Ident("let".into())));
         }
-        if self.is_kw("let") || self.is_kw("const") || self.is_kw("class") {
+        let generator = self.is_kw("function") && self.t[self.p + 1].t == Tok::P("*");
+        if self.is_kw("let")
+            || self.is_kw("const")
+            || self.is_kw("class")
+            || generator
+            || self.at_async_function()
+        {
             return Err("SyntaxError: lexical declaration in a single-statement context".into());
         }
         self.stmt()
@@ -737,8 +901,16 @@ impl Parser {
         Ok(Expr::Seq(v))
     }
     fn assign(&mut self) -> R<Expr> {
+        if self.in_gen && self.is_word("yield") {
+            self.p += 1;
+            return self.yield_expr();
+        }
+        if self.at_async_arrow() {
+            self.p += 1;
+            return self.arrow(true);
+        }
         if self.at_arrow() {
-            return self.arrow();
+            return self.arrow(false);
         }
         let parenthesized = self.is_p("(");
         let mut l = self.cond()?;
@@ -818,6 +990,17 @@ impl Parser {
         Ok(l)
     }
     fn unary(&mut self) -> R<Expr> {
+        if self.in_async && self.is_word("await") {
+            self.p += 1;
+            self.suspends += 1;
+            if matches!(
+                self.peek(),
+                Tok::Eof | Tok::P(")" | "]" | "}" | "," | ";" | ":")
+            ) {
+                return Err("SyntaxError: 'await' without a value".into());
+            }
+            return Ok(Expr::Await(Box::new(self.unary()?)));
+        }
         match self.peek().clone() {
             Tok::P(op @ ("!" | "-" | "+" | "~")) => {
                 self.p += 1;
@@ -987,7 +1170,16 @@ impl Parser {
             Tok::Kw("false") => Ok(Expr::Bool(false)),
             Tok::Kw("null") => Ok(Expr::Null),
             Tok::Kw("this") => Ok(Expr::This),
-            Tok::Kw("function") => Ok(Expr::Func(self.func(false)?)),
+            Tok::Kw("function") => Ok(Expr::Func(self.func(false, false)?)),
+            Tok::Ident(s)
+                if s == "async"
+                    && !self.t[self.p - 1].esc
+                    && self.is_kw("function")
+                    && !self.t[self.p].nl =>
+            {
+                self.p += 1;
+                Ok(Expr::Func(self.func(false, true)?))
+            }
             Tok::Kw("class") => {
                 let name = match self.peek() {
                     Tok::Ident(_) => Some(self.ident()?),
@@ -1029,7 +1221,10 @@ impl Parser {
                 let o = self.bin(7)?;
                 Ok(Expr::PrivIn(n, Box::new(o)))
             }
-            Tok::Ident(s) => Ok(Expr::Ident(s)),
+            Tok::Ident(s) => {
+                self.reserved_here(&s)?;
+                Ok(Expr::Ident(s))
+            }
             Tok::P("(") => {
                 let saved = std::mem::replace(&mut self.no_in, false);
                 let e = self.expr();
@@ -1072,6 +1267,8 @@ impl Parser {
         let mut out = vec![];
         for toks in subs {
             let mut p = Parser::new(toks, self.hidden);
+            (p.in_gen, p.in_async) = (self.in_gen, self.in_async);
+            p.strict = self.strict;
             out.push(p.expr()?);
             if p.peek() != &Tok::Eof {
                 return Err(format!(
@@ -1080,11 +1277,18 @@ impl Parser {
                 ));
             }
             self.hidden = p.hidden;
+            self.suspends += p.suspends;
         }
         Ok(out)
     }
     /// a class after its name: heritage and body
     fn class_rest(&mut self, binding: Option<String>, name: Option<String>) -> R<Expr> {
+        let outer = std::mem::replace(&mut self.strict, true);
+        let class = self.class_body(binding, name);
+        self.strict = outer;
+        class
+    }
+    fn class_body(&mut self, binding: Option<String>, name: Option<String>) -> R<Expr> {
         let heritage = if self.eat_kw("extends") {
             Some(self.call()?)
         } else {
@@ -1110,16 +1314,17 @@ impl Parser {
                 });
                 continue;
             }
-            let kind = if self.word_is_modifier("get") {
+            let is_async = !self.t[self.p + 1].nl && self.word_is_modifier("async");
+            let is_gen = self.eat_p("*");
+            let kind = if is_async || is_gen {
+                0
+            } else if self.word_is_modifier("get") {
                 1
             } else if self.word_is_modifier("set") {
                 2
             } else {
                 0u8
             };
-            if self.is_p("*") || (self.is_word("async") && self.word_is_modifier("async")) {
-                return Err("SyntaxError: generator and async methods are not supported".into());
-            }
             let key = match self.next() {
                 Tok::P("[") => {
                     let k = self.assign()?;
@@ -1138,6 +1343,9 @@ impl Parser {
                 _ => None,
             };
             let is_method = self.is_p("(");
+            if (is_gen || is_async) && !is_method {
+                return Err("SyntaxError: expected a method".into());
+            }
             if kind != 0 && !is_method {
                 return Err("SyntaxError: accessor without a parameter list".into());
             }
@@ -1160,7 +1368,7 @@ impl Parser {
                 privates.insert(n.clone(), (old.map_or(0, |o| o.0) | bits, is_static));
             }
             if plain.as_deref() == Some("constructor") && !is_static {
-                if !is_method || kind != 0 {
+                if !is_method || kind != 0 || is_gen || is_async {
                     return Err(
                         "SyntaxError: a class constructor may not be a field or accessor".into(),
                     );
@@ -1173,7 +1381,7 @@ impl Parser {
                 } else {
                     FnKind::Ctor
                 };
-                ctor = Some(self.class_func(name.clone(), kind, "%home")?);
+                ctor = Some(self.class_func(name.clone(), kind, "%home", false, false)?);
                 continue;
             }
             if is_static && plain.as_deref() == Some("prototype") {
@@ -1183,7 +1391,7 @@ impl Parser {
             }
             let home = if is_static { "%ctor" } else { "%home" };
             let kind = if is_method {
-                let f = self.class_func(None, FnKind::Method, home)?;
+                let f = self.class_func(None, FnKind::Method, home, is_gen, is_async)?;
                 if (kind == 1 && f.length != 0) || (kind == 2 && f.params.len() != 1) {
                     return Err("SyntaxError: wrong number of parameters for an accessor".into());
                 }
@@ -1241,8 +1449,10 @@ impl Parser {
         name: Option<String>,
         kind: FnKind,
         home: &'static str,
+        is_gen: bool,
+        is_async: bool,
     ) -> R<Rc<FuncDef>> {
-        let mut f = self.func_rest(name)?;
+        let mut f = self.func_rest(name, is_gen, is_async)?;
         let d = Rc::make_mut(&mut f);
         d.body.insert(0, Stmt::Expr(Expr::Str("use strict".into())));
         d.kind = kind;
@@ -1250,9 +1460,10 @@ impl Parser {
         Ok(f)
     }
     /// a method or accessor of an object literal, from its `(`
-    fn object_method(&mut self) -> R<Rc<FuncDef>> {
+    fn object_method(&mut self, is_gen: bool, is_async: bool) -> R<Rc<FuncDef>> {
         let before = self.supers;
-        let mut f = self.func_rest(None)?;
+        let mut f = self.func_rest(None, is_gen, is_async)?;
+        unique_params(&f.params, &f.rest)?;
         if self.supers != before {
             Rc::make_mut(&mut f).home = Some("%objhome");
         }
@@ -1282,7 +1493,16 @@ impl Parser {
                 continue;
             }
             let mut kind = 0u8;
-            if let Tok::Ident(w) = self.peek() {
+            let is_async = self.is_word("async")
+                && !self.t[self.p + 1].nl
+                && !matches!(self.t[self.p + 1].t, Tok::P(":" | "(" | "," | "}" | "="));
+            if is_async {
+                self.p += 1;
+            }
+            let is_gen = self.eat_p("*");
+            if is_async || is_gen {
+                kind = 0;
+            } else if let Tok::Ident(w) = self.peek() {
                 let w = w.clone();
                 if (w == "get" || w == "set")
                     && !self.t[self.p].esc
@@ -1314,8 +1534,11 @@ impl Parser {
                 Key::Computed(_) => None,
             };
             let mut key = key;
+            if (is_gen || is_async) && !self.is_p("(") {
+                return Err("SyntaxError: expected a method".into());
+            }
             let mut val = if kind != 0 {
-                Expr::Func(self.object_method()?)
+                Expr::Func(self.object_method(false, false)?)
             } else if let (Some(n), true) = (&short, self.is_p("=")) {
                 // `{a = 1}`: only meaningful in a pattern
                 self.p += 1;
@@ -1323,7 +1546,7 @@ impl Parser {
                 let d = Box::new(self.assign()?);
                 Expr::Assign("=", Box::new(Expr::Ident(n.clone())), d)
             } else if self.is_p("(") {
-                Expr::Func(self.object_method()?)
+                Expr::Func(self.object_method(is_gen, is_async)?)
             } else if let (Some(n), true) = (short, self.is_p(",") || self.is_p("}")) {
                 // shorthand `__proto__` defines an own property, unlike `__proto__: x`
                 if n == "__proto__" {

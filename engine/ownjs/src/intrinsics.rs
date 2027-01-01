@@ -70,14 +70,23 @@ impl Vm {
             _ => return,
         };
         self.heap.obj_mut(h).meta = true;
-        let (n, name, arrow) = {
+        let (n, name, arrow, flags) = {
             let f = &self.funcs[id as usize];
             let method = f.kind == crate::ast::FnKind::Method;
-            (f.length as usize, f.name.clone(), f.arrow || method)
+            (
+                f.length as usize,
+                f.name.clone(),
+                f.arrow || method,
+                f.flags,
+            )
         };
         let had_proto = self.lookup(h, self.a_prototype).is_some();
         self.set_meta(h, &name, n);
-        if !had_proto && !arrow {
+        if flags & crate::compiler::GEN != 0 {
+            if !had_proto {
+                self.define_gen_prototype(h, flags);
+            }
+        } else if !had_proto && !arrow && flags == 0 {
             let p = self.new_object();
             let c = self.intern("constructor");
             self.define_own(p.handle(), c, Value::obj(h), F_NOENUM);

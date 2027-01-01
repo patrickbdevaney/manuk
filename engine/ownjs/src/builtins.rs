@@ -186,6 +186,7 @@ impl Vm {
         self.init_intrinsics();
         self.init_symbols();
         self.init_classes();
+        self.init_generators();
         let p = self.native(proxy::n_proxy);
         self.set_meta(p.handle(), "Proxy", 2);
         self.hide(g, "Proxy", p);

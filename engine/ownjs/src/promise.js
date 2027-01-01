@@ -1,5 +1,5 @@
-// Promise and the microtask queue (FL.J1.1). `Vm::eval` drains the queue after the script through
-// `%drainJobs`. No async/await.
+// Promise and the microtask queue (FL.J1.1), and the async drivers (FL.J1.d.h). `Vm::eval` drains the queue
+// after the script through `%drainJobs`.
 (function () {
   "use strict";
   var G = globalThis, jobs = [], head = 0;
@@ -82,6 +82,138 @@
     return this.then(
       function (v) { return C.resolve(f()).then(function () { return v; }); },
       function (e) { return C.resolve(f()).then(function () { throw e; }); });
+  });
+  // ----- async functions and generators (FL.J1.d.h). `%genResume` runs a suspended frame and reports how it
+  // left: [0 returned | 1 yielded | 2 awaiting, value]. Completions: 0 next, 1 return, 2 throw. -----
+  var resume = G['%genResume'], state = G['%genState'], close = G['%genClose'];
+  var create = Object.create, apply = Reflect.apply;
+  function newPromise() {
+    var p = create(P);
+    def(p, '%state', 0); def(p, '%value', undefined); def(p, '%then', []);
+    return p;
+  }
+  /* the built-in capability: no user code can see it */
+  function pending() { var p = newPromise(), r = resolvers(p); return { promise: p, resolve: r.resolve, reject: r.reject }; }
+  function ignore() {}
+  /* PerformPromiseThen without looking up `then` */
+  function observe(p, ok, bad) {
+    var r = { ok: ok, bad: bad, resolve: ignore, reject: ignore };
+    if (p['%state'] === 0) { p['%then'].push(r); } else { react(r, p['%state'], p['%value']); }
+  }
+  function promiseFor(x) {
+    if (isObj(x) && x['%state'] !== undefined && x.constructor === Promise) { return x; }
+    var c = pending(); c.resolve(x); return c.promise;
+  }
+  /* `await v`: one microtask for a native promise */
+  function wait(v, ok, bad) {
+    var p;
+    try { p = promiseFor(v); } catch (e) { bad(e); return; }
+    observe(p, ok, bad);
+  }
+  def(G, '%asyncRun', function (frame) {
+    var c = pending();
+    function step(mode, v) {
+      var r;
+      try { r = resume(frame, mode, v); } catch (e) { c.reject(e); return; }
+      if (r[0] === 0) { c.resolve(r[1]); return; }
+      wait(r[1], next, fail);
+    }
+    function next(v) { step(0, v); }
+    function fail(e) { step(2, e); }
+    step(0, undefined);
+    return c.promise;
+  });
+  var AG = G['%AsyncGeneratorPrototype%'];
+  function result(value, done) { return { value: value, done: done }; }
+  /* run queued requests until one has to wait */
+  function drain(gen) {
+    var q = gen['%queue'];
+    while (!gen['%busy'] && q.head < q.length) {
+      var req = q[q.head], s = state(gen);
+      if (s === 0 && req.mode !== 0) { close(gen); s = 3; }
+      if (s !== 3) { gen['%busy'] = true; agStep(gen, req.mode, req.v); return; }
+      if (req.mode === 1) { agFinishReturn(gen, req); return; }
+      take(q);
+      if (req.mode === 2) { req.c.reject(req.v); } else { req.c.resolve(result(undefined, true)); }
+    }
+  }
+  function take(q) {
+    var req = q[q.head]; q[q.head] = undefined; q.head++;
+    if (q.head === q.length) { q.length = 0; q.head = 0; }
+    return req;
+  }
+  /* `return(v)` on a finished generator awaits v */
+  function agFinishReturn(gen, req) {
+    gen['%busy'] = true;
+    function done(settle, x) { take(gen['%queue']); gen['%busy'] = false; settle(x); drain(gen); }
+    wait(req.v, function (v) { done(req.c.resolve, result(v, true)); }, function (e) { done(req.c.reject, e); });
+  }
+  function agStep(gen, mode, v) {
+    var q = gen['%queue'], r;
+    try { r = resume(gen, mode, v); } catch (e) {
+      var bad = take(q); gen['%busy'] = false; bad.c.reject(e); drain(gen); return;
+    }
+    if (r[0] === 2) {
+      wait(r[1], function (x) { agStep(gen, 0, x); }, function (e) { agStep(gen, 2, e); });
+      return;
+    }
+    var req = take(q);
+    gen['%busy'] = false;
+    req.c.resolve(result(r[1], r[0] === 0));
+    drain(gen);
+  }
+  function request(gen, mode, v) {
+    var c = pending();
+    if (state(gen) < 0) { c.reject(new TypeError('not an async generator object')); return c.promise; }
+    if (gen['%queue'] === undefined) { var q = []; q.head = 0; def(gen, '%queue', q); def(gen, '%busy', false); }
+    gen['%queue'].push({ mode: mode, v: v, c: c });
+    drain(gen);
+    return c.promise;
+  }
+  def(AG, 'next', { next(v) { return request(this, 0, v); } }.next);
+  def(AG, 'return', { 'return'(v) { return request(this, 1, v); } }['return']);
+  def(AG, 'throw', { 'throw'(v) { return request(this, 2, v); } }['throw']);
+  /* CreateAsyncFromSyncIterator */
+  function closeSync(it) { var f = it['return']; if (f !== undefined && f !== null) { apply(f, it, []); } }
+  function unwrap(c, r, it, closeOnReject) {
+    if (!isObj(r)) { throw new TypeError('Iterator result is not an object'); }
+    var done = !!r.done, value = r.value, p;
+    function failed(e) {
+      if (!done && closeOnReject) { try { closeSync(it); } catch (ignored) {} }
+      c.reject(e);
+    }
+    try { p = promiseFor(value); } catch (e) { failed(e); return; }
+    observe(p, function (v) { c.resolve(result(v, done)); }, failed);
+  }
+  def(G, '%asyncFromSync', function (it, next) {
+    return {
+      next(...args) {
+        var c = pending();
+        try { unwrap(c, apply(next, it, args), it, true); } catch (e) { c.reject(e); }
+        return c.promise;
+      },
+      'return'(...args) {
+        var c = pending();
+        try {
+          var f = it['return'];
+          if (f === undefined || f === null) { c.resolve(result(args[0], true)); }
+          else { unwrap(c, apply(f, it, args), it, false); }
+        } catch (e) { c.reject(e); }
+        return c.promise;
+      },
+      'throw'(...args) {
+        var c = pending();
+        try {
+          var f = it['throw'];
+          if (f === undefined || f === null) {
+            closeSync(it);
+            throw new TypeError('The iterator does not provide a throw method');
+          }
+          unwrap(c, apply(f, it, args), it, true);
+        } catch (e) { c.reject(e); }
+        return c.promise;
+      }
+    };
   });
   Object.defineProperty(P, Symbol.toStringTag, { value: 'Promise', configurable: true });
   def(Promise, 'resolve', function resolve(x) {

@@ -51,7 +51,11 @@ impl Vm {
     /// same object every time.
     fn fresh_fn(&mut self, f: Value) -> Value {
         match self.heap.obj(f.handle()).kind {
-            Kind::Func(id) => Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Func(id))),
+            Kind::Func(id) => {
+                let v = Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Func(id)));
+                self.set_fn_kind_proto(v, id);
+                v
+            }
             _ => f,
         }
     }
@@ -84,6 +88,13 @@ impl Vm {
         self.define_own(f.handle(), al, Value::num(len as f64), F_RO | F_NOENUM);
         let s = self.new_string(name);
         self.define_own(f.handle(), an, s, F_RO | F_NOENUM);
+        let flags = match self.heap.obj(f.handle()).kind {
+            Kind::Func(id) | Kind::Closure(id, _) => self.funcs[id as usize].flags,
+            _ => 0,
+        };
+        if flags & crate::compiler::GEN != 0 {
+            self.define_gen_prototype(f.handle(), flags);
+        }
     }
     /// CreateDataPropertyOrThrow
     fn create_data(&mut self, o: Value, key: Value, v: Value) -> R<()> {

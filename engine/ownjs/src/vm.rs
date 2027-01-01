@@ -11,6 +11,8 @@ use std::rc::Rc;
 mod builtins;
 #[path = "class_rt.rs"]
 mod class_rt;
+#[path = "generator.rs"]
+mod generator;
 #[path = "intrinsics.rs"]
 mod intrinsics;
 #[path = "proxy.rs"]
@@ -91,6 +93,14 @@ pub struct Vm {
     handlers: Vec<Handler>,
     /// the value of the throw statement currently unwinding (internal errors carry only a message)
     thrown: Option<Value>,
+    /// set by `Op::Yield` for the `gen_resume` that is about to receive the frame's exit
+    suspended: Option<generator::Suspend>,
+    /// `gen_resume`s on the Rust stack
+    resumes: u32,
+    /// prototypes of generator / async-generator objects and of the three kinds of function objects
+    gen_proto: Value,
+    async_gen_proto: Value,
+    fn_kind_protos: [Value; 3],
     error_protos: Vec<Value>,
     atoms: Vec<JsString>,
     atom_map: HashMap<JsString, u32>,
@@ -158,6 +168,11 @@ impl Vm {
             host_fns: HashMap::new(),
             handlers: vec![],
             thrown: None,
+            suspended: None,
+            resumes: 0,
+            gen_proto: UNDEF,
+            async_gen_proto: UNDEF,
+            fn_kind_protos: [UNDEF; 3],
             error_protos: vec![],
             atoms: vec![],
             atom_map: HashMap::new(),
@@ -318,6 +333,7 @@ impl Vm {
             return *v;
         }
         let v = Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Func(id)));
+        self.set_fn_kind_proto(v, id);
         self.func_objs.insert(id, v);
         self.roots.push(v);
         v
@@ -573,6 +589,11 @@ impl Vm {
                 let fnc = Rc::clone(&self.funcs[fid as usize]);
                 if matches!(fnc.kind, FnKind::Ctor | FnKind::Derived) {
                     return Err(class_rt::needs_new(&fnc.name));
+                }
+                if fnc.flags != 0 {
+                    let res = self.start_activation(fid, f, this, args);
+                    self.cur_top = top;
+                    return res;
                 }
                 let nb = top + 1;
                 self.ensure(nb + (fnc.nregs as usize).max(args.len()) + 1);
@@ -1383,7 +1404,11 @@ impl Vm {
     /// `init` = false: the frame's parameter registers are already filled (nested calls)
     fn run_from(&mut self, entry: u32, entry_base: usize, init: bool) -> R<Value> {
         let floor = self.handlers.len();
-        let mut res = self.exec(entry, entry_base, 0, init);
+        let res = self.exec(entry, entry_base, 0, init);
+        self.unwind_to(floor, res)
+    }
+    /// run the handlers above `floor` for as long as `res` is an exception
+    fn unwind_to(&mut self, floor: usize, mut res: R<Value>) -> R<Value> {
         loop {
             match res {
                 Err(e) if self.handlers.len() > floor => {
@@ -2026,6 +2051,9 @@ impl Vm {
                         if self.funcs[f as usize].arrow {
                             return Err("TypeError: arrow function is not a constructor".into());
                         }
+                        if self.funcs[f as usize].flags != 0 {
+                            return Err("TypeError: not a constructor".into());
+                        }
                         if self.funcs[f as usize].kind == FnKind::Method {
                             return Err("TypeError: method is not a constructor".into());
                         }
@@ -2088,7 +2116,11 @@ impl Vm {
                         p if p.is_obj() => match self.heap.obj(p.handle()).kind {
                             Kind::Func(f) | Kind::Closure(f, _) => {
                                 let f = &self.funcs[f as usize];
-                                (!f.arrow && f.kind != FnKind::Method && nt.is_obj()).then(|| {
+                                (!f.arrow
+                                    && f.flags == 0
+                                    && f.kind != FnKind::Method
+                                    && nt.is_obj())
+                                .then(|| {
                                     let (n, p, s) = (f.nregs, f.nparams, f.start);
                                     (n as usize, p as usize, s as usize)
                                 })
@@ -2287,13 +2319,24 @@ impl Vm {
                             if self.frames.len() >= MAX_DEPTH {
                                 return Err("RangeError: Maximum call stack size exceeded".into());
                             }
-                            let (cn, cp, cs) = {
+                            let (cn, cp, cs, flags) = {
                                 let f = &self.funcs[cfid as usize];
                                 if matches!(f.kind, FnKind::Ctor | FnKind::Derived) {
                                     return Err(class_rt::needs_new(&f.name));
                                 }
-                                (f.nregs as usize, f.nparams as usize, f.start as usize)
+                                (
+                                    f.nregs as usize,
+                                    f.nparams as usize,
+                                    f.start as usize,
+                                    f.flags,
+                                )
                             };
+                            if flags != 0 {
+                                maybe_gc!();
+                                let n = self.argc_of(argc);
+                                r!(d) = self.call_suspendable(base + a as usize, n)?;
+                                continue;
+                            }
                             let nb = base + a as usize + 1;
                             self.ensure(nb + cn);
                             let argc = self.argc_of(argc);
@@ -2517,6 +2560,46 @@ impl Vm {
                 Op::TryLeave => {
                     self.handlers.pop();
                 }
+                Op::Yield { d, v, kind } => {
+                    let value = r!(v);
+                    self.suspend(kind, d, (pc - cb) as u32);
+                    return Ok(value);
+                }
+                Op::ResumeThrow { d } => {
+                    if r!(d + 1) == Value::int(2) {
+                        return Err(self.resume_throw(r!(d)));
+                    }
+                }
+                Op::GetAsyncIter { d, o } => {
+                    maybe_gc!();
+                    let v = r!(o);
+                    let (it, next) = self.get_async_iterator(v)?;
+                    r!(d) = it;
+                    r!(d + 1) = next;
+                }
+                Op::DelegCall { d, it } => {
+                    maybe_gc!();
+                    self.deleg_call(base + d as usize, base + it as usize)?;
+                }
+                Op::DelegDone { d, it, asynch } => {
+                    maybe_gc!();
+                    let _ = it;
+                    self.deleg_done(base + d as usize, asynch)?;
+                }
+                Op::AsyncNext { d, it } => {
+                    maybe_gc!();
+                    self.async_next(base + d as usize, base + it as usize)?;
+                }
+                Op::AsyncStep { d, it, t } => {
+                    maybe_gc!();
+                    if !self.async_step(base + d as usize, base + it as usize)? {
+                        pc = cb + t as usize;
+                    }
+                }
+                Op::AsyncClose { d, it, quiet } => {
+                    maybe_gc!();
+                    self.async_close(base + d as usize, base + it as usize, quiet)?;
+                }
             }
         }
     }
@@ -2550,7 +2633,11 @@ impl Vm {
     #[inline(never)]
     fn mk_closure(&mut self, f: Value, env: Value) -> Value {
         match self.heap.obj(f.handle()).kind {
-            Kind::Func(fid) => Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Closure(fid, env))),
+            Kind::Func(fid) => {
+                let v = Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Closure(fid, env)));
+                self.set_fn_kind_proto(v, fid);
+                v
+            }
             _ => UNDEF,
         }
     }

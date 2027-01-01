@@ -21,6 +21,7 @@ const I_STRING: u8 = 3;
 #[derive(Default, Clone, Copy)]
 pub(super) struct Wk {
     pub iterator: u32,
+    pub async_iterator: u32,
     pub to_primitive: u32,
     pub has_instance: u32,
     pub to_string_tag: u32,
@@ -69,24 +70,31 @@ impl Vm {
         out
     }
 
-    fn sym_method(&mut self, o: Value, atom: u32, name: &str, len: usize, f: Native) -> Value {
+    pub(super) fn sym_method(
+        &mut self,
+        o: Value,
+        atom: u32,
+        name: &str,
+        len: usize,
+        f: Native,
+    ) -> Value {
         let nf = self.builtin_fn(name, len, f);
         self.define_own(o.handle(), atom, nf, F_NOENUM);
         nf
     }
-    fn builtin_fn(&mut self, name: &str, len: usize, f: Native) -> Value {
+    pub(super) fn builtin_fn(&mut self, name: &str, len: usize, f: Native) -> Value {
         let nf = self.native(f);
         self.methods.insert(self.natives.len() as u32 - 1);
         self.set_meta(nf.handle(), name, len);
         nf
     }
-    fn str_method(&mut self, o: Value, name: &str, len: usize, f: Native) -> Value {
+    pub(super) fn str_method(&mut self, o: Value, name: &str, len: usize, f: Native) -> Value {
         let nf = self.builtin_fn(name, len, f);
         let a = self.intern(name);
         self.define_own(o.handle(), a, nf, F_NOENUM);
         nf
     }
-    fn tag(&mut self, o: Value, text: &str) {
+    pub(super) fn tag(&mut self, o: Value, text: &str) {
         let v = self.new_string(text);
         let a = self.wk.to_string_tag;
         self.define_own(o.handle(), a, v, F_RO | F_NOENUM);
@@ -133,6 +141,7 @@ impl Vm {
             let s = self.new_symbol(Some(format!("Symbol.{}", name).into()));
             match name {
                 "iterator" => self.wk.iterator = s,
+                "asyncIterator" => self.wk.async_iterator = s,
                 "hasInstance" => self.wk.has_instance = s,
                 "toPrimitive" => self.wk.to_primitive = s,
                 "toStringTag" => self.wk.to_string_tag = s,
@@ -200,7 +209,7 @@ impl Vm {
         Value::obj(h)
     }
 
-    fn iter_result(&mut self, value: Value, done: bool) -> R<Value> {
+    pub(super) fn iter_result(&mut self, value: Value, done: bool) -> R<Value> {
         let o = self.new_object();
         let (v, d) = (self.intern("value"), self.intern("done"));
         self.set_prop(o, v, value);

@@ -1,0 +1,41 @@
+function* g(){ var yield }
+function* g(){ yield: 1 }
+function* g(){ var x = 1 + yield }
+function* g(yield){}
+function* g(x = yield){}
+function* g(){ function yield(){} }
+(function* yield(){})
+async function f(){ var await }
+async function f(await){}
+async function f(x = await 1){}
+async function f(){ await }
+(async function await(){})
+async (x = await 1) => x
+async (await) => 1
+for await (x of []) ;
+function f(){ for await (x of []) ; }
+async function f(){ for await (x in []) ; }
+async function f(){ for await (;;) ; }
+function f(){ await 1 }
+if (1) function* g(){}
+if (1) async function f(){}
+label: async function f(){}
+class A { *constructor(){} }
+class A { async constructor(){} }
+class A { async x = 1 }
+({ *a: 1 })
+({ async a: 1 })
+({ async get a(){} })
+function f(){ yield 1 }
+function* g(){ () => yield 1 }
+function f(){ await 1 }
+({ *m(a, a){} })
+async (a, a) => 1
+async function f(a, a = 1){}
+async function f(x){ 'use strict'; function g(a = 1){ 'use strict' } }
+async function f(...a, b){}
+function* g(...a = 1){}
+class A { m(a, a){} }
+class A { *m(){ var yield } }
+class A { async *m(){ void await } }
+function* g(){ yield ? 1 : 1 }

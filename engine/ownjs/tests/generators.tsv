@@ -1,0 +1,82 @@
+function* g(){yield 1; yield 2} var a=g(); [a.next().value, a.next().value, a.next().done, a.next().value].join()	1,2,true,
+function* g(){return 7} var r=g().next(); r.value+','+r.done	7,true
+var n=0; function* g(){n++} var a=g(); var b=n; a.next(); b+','+n	0,1
+var n=0; function* g(x=n++){} g(); n	1
+function* g(x=(()=>{throw 'p'})()){} var r; try{g(); r='no'}catch(e){r='threw '+e} r	threw p
+function* g(){var x=yield 1; var y=yield x+1; return x+y} var a=g(); [a.next('z').value, a.next(10).value, a.next(5).value].join()	1,11,15
+function* g(){yield} var r=g().next(); String(r.value)+r.done	undefinedfalse
+function* g(){yield\n 1} String(g().next().value)	undefined
+function* g(){var a=[yield, yield]; return a.join('+')} var i=g(); i.next(); i.next('a'); i.next('b').value	a+b
+function* g(){ return 1 + (yield 2) * (yield 3) } var i=g(); i.next(); i.next(4); i.next(5).value	21
+function* g(){ var s=10; s += yield 1; return s } var i=g(); i.next(); i.next(5).value	15
+function* g(a,b){ yield arguments.length; yield a+b; yield arguments[2] } [...g(1,2,3)].join()	3,3,3
+function* g(...r){ yield r.join('|'); for (var x of r) yield x*2 } [...g(1,2,3)].join()	1|2|3,2,4,6
+var o={v:5, *m(){ yield this.v; yield this.v+1 }}; [...o.m()].join()	5,6
+function* g(){yield this===undefined} 'use strict'; String([...g.call(3)])	false
+class A{constructor(){this.k=2} *m(){yield this.k} static *s(){yield 's'} *[Symbol.iterator](){yield* this.m()}} [...new A, ...A.s()].join()	2,s
+class A{ m(){return 'A'} } class B extends A{ *m(){ yield super.m(); yield super['m']() } } [...new B().m()].join()	A,A
+function* fib(){let [a,b]=[0,1]; for(;;){yield a; [a,b]=[b,a+b]}} var [p,q,r,s,t,u]=fib(); [p,q,r,s,t,u].join()	0,1,1,2,3,5
+function* g(){ for (let i=0;i<3;i++) yield ()=>i } [...g()].map(f=>f()).join()	0,1,2
+function* g(){ let i=0; { let i=5; yield ()=>i; i++ } yield i } var [f,x]=g(); f()+','+x	6,0
+function outer(){var n=0; function* g(){ for(;;){ n++; yield n } } var a=g(); a.next(); a.next(); return n} outer()	2
+function* g(){yield 1} var a=g(); [Object.prototype.toString.call(a), Object.prototype.toString.call(g), a[Symbol.iterator]()===a, typeof g.prototype, g.prototype.constructor===g, Object.getPrototypeOf(a)===g.prototype].join()	[object Generator],[object GeneratorFunction],true,object,false,true
+function* g(){} var r; try{new g; r='no'}catch(e){r=e.constructor.name} r	TypeError
+var r; var a; function* g(){ try{ a.next() }catch(e){ r=e.constructor.name } } a=g(); a.next(); r	TypeError
+function* g(){ try{ yield 1 }catch(e){ yield 'c '+e } yield 2 } var a=g(); a.next(); [a.throw('x').value, a.next().value].join()	c x,2
+function* g(){ yield 1 } var a=g(); a.next(); var r; try{a.throw('boom')}catch(e){r=e} r+','+a.next().done	boom,true
+function* g(){ yield 1 } var a=g(); var r; try{a.throw('early')}catch(e){r=e} r+','+a.next().done	early,true
+var ran=0; function* g(){ ran++; yield 1 } var a=g(); var r=a.return(4); r.value+','+r.done+','+ran+','+a.next().done	4,true,0,true
+var log=[]; function* g(){ try{ yield 1; log.push('no') } finally { log.push('fin') } } var a=g(); a.next(); var r=a.return(2); log.push(r.value, r.done); log.join()	fin,2,true
+function* g(){ try{ yield 1 } finally { yield 2; } } var a=g(); a.next(); var x=a.return(9), y=a.next(); [x.value,x.done,y.value,y.done].join()	2,false,9,true
+function* g(){ try{ yield 1 } finally { return 'o' } } var a=g(); a.next(); var x=a.return(9); x.value+x.done	otrue
+function* g(){ try{ try{ yield 1 } finally { log.push('in') } } finally { log.push('out') } } var log=[]; var a=g(); a.next(); a.return(); log.join()	in,out
+var log=[]; function* g(){ try{ for (const v of {[Symbol.iterator](){return {next(){return {value:1}}, return(){log.push('closed'); return {}}}}}) yield v } finally { log.push('fin') } } var a=g(); a.next(); a.return(); log.join()	closed,fin
+function* g(){ var i=0; while(i<5){ try{ yield i; } catch(e){ i+=10 } i++ } return i } var a=g(); a.next(); a.throw(0); a.next().value	undefined
+var closed=0; function* g(){ try{ yield 1; yield 2 } finally { closed++ } } for (const v of g()) break; var [x]=g(); closed	2
+function* g(){ yield 1; throw new RangeError('r') } var a=g(); a.next(); var r; try{a.next()}catch(e){r=e.message} r+a.next().done	rtrue
+function* a(){var r=yield 1; yield r; return 'A'} function* b(){var v=yield* a(); yield v} var i=b(); [i.next(0).value, i.next('s').value, i.next().value, i.next().done].join()	1,s,A,true
+function* g(){ yield* 'ab'; yield* [1,2]; yield* new Set([3]) } [...g()].join()	a,b,1,2,3
+var obj={value:1,done:false,extra:9}; var it={[Symbol.iterator](){var n=0; return {next(){return n++?{done:true,value:'end'}:obj}}}}; function* g(){ var r=yield* it; return r } var a=g(); var x=a.next(); (x===obj)+','+a.next().value	true,end
+function* a(){ try{ yield 1 }catch(e){ yield 'inner '+e } } function* b(){ yield* a() } var i=b(); i.next(); i.throw('q').value	inner q
+var log=[]; function* a(){ try{ yield 1 } finally { log.push('a fin') } } function* b(){ try{ yield* a() } finally { log.push('b fin') } } var i=b(); i.next(); var r=i.return(5); log.push(r.value, r.done); log.join()	a fin,b fin,5,true
+var it={[Symbol.iterator](){return {next(){return {value:1,done:false}}}}}; function* g(){ yield* it } var a=g(); a.next(); var r=a.return(8); r.value+','+r.done	8,true
+var log=[]; var it={[Symbol.iterator](){return {next(){return {value:1}}, return(){log.push('closed'); return {done:true}}}}}; function* g(){ yield* it } var a=g(); a.next(); var r; try{a.throw(1)}catch(e){r=e.constructor.name} r+log	TypeErrorclosed
+function* g(){ yield* 5 } var r; try{g().next()}catch(e){r=e.constructor.name} r	TypeError
+function* tree(n){ if(n){ yield* tree(n-1); yield n; yield* tree(n-1) } } [...tree(4)].join('')	121312141213121
+function* g(){ yield (yield 1) } var a=g(); [a.next().value, a.next('v').value].join()	1,v
+var log=[]; async function f(){log.push(1); await 0; log.push(3)} f(); log.push(2); Promise.resolve().then(()=>log.push(4)).then(()=>log.push(5)); log	1,2,3,4,5
+var log=[]; async function f(){ await new Promise(r=>r()); log.push('a') } f(); Promise.resolve().then(()=>log.push('t1')).then(()=>log.push('t2')).then(()=>log.push('t3')); log	a,t1,t2,t3
+var log=[]; async function f(){ await {then(r){log.push('then called'); r()}}; log.push('after') } f(); log.push('sync'); Promise.resolve().then(()=>log.push('t1')).then(()=>log.push('t2')).then(()=>log.push('t3')); log	sync,then called,t1,after,t2,t3
+var log=[]; async function f(){ return 1 } async function g(){ return Promise.resolve(2) } g().then(v=>log.push('g'+v)); f().then(v=>log.push('f'+v)); Promise.resolve().then(()=>log.push('t1')).then(()=>log.push('t2')).then(()=>log.push('t3')); log	f1,t1,t2,g2,t3
+var log=[]; async function a(){ log.push('a1'); await b(); log.push('a2') } async function b(){ log.push('b1'); await 0; log.push('b2') } a(); new Promise(r=>{log.push('p'); r()}).then(()=>log.push('then1')).then(()=>log.push('then2')); log.push('end'); log	a1,b1,p,end,b2,then1,a2,then2
+var log=[]; queueMicrotask(()=>log.push('q1')); (async()=>{ log.push('i'); await null; log.push('q2') })(); queueMicrotask(()=>log.push('q3')); log	i,q1,q2,q3
+var log=[]; var p=Promise.resolve(1); var q=(async()=>p)(); (async()=>{ log.push(await p, q===p, q instanceof Promise) })(); log	1,false,true
+var log=[]; (async()=>{ try { await Promise.reject(new TypeError('x')) } catch(e) { log.push(e.constructor.name) } finally { log.push('fin') } return 'r' })().then(v=>log.push(v)); log	TypeError,fin,r
+var log=[]; (async()=>{ null.x })().catch(e=>log.push(e.constructor.name)); (async(a=null.y)=>{})().catch(e=>log.push('p '+e.constructor.name)); log.push('no sync throw'); log	no sync throw,TypeError,p TypeError
+var log=[]; (async()=>{ throw 1 })().then(()=>log.push('bad'), e=>log.push('rej'+e)); log	rej1
+var log=[]; (async()=>{ try { return await Promise.reject('z') } catch(e) { return 'c'+e } })().then(v=>log.push(v)); log	cz
+var log=[]; (async()=>{ for (let i=0;i<3;i++) { const v = await i; log.push(v) } })(); log	0,1,2
+var log=[]; var o={x:'X', async m(){ await 0; return this.x }, f(){ return (async()=>{ await 0; return this.x+arguments.length })() }}; o.m().then(v=>log.push(v)); o.f(1,2).then(v=>log.push(v)); log	X,X2
+var log=[]; class A{ async m(){ return 'A' } static async s(){ return 'S' } } class B extends A{ async m(){ return (await super.m())+'B' } } new B().m().then(v=>log.push(v)); A.s().then(v=>log.push(v)); log	S,AB
+var log=[]; async function f(a){ var x = a + await 1; x += await 2; var y=[await 3, await 4]; var z={k: await 5}; return x+':'+y+':'+z.k + (await (await 6)) } f(10).then(v=>log.push(v)); log	13:3,4:56
+var log=[]; Promise.all([1,2,3].map(async v=>{ await 0; return v*v })).then(v=>log.push(v.join('/'))); log	1/4/9
+var log=[]; async function f(){} var p=f(); log.push(p instanceof Promise, Object.prototype.toString.call(f), Object.prototype.toString.call(p), 'prototype' in f, f.constructor.name); var r; try{new f}catch(e){r=e.constructor.name} log.push(r); log	true,[object AsyncFunction],[object Promise],false,AsyncFunction,TypeError
+var log=[]; var n=0; async function f(){ n++; await 0; if (n<50) await f(); return n } f().then(v=>log.push(v)); log	50
+var log=[]; async function deep(n){ return n ? (await deep(n-1))+1 : 0 } deep(200).then(v=>log.push(v)); log	200
+var async=1, await=2; var f=async=>async+1; [async+await, f(1)].join()	3,2
+function async(x){return x} String(async(3))	3
+var log=[]; async function* g(){ var x=yield 1; log.push('x'+x); yield await Promise.resolve(2); return 3 } var a=g(); a.next('no').then(r=>log.push(r.value,r.done)); a.next('A').then(r=>log.push(r.value,r.done)); a.next().then(r=>log.push(r.value,r.done)); a.next().then(r=>log.push(String(r.value),r.done)); log	xA,1,false,2,false,3,true,undefined,true
+var log=[]; async function* g(){ yield Promise.resolve('p'); yield Promise.reject('bad') } (async()=>{ try { for await (const v of g()) log.push(v) } catch(e) { log.push('c '+e) } })(); log	p,c bad
+var log=[]; async function* g(){ log.push('start'); try { yield 1; yield 2 } finally { log.push('fin'); await 0; log.push('fin2') } } (async()=>{ for await (const v of g()) { log.push(v); break } log.push('after') })(); log	start,1,fin,fin2,after
+var log=[]; async function* g(){ try { yield 1 } finally { log.push('fin') } } (async()=>{ try { for await (const v of g()) throw 'body' } catch(e) { log.push(e) } })(); log	fin,body
+var log=[]; async function* g(){ try { yield 1 } catch(e) { log.push('in '+e); yield 2 } } var a=g(); (async()=>{ await a.next(); log.push((await a.throw('T')).value); log.push((await a.return(Promise.resolve('R'))).value); log.push((await a.next()).done) })(); log	in T,2,R,true
+var log=[]; var a=(async function*(){ log.push('ran') })(); a.return(Promise.resolve(5)).then(r=>log.push(r.value,r.done)); a.next().then(r=>log.push(r.done)); log	5,true,true
+var log=[]; var a=(async function*(){ yield 1 })(); a.throw('early').catch(e=>log.push(e)); a.next().then(r=>log.push(r.done)); log	early,true
+var log=[]; async function* g(){ try { yield 1 } finally { log.push('f') } } var a=g(); a.next(); a.return(Promise.resolve('v')).then(r=>log.push(r.value, r.done)); log	f,v,true
+var log=[]; async function* inner(){ var x = yield 'i1'; log.push('got '+x); return 'iret' } async function* g(){ var r = yield* inner(); yield r; yield* [Promise.resolve('s1'), 's2'] } var a=g(); (async()=>{ log.push((await a.next()).value); log.push((await a.next('N')).value); log.push((await a.next()).value); log.push((await a.next()).value); log.push((await a.next()).done) })(); log	i1,got N,iret,s1,s2,true
+var log=[]; async function* g(){ yield 1; yield 2 } var a=g(); var b=g(); (async()=>{ for await (var v of a) log.push('a'+v) })(); (async()=>{ for await (var w of b) log.push('b'+w) })(); Promise.resolve().then(()=>log.push('t1')).then(()=>log.push('t2')).then(()=>log.push('t3')).then(()=>log.push('t4')); log	t1,a1,b1,t2,t3,a2,b2,t4
+var log=[]; (async()=>{ for await (const x of [1, Promise.resolve(2), {then(r){r(3)}}]) log.push(x); for await (const [k,v] of new Map([['a',1]])) log.push(k+v) })(); Promise.resolve().then(()=>log.push('t1')).then(()=>log.push('t2')).then(()=>log.push('t3')).then(()=>log.push('t4')); log	t1,1,t2,t3,2,t4,3,a1
+var log=[]; var src={[Symbol.asyncIterator](){var n=0; return {next(){log.push('next'+arguments.length); return Promise.resolve({value:n, done:n++>1})}, return(){log.push('return'); return Promise.resolve({})}}}}; (async()=>{ for await (const v of src) log.push(v); for await (const v of src) { if (!v) break } })(); log	next0,0,next0,1,next0,next0,return
+var log=[]; class A{ async *[Symbol.asyncIterator](){ yield 'm' } } var o={async *g(){ yield 'o' }}; (async()=>{ for await (const v of new A) log.push(v); for await (const v of o.g()) log.push(v) })(); log	m,o
+var log=[]; async function* g(){} var a=g(); log.push(Object.prototype.toString.call(a), typeof a[Symbol.asyncIterator], a[Symbol.asyncIterator]()===a, Object.prototype.toString.call(g)); var A=Object.getPrototypeOf(g.prototype); A.next.call({}).catch(e=>log.push(e.constructor.name)); log	[object AsyncGenerator],function,true,[object AsyncGeneratorFunction],TypeError
+var log=[]; async function* g(){ var i=0; while(true) yield i++ } (async()=>{ var s=0; for await (const v of g()) { s+=v; if (v==2000) break } log.push(s) })(); log	2001000

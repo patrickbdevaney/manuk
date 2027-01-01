@@ -316,6 +316,12 @@ impl Resolver {
                 self.expr(c)?;
             }
             Expr::Update { target, .. } => self.expr(target)?,
+            Expr::Yield(a, _) => {
+                if let Some(a) = a {
+                    self.expr(a)?;
+                }
+            }
+            Expr::Await(a) => self.expr(a)?,
             Expr::Num(_)
             | Expr::Str(_)
             | Expr::Bool(_)

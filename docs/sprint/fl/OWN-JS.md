@@ -227,3 +227,24 @@ Most of what still fails in the class directories is generator and async methods
 Gate: `cargo test -p manuk-ownjs` (`tests/classes.tsv`, 119 cases, expected column printed by node, collector forced; `classes_errors.tsv`, 29 sources node rejects). Mutants: class constructors callable without `new`, 1 case fails; `super()` twice allowed, 1 fails; no private brand check, 3 fail; `super.x` getter given the wrong receiver, 1 fails; undeclared private name accepted, 2 error cases fail.
 
 Cost against the FL.J1.d.f build (both built standalone, best of 40 interleaved runs, load average about 55, so read as rough): fib(27) 1.01x, prop(1000000) 1.09x, strb(20000) 0.85x, asum(200000) 0.66x, clos(1000000) 1.05x. An earlier best-of-15 pass with differently built binaries read strb 1.30x and asum 1.10x, so these two are noise-dominated; prop was 1.08x to 1.09x in both. Ratchet slice: 0 lost, 3/4 kernels >= 5x Boa.
+
+## FL.J1.d.h: generators, async functions, async generators (2026-12-31, chrome_ver=145.0.7632.116; no browser runs)
+Added: `function*`, `yield` and `yield*`, `async` functions, arrows and methods, `await`, async generators, `for await`, and generator and async methods in classes and object literals. A suspended activation is the function's register frame and `try` handlers moved into a heap cell (`src/generator.rs`); `yield` and `await` are the same op. The async drivers are in `src/promise.js`. `await` of a native promise takes one microtask, as in Chrome. The `ownjs` binary gained `print`, which test262's async harness reports through.
+
+test262, same corpus (rev `2e58f87d`) and rule as FL.J1.b.c, 3 runs byte-identical (sha256 prefix `b5b416a0aee7`), raw `docs/sprint/fl/j1/t262-ownjs-d-h.txt`: 30367 pass, 11898 fail, 0 panic, 830 skip. FL.J1.d.g had 21466 pass. 8901 files gained, 0 lost. Ship bar (>= 97%) NOT met.
+
+Files with the `async` flag: 4654 of 5557 pass (0 before). Files that include `asyncHelpers.js`: 29 of 328 pass. Most of the rest test features ownjs lacks (`Array.fromAsync`, `await using`, dynamic `import`, `AsyncDisposableStack`, `Promise.allKeyed`); the remaining ones need `Promise.try`, `?.`, or a named function expression that can call itself.
+
+| test/language | statements/generators | expressions/generators | statements/async-function | statements/async-generator | expressions/async-generator | statements/for-await-of | statements/class | expressions/class |
+|---|---|---|---|---|---|---|---|---|
+| files run | 266 | 290 | 74 | 301 | 623 | 1234 | 4419 | 4109 |
+| pass before | 0 | 0 | 1 | 0 | 0 | 0 | 2063 | 1810 |
+| pass now | 249 | 263 | 65 | 292 | 593 | 1225 | 4169 | 3896 |
+
+`built-ins/GeneratorPrototype` 61 of 61, `AsyncGeneratorPrototype` 48 of 48, `AsyncFromSyncIteratorPrototype` 38 of 38, `built-ins/Promise` 202 -> 537 of 732.
+
+Gate: `cargo test -p manuk-ownjs` (`tests/generators.tsv`, 82 cases, expected column printed by node once the microtasks ran, collector forced; `generators_errors.tsv`, sources node rejects). Mutants, each 4 to 10 of 82 cases failing: `throw` on resume ignored 7, one extra tick per `await` 4, `try` handlers dropped at suspension 8, `return` skipping `finally` 10.
+
+Cost against the FL.J1.d.g build (both built from one tree, best of 40 interleaved runs, load average about 103, so read as rough): fib(27) 1.09x, prop(1000000) 1.02x, strb(20000) 1.00x, asum(200000) 1.08x, clos(1000000) 0.99x.
+
+Limits: at most 400 nested resumes (a generator stepping a generator, an async function calling one), then a `RangeError`, because each is a nested interpreter run on the Rust stack (FL.J1.d.h.a); no dynamic `GeneratorFunction` / `AsyncFunction` constructors; no top-level `await`.

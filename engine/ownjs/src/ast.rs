@@ -3,6 +3,9 @@ use std::rc::Rc;
 #[derive(Debug, Clone)]
 pub enum Expr {
     Num(f64),
+    /// `yield x` / `yield* x` (true)
+    Yield(Option<Box<Expr>>, bool),
+    Await(Box<Expr>),
     Str(JsString),
     Bool(bool),
     Null,
@@ -199,4 +202,6 @@ pub struct FuncDef {
     pub home: Option<&'static str>,
     /// a class field initializer: `arguments` is an early error
     pub no_args: bool,
+    pub is_gen: bool,
+    pub is_async: bool,
 }

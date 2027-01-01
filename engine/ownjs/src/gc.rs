@@ -28,12 +28,29 @@ pub enum Kind {
     },
     /// (target, handler)
     Proxy(Value, Value),
+    /// a generator or async function activation
+    Generator(Box<GenState>),
     /// built-in array / string iterator (symbol.rs); `target` is undefined once exhausted
     Iter {
         target: Value,
         index: usize,
         kind: u8,
     },
+}
+/// A suspended activation: its register frame and handlers, moved out of the register file.
+pub struct GenState {
+    /// 0 not started, 1 suspended at a `yield` / `await`, 2 running, 3 finished
+    pub status: u8,
+    pub fid: u32,
+    /// relative to the function's start
+    pub pc: u32,
+    /// the register that receives the sent value; the next one receives the completion
+    pub resume: u16,
+    /// the callee, then the frame (`this`, parameters, locals, temporaries)
+    pub regs: Vec<Value>,
+    pub argc: usize,
+    /// (exception register, pc) of the `try` blocks the suspension is inside
+    pub handlers: Vec<(u32, u32)>,
 }
 pub struct Obj {
     pub shape: u32,
@@ -221,6 +238,9 @@ impl Heap {
                         if e.is_heap() {
                             work.push(e.handle());
                         }
+                    }
+                    if let Kind::Generator(g) = &o.kind {
+                        work.extend(g.regs.iter().filter(|v| v.is_heap()).map(|v| v.handle()));
                     }
                     if let Kind::Proxy(t, h) = &o.kind {
                         work.extend([t, h].iter().filter(|v| v.is_heap()).map(|v| v.handle()));

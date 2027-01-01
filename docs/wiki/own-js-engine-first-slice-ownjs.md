@@ -121,3 +121,11 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - Two inline-cache rules changed because subclasses expose them: an array with a non-default prototype must not use the `Array.prototype` slot cache, and adding a property whose name is an accessor somewhere is never cached (a prototype setter would be skipped).
 - An object literal whose method uses `super` is wrapped the same way (`%objhome`).
 - Not supported: generator and async methods (FL.J1.d.h).
+
+## FL.J1.d.h: generators and async functions
+- A suspended activation is the function's register frame (callee slot included) plus its `try` handlers, moved into `Kind::Generator`. `gen_resume` copies both back above the live registers and runs a nested `exec`. Captured variables already live in heap environments, so copying registers is safe.
+- `yield`, `await` and the stop after parameter initializers are one op (`Op::Yield` with a kind). On resume it writes the sent value and the completion (next, return, throw) into two registers; `return` is then ordinary compiled `return` code, which is what runs `finally` blocks and closes iterators.
+- Generators run their parameter initializers when called (errors throw to the caller); async functions run them inside the first resume (errors reject).
+- The async drivers are JS in `promise.js`, using an internal `PerformPromiseThen` that never looks up `then`, so `await` of a native promise costs one microtask, as in Chrome.
+- New work in the interpreter loop must be `#[inline(never)]`: with the generator call path inline in `exec`, fib(27) measured 1.18x and clos 1.22x slower; out of line, 1.09x and 0.99x (best of 40, loaded host).
+- Each nested resume is a few KB of Rust stack, so resumes are capped at 400 (`MAX_RESUMES`).
