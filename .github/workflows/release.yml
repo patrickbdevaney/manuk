@@ -167,6 +167,11 @@ jobs:
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           cp "$BIN" "${{ matrix.name }}"
           cp "shell/${{ matrix.name }}-sbom.json" "${{ matrix.name }}-sbom.cdx.json"
+      # FL.S1.c.b: the staged file, alone in an empty directory, must start its own sandboxed renderer by default.
+      - name: release isolation check
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/release-isolation-check.sh --bin "${{ matrix.name }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}

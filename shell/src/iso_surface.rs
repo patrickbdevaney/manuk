@@ -13,8 +13,21 @@ use manuk_isolation::proto::{Login, PostForm, TextRun};
 use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, TabState};
 use manuk_paint::Canvas;
 
+/// Set once `main` has been through [`serve_if_renderer`]: only then can this executable be spawned as a renderer
+/// (a test binary that links this module cannot).
+static SELF_CAN_RENDER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `manuk --site <site> …` is how the broker starts this same binary as a renderer: serve and never return.
+pub fn serve_if_renderer() {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--site") {
+        manuk_isolation::renderer::main();
+        std::process::exit(0);
+    }
+    SELF_CAN_RENDER.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// GUI tabs are isolated: the default on Linux (see [`manuk_isolation::isolate_requested`]), if the renderer
-/// binary is there to run. A default that cannot be honoured runs in-process and says so once; an explicit
+/// is there to run. A default that cannot be honoured runs in-process and says so once; an explicit
 /// `MANUK_ISOLATE=1` does not fall back.
 pub fn enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -24,7 +37,7 @@ pub fn enabled() -> bool {
         let on = effective(requested, explicit, renderer_exe().exists());
         if requested && !on {
             tracing::warn!(
-                "tab isolation is OFF: no renderer binary at {} (build it with `cargo build --release -p manuk-isolation`)",
+                "tab isolation is OFF: no renderer binary at {}",
                 renderer_exe().display()
             );
         }
@@ -41,15 +54,25 @@ pub fn isolatable(url: &str) -> bool {
     url.starts_with("http://") || url.starts_with("https://")
 }
 
-/// The renderer binary: `MANUK_RENDERER`, else `manuk-renderer` beside this executable.
+/// The renderer binary: `MANUK_RENDERER`, else `manuk-renderer` beside this executable, else this executable
+/// itself (the release download is the one file `manuk`).
 pub fn renderer_exe() -> std::path::PathBuf {
     if let Some(p) = std::env::var_os("MANUK_RENDERER") {
         return p.into();
     }
-    std::env::current_exe()
-        .ok()
+    let me = std::env::current_exe().ok();
+    let beside = me
+        .as_ref()
         .and_then(|e| e.parent().map(|d| d.join("manuk-renderer")))
-        .unwrap_or_else(|| "manuk-renderer".into())
+        .unwrap_or_else(|| "manuk-renderer".into());
+    match me {
+        Some(me)
+            if !beside.exists() && SELF_CAN_RENDER.load(std::sync::atomic::Ordering::Relaxed) =>
+        {
+            me
+        }
+        _ => beside,
+    }
 }
 
 pub fn new_tab() -> IsoTab {
@@ -797,6 +820,10 @@ pub fn cmd_probe(args: &[String]) -> Result<()> {
     let out = std::path::PathBuf::from(arg_after(args, "--out").unwrap_or("."));
     std::fs::create_dir_all(&out)?;
     let (w, h, top) = (1024u32, 640u32, 80u32);
+    // The probe stands for the window, so it obeys the same decision: no renderer is spawned that a tab would not get.
+    if !enabled() {
+        bail!("iso-probe: tab isolation is off");
+    }
     let mut a = new_tab();
     let mut b = new_tab();
     a.load(ua, w, h - top)

@@ -11,6 +11,7 @@
 
 pub mod orb;
 pub mod proto;
+pub mod renderer;
 pub mod sandbox;
 pub mod transport;
 

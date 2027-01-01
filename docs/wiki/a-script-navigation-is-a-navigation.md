@@ -155,7 +155,7 @@ A script's navigation requests are queues the host has to empty: `location` (`ta
 `form.submit()`/`requestSubmit()` (`take_form_submits`) and `history` (`take_history_ops`). Emptying them on the load
 path alone leaves a search box that cancels Enter and calls `form.submit()` doing nothing.
 
-Two hosts run page events: `isolation/src/bin/manuk-renderer.rs` (the default for http(s) tabs where a sandbox
+Two hosts run page events: `isolation/src/renderer.rs` (the default for http(s) tabs where a sandbox
 exists) and `shell/src/gui.rs` (in-process). A fix in one is not a fix in the other; check which one your repro runs
 with `MANUK_ISOLATE=0`. After any new event type, call `drain_nav` / `drain_page_requests`.
 

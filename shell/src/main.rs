@@ -50,6 +50,9 @@ const MAX_RENDER_HEIGHT: u32 = 20_000;
 static PROCESS_T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
 fn main() -> Result<()> {
+    // FL.S1.c.b: `manuk --site <site>` is this binary run as a tab's sandboxed renderer. Before anything else: no
+    // thread, file or key store is touched in a process that is about to confine itself.
+    iso_surface::serve_if_renderer();
     PROCESS_T0.get_or_init(std::time::Instant::now);
     tracing_subscriber::fmt()
         .with_env_filter(

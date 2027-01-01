@@ -157,8 +157,8 @@ tasks went from 0/3 to 3/3. Open targets and every limit:
   key nothing is persisted, and a wrong key or a tampered file starts empty rather than being overwritten. 256-bit
   symmetric keys keep a large margin against quantum search.
 - **Isolation and fuzzing.** On Linux, GUI tabs run by default in per-site sandboxed renderer processes (a broker owns
-  fetch, cookies and cache); `MANUK_ISOLATE=0` turns that off. It needs Landlock and the `manuk-renderer` binary beside
-  `manuk`, and the current release download ships only `manuk`, so it runs in-process. Isolated tabs do not yet play
+  fetch, cookies and cache); `MANUK_ISOLATE=0` turns that off. It needs Landlock. `manuk` is its own
+  renderer, so no second file is needed; the downloadable release binary is built without the window, so it has no tabs. Isolated tabs do not yet play
   media, fill or save passwords, feed screen readers, host the in-window agent, follow `<meta refresh>` or update the
   address bar on `history.pushState`. Agent sessions (`manuk-mcp`, `agent-run`) opt in with `MANUK_ISOLATE=1`; the
   40-task suite passes the same in isolated mode. On macOS, `MANUK_ISOLATE=1` now runs renderers under a Seatbelt
