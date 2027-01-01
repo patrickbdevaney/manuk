@@ -481,6 +481,8 @@ struct App {
     /// What the AT last saw: (tab, nav gen, DOM mutation seq, focused field, scroll, viewport w). A push
     /// happens only when this moves, so an idle page costs nothing and a mouse-move costs a compare.
     a11y_key: Option<(u64, u64, u64, Option<manuk_dom::NodeId>, i64, i64)>,
+    /// The human gesture behind the last input sent to an isolated tab: the login it submits comes back later.
+    iso_gesture: Option<(TabId, HumanActivation)>,
     /// The focused field's `value` at the moment it gained focus — so `blur` can fire `change` only
     /// when the value actually changed (which is exactly when the spec fires `change`).
     focus_value: Option<String>,
@@ -747,6 +749,7 @@ impl App {
             a11y: None,
             a11y_chrome_sig: 0,
             a11y_key: None,
+            iso_gesture: None,
             focus_value: None,
             over_link: false,
             prev_canvas: None,
@@ -886,6 +889,7 @@ impl App {
             // The renderer hit-tests, focuses, toggles and submits; where to go comes back off-thread (`IsoReady`)
             // and navigates THIS tab through `goto` (history).
             let u = tab.click_nav(doc_x, doc_y - self.scroll_y);
+            self.iso_gesture = self.activation.take().map(|a| (self.tab_id, a));
             self.apply_iso_update(u);
             return;
         }
@@ -3606,24 +3610,83 @@ impl App {
         let Some(page) = self.page.as_ref() else {
             return;
         };
-        // N1: never touch the OS credential store for a form without a typed password, and never let a locked
-        // store (an unlock prompt) block the UI thread: open it on a worker with a short deadline.
+        // N1: never touch the OS credential store for a form without a typed password.
         if !manuk_store::prompt::wants_save_offer(page.dom(), self.activation.as_ref()) {
             return;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(crate::vault::open());
-        });
-        let Ok(Ok(store)) = rx.recv_timeout(std::time::Duration::from_millis(300)) else {
+        let Some(store) = open_vault_briefly() else {
             return;
-        }; // locked or slow secret store: fail closed, no prompt
+        };
         if let Some(p) =
             manuk_store::prompt::offer_save(page.dom(), &store, self.activation.as_ref())
         {
             tracing::info!(realm = %p.realm, update = p.is_update, "password manager: offering to save");
             self.pw_bar = Some(PwBar::Save(p));
         }
+    }
+
+    /// [`Self::offer_save_prompt`] for an isolated tab: the renderer says what the human's input submitted, the
+    /// broker (this process) owns the vault.
+    fn offer_save_isolated(&mut self, url: &str, login: manuk_isolation::proto::Login) {
+        let Some((tab, activation)) = self.iso_gesture.take() else {
+            return;
+        };
+        // `MANUK_NO_ISO_PASSWORD=1` is the gate's red control.
+        if tab != self.tab_id
+            || login.password.is_empty()
+            || std::env::var_os("MANUK_NO_ISO_PASSWORD").is_some()
+        {
+            return;
+        }
+        let Some(store) = open_vault_briefly() else {
+            return;
+        };
+        if let Some(p) = manuk_store::prompt::offer_save_values(
+            url,
+            login.username,
+            login.password,
+            &store,
+            Some(&activation),
+        ) {
+            tracing::info!(realm = %p.realm, update = p.is_update, "password manager: offering to save");
+            self.pw_bar = Some(PwBar::Save(p));
+            self.needs_paint = true;
+        }
+    }
+
+    /// [`Self::fill_saved_login`] for an isolated tab.
+    fn fill_saved_login_isolated(&mut self) {
+        if std::env::var_os("MANUK_NO_ISO_PASSWORD").is_some() {
+            return;
+        }
+        let store = match crate::vault::open() {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("password vault unavailable: {e:#}");
+                return;
+            }
+        };
+        let Some(tab) = self.iso.get_mut(&self.tab_id) else {
+            return;
+        };
+        let Some(url) = tab.login_url().map(str::to_string) else {
+            return;
+        };
+        match manuk_store::fill::credential_for(&store, &url, self.activation.as_ref()) {
+            Ok(c) => {
+                let u = tab.fill_login(manuk_isolation::proto::Login {
+                    username: c.username,
+                    password: c.password,
+                });
+                tracing::info!("password vault: filling the login form");
+                self.apply_iso_update(u);
+            }
+            Err(e @ manuk_store::fill::FillError::NeedsPick(_)) => {
+                self.pw_bar = manuk_store::prompt::Picker::from_fill_error(e).map(PwBar::Pick);
+            }
+            Err(e) => tracing::info!("password vault: {e}"),
+        }
+        self.rerender();
     }
 
     /// W7.H9.b: keys while the password bar is open. Returns true when consumed.
@@ -3648,7 +3711,19 @@ impl App {
                     .next()
                     .and_then(|d| d.to_digit(10))
                     .map(|d| d as usize);
+                let iso = self.iso.get_mut(&self.tab_id);
                 match (idx, self.page.as_mut()) {
+                    (Some(i), None) if i >= 1 && iso.is_some() => {
+                        if let (Ok(c), Some(tab)) =
+                            (pk.credential(i - 1, self.activation.as_ref()), iso)
+                        {
+                            let u = tab.fill_login(manuk_isolation::proto::Login {
+                                username: c.username,
+                                password: c.password,
+                            });
+                            self.apply_iso_update(u);
+                        }
+                    }
                     (Some(i), Some(page)) if i >= 1 => {
                         match pk.pick(i - 1, page, self.activation.as_ref(), &self.fonts, width) {
                             Ok(_) => tracing::info!("password manager: filled from a picked login"),
@@ -4608,6 +4683,15 @@ impl App {
             } else {
                 self.goto(&l);
             }
+        }
+        if u.fill_refused {
+            self.toast = Some((
+                "This page was redirected across sites: reload it to fill".into(),
+                std::time::Instant::now(),
+            ));
+        }
+        if let Some((url, login)) = u.login {
+            self.offer_save_isolated(&url, login);
         }
         if let Some(p) = u.post {
             self.post_navigate(manuk_agent::forms::UrlencodedPost {
@@ -5571,6 +5655,7 @@ impl App {
                 (self.iso.get_mut(&self.tab_id), key_name_for_dispatch(key))
             {
                 let u = tab.key(&name, true, shift, meta);
+                self.iso_gesture = self.activation.take().map(|a| (self.tab_id, a));
                 self.apply_iso_update(u);
                 // FL.H2.g: an early paint scrolls here, with no reply from the busy renderer to repaint on.
                 self.rerender();
@@ -5647,7 +5732,11 @@ impl App {
                     true
                 }
                 "k" | "K" => {
-                    self.fill_saved_login();
+                    if self.iso.contains_key(&self.tab_id) {
+                        self.fill_saved_login_isolated();
+                    } else {
+                        self.fill_saved_login();
+                    }
                     true
                 }
                 "u" | "U" => {
@@ -6082,6 +6171,34 @@ fn title_sync_off() -> bool {
     std::env::var("MANUK_NO_TITLE_SYNC").is_ok_and(|v| v == "1")
 }
 
+/// The vault, opened off the UI thread with a short deadline: a locked or slow OS secret store (an unlock prompt)
+/// must not block the window. Fails closed: no store, no prompt.
+fn open_vault_briefly() -> Option<manuk_store::PasswordStore> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(crate::vault::open());
+    });
+    rx.recv_timeout(std::time::Duration::from_millis(300))
+        .ok()?
+        .ok()
+}
+
+/// What a screen reader sees of a tab whose renderer has not sent its tree yet.
+fn empty_page_tree() -> manuk_a11y::A11yNode {
+    manuk_a11y::A11yNode {
+        node: manuk_dom::NodeId(0),
+        role: manuk_a11y::Role::Generic,
+        name: String::new(),
+        bbox: None,
+        z: 0,
+        hittable: false,
+        positioned: false,
+        clip: None,
+        state: Default::default(),
+        children: Vec::new(),
+    }
+}
+
 /// How often a window with a live page (playing video, armed timers) wakes itself.
 const LIVE_PAGE_STEP_MS: u64 = 33;
 
@@ -6089,13 +6206,22 @@ impl App {
     /// W7.H2 — publish the page's engine a11y tree to the platform AT. A no-op (not even a tree
     /// build) unless an assistive technology is attached AND something it can see has changed.
     fn push_a11y(&mut self) {
-        let Some(page) = self.page.as_ref() else {
-            return;
+        // An isolated tab's page is in its renderer: the tree is the last one its worker fetched.
+        // `MANUK_NO_ISO_A11Y=1` is the gate's red control.
+        let iso = self
+            .iso
+            .get(&self.tab_id)
+            .filter(|_| self.page.is_none() && std::env::var_os("MANUK_NO_ISO_A11Y").is_none());
+        let (generation, seq) = match (self.page.as_ref(), iso) {
+            (Some(page), _) => (self.nav_gen, page.dom().mutation_seq()),
+            // `page_seq` counts page changes, `a11y_gen` the trees that have arrived.
+            (None, Some(t)) => (t.page_seq, t.a11y_gen),
+            (None, None) => return,
         };
         let key = (
             self.tab_id.0 as u64,
-            self.nav_gen,
-            page.dom().mutation_seq(),
+            generation,
+            seq,
             self.focused_input,
             self.scroll_y as i64,
             self.viewport.width as i64,
@@ -6115,7 +6241,8 @@ impl App {
                 .hash(&mut h);
             h.finish()
         };
-        if self.a11y_key == Some(key) && self.a11y_chrome_sig == chrome_sig {
+        let stale_tree = iso.is_some_and(|t| t.a11y_stale());
+        if self.a11y_key == Some(key) && self.a11y_chrome_sig == chrome_sig && !stale_tree {
             return;
         }
         let (focus, scroll) = (self.focused_input, self.scroll_y);
@@ -6153,10 +6280,26 @@ impl App {
             return;
         };
         let mut sent = false;
+        let page = self.page.as_ref();
         ad.update_if_active(|| {
             sent = true;
+            let own;
+            let (tree, scroll) = match (page, iso) {
+                (Some(p), _) => {
+                    own = p.a11y_tree_with_focus(focus);
+                    (&own, scroll)
+                }
+                (None, Some(t)) => match &t.a11y {
+                    Some(tree) => (tree, t.scroll_y),
+                    None => {
+                        own = empty_page_tree();
+                        (&own, 0.0)
+                    }
+                },
+                (None, None) => unreachable!("checked above"),
+            };
             let up = crate::a11y_bridge::wrap_with_chrome(
-                crate::a11y_bridge::tree_for(&page.a11y_tree_with_focus(focus), chrome_top, scroll),
+                crate::a11y_bridge::tree_for(tree, chrome_top, scroll),
                 &chrome,
             );
             crate::a11y_bridge::dump_if_requested(&up);
@@ -6165,6 +6308,12 @@ impl App {
         if sent {
             self.a11y_chrome_sig = chrome_sig;
             self.a11y_key = Some(key);
+            // Only with an assistive technology attached does the renderer get asked for its tree.
+            if self.page.is_none() {
+                if let Some(t) = self.iso.get_mut(&self.tab_id) {
+                    t.request_a11y();
+                }
+            }
         }
     }
 
@@ -6224,6 +6373,11 @@ impl App {
                     return;
                 }
                 let id = manuk_dom::NodeId(req.target_node.0);
+                if self.page.is_none() && self.iso.contains_key(&self.tab_id) {
+                    self.handle_iso_access(id, req.action, req.data);
+                    self.a11y_key = None;
+                    return;
+                }
                 let tree = self
                     .page
                     .as_ref()
@@ -6264,6 +6418,33 @@ impl App {
             }
         }
         self.a11y_key = None;
+    }
+
+    /// [`Self::handle_access`] for an isolated tab: the renderer takes the click, focus or value.
+    fn handle_iso_access(
+        &mut self,
+        id: manuk_dom::NodeId,
+        action: accesskit::Action,
+        data: Option<accesskit::ActionData>,
+    ) {
+        use accesskit::{Action, ActionData};
+        let Some(tab) = self.iso.get_mut(&self.tab_id) else {
+            return;
+        };
+        let u = match (action, data) {
+            (Action::Click, _) => {
+                let centre = tab
+                    .a11y
+                    .as_ref()
+                    .and_then(|t| crate::a11y_bridge::center_of(t, id));
+                let Some((x, y)) = centre else { return };
+                tab.click_nav(x, y - tab.scroll_y)
+            }
+            (Action::Focus, _) => tab.focus_node(id.0),
+            (Action::SetValue, Some(ActionData::Value(v))) => tab.set_value(id.0, v.to_string()),
+            _ => return,
+        };
+        self.apply_iso_update(u);
     }
 
     fn window_event_inner(

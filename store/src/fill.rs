@@ -125,15 +125,27 @@ pub fn fill_login(
     }
     let url = page.dom().document_url().to_string();
     let form = find_login_form(page.dom()).ok_or(FillError::NoLoginForm)?;
-    let mut sugg = store.autofill(&url);
+    let cred = credential_for(store, &url, activation)?;
+    fill_credential(page, &cred, &form, activation, fonts, viewport_width)
+}
+
+/// The saved login for `url`'s exact origin; related-domain matches come back as `NeedsPick`.
+pub fn credential_for(
+    store: &PasswordStore,
+    url: &str,
+    activation: Option<&HumanActivation>,
+) -> Result<Credential, FillError> {
+    if activation.is_none() {
+        return Err(FillError::NoHumanGesture);
+    }
+    let mut sugg = store.autofill(url);
     if sugg.is_empty() {
         return Err(FillError::NoCredential);
     }
     if sugg[0].kind != Match::Exact {
         return Err(FillError::NeedsPick(sugg));
     }
-    let cred = sugg.swap_remove(0).credential;
-    fill_credential(page, &cred, &form, activation, fonts, viewport_width)
+    Ok(sugg.swap_remove(0).credential)
 }
 
 /// Fill `form` with `cred` (also the entry point after a human picked a related-domain suggestion).

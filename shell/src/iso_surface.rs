@@ -8,7 +8,8 @@
 //! reload A) and prints the states + writes PNGs, which `scripts/w7s6aca-gate.sh` and `scripts/w7h65-gate.sh` read.
 
 use anyhow::{bail, Result};
-use manuk_isolation::proto::{PostForm, TextRun};
+use manuk_a11y::A11yNode;
+use manuk_isolation::proto::{Login, PostForm, TextRun};
 use manuk_isolation::{Frame, InputOutcome, IsoTab, NetFetcher, TabState};
 use manuk_paint::Canvas;
 
@@ -116,6 +117,13 @@ pub struct IsoPane {
     pub content_height: f32,
     /// Scroll offset of the frame currently shown.
     pub scroll_y: f32,
+    /// The page's accessibility tree, as last asked for by [`IsoPane::request_a11y`].
+    pub a11y: Option<A11yNode>,
+    /// Bumped when the page may have changed; `a11y_seen` is the value the tree was asked at.
+    pub page_seq: u64,
+    /// Bumped when a tree arrives: a newer tree of the same page still has to be published.
+    pub a11y_gen: u64,
+    a11y_seen: u64,
     /// Loads sent and not yet answered.
     loading: u32,
     /// FL.H2.g: the early paint of a slow load, and how far the user has scrolled it.
@@ -159,6 +167,15 @@ enum Cmd {
     },
     Text(String),
     Runs,
+    A11y,
+    Focus {
+        node: u64,
+    },
+    SetValue {
+        node: u64,
+        value: String,
+    },
+    FillLogin(Login),
     Scroll {
         dy: f32,
     },
@@ -182,7 +199,11 @@ enum Ev {
     /// The load in flight painted its document before its scripts finished. Not the answer to a command.
     Interim(Frame),
     Frame(Option<Frame>, Snap),
-    Input(InputOutcome, Snap),
+    /// An input's outcome; with a submitted login, the URL it may be saved for.
+    Input(InputOutcome, Option<String>, Snap),
+    A11y(Option<A11yNode>, Snap),
+    /// A fill was refused: the page is not on the site its renderer serves.
+    FillRefused(Snap),
     /// A pointer move answered; `None` = same element, nothing to repaint.
     Hover(Option<InputOutcome>, Snap),
     Runs(Option<(Vec<TextRun>, f32)>, Snap),
@@ -190,6 +211,11 @@ enum Ev {
     /// The page's own event loop moved (timers, fetch/XHR) with no input; not an answer to a command.
     Pumped(InputOutcome, bool, Snap),
     Dead(bool, Snap),
+}
+
+fn input_ev(out: InputOutcome, t: &IsoTab) -> Ev {
+    let url = out.login.is_some().then(|| t.login_url()).flatten();
+    Ev::Input(out, url, snap(t))
 }
 
 fn snap(t: &IsoTab) -> Snap {
@@ -223,6 +249,9 @@ pub struct PaneUpdate {
     pub loaded_title: Option<String>,
     /// A load finished: the URL the page finally came from (after redirects).
     pub loaded_url: Option<String>,
+    /// A human input submitted this login at this URL.
+    pub login: Option<(String, Login)>,
+    pub fill_refused: bool,
     /// A load was an attachment: where the broker saved it.
     pub downloaded: Option<String>,
     pub load_failed: Option<String>,
@@ -312,9 +341,7 @@ impl IsoPane {
                             Ev::Loaded(r, t.downloaded.take(), snap(&t))
                         }
                         Cmd::Frame { w, h } => Ev::Frame(t.frame(w, h).ok(), snap(&t)),
-                        Cmd::Click { x, y } => {
-                            Ev::Input(t.click_nav(x, y).unwrap_or_default(), snap(&t))
-                        }
+                        Cmd::Click { x, y } => input_ev(t.click_nav(x, y).unwrap_or_default(), &t),
                         Cmd::Hover { x, y } => {
                             Ev::Hover(t.hover(x, y).unwrap_or_default(), snap(&t))
                         }
@@ -323,10 +350,20 @@ impl IsoPane {
                             down,
                             shift,
                             meta,
-                        } => {
-                            Ev::Input(t.key(&key, down, shift, meta).unwrap_or_default(), snap(&t))
+                        } => input_ev(t.key(&key, down, shift, meta).unwrap_or_default(), &t),
+                        Cmd::Text(s) => input_ev(t.text(&s).unwrap_or_default(), &t),
+                        Cmd::A11y => Ev::A11y(t.a11y().ok(), snap(&t)),
+                        Cmd::Focus { node } => input_ev(t.focus_node(node).unwrap_or_default(), &t),
+                        Cmd::SetValue { node, value } => {
+                            input_ev(t.set_value(node, &value).unwrap_or_default(), &t)
                         }
-                        Cmd::Text(s) => Ev::Input(t.text(&s).unwrap_or_default(), snap(&t)),
+                        Cmd::FillLogin(login) => {
+                            if t.login_url().is_some() {
+                                input_ev(t.fill_login(login).unwrap_or_default(), &t)
+                            } else {
+                                Ev::FillRefused(snap(&t))
+                            }
+                        }
                         Cmd::Runs => Ev::Runs(t.runs().ok(), snap(&t)),
                         Cmd::Scroll { dy } => {
                             let _ = t.scroll_by(dy);
@@ -366,6 +403,10 @@ impl IsoPane {
             runs: Vec::new(),
             content_height: 0.0,
             scroll_y: 0.0,
+            a11y: None,
+            page_seq: 1,
+            a11y_gen: 0,
+            a11y_seen: 0,
         }
     }
 
@@ -422,7 +463,7 @@ impl IsoPane {
                     let _ = self.tx.send(Cmd::Hover { x, y });
                 }
                 match out {
-                    Some(out) => Ev::Input(out, s),
+                    Some(out) => Ev::Input(out, None, s),
                     None => return,
                 }
             }
@@ -444,6 +485,7 @@ impl IsoPane {
                 if self.loading == 0 {
                     u.history.extend(out.history);
                 }
+                self.page_seq += 1;
                 self.dirty = true;
                 self.request_runs();
                 s
@@ -463,6 +505,7 @@ impl IsoPane {
                     Err(e) => u.load_failed = Some(e),
                 }
                 self.request_runs();
+                self.page_seq += 1;
                 self.dirty = true;
                 s
             }
@@ -477,7 +520,11 @@ impl IsoPane {
                 }
                 s
             }
-            Ev::Input(out, s) => {
+            Ev::Input(mut out, login_url, s) => {
+                if let (Some(url), Some(login)) = (login_url, out.login.take()) {
+                    u.login = Some((url, login));
+                }
+                self.page_seq += 1;
                 if out.navigate.is_some() {
                     u.navigate = out.navigate;
                 }
@@ -495,6 +542,15 @@ impl IsoPane {
                     self.content_height = h;
                     u.runs_changed = true;
                 }
+                s
+            }
+            Ev::A11y(tree, s) => {
+                self.a11y = tree;
+                self.a11y_gen += 1;
+                s
+            }
+            Ev::FillRefused(s) => {
+                u.fill_refused = true;
                 s
             }
             Ev::Scrolled(s) => {
@@ -519,6 +575,39 @@ impl IsoPane {
     fn request_runs(&mut self) {
         self.pending += 1;
         let _ = self.tx.send(Cmd::Runs);
+    }
+
+    pub fn a11y_stale(&self) -> bool {
+        self.a11y_seen != self.page_seq && self.is_live() && self.loading == 0
+    }
+
+    /// Ask for a fresh accessibility tree if the page may have changed since the last one.
+    pub fn request_a11y(&mut self) {
+        if self.a11y_seen != self.page_seq && self.is_live() && self.loading == 0 {
+            self.a11y_seen = self.page_seq;
+            self.pending += 1;
+            let _ = self.tx.send(Cmd::A11y);
+        }
+    }
+
+    /// A screen reader focused the field `node`.
+    pub fn focus_node(&mut self, node: u64) -> PaneUpdate {
+        self.send(Cmd::Focus { node })
+    }
+
+    /// A screen reader set the value of the field `node`.
+    pub fn set_value(&mut self, node: u64, value: String) -> PaneUpdate {
+        self.send(Cmd::SetValue { node, value })
+    }
+
+    /// Type a saved login into the page. The caller holds the human gesture.
+    pub fn fill_login(&mut self, login: Login) -> PaneUpdate {
+        self.send(Cmd::FillLogin(login))
+    }
+
+    /// The URL a saved login may be looked up for (see [`IsoTab::login_url`]); `None` while loading.
+    pub fn login_url(&self) -> Option<&str> {
+        (self.loading == 0 && self.is_live()).then_some(self.url.as_str())
     }
 
     /// Apply every reply that has arrived (never blocks).

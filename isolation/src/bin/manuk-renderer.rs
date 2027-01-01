@@ -2,7 +2,8 @@
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
 use manuk_dom::NodeId;
 use manuk_isolation::proto::{
-    self, AgentReply, AgentReq, Down, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
+    self, AgentReply, AgentReq, Down, Login, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
+    WireNode,
 };
 use manuk_isolation::sandbox;
 use manuk_isolation::transport::{self, RecvEnd, SendEnd};
@@ -555,6 +556,10 @@ struct GuiTab {
     focus_value: String,
     /// Layout zoom the page is laid out at (user zoom x device pixel ratio).
     zoom: f32,
+    /// The login the last human input submitted, until the reply takes it.
+    login: Option<Login>,
+    /// This document's `<meta http-equiv=refresh>` has been asked for.
+    refreshed: bool,
 }
 
 impl Default for GuiTab {
@@ -567,6 +572,8 @@ impl Default for GuiTab {
             focused: None,
             focus_value: String::new(),
             zoom: 1.0,
+            login: None,
+            refreshed: false,
         }
     }
 }
@@ -670,7 +677,10 @@ impl GuiTab {
         let Some(form) = forms::owning_form(p.dom(), node) else {
             return (None, None);
         };
-        if !p.dispatch_submit(form, fonts, self.vw) {
+        let proceed = p.dispatch_submit(form, fonts, self.vw);
+        // After the event, as the in-process shell reads it; a handler that cancelled (a JS login) still counts.
+        self.login = submitted_login(p);
+        if !proceed {
             // The handler may have cancelled and then navigated itself (`form.submit()`, `location =`).
             return self.drain_nav(p, fonts, false);
         }
@@ -818,6 +828,36 @@ impl GuiTab {
     }
 }
 
+/// The login form's username and password, if a password is filled in.
+fn submitted_login(p: &Page) -> Option<Login> {
+    let form = manuk_store::fill::find_login_form(p.dom())?;
+    let password = value_of(p, form.password);
+    (!password.is_empty()).then(|| Login {
+        username: form.username.map(|u| value_of(p, u)).unwrap_or_default(),
+        password,
+    })
+}
+
+/// Type `login` into the page's login form. The broker checked the human gesture and the site.
+fn fill_login(p: &mut Page, fonts: &FontContext, vw: f32, login: &Login) {
+    let Some(form) = manuk_store::fill::find_login_form(p.dom()) else {
+        return;
+    };
+    // Origin-bind the secret before typing it: redaction covers it from this instant.
+    let url = p.dom().document_url().to_string();
+    if manuk_net::secrets::register("vault", &login.password, &url).is_err() {
+        return;
+    }
+    if let Some(u) = form.username {
+        p.dispatch_input(u, &login.username, fonts, vw);
+    }
+    p.dispatch_input(form.password, &login.password, fonts, vw);
+}
+
+fn is_text_field(p: &Page, n: NodeId) -> bool {
+    matches!(p.dom().tag_name(n), Some("input" | "textarea"))
+}
+
 /// Red control for the event drain (FL.H2.d): no script request is performed after any event.
 fn nav_drain_off() -> bool {
     std::env::var("MANUK_NO_EVENT_NAV_DRAIN").is_ok_and(|v| v == "1")
@@ -900,10 +940,11 @@ fn serve_tab(
     interim: &dyn Fn(u32, u32, &[u8]),
 ) -> TabReply {
     let err = |e: &str| TabReply::Err { error: e.into() };
-    let clicked = |(navigate, post): Nav, history, title| TabReply::Clicked {
+    let clicked = |(navigate, post): Nav, history, title, login| TabReply::Clicked {
         navigate,
         post,
         history,
+        login,
         title,
     };
     match req {
@@ -1024,6 +1065,7 @@ fn serve_tab(
                     r,
                     history,
                     manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    tab.login.take(),
                 )
             }
         },
@@ -1041,6 +1083,7 @@ fn serve_tab(
                     r,
                     history,
                     manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    tab.login.take(),
                 )
             }
         },
@@ -1066,6 +1109,7 @@ fn serve_tab(
                     r,
                     history,
                     manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    tab.login.take(),
                 )
             }
         },
@@ -1081,6 +1125,7 @@ fn serve_tab(
                     r,
                     history,
                     manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    tab.login.take(),
                 )
             }
         },
@@ -1107,7 +1152,25 @@ fn serve_tab(
                     std::time::Duration::from_millis(250),
                 ));
                 let stepped = p.step_transitions(fonts, tab.vw);
-                let (navigate, post) = tab.drain_nav(p, fonts, true);
+                let (mut navigate, post) = tab.drain_nav(p, fonts, true);
+                // A sub-second `<meta refresh>` redirect, as the in-process shell follows it (once per document).
+                let mut refresh = false;
+                // `MANUK_NO_ISO_REFRESH=1` is the gate's red control.
+                if navigate.is_none()
+                    && post.is_none()
+                    && !tab.refreshed
+                    && std::env::var_os("MANUK_NO_ISO_REFRESH").is_none()
+                {
+                    if let Some((secs, url)) = p.meta_refresh() {
+                        if secs < 1.0 && url != p.final_url {
+                            tab.refreshed = true;
+                            refresh = true;
+                            navigate = Some(url);
+                        }
+                    }
+                }
+                // A submit queued by a timer is not a human's login.
+                tab.login = None;
                 let history = GuiTab::history_ops(p);
                 let moved = stepped || p.dom().mutation_seq() != seq;
                 if moved {
@@ -1118,9 +1181,69 @@ fn serve_tab(
                     navigate,
                     post,
                     history,
-                    redirect: !tab.touched,
+                    redirect: refresh || !tab.touched,
                     title: manuk_page::title_of(p.dom()).unwrap_or_default(),
                 }
+            }
+        },
+        TabReq::A11y => match page.as_ref() {
+            None => err("no page"),
+            Some(p) => TabReply::A11y {
+                root: Box::new(WireNode::from_node(&p.a11y_tree_with_focus(tab.focused))),
+            },
+        },
+        TabReq::Focus { node } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                let n = NodeId(node);
+                if is_text_field(p, n) {
+                    tab.focus(p, fonts, n);
+                }
+                let r = tab.drain_nav(p, fonts, true);
+                tab.restore_zoom(p, fonts);
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    None,
+                )
+            }
+        },
+        TabReq::SetValue { node, value } => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                let n = NodeId(node);
+                tab.touched = true;
+                if is_text_field(p, n) {
+                    tab.focus(p, fonts, n);
+                    p.dispatch_input(n, &value, fonts, tab.vw);
+                }
+                let r = tab.drain_nav(p, fonts, true);
+                tab.restore_zoom(p, fonts);
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    None,
+                )
+            }
+        },
+        TabReq::FillLogin(login) => match page.as_mut() {
+            None => err("no page"),
+            Some(p) => {
+                tab.touched = true;
+                fill_login(p, fonts, tab.vw, &login);
+                let r = tab.drain_nav(p, fonts, true);
+                tab.restore_zoom(p, fonts);
+                let history = GuiTab::history_ops(p);
+                clicked(
+                    r,
+                    history,
+                    manuk_page::title_of(p.dom()).unwrap_or_default(),
+                    None,
+                )
             }
         },
         TabReq::Runs => match page.as_ref() {
