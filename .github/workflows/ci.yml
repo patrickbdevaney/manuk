@@ -274,10 +274,11 @@ jobs:
           [ -f "$BIN.exe" ] && BIN="$BIN.exe"
           "$BIN" render ci.html --out ci.png
           test -s ci.png
-      # FL.S1.d: off Linux, renderer isolation must say "unavailable" and run in-process.
-      - name: isolation reports unavailable (windows)
+      # FL.S1.d: with no sandbox, isolation must say "unavailable" and run in-process. FL.S1.f.a: a child renderer
+      # still speaks the protocol (`--no-sandbox`, gate only).
+      - name: isolation reports unavailable, renderer transport works (windows)
         if: matrix.os == 'windows-latest'
         shell: bash
         run: |
           bash scripts/ci-run.sh "isolation unavailable (${{ matrix.target }})" \
-            cargo test --release -p manuk-isolation --no-default-features --target ${{ matrix.target }} --test unavailable
+            cargo test --release -p manuk-isolation --no-default-features --target ${{ matrix.target }} --test unavailable --test transport

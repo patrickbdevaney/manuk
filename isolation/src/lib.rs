@@ -1,35 +1,25 @@
 //! W7.S6 — process-per-site isolation (design: docs/sprint/w7/SM-CONTAINMENT.md §4).
 //!
 //! The **broker** (this library, running in the shell / agent host) owns the network and the files. A **renderer**
-//! (`manuk-renderer`, one per site) holds the engine and SpiderMonkey, receives one inherited socket, then enters
+//! (`manuk-renderer`, one per site) holds the engine and SpiderMonkey, receives one inherited stream ([`transport`]), then enters
 //! [`sandbox::enter`]: Landlock (no file outside the system library roots) + seccomp (no `socket`/`connect`/`bind`/`execve`/…).
 //! Everything a renderer wants from the outside world is a [`proto::Up::Fetch`] the broker re-validates (I6).
 //!
-//! FL.S1.d: the sandbox is Linux-only and the spawn/transport code is Unix-only. Elsewhere the types still compile (so
-//! the shell and agent hosts need no `cfg`), [`unavailable_reason`] says why, and nothing is isolated.
+//! FL.S1.d: where there is no sandbox (Windows) [`unavailable_reason`] says why and nothing is isolated. The renderer
+//! still spawns there with `--no-sandbox` (FL.S1.f.a), which only the transport gate uses.
 
 pub mod orb;
 pub mod proto;
 pub mod sandbox;
+pub mod transport;
 
 use base64::Engine as _;
 use std::io::{BufReader, BufWriter};
-#[cfg(unix)]
-use std::os::unix::{io::AsRawFd, process::CommandExt};
 use std::path::Path;
-use std::process::{Child, ExitStatus};
-#[cfg(unix)]
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 
 use proto::{Down, Up};
-
-/// The broker-renderer socket.
-#[cfg(unix)]
-pub type Sock = std::os::unix::net::UnixStream;
-/// Off Unix no renderer is ever spawned; a std stream type only so [`Renderer`] compiles.
-#[cfg(not(unix))]
-pub type Sock = std::net::TcpStream;
 
 /// `Some(why)` where renderer isolation cannot run on this platform at all (no sandbox for it yet: Windows).
 pub fn unavailable_reason() -> Option<&'static str> {
@@ -169,9 +159,9 @@ pub enum RendererError {
 pub struct Renderer {
     pub site: String,
     child: Child,
-    r: BufReader<Sock>,
+    r: BufReader<transport::RecvEnd>,
     /// Shared with the tasks that answer concurrent fetches.
-    w: Arc<Mutex<BufWriter<Sock>>>,
+    w: Arc<Mutex<BufWriter<transport::SendEnd>>>,
     /// Concurrent fetches not yet answered, and when the last one was.
     inflight: Arc<Mutex<InFlight>>,
     /// At most this many of the renderer's fetches are on the network at once.
@@ -269,53 +259,29 @@ fn is_timeout(e: &std::io::Error) -> bool {
 }
 
 impl Renderer {
-    /// Spawn `exe` (the renderer binary) for `site`, handing it exactly one socket (fd 3) and nothing else.
+    /// Spawn `exe` (the renderer binary) for `site`, handing it exactly one stream to the broker and nothing else.
     pub fn spawn(exe: &Path, site: &str) -> std::io::Result<Renderer> {
         Self::spawn_with(exe, site, &[])
     }
 
-    /// Off Unix there is no renderer to spawn: fail loudly rather than pretend.
-    #[cfg(not(unix))]
-    pub fn spawn_with(_exe: &Path, _site: &str, _extra: &[&str]) -> std::io::Result<Renderer> {
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            unavailable_reason().unwrap_or("renderer isolation needs Unix"),
-        ))
-    }
-
     /// As [`Renderer::spawn`] plus extra renderer args (`--no-sandbox` is the gate's red control, never used in production).
-    #[cfg(unix)]
     pub fn spawn_with(exe: &Path, site: &str, extra: &[&str]) -> std::io::Result<Renderer> {
-        let (broker_end, child_end) = Sock::pair()?;
-        let cfd = child_end.as_raw_fd();
+        // Where there is no sandbox, fail loudly rather than pretend; only an explicit `--no-sandbox` spawns.
+        if let Some(why) = unavailable_reason().filter(|_| !extra.contains(&"--no-sandbox")) {
+            return Err(std::io::Error::new(std::io::ErrorKind::Unsupported, why));
+        }
         let mut cmd = Command::new(exe);
         cmd.arg("--site")
             .arg(site)
             .args(extra)
             .stdin(Stdio::null())
             .stdout(Stdio::null());
-        unsafe {
-            cmd.pre_exec(move || {
-                // Put the socket at fd 3 (dup2 clears CLOEXEC on the new fd); every other fd is CLOEXEC in Rust.
-                // `dup2(3, 3)` would leave CLOEXEC set and exec would close the socket: clear it instead.
-                let rc = if cfd == 3 {
-                    libc::fcntl(3, libc::F_SETFD, 0)
-                } else {
-                    libc::dup2(cfd, 3)
-                };
-                if rc < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let child = cmd.spawn()?;
-        drop(child_end);
-        let w = BufWriter::new(broker_end.try_clone()?);
+        let (child, recv, send) = transport::spawn(&mut cmd)?;
+        let w = BufWriter::new(send);
         Ok(Renderer {
             site: site.to_string(),
             child,
-            r: BufReader::new(broker_end),
+            r: BufReader::new(recv),
             w: Arc::new(Mutex::new(w)),
             inflight: Arc::new(Mutex::new(InFlight {
                 n: 0,
@@ -364,8 +330,7 @@ impl Renderer {
             return;
         }
         self.deadline = d;
-        let _ = self.r.get_ref().set_read_timeout(d);
-        let _ = self.w.lock().unwrap().get_ref().set_write_timeout(d);
+        transport::set_timeouts(self.r.get_ref(), self.w.lock().unwrap().get_ref(), d);
     }
 
     /// A deadline ran out: the renderer is hung. Kill it (SIGKILL also ends a SIGSTOPped process) and say so.
@@ -492,7 +457,6 @@ impl Renderer {
 
     /// Wait until the renderer has something to read. It is hung only if it stays silent for the whole deadline
     /// **while owed nothing**: one waiting on the broker's own fetches is not.
-    #[cfg(unix)]
     fn await_frame(&mut self) -> Result<(), RendererError> {
         let Some(d) = self.deadline else {
             return Ok(());
@@ -514,26 +478,10 @@ impl Renderer {
             } else {
                 d - quiet
             };
-            let mut fd = libc::pollfd {
-                fd: self.r.get_ref().as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            };
-            let ms = wait.as_millis().clamp(1, i32::MAX as u128) as i32;
-            // Readable, closed or a real error all end the wait: the read reports which.
-            let n = unsafe { libc::poll(&mut fd, 1, ms) };
-            if n > 0
-                || (n < 0
-                    && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted)
-            {
+            if transport::wait_readable(self.r.get_ref(), wait) {
                 return Ok(());
             }
         }
-    }
-
-    #[cfg(not(unix))]
-    fn await_frame(&mut self) -> Result<(), RendererError> {
-        Ok(())
     }
 
     /// Run `a` on the network runtime and answer `id` when it finishes. Hands `a` back when it has to be served
