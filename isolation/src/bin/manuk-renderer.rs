@@ -1,10 +1,11 @@
-//! One renderer process: one site. Gets fd 3 (its only link to the broker), sandboxes itself, then serves requests.
+//! One renderer process: one site. Inherits its only link to the broker, sandboxes itself, then serves requests.
 //! `--no-sandbox` exists for the red control in the gate test only (a renderer started with it is unconfined).
 use manuk_dom::NodeId;
 use manuk_isolation::proto::{
     self, AgentReply, AgentReq, Down, PostForm, ProbeReport, TabReply, TabReq, TextRun, Up,
 };
-use manuk_isolation::{sandbox, Sock};
+use manuk_isolation::sandbox;
+use manuk_isolation::transport::{self, RecvEnd, SendEnd};
 use manuk_net::transport::{NetReply, NetReq, PendingReply, Transport};
 use manuk_page::Page;
 use manuk_text::FontContext;
@@ -18,7 +19,7 @@ use std::sync::{Arc, Mutex};
 /// whoever asked (by id), everything else to the main loop. The engine calls the seam from background tasks too (the
 /// WebSocket pump, a streaming fetch), and a caller reading the socket itself could swallow the broker's next command.
 struct Chan {
-    w: Mutex<BufWriter<Sock>>,
+    w: Mutex<BufWriter<SendEnd>>,
     /// The requests awaiting an answer; `None` once the broker's end has closed.
     waiting: Mutex<Option<HashMap<u64, Waiter>>>,
     next_id: AtomicU64,
@@ -49,11 +50,11 @@ fn closed() -> NetReply {
 }
 
 /// Start the reader thread. The main loop's receiver disconnects when the broker's end closes.
-fn split(sock: Sock) -> (Arc<Chan>, Receiver<Down>) {
-    let mut r = BufReader::new(sock.try_clone().expect("dup"));
+fn split(recv: RecvEnd, send: SendEnd) -> (Arc<Chan>, Receiver<Down>) {
+    let mut r = BufReader::new(recv);
     let (down_tx, down_rx) = channel();
     let chan = Arc::new(Chan {
-        w: Mutex::new(BufWriter::new(sock)),
+        w: Mutex::new(BufWriter::new(send)),
         waiting: Mutex::new(Some(HashMap::new())),
         next_id: AtomicU64::new(1),
     });
@@ -1132,20 +1133,6 @@ fn serve_tab(
     }
 }
 
-/// The inherited broker socket.
-#[cfg(unix)]
-fn broker_socket() -> Sock {
-    use std::os::unix::io::FromRawFd;
-    // SAFETY: the broker hands this process exactly one socket, at fd 3.
-    unsafe { Sock::from_raw_fd(3) }
-}
-
-#[cfg(not(unix))]
-fn broker_socket() -> Sock {
-    eprintln!("manuk-renderer: renderer isolation is unavailable on this platform");
-    std::process::exit(78);
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let site = args
@@ -1190,8 +1177,14 @@ fn main() {
     } else {
         manuk_js::hardening::apply_context(manuk_js::hardening::ExecContext::AgentUntrusted);
     }
-    let sock = broker_socket();
-    let (chan, down) = split(sock);
+    let (recv, send) = match transport::inherited() {
+        Ok(ends) => ends,
+        Err(e) => {
+            eprintln!("manuk-renderer: no broker transport ({e})");
+            std::process::exit(78);
+        }
+    };
+    let (chan, down) = split(recv, send);
     if let Some(e) = args.iter().find_map(|a| a.strip_prefix("--bypass-seam=")) {
         // Gate-only mutation: one entry point goes around the seam, to show the sandboxed load goes red.
         manuk_net::transport::bypass_for_gate(e);

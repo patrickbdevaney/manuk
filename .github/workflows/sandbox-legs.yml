@@ -37,7 +37,7 @@ jobs:
       - name: escape tests
         run: |
           bash scripts/ci-run.sh "sandbox escape (macos)" \
-            cargo test -p manuk-isolation --test escape --test default_on -- --nocapture --test-threads=1
+            cargo test -p manuk-isolation --test escape --test default_on --test transport -- --nocapture --test-threads=1
       # Annotations are the one thing readable without a token: publish the probe results either way.
       - name: report the probe results
         if: success()
