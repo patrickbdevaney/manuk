@@ -32,6 +32,9 @@ impl Vm {
             ("%privFn", n_priv_fn),
             ("%privAdd", n_priv_add),
             ("%privHas", n_priv_has),
+            ("%withObj", n_with_obj),
+            ("%withBase", n_with_base),
+            ("%withCall", n_with_call),
         ] {
             let nf = self.native(f);
             self.methods.insert(self.natives.len() as u32 - 1);
@@ -421,4 +424,51 @@ fn n_priv_has(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
         return Err("TypeError: Cannot use 'in' operator on a non-object".into());
     }
     Ok(Value::bool(vm.priv_find(o, key).is_some()))
+}
+/// `%withObj(value)`: the object environment of a `with` statement
+fn n_with_obj(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let v = arg(vm, b, c, 0);
+    if v.is_undef() || v.is_null() {
+        return Err("TypeError: Cannot convert undefined or null to object".into());
+    }
+    if v.is_obj() {
+        return Ok(v);
+    }
+    let object = vm.get_global("Object").unwrap_or(UNDEF);
+    vm.call_value(object, UNDEF, &[v])
+}
+/// `%withBase(name, object...)`: the innermost `with` object that has `name` and does not list it in
+/// `Symbol.unscopables`, else undefined
+fn n_with_base(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let name = arg(vm, b, c, 0);
+    let atom = vm.key_atom_r(name)?;
+    for i in 1..c {
+        let o = arg(vm, b, c, i);
+        vm.fn_meta(o.handle());
+        if !vm.has_property_r(o.handle(), atom)? {
+            continue;
+        }
+        let unscopables = Value::sym(vm.wk.unscopables);
+        let list = vm.get_elem_slow(o, unscopables)?;
+        if list.is_obj() {
+            let x = vm.get_elem_slow(list, name)?;
+            if vm.truthy(x) {
+                continue;
+            }
+        }
+        return Ok(o);
+    }
+    Ok(UNDEF)
+}
+/// `%withCall(function, this, arguments)`: a call of a name that a `with` object may provide
+fn n_with_call(vm: &mut Vm, _t: Value, b: usize, c: usize) -> R<Value> {
+    let (f, this, list) = (arg(vm, b, c, 0), arg(vm, b, c, 1), arg(vm, b, c, 2));
+    let args: Vec<Value> = match &vm.heap.obj(list.handle()).kind {
+        Kind::Array(a) => a
+            .iter()
+            .map(|x| if *x == crate::value::HOLE { UNDEF } else { *x })
+            .collect(),
+        _ => vec![],
+    };
+    vm.call_value(f, this, &args)
 }

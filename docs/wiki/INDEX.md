@@ -3353,6 +3353,7 @@
   - L110 · FL.J1.d.f: destructuring
   - L116 · FL.J1.d.g: classes
   - L125 · FL.J1.d.h: generators and async functions
+  - L133 · FL.J1.d.a.a: with and strict-mode early errors
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4237,4 +4238,4 @@
 
 
 ---
-3260 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3261 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.

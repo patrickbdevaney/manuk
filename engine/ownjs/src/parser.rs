@@ -17,18 +17,49 @@ pub struct Parser {
     in_async: bool,
     /// `yield`s and `await`s parsed so far: parameter lists may not add to it
     suspends: u32,
-    /// inside a class: `yield` is reserved, parameter names are unique
+    /// strict code: a class, or inside a `"use strict"` prologue
     strict: bool,
 }
 type R<T> = Result<T, String>;
 pub fn parse(src: &str) -> R<Vec<Stmt>> {
     let mut p = Parser::new(lex(src)?, 0);
+    p.strict = p.prologue_strict(0);
     let mut v = vec![];
     while p.peek() != &Tok::Eof {
         v.push(p.stmt()?);
     }
+    if p.strict && has_legacy(&p.t) {
+        return Err(legacy_error());
+    }
     crate::scope::resolve(&mut v)?;
     Ok(v)
+}
+fn legacy_error() -> String {
+    "SyntaxError: Octal literals and escape sequences are not allowed in strict mode".into()
+}
+/// a legacy octal literal or escape anywhere in `t`, template substitutions included
+fn has_legacy(t: &[Token]) -> bool {
+    t.iter().any(|x| {
+        x.legacy || matches!(&x.t, Tok::Template(t) if t.subs.iter().any(|s| has_legacy(s)))
+    })
+}
+/// names that are reserved in strict code only
+fn strict_reserved(s: &str) -> bool {
+    matches!(
+        s,
+        "implements"
+            | "interface"
+            | "let"
+            | "package"
+            | "private"
+            | "protected"
+            | "public"
+            | "static"
+            | "yield"
+    )
+}
+fn eval_or_args_error() -> String {
+    "SyntaxError: Unexpected eval or arguments in strict mode".into()
 }
 fn bad_target() -> String {
     "SyntaxError: Invalid destructuring assignment target".into()
@@ -199,7 +230,10 @@ impl Parser {
     }
     /// `yield` / `await` are not names inside a generator / async function
     fn reserved_here(&self, s: &str) -> R<()> {
-        if ((self.in_gen || self.strict) && s == "yield") || (self.in_async && s == "await") {
+        if (self.in_gen && s == "yield")
+            || (self.strict && strict_reserved(s))
+            || (self.in_async && s == "await")
+        {
             return Err(format!(
                 "SyntaxError: '{}' is not a valid identifier here",
                 s
@@ -216,13 +250,56 @@ impl Parser {
             t => Err(format!("expected identifier, found {:?}", t)),
         }
     }
+    /// is there a `use strict` directive in the prologue that starts at token `at`
+    fn prologue_strict(&self, mut at: usize) -> bool {
+        while let Tok::Str(s) = &self.t[at].t {
+            let next = &self.t[at + 1];
+            // the string must be the whole statement
+            let ends = match &next.t {
+                Tok::P(";" | "}") | Tok::Eof => true,
+                Tok::P("{" | "!" | "~" | "++" | "--") => next.nl,
+                Tok::P(_) | Tok::Kw("in" | "instanceof") => false,
+                _ => next.nl,
+            };
+            if !ends {
+                return false;
+            }
+            if !self.t[at].esc && s.to_lossy() == "use strict" {
+                return true;
+            }
+            at += 1 + usize::from(next.t == Tok::P(";"));
+        }
+        false
+    }
+    /// strict code cannot bind or assign `eval` or `arguments`
+    fn strict_target(&self, e: &Expr) -> R<()> {
+        if !self.strict {
+            return Ok(());
+        }
+        let mut names = vec![];
+        pattern_names(e, &mut names);
+        match names.iter().any(|n| *n == "eval" || *n == "arguments") {
+            true => Err(eval_or_args_error()),
+            false => Ok(()),
+        }
+    }
+    fn strict_name(&self, n: &str) -> R<()> {
+        match self.strict && (n == "eval" || n == "arguments") {
+            true => Err(eval_or_args_error()),
+            false => Ok(()),
+        }
+    }
     /// a name or a destructuring pattern being declared
     fn binding(&mut self) -> R<Binding> {
         if self.is_p("[") || self.is_p("{") {
             let e = self.primary()?;
-            Ok(Binding::Pattern(Box::new(to_pattern(e, true)?)))
+            let e = to_pattern(e, true)?;
+            self.strict_target(&e)?;
+            Ok(Binding::Pattern(Box::new(e)))
         } else {
-            Ok(Binding::Name(self.ident()?))
+            let n = self.ident()?;
+            self.strict_name(&n)?;
+            Ok(Binding::Name(n))
         }
     }
     fn fresh(&mut self, what: &str) -> String {
@@ -287,6 +364,12 @@ impl Parser {
             }
             let body = p.func_body()?;
             p.param_errors(&params, &rest, &inits, &body, is_async)?;
+            if let Some(n) = &name {
+                let strict = p.strict || crate::scope::is_strict(&body);
+                if strict && (n == "eval" || n == "arguments" || strict_reserved(n)) {
+                    return Err(eval_or_args_error());
+                }
+            }
             let mut f = Self::func_def(name, params, rest, inits, length, body, false);
             let d = Rc::make_mut(&mut f);
             (d.is_gen, d.is_async) = (is_gen, is_async);
@@ -321,9 +404,9 @@ impl Parser {
             && params
                 .iter()
                 .chain(rest)
-                .any(|n| n == "eval" || n == "arguments" || n == "yield")
+                .any(|n| n == "eval" || n == "arguments" || strict_reserved(n))
         {
-            return Err("SyntaxError: unexpected eval or arguments in strict mode".into());
+            return Err(eval_or_args_error());
         }
         Ok(())
     }
@@ -397,7 +480,13 @@ impl Parser {
     }
     fn func_body(&mut self) -> R<Vec<Stmt>> {
         let saved = std::mem::replace(&mut self.no_in, false);
-        let body = self.block();
+        let (outer, start) = (self.strict, self.p);
+        self.strict = outer || (self.is_p("{") && self.prologue_strict(self.p + 1));
+        let mut body = self.block();
+        if body.is_ok() && self.strict && has_legacy(&self.t[start..self.p]) {
+            body = Err(legacy_error());
+        }
+        self.strict = outer;
         self.no_in = saved;
         body
     }
@@ -631,6 +720,28 @@ impl Parser {
                 let label = self.jump_label()?;
                 Ok(Stmt::Continue(label))
             }
+            Tok::Kw("with") => {
+                if self.strict {
+                    return Err(
+                        "SyntaxError: Strict mode code may not include a with statement".into(),
+                    );
+                }
+                self.p += 1;
+                self.expect("(")?;
+                let o = self.expr()?;
+                self.expect(")")?;
+                let body = self.body_stmt()?;
+                let mut inner = &body;
+                while let Stmt::Label(_, s) = inner {
+                    inner = s;
+                }
+                if matches!(inner, Stmt::FuncDecl(_)) {
+                    return Err(
+                        "SyntaxError: a function cannot be the body of a with statement".into(),
+                    );
+                }
+                Ok(Stmt::With(Box::new(o), Box::new(body)))
+            }
             Tok::Kw("debugger") => {
                 self.p += 1;
                 self.semi()?;
@@ -719,8 +830,12 @@ impl Parser {
                 Ok(Stmt::Switch(d, cases))
             }
             _ => {
-                let e = self.expr()?;
+                let escaped = self.t[self.p].esc;
+                let mut e = self.expr()?;
                 self.semi()?;
+                if escaped && matches!(&e, Expr::Str(s) if s.to_lossy() == "use strict") {
+                    e = Expr::Seq(vec![e.clone(), e]);
+                }
                 Ok(Stmt::Expr(e))
             }
         }
@@ -739,6 +854,7 @@ impl Parser {
             if matches!(self.t[self.p + 1].t, Tok::Ident(_)) && (of || is_in) {
                 self.p += 1;
                 let n = self.ident()?;
+                self.strict_name(&n)?;
                 self.p += 1;
                 return self.for_each(k, Binding::Name(n), of);
             }
@@ -774,10 +890,12 @@ impl Parser {
         if matches!(self.peek(), Tok::Ident(w) if w == "of") {
             return match init.map(|b| *b) {
                 Some(Stmt::Expr(t)) if matches!(t, Expr::Ident(_)) || is_ref(&t) => {
+                    self.strict_target(&t)?;
                     self.for_of(None, t)
                 }
                 Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) => {
                     let t = to_pattern(t, false)?;
+                    self.strict_target(&t)?;
                     self.for_of(None, t)
                 }
                 _ => Err("SyntaxError: invalid for-of target".into()),
@@ -786,6 +904,7 @@ impl Parser {
         if self.is_kw("in") {
             if let Some(Stmt::Expr(t @ (Expr::Arr(_) | Expr::Obj(_)))) = init.as_deref() {
                 let t = to_pattern(t.clone(), false)?;
+                self.strict_target(&t)?;
                 self.p += 1;
                 let o = self.expr()?;
                 self.expect(")")?;
@@ -794,6 +913,7 @@ impl Parser {
             }
             if let Some(Stmt::Expr(t)) = init.as_deref() {
                 if (matches!(t, Expr::Ident(_)) || is_ref(&t)) {
+                    self.strict_target(t)?;
                     self.p += 1;
                     let o = self.expr()?;
                     self.expect(")")?;
@@ -829,6 +949,9 @@ impl Parser {
         if self.is_kw("let") && self.t[self.p + 1].nl && self.t[self.p + 1].t != Tok::P("[") {
             self.p += 1;
             return Ok(Stmt::Expr(Expr::Ident("let".into())));
+        }
+        if self.strict && self.is_kw("function") {
+            return Err("SyntaxError: In strict mode code, functions cannot be statements".into());
         }
         let generator = self.is_kw("function") && self.t[self.p + 1].t == Tok::P("*");
         if self.is_kw("let")
@@ -934,6 +1057,7 @@ impl Parser {
                 } else if !(matches!(l, Expr::Ident(_)) || is_ref(&l)) {
                     return Err("invalid assignment target".into());
                 }
+                self.strict_target(&l)?;
                 self.p += 1;
                 let r = self.assign()?;
                 return Ok(Expr::Assign(op, Box::new(l), Box::new(r)));
@@ -1012,6 +1136,11 @@ impl Parser {
                 if matches!(e, Expr::PrivMember(..)) {
                     return Err("SyntaxError: Private fields can not be deleted".into());
                 }
+                if self.strict && matches!(e, Expr::Ident(_)) {
+                    return Err(
+                        "SyntaxError: Delete of an unqualified identifier in strict mode".into(),
+                    );
+                }
                 Ok(Expr::Delete(Box::new(e)))
             }
             Tok::Kw("void") => {
@@ -1028,6 +1157,7 @@ impl Parser {
                 if !(matches!(t, Expr::Ident(_)) || is_ref(&t)) {
                     return Err("invalid update target".into());
                 }
+                self.strict_target(&t)?;
                 Ok(Expr::Update {
                     prefix: true,
                     delta: if op == "++" { 1 } else { -1 },
@@ -1044,6 +1174,7 @@ impl Parser {
                 if !(matches!(e, Expr::Ident(_)) || is_ref(&e)) {
                     return Err("invalid update target".into());
                 }
+                self.strict_target(&e)?;
                 self.p += 1;
                 return Ok(Expr::Update {
                     prefix: false,
@@ -1284,7 +1415,16 @@ impl Parser {
     /// a class after its name: heritage and body
     fn class_rest(&mut self, binding: Option<String>, name: Option<String>) -> R<Expr> {
         let outer = std::mem::replace(&mut self.strict, true);
-        let class = self.class_body(binding, name);
+        let start = self.p;
+        let mut class = match &binding {
+            Some(n) if n == "eval" || n == "arguments" || strict_reserved(n) => {
+                Err(eval_or_args_error())
+            }
+            _ => self.class_body(binding, name),
+        };
+        if class.is_ok() && has_legacy(&self.t[start..self.p]) {
+            class = Err(legacy_error());
+        }
         self.strict = outer;
         class
     }
@@ -1552,6 +1692,7 @@ impl Parser {
                 if n == "__proto__" {
                     key = Key::Computed(Box::new(Expr::Str(n.as_str().into())));
                 }
+                self.reserved_here(&n)?;
                 Expr::Ident(n)
             } else {
                 self.expect(":")?;

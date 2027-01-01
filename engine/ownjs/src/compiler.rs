@@ -729,6 +729,8 @@ fn walk_stmt(s: &Stmt, refs: &mut HashSet<String>, kids: &mut Vec<Rc<FuncDef>>) 
             }
         }
         Stmt::Label(_, s) => walk_stmt(s, refs, kids),
+        // lowered away by `scope::resolve`
+        Stmt::With(..) => {}
         Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty => {}
     }
 }
@@ -1587,6 +1589,7 @@ impl<'a> Cx<'a> {
     fn stmt(&mut self, s: &Stmt) -> R<()> {
         match s {
             Stmt::Empty | Stmt::FuncDecl(_) => {}
+            Stmt::With(..) => return Err("unlowered with".into()),
             Stmt::Expr(e) => {
                 self.expr_stmt(e)?;
             }

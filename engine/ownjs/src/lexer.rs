@@ -30,6 +30,8 @@ pub struct Token {
     pub nl: bool,
     /// an identifier spelled with `\u` escapes: it cannot be `static`, `get`, `set` or `async`
     pub esc: bool,
+    /// a legacy octal literal or escape (`017`, `08`, `"\1"`, `"\8"`): an early error in strict code
+    pub legacy: bool,
 }
 const KW: &[&str] = &[
     "var",
@@ -62,6 +64,7 @@ const KW: &[&str] = &[
     "default",
     "void",
     "debugger",
+    "with",
     "class",
     "extends",
     "super",
@@ -127,11 +130,12 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
                 t: Tok::Eof,
                 nl: true,
                 esc: false,
+                legacy: false,
             });
             return Ok((out, i));
         }
         let t;
-        let mut esc = false;
+        let (mut esc, mut legacy) = (false, false);
         if c == b'`' {
             let (tpl, end) = lex_template(src, i)?;
             i = end;
@@ -144,10 +148,15 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             || (c == b'.' && b.get(i + 1).map_or(false, |d| d.is_ascii_digit()))
         {
             let (n, end) = lex_number(src, i)?;
+            legacy = c == b'0' && b.get(i + 1).map_or(false, |d| d.is_ascii_digit());
             i = end;
             t = Tok::Num(n);
         } else if c == b'"' || c == b'\'' {
             let (s, end) = lex_string(src, i)?;
+            // `esc` on a string: a directive spelled with a backslash is never `use strict`
+            let raw = &b[i..end];
+            esc = raw.contains(&b'\\');
+            legacy = legacy_escape(raw);
             i = end;
             t = Tok::Str(s);
         } else if c == b'#' {
@@ -176,7 +185,7 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
             }
             t = Tok::P(p);
         }
-        out.push(Token { t, nl, esc });
+        out.push(Token { t, nl, esc, legacy });
         nl = false;
     }
     if sub {
@@ -186,8 +195,24 @@ fn lex_from(src: &str, start: usize, sub: bool) -> Result<(Vec<Token>, usize), S
         t: Tok::Eof,
         nl: true,
         esc: false,
+        legacy: false,
     });
     Ok((out, i))
+}
+/// `\1`..`\9`, or `\0` followed by a digit, in the source of a string literal
+fn legacy_escape(raw: &[u8]) -> bool {
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'\\' {
+            match raw.get(i + 1) {
+                Some(b'1'..=b'9') => return true,
+                Some(b'0') if raw.get(i + 2).map_or(false, |d| d.is_ascii_digit()) => return true,
+                _ => i += 1,
+            }
+        }
+        i += 1;
+    }
+    false
 }
 /// Template literal at the opening backquote `src[start]`. Returns it and the end offset.
 fn lex_template(src: &str, start: usize) -> Result<(Template, usize), String> {

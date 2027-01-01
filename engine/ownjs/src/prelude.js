@@ -144,6 +144,11 @@
   // live iterators holding the old arrays move to the new ones at the same live position
   function forward(m, ks, vs) { def(m._k, 'forward', ks); def(m._k, 'forwardValues', vs); }
   var iteratorProto = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()));
+  // the names `with (array)` does not capture
+  var unscopables = Object.create(null);
+  ['at', 'copyWithin', 'entries', 'fill', 'find', 'findIndex', 'findLast', 'findLastIndex', 'flat', 'flatMap', 'includes',
+    'keys', 'toReversed', 'toSorted', 'toSpliced', 'values'].forEach(function (n) { unscopables[n] = true; });
+  Object.defineProperty(Array.prototype, Symbol.unscopables, { value: unscopables, configurable: true });
   function tag(o, name) { Object.defineProperty(o, Symbol.toStringTag, { value: name, configurable: true }); }
   // kind 0 = keys, 1 = values, 2 = entries
   function collectionIterator(name) {

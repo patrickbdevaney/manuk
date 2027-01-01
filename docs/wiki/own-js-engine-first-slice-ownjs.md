@@ -129,3 +129,9 @@ Loses to every JIT tier (SM baseline 1.9x-2.5x faster on the compute kernels, V8
 - The async drivers are JS in `promise.js`, using an internal `PerformPromiseThen` that never looks up `then`, so `await` of a native promise costs one microtask, as in Chrome.
 - New work in the interpreter loop must be `#[inline(never)]`: with the generator call path inline in `exec`, fib(27) measured 1.18x and clos 1.22x slower; out of line, 1.09x and 0.99x (best of 40, loaded host).
 - Each nested resume is a few KB of Rust stack, so resumes are capped at 400 (`MAX_RESUMES`).
+
+## FL.J1.d.a.a: `with` and strict-mode early errors
+- `with` is lowered by `scope::resolve`, not compiled: every use of a name not declared inside the body becomes a lookup through `%withBase`, then the property or the ordinary binding. The right-hand side or argument list is emitted once, so nesting does not double code.
+- Known deviations: no second `HasProperty` between the lookup and the get or set (a proxy sees one `has`, the spec two), and destructuring into a name that a `with` object may provide is refused with a SyntaxError.
+- Strictness is decided in the parser by peeking the directive prologue before the body, so errors apply to earlier directives too. Legacy octal is a token flag, scanned over the whole strict body, template substitutions included.
+- test262's runner puts a host line before `raw` files, so their directive is not first: the `*gs.js` directive-prologue failures are the runner's.

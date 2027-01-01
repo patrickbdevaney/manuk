@@ -93,7 +93,7 @@ impl Binding {
         out
     }
 }
-fn pattern_names<'a>(e: &'a Expr, out: &mut Vec<&'a String>) {
+pub fn pattern_names<'a>(e: &'a Expr, out: &mut Vec<&'a String>) {
     match e {
         Expr::Ident(n) => out.push(n),
         Expr::Assign(_, t, _) | Expr::Spread(t) => pattern_names(t, out),
@@ -130,6 +130,8 @@ pub enum Stmt {
     /// for (var? target of iterable) body
     ForOf(Option<String>, Expr, Expr, Box<Stmt>),
     Switch(Expr, Vec<(Option<Expr>, Vec<Stmt>)>),
+    /// `with (object) body`; `scope::resolve` lowers it, the compiler never sees it
+    With(Box<Expr>, Box<Stmt>),
     Empty,
 }
 /// what kind of function a `FuncDef` compiles to

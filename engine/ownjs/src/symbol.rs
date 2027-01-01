@@ -26,6 +26,7 @@ pub(super) struct Wk {
     pub has_instance: u32,
     pub to_string_tag: u32,
     pub concat_spreadable: u32,
+    pub unscopables: u32,
     pub array_values: u64,
     pub array_next: u64,
     pub default_has_instance: u64,
@@ -146,6 +147,7 @@ impl Vm {
                 "toPrimitive" => self.wk.to_primitive = s,
                 "toStringTag" => self.wk.to_string_tag = s,
                 "isConcatSpreadable" => self.wk.concat_spreadable = s,
+                "unscopables" => self.wk.unscopables = s,
                 _ => {}
             }
             let a = self.intern(name);

@@ -1,0 +1,71 @@
+"use strict";010
+"use strict";08
+"use strict";09.5
+"use strict";({010:1})
+"use strict";"\1"
+"use strict";"\00"
+"use strict";"\08"
+"use strict";"\8"
+"use strict";"a\9"
+"\1";"use strict"
+function f(){"use strict";010}
+function f(){"\1";"use strict"}
+"use strict";function f(){return 010}
+function f(){"use strict";function g(){return '\01'}}
+"use strict";`${010}`
+"use strict";`\1`
+"use strict";(()=>'\1')
+()=>{"use strict";010}
+class A{m(){return 010}}
+"use strict";with({}){}
+function f(){"use strict";with({}){}}
+class A{m(){with(this){}}}
+function f(a,a){"use strict"}
+"use strict";function f(a,a){}
+"use strict";var eval
+"use strict";var arguments=1
+"use strict";let eval=1
+"use strict";const arguments=1
+"use strict";var [eval]=[1]
+"use strict";var {a:arguments}={}
+"use strict";eval=1
+"use strict";arguments=1
+"use strict";arguments+=1
+"use strict";eval++
+"use strict";--arguments
+"use strict";[eval]=[1]
+"use strict";({a:arguments}={})
+"use strict";({eval}={})
+"use strict";for(eval in {}){}
+"use strict";for(arguments of []){}
+"use strict";for(var eval in {}){}
+"use strict";function eval(){}
+"use strict";(function arguments(){})
+function eval(){"use strict"}
+function static(){"use strict"}
+"use strict";function f(eval){}
+function f(arguments){"use strict"}
+function f(public){"use strict"}
+"use strict";eval=>1
+"use strict";(a,arguments)=>1
+"use strict";try{}catch(eval){}
+"use strict";class eval{}
+class arguments{}
+class static{}
+"use strict";({set a(eval){}})
+"use strict";var x;delete x
+"use strict";delete (x)
+"use strict";var static=1
+"use strict";var yield=1
+"use strict";implements=1
+"use strict";interface:;
+"use strict";({package})
+"use strict";protected
+"use strict";if(1)function f(){}
+"use strict";a:function f(){}
+"use strict"⏎ "\1"
+'use strict'⏎;with({}){}
+with(a)let x=1
+with(a){}else{}
+with(a)function f(){}
+with(a)x:function f(){}

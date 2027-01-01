@@ -23,6 +23,13 @@ pub fn directives(body: &[Stmt]) -> usize {
         .count()
 }
 
+/// is `use strict` in the directive prologue of `body`
+pub fn is_strict(body: &[Stmt]) -> bool {
+    body[..directives(body)]
+        .iter()
+        .any(|s| matches!(s, Stmt::Expr(Expr::Str(t)) if t.to_lossy() == "use strict"))
+}
+
 struct Fun {
     arrow: bool,
     /// `scopes.len()` when the function was entered
@@ -34,12 +41,16 @@ struct Fun {
     derived: bool,
     home: Option<&'static str>,
     no_args: bool,
+    /// hidden variables the `with` lowering needs in this function
+    temps: Vec<String>,
 }
 struct Resolver {
     /// name -> new name (`None`: keeps its name)
     scopes: Vec<HashMap<String, Option<String>>>,
     fns: Vec<Fun>,
     next: u32,
+    /// enclosing `with` statements: (the binding that holds the object, `scopes.len()` inside it)
+    withs: Vec<(String, usize)>,
 }
 type R = Result<(), String>;
 
@@ -55,13 +66,17 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
             derived: false,
             home: None,
             no_args: false,
+            temps: vec![],
         }],
         next: 0,
+        withs: vec![],
     };
     r.declare(body, &[], false)?;
     for s in body.iter_mut() {
         r.stmt(s)?;
     }
+    let temps = std::mem::take(&mut r.fns[0].temps);
+    declare_temps(body, temps);
     if r.fns[0].uses_this {
         let at = directives(body);
         body.insert(at, hidden("%this", Expr::This));
@@ -70,6 +85,30 @@ pub fn resolve(body: &mut Vec<Stmt>) -> R {
 }
 fn hidden(name: &str, value: Expr) -> Stmt {
     Stmt::Var(vec![(Binding::Name(name.to_string()), Some(value))])
+}
+fn declare_temps(body: &mut Vec<Stmt>, temps: Vec<String>) {
+    if !temps.is_empty() {
+        let v = temps
+            .into_iter()
+            .map(|n| (Binding::Name(n), None))
+            .collect();
+        body.insert(directives(body), Stmt::Var(v));
+    }
+}
+fn ident(n: &str) -> Expr {
+    Expr::Ident(n.to_string())
+}
+fn assign(target: Expr, value: Expr) -> Expr {
+    Expr::Assign("=", Box::new(target), Box::new(value))
+}
+fn cond(c: Expr, a: Expr, b: Expr) -> Expr {
+    Expr::Cond(Box::new(c), Box::new(a), Box::new(b))
+}
+fn member(o: &str, n: &str) -> Expr {
+    Expr::Member(Box::new(ident(o)), n.to_string())
+}
+fn call(f: &str, args: Vec<Expr>) -> Expr {
+    Expr::Call(Box::new(ident(f)), args)
 }
 /// names a `var` or a function declaration binds anywhere under `s` (not inside nested functions)
 fn var_names(s: &Stmt, out: &mut HashSet<String>) {
@@ -89,7 +128,9 @@ fn var_names(s: &Stmt, out: &mut HashSet<String>) {
             out.extend(v.clone());
             var_names(b, out);
         }
-        Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Label(_, b) => var_names(b, out),
+        Stmt::While(_, b) | Stmt::DoWhile(b, _) | Stmt::Label(_, b) | Stmt::With(_, b) => {
+            var_names(b, out)
+        }
         Stmt::Block(b) => each(b, out),
         Stmt::Switch(_, cases) => cases.iter().for_each(|c| each(&c.1, out)),
         Stmt::Try(b, c, f) => {
@@ -165,7 +206,136 @@ impl Resolver {
     fn outer(&self) -> usize {
         self.fns.iter().rposition(|f| !f.arrow).unwrap_or(0)
     }
+    /// the `with` objects that may provide the name `n`, innermost first
+    fn with_objects(&self, n: &str) -> Vec<Expr> {
+        if self.withs.is_empty() || n.starts_with('%') {
+            return vec![];
+        }
+        let declared = self.scopes.iter().rposition(|s| s.contains_key(n));
+        self.withs
+            .iter()
+            .rev()
+            .filter(|w| declared.map_or(true, |d| d < w.1))
+            .map(|w| ident(&w.0))
+            .collect()
+    }
+    fn temp(&mut self) -> String {
+        self.next += 1;
+        let t = format!("%wt{}", self.next);
+        self.fns.last_mut().expect("function").temps.push(t.clone());
+        t
+    }
+    /// the binding `n` as it resolves with no `with` object around
+    fn plain(&mut self, n: &str) -> Result<Expr, String> {
+        let withs = std::mem::take(&mut self.withs);
+        let mut e = ident(n);
+        let r = self.expr(&mut e);
+        self.withs = withs;
+        r.map(|()| e)
+    }
+    fn no_with_pattern(&self, p: &Expr) -> R {
+        let mut names = vec![];
+        if !matches!(p, Expr::Ident(_)) {
+            pattern_names(p, &mut names);
+        }
+        match names.iter().any(|n| !self.with_objects(n).is_empty()) {
+            true => {
+                Err("SyntaxError: destructuring into a name inside 'with' is not supported".into())
+            }
+            false => Ok(()),
+        }
+    }
+    /// Rewrite a use of a name that a `with` object may provide. The object is looked up once, before the
+    /// right-hand side or the arguments, and those appear once in the result (so the code stays linear).
+    fn with_use(&mut self, e: &mut Expr) -> Result<bool, String> {
+        let name = match e {
+            Expr::Ident(n) => n,
+            Expr::Unary("typeof", a) | Expr::Delete(a) => match &mut **a {
+                Expr::Ident(n) => n,
+                _ => return Ok(false),
+            },
+            Expr::Call(a, _) | Expr::Assign(_, a, _) | Expr::Update { target: a, .. } => {
+                match &mut **a {
+                    Expr::Ident(n) => n,
+                    _ => return Ok(false),
+                }
+            }
+            _ => return Ok(false),
+        };
+        let objects = self.with_objects(name);
+        if objects.is_empty() {
+            return Ok(false);
+        }
+        let name = name.clone();
+        let mut args = vec![Expr::Str(name.as_str().into())];
+        args.extend(objects);
+        let (b, x) = (self.temp(), self.plain(&name)?);
+        let find = assign(ident(&b), call("%withBase", args));
+        let prop = || member(&b, &name);
+        let read = |x: Expr| cond(ident(&b), prop(), x);
+        let write =
+            |x: Expr, v: &str| cond(ident(&b), assign(prop(), ident(v)), assign(x, ident(v)));
+        *e = match std::mem::replace(e, Expr::Null) {
+            Expr::Ident(_) => cond(find, prop(), x),
+            Expr::Unary(op, _) => cond(
+                find,
+                Expr::Unary(op, Box::new(prop())),
+                Expr::Unary(op, Box::new(x)),
+            ),
+            Expr::Delete(_) => cond(
+                find,
+                Expr::Delete(Box::new(prop())),
+                Expr::Delete(Box::new(x)),
+            ),
+            Expr::Call(_, mut a) => {
+                for arg in &mut a {
+                    self.expr(arg)?;
+                }
+                let f = self.temp();
+                let get = assign(ident(&f), read(x));
+                let run = call("%withCall", vec![ident(&f), ident(&b), Expr::Arr(a)]);
+                Expr::Seq(vec![find, get, run])
+            }
+            Expr::Assign(op, _, mut rhs) => {
+                self.expr(&mut rhs)?;
+                let v = self.temp();
+                let set = if op == "=" {
+                    vec![assign(ident(&v), *rhs)]
+                } else {
+                    vec![
+                        assign(ident(&v), read(x.clone())),
+                        Expr::Assign(op, Box::new(ident(&v)), rhs),
+                    ]
+                };
+                let mut seq = vec![find];
+                seq.extend(set);
+                seq.push(write(x, &v));
+                Expr::Seq(seq)
+            }
+            Expr::Update { prefix, delta, .. } => {
+                let (v, out) = (self.temp(), self.temp());
+                let get = assign(ident(&v), read(x.clone()));
+                let step = Expr::Update {
+                    prefix,
+                    delta,
+                    target: Box::new(ident(&v)),
+                };
+                let step = assign(ident(&out), step);
+                Expr::Seq(vec![find, get, step, write(x, &v), ident(&out)])
+            }
+            _ => unreachable!("matched above"),
+        };
+        Ok(true)
+    }
     fn expr(&mut self, e: &mut Expr) -> R {
+        if !self.withs.is_empty() {
+            if self.with_use(e)? {
+                return Ok(());
+            }
+            if let Expr::Assign(_, t, _) = e {
+                self.no_with_pattern(t)?;
+            }
+        }
         match e {
             Expr::Ident(n) => {
                 if n == "arguments" && self.fns[self.outer()].no_args {
@@ -335,7 +505,87 @@ impl Resolver {
     fn opt(&mut self, e: &mut Option<Expr>) -> R {
         e.as_mut().map_or(Ok(()), |e| self.expr(e))
     }
+    /// `with (o) body` becomes a block that holds `ToObject(o)` in a constant of its own
+    fn with_stmt(&mut self, s: &mut Stmt) -> R {
+        let Stmt::With(o, body) = std::mem::replace(s, Stmt::Empty) else {
+            return Ok(());
+        };
+        self.next += 1;
+        let name = format!("%with{}", self.next);
+        let init = call("%withObj", vec![*o]);
+        let mut decl = Stmt::Lexical(true, vec![(Binding::Name(name), Some(init))]);
+        self.declare(std::slice::from_ref(&decl), &[], true)?;
+        self.stmt(&mut decl)?;
+        let Stmt::Lexical(_, v) = &decl else {
+            unreachable!()
+        };
+        let name = v[0].0.names()[0].clone();
+        self.withs.push((name, self.scopes.len()));
+        let mut body = *body;
+        let r = self.stmt(&mut body);
+        self.withs.pop();
+        self.scopes.pop();
+        *s = Stmt::Block(vec![decl, body]);
+        r
+    }
+    /// inside `with`, `var x = v` and a `for (x in/of ...)` head assign through the object
+    fn with_decl(&mut self, s: &mut Stmt) -> R {
+        match s {
+            Stmt::Var(v) => {
+                let mut through = false;
+                for (n, e) in v.iter() {
+                    match n {
+                        Binding::Name(n) => {
+                            through |= e.is_some() && !self.with_objects(n).is_empty()
+                        }
+                        Binding::Pattern(p) => self.no_with_pattern(p)?,
+                    }
+                }
+                if through {
+                    let mut out = vec![];
+                    for (n, e) in std::mem::take(v) {
+                        match (n, e) {
+                            (Binding::Name(n), Some(e)) => {
+                                out.push(Stmt::Var(vec![(Binding::Name(n.clone()), None)]));
+                                out.push(Stmt::Expr(assign(ident(&n), e)));
+                            }
+                            d => out.push(Stmt::Var(vec![d])),
+                        }
+                    }
+                    *s = Stmt::Block(out);
+                }
+            }
+            Stmt::ForIn(v, t, _, b) | Stmt::ForOf(v, t, _, b) => {
+                self.no_with_pattern(t)?;
+                let Expr::Ident(n) = t else {
+                    return Ok(());
+                };
+                if self.with_objects(n).is_empty() {
+                    return Ok(());
+                }
+                self.next += 1;
+                let temp = format!("%wk{}", self.next);
+                let n = std::mem::replace(n, temp.clone());
+                let mut body = vec![];
+                if v.is_some() {
+                    body.push(Stmt::Var(vec![(Binding::Name(n.clone()), None)]));
+                }
+                body.push(Stmt::Expr(assign(ident(&n), ident(&temp))));
+                body.push(std::mem::replace(&mut **b, Stmt::Empty));
+                **b = Stmt::Block(body);
+                *v = Some(temp);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
     fn stmt(&mut self, s: &mut Stmt) -> R {
+        if matches!(s, Stmt::With(..)) {
+            return self.with_stmt(s);
+        }
+        if !self.withs.is_empty() {
+            self.with_decl(s)?;
+        }
         match s {
             Stmt::Var(v) | Stmt::Lexical(_, v) => {
                 for (n, e) in v {
@@ -400,7 +650,7 @@ impl Resolver {
                 }
                 self.scopes.pop();
             }
-            Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty => {}
+            Stmt::Break(_) | Stmt::Continue(_) | Stmt::Empty | Stmt::With(..) => {}
         }
         Ok(())
     }
@@ -418,6 +668,7 @@ impl Resolver {
             derived: f.kind == FnKind::Derived,
             home: f.home,
             no_args: f.no_args,
+            temps: vec![],
         });
         self.scopes
             .push(vars.into_iter().map(|n| (n, None)).collect());
@@ -435,6 +686,7 @@ impl Resolver {
         }
         self.scopes.truncate(self.scopes.len() - 2);
         let me = self.fns.pop().expect("function");
+        declare_temps(&mut f.body, me.temps);
         if me.uses_args {
             let args = Expr::Ident("arguments".into());
             f.body.insert(at, hidden("%args", args));
