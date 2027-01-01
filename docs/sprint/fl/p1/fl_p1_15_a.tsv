@@ -1,0 +1,25 @@
+145.0.7632.116	preflight	glibc	live=glibc	fast_decay_or_default=True	bytes=57204152
+145.0.7632.116	preflight	jemalloc	live=jemalloc	fast_decay_or_default=True	bytes=57708584
+chrome_ver	run	arm	peak_pss_mb	settled_pss_mb	heavy_cpu_ms	rfc_p50_ms	rfc_cpu_ms	w3c_p50_ms	w3c_cpu_ms	mdn_p50_ms	mdn_cpu_ms	tiny_p50_ms	tiny_cpu_ms	form_p50_ms	form_cpu_ms	load1
+145.0.7632.116	1	glibc	32.574	32.368	591.457	173.229	164.424	183.646	279.727	738.514	704.286	1.004	0.745	24.177	20.414	168.3
+145.0.7632.116	1	jemalloc	30.235	28.093	631.024	176.794	169.213	175.738	283.347	750.804	719.027	0.998	0.719	24.610	20.351	168.3
+145.0.7632.116	2	glibc	32.447	32.302	605.255	174.055	162.581	183.204	275.023	730.161	697.593	1.033	0.797	23.087	19.788	173.0
+145.0.7632.116	2	jemalloc	30.297	28.082	635.432	176.737	166.010	178.571	280.771	764.881	728.375	1.035	0.739	22.340	19.404	173.0
+145.0.7632.116	3	glibc	32.312	32.266	595.533	159.111	152.253	151.430	259.265	465.277	557.053	1.154	0.905	15.168	16.479	53.9
+145.0.7632.116	3	jemalloc	30.228	28.191	642.232	166.560	158.200	150.999	261.198	494.553	594.609	1.007	0.834	15.603	16.513	53.9
+145.0.7632.116	band	glibc	peak_pss_mb=32.447 [32.312-32.574]	settled_pss_mb=32.302 [32.266-32.368]	heavy_cpu_ms=595.533 [591.457-605.255]	rfc_p50_ms=173.229 [159.111-174.055]	rfc_cpu_ms=162.581 [152.253-164.424]	w3c_p50_ms=183.204 [151.430-183.646]	w3c_cpu_ms=275.023 [259.265-279.727]	mdn_p50_ms=730.161 [465.277-738.514]	mdn_cpu_ms=697.593 [557.053-704.286]	tiny_p50_ms=1.033 [1.004-1.154]	tiny_cpu_ms=0.797 [0.745-0.905]	form_p50_ms=23.087 [15.168-24.177]	form_cpu_ms=19.788 [16.479-20.414]
+145.0.7632.116	band	jemalloc	peak_pss_mb=30.235 [30.228-30.297]	settled_pss_mb=28.093 [28.082-28.191]	heavy_cpu_ms=635.432 [631.024-642.232]	rfc_p50_ms=176.737 [166.560-176.794]	rfc_cpu_ms=166.010 [158.200-169.213]	w3c_p50_ms=175.738 [150.999-178.571]	w3c_cpu_ms=280.771 [261.198-283.347]	mdn_p50_ms=750.804 [494.553-764.881]	mdn_cpu_ms=719.027 [594.609-728.375]	tiny_p50_ms=1.007 [0.998-1.035]	tiny_cpu_ms=0.739 [0.719-0.834]	form_p50_ms=22.340 [15.603-24.610]	form_cpu_ms=19.404 [16.513-20.351]
+145.0.7632.116	paired	peak_pss_mb	jemalloc/glibc=0.928 0.934 0.936	below
+145.0.7632.116	paired	settled_pss_mb	jemalloc/glibc=0.868 0.869 0.874	below
+145.0.7632.116	paired	heavy_cpu_ms	jemalloc/glibc=1.067 1.050 1.078	above
+145.0.7632.116	paired	rfc_p50_ms	jemalloc/glibc=1.021 1.015 1.047	in-band
+145.0.7632.116	paired	rfc_cpu_ms	jemalloc/glibc=1.029 1.021 1.039	in-band
+145.0.7632.116	paired	w3c_p50_ms	jemalloc/glibc=0.957 0.975 0.997	in-band
+145.0.7632.116	paired	w3c_cpu_ms	jemalloc/glibc=1.013 1.021 1.007	in-band
+145.0.7632.116	paired	mdn_p50_ms	jemalloc/glibc=1.017 1.048 1.063	in-band
+145.0.7632.116	paired	mdn_cpu_ms	jemalloc/glibc=1.021 1.044 1.067	in-band
+145.0.7632.116	paired	tiny_p50_ms	jemalloc/glibc=0.994 1.002 0.873	in-band
+145.0.7632.116	paired	tiny_cpu_ms	jemalloc/glibc=0.966 0.927 0.922	in-band
+145.0.7632.116	paired	form_p50_ms	jemalloc/glibc=1.018 0.968 1.029	in-band
+145.0.7632.116	paired	form_cpu_ms	jemalloc/glibc=0.997 0.981 1.002	in-band
+145.0.7632.116	verdict	jemalloc	KEEP-GLIBC
