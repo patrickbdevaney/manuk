@@ -115,15 +115,15 @@ pub struct Vm {
     array_iter_proto: Value,
     string_iter_proto: Value,
     shapes: Vec<Shape>,
-    ics: Vec<Ic>,
-    funcs: Vec<Rc<Func>>,
+    pub(crate) ics: Vec<Ic>,
+    pub(crate) funcs: Vec<Rc<Func>>,
     /// property name -> the inline caches for it
     ic_sites: HashMap<u32, Vec<u32>>,
     /// every compiled function's bytecode, back to back (Func::start); append-only, so a pc stays valid
     /// across nested compiles and a call/return moves no refcounts
     code: Vec<Op>,
     func_objs: HashMap<u32, Value>,
-    regs: Vec<Value>,
+    pub(crate) regs: Vec<Value>,
     frames: Vec<Frame>,
     pub(crate) global: Value,
     array_proto: Value,
@@ -144,6 +144,15 @@ pub struct Vm {
     natives: Vec<Native>,
     /// embedder functions, keyed by the function object's heap handle (rooted, so never reused)
     host_fns: HashMap<u32, HostFn>,
+    /// the intrinsic `eval`: a call of it by that name is direct
+    pub(crate) eval_fn: Value,
+    pub(crate) eval_sites: Vec<Rc<crate::compiler::EvalSite>>,
+    /// compiled `eval` code without functions in it, by (direct call site, source)
+    pub(crate) eval_cache: HashMap<(Option<u16>, String), Rc<crate::eval::Compiled>>,
+    /// `eval` calls running now (each one nests the interpreter on the native stack)
+    pub(crate) eval_depth: u32,
+    /// `eval` compilations so far (numbers their renamed block bindings)
+    pub(crate) eval_seq: u64,
     /// ids of the natives that are methods: `new` on them is a TypeError
     methods: std::collections::HashSet<u32>,
     roots: Vec<Value>,
@@ -168,6 +177,11 @@ impl Vm {
             heap: Heap::new(),
             spread_n: 0,
             host_fns: HashMap::new(),
+            eval_fn: UNDEF,
+            eval_sites: vec![],
+            eval_cache: HashMap::new(),
+            eval_depth: 0,
+            eval_seq: 0,
             handlers: vec![],
             thrown: None,
             suspended: None,
@@ -606,7 +620,7 @@ impl Vm {
         Ok(x)
     }
     /// call a function value from native code (getters, setters): a nested interpreter run above the live registers
-    fn call_value(&mut self, f: Value, this: Value, args: &[Value]) -> R<Value> {
+    pub(crate) fn call_value(&mut self, f: Value, this: Value, args: &[Value]) -> R<Value> {
         if !f.is_obj() {
             return Err(format!("TypeError: {} is not a function", self.display(f)));
         }
@@ -723,6 +737,36 @@ impl Vm {
     }
     fn new_array(&mut self, v: Vec<Value>) -> Value {
         Value::obj(self.heap.alloc_obj(ARRAY_ROOT, Kind::Array(v)))
+    }
+    /// did a script declare `n` with `let` / `const`
+    pub(crate) fn is_lex_global(&self, n: &str) -> bool {
+        self.lex_globals.contains_key(n)
+    }
+    /// The `var`s and functions of global `eval` code: all of them can be declared, or none is and it throws.
+    /// A name that does not exist yet starts as `undefined`.
+    pub(crate) fn declare_globals(&mut self, funcs: &[String], vars: &[String]) -> R<()> {
+        let g = self.global.handle();
+        let closed = self.heap.obj(g).non_ext;
+        for (names, function) in [(funcs, true), (vars, false)] {
+            for n in names {
+                let atom = self.intern(n);
+                let ok = match self.own_property(g, atom) {
+                    None => !closed,
+                    Some((_, f)) => {
+                        !function || f & F_NOCFG == 0 || f & (F_ACC | F_RO | F_NOENUM) == 0
+                    }
+                };
+                if !ok {
+                    return Err(format!("TypeError: Cannot declare global '{}'", n));
+                }
+            }
+        }
+        for n in funcs.iter().chain(vars) {
+            if self.get_global(n).is_none() {
+                self.set_global(n, UNDEF);
+            }
+        }
+        Ok(())
     }
     fn set_global(&mut self, n: &str, v: Value) {
         let a = self.intern(n);
@@ -1931,6 +1975,15 @@ impl Vm {
                         }
                     }
                 }
+                Op::CheckGlobal { ic } => {
+                    let atom = self.ics[ic as usize].atom;
+                    if self.lookup(self.global.handle(), atom).is_none() {
+                        return Err(format!(
+                            "ReferenceError: {} is not defined",
+                            self.atoms[atom as usize].to_lossy()
+                        ));
+                    }
+                }
                 Op::SetGlobal { s, ic } => {
                     let e = &self.ics[ic as usize];
                     let g = self.global.handle();
@@ -2442,6 +2495,19 @@ impl Vm {
                         _ => return Err("TypeError: not a function".into()),
                     }
                 }
+                Op::DirectEval { a, site } => {
+                    if r!(a) == self.eval_fn {
+                        maybe_gc!();
+                        let (src, this) = (r!(a + 2), r!(a + 1));
+                        let at = self.eval_sites[site as usize].clone();
+                        let env = at.env_reg.map_or(UNDEF, |e| r!(e));
+                        self.cur_top = base + nregs;
+                        r!(a) = self.run_eval(Some(site), &at, src, env, this)?;
+                        pc += 1;
+                    } else {
+                        r!(a + 1) = UNDEF;
+                    }
+                }
                 Op::Arguments { d } => {
                     // no collection here: surplus arguments may sit above this frame's scanned registers
                     r!(d) = self.arguments_object(base);
@@ -2695,7 +2761,7 @@ impl Vm {
         self.new_array(v)
     }
     #[inline(never)]
-    fn mk_closure(&mut self, f: Value, env: Value) -> Value {
+    pub(crate) fn mk_closure(&mut self, f: Value, env: Value) -> Value {
         match self.heap.obj(f.handle()).kind {
             Kind::Func(fid) => {
                 let v = Value::obj(self.heap.alloc_obj(PLAIN_ROOT, Kind::Closure(fid, env)));

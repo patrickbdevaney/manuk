@@ -3355,6 +3355,7 @@
   - L125 · FL.J1.d.h: generators and async functions
   - L133 · FL.J1.d.a.a: with and strict-mode early errors
   - L139 · Compiled on first call (FL.J1.1.a)
+  - L146 · eval (FL.J1.1.c)
 
 ## A page's fetches and timers need a pump after load, not only during it
 `docs/wiki/page-async-work-needs-a-post-load-pump.md`
@@ -4239,4 +4240,4 @@
 
 
 ---
-3262 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
+3263 sections across 243 topic files. Retrieve with `scripts/wiki-lookup.sh <terms>`.
